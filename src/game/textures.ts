@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { QUALITY } from './perf';
 import type { BiomeId, GateOp, SuperWeaponKind } from './types';
 
 const FONT_STACK = '"Inter", "Segoe UI", system-ui, sans-serif';
@@ -927,10 +928,15 @@ const pendingRedraws = new Set<RedrawJob>();
 /** Repaints the HP sprites whose value changed, once per frame at most (call right before rendering). */
 export function flushSpriteRedraws(nowMs: number): void {
   if (pendingRedraws.size === 0) return;
+  // Frame budget: with a dozen targets under fire the repaints used to bunch up into the same frame
+  // (each one is a canvas repaint + texture upload + mipmap rebuild). Whoever misses out simply goes
+  // first next frame, since the Set iterates in the order jobs were queued.
+  let budget = QUALITY.spriteRedrawsPerFrame;
   for (const job of pendingRedraws) {
     if (nowMs < job.notBefore) continue;
     pendingRedraws.delete(job);
     job.run(nowMs);
+    if (--budget <= 0) break;
   }
 }
 

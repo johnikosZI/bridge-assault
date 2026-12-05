@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { lit, type LitMaterial } from './perf';
 
 /**
  * Low-poly armored infantry built from vertex-colored boxes merged into single BufferGeometries, so a
@@ -20,11 +21,43 @@ export interface FormationSlot {
   phase: number;
 }
 
+/** A box part that can hide faces of its neighbours (unit transform inverse + half extents). */
+interface Occluder {
+  inverse: THREE.Matrix4;
+  hx: number;
+  hy: number;
+  hz: number;
+}
+
+interface Part {
+  geo: THREE.BufferGeometry;
+  occluder: Occluder | null;
+}
+
+/** Which never-seen faces `build()` strips. The chase camera is always above and behind the squad. */
+interface CullOptions {
+  /** Model is turned around to march toward the camera (+Z). */
+  faceCamera?: boolean;
+  /** Drop faces pointing straight down / straight away from the camera (upper bodies and rifles only:
+   * legs swing far enough for boot soles and shin fronts to come into view). */
+  directional?: boolean;
+}
+
 class PartBuilder {
-  private parts: THREE.BufferGeometry[] = [];
+  private parts: Part[] = [];
   private color = new THREE.Color();
 
-  private push(geo: THREE.BufferGeometry, hex: number, x: number, y: number, z: number, rx: number, ry: number, rz: number): this {
+  private push(
+    geo: THREE.BufferGeometry,
+    hex: number,
+    x: number,
+    y: number,
+    z: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    half: [number, number, number] | null
+  ): this {
     if (rx !== 0) geo.rotateX(rx);
     if (ry !== 0) geo.rotateY(ry);
     if (rz !== 0) geo.rotateZ(rz);
@@ -41,30 +74,122 @@ class PartBuilder {
       colors[i * 3 + 2] = this.color.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    this.parts.push(geo);
+
+    let occluder: Occluder | null = null;
+    if (half) {
+      // Same order the geometry was transformed in: rotate X, then Y, then Z, then translate
+      const m = new THREE.Matrix4().makeTranslation(x, y, z);
+      m.multiply(new THREE.Matrix4().makeRotationZ(rz));
+      m.multiply(new THREE.Matrix4().makeRotationY(ry));
+      m.multiply(new THREE.Matrix4().makeRotationX(rx));
+      occluder = { inverse: m.invert(), hx: half[0], hy: half[1], hz: half[2] };
+    }
+    this.parts.push({ geo, occluder });
     return this;
   }
 
   box(w: number, h: number, d: number, x: number, y: number, z: number, hex: number, rx = 0, ry = 0, rz = 0): this {
-    return this.push(new THREE.BoxGeometry(w, h, d), hex, x, y, z, rx, ry, rz);
+    return this.push(new THREE.BoxGeometry(w, h, d), hex, x, y, z, rx, ry, rz, [w / 2, h / 2, d / 2]);
   }
 
   /** Faceted cylinder; `turn` spins it so a flat facet (not an edge) faces forward. */
   cyl(rTop: number, rBottom: number, h: number, sides: number, x: number, y: number, z: number, hex: number): this {
-    return this.push(new THREE.CylinderGeometry(rTop, rBottom, h, sides), hex, x, y, z, 0, Math.PI / sides, 0);
+    return this.push(new THREE.CylinderGeometry(rTop, rBottom, h, sides), hex, x, y, z, 0, Math.PI / sides, 0, null);
   }
 
   cone(r: number, h: number, x: number, y: number, z: number, hex: number, rx = 0, rz = 0): this {
-    return this.push(new THREE.ConeGeometry(r, h, 4), hex, x, y, z, rx, 0, rz);
+    return this.push(new THREE.ConeGeometry(r, h, 4), hex, x, y, z, rx, 0, rz, null);
+  }
+
+  /**
+   * Removes the triangles nobody can ever see, then drops the vertices only they used:
+   *  - faces buried inside a neighbouring box (plates sunk into the chest, stacked leg segments...)
+   *  - with `directional`: undersides and faces pointing away from the chase camera
+   * The silhouette and every visible face are untouched; a trooper just stops paying for ~40% of
+   * its triangles (x150 troopers and x50 raiders per horde, every frame).
+   */
+  private stripHiddenFaces(options: CullOptions): void {
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    const n = new THREE.Vector3();
+    const centroid = new THREE.Vector3();
+    const probe = new THREE.Vector3();
+    const local = new THREE.Vector3();
+    const awaySign = options.faceCamera ? -1 : 1;
+
+    const buried = (self: Part): boolean => {
+      // All probes (the triangle pulled in 1% and pushed 3mm off its own surface) inside ONE other box
+      for (const other of this.parts) {
+        if (other === self || !other.occluder) continue;
+        const o = other.occluder;
+        let inside = true;
+        for (const v of [a, b, c, centroid]) {
+          probe.copy(v).lerp(centroid, 0.01).addScaledVector(n, 0.003);
+          local.copy(probe).applyMatrix4(o.inverse);
+          if (Math.abs(local.x) > o.hx - 1e-4 || Math.abs(local.y) > o.hy - 1e-4 || Math.abs(local.z) > o.hz - 1e-4) {
+            inside = false;
+            break;
+          }
+        }
+        if (inside) return true;
+      }
+      return false;
+    };
+
+    for (const part of this.parts) {
+      const geo = part.geo;
+      const index = geo.index;
+      const position = geo.getAttribute('position');
+      if (!index) continue;
+
+      const kept: number[] = [];
+      for (let i = 0; i < index.count; i += 3) {
+        const ia = index.getX(i);
+        const ib = index.getX(i + 1);
+        const ic = index.getX(i + 2);
+        a.fromBufferAttribute(position, ia);
+        b.fromBufferAttribute(position, ib);
+        c.fromBufferAttribute(position, ic);
+        n.subVectors(b, a).cross(probe.subVectors(c, a)).normalize();
+        centroid.copy(a).add(b).add(c).multiplyScalar(1 / 3);
+
+        if (options.directional && (n.y < -0.95 || n.z * awaySign < -0.92)) continue;
+        if (buried(part)) continue;
+        kept.push(ia, ib, ic);
+      }
+      if (kept.length === index.count) continue;
+
+      // Compact: keep only the vertices the surviving triangles reference
+      const remap = new Map<number, number>();
+      for (const old of kept) if (!remap.has(old)) remap.set(old, remap.size);
+      const compacted = new THREE.BufferGeometry();
+      for (const name of Object.keys(geo.attributes)) {
+        const source = geo.getAttribute(name);
+        const data = new Float32Array(remap.size * source.itemSize);
+        for (const [old, next] of remap) {
+          for (let k = 0; k < source.itemSize; k++) data[next * source.itemSize + k] = source.getComponent(old, k);
+        }
+        compacted.setAttribute(name, new THREE.BufferAttribute(data, source.itemSize));
+      }
+      compacted.setIndex(kept.map((old) => remap.get(old)!));
+      geo.dispose();
+      part.geo = compacted;
+    }
+    this.parts = this.parts.filter((part) => part.geo.index!.count > 0);
   }
 
   /** Merges every part into one geometry. `faceCamera` turns the model around to march toward +Z. */
-  build(faceCamera = false): THREE.BufferGeometry {
-    const merged = mergeGeometries(this.parts, false);
+  build(options: CullOptions = {}): THREE.BufferGeometry {
+    this.stripHiddenFaces(options);
+    const merged = mergeGeometries(
+      this.parts.map((part) => part.geo),
+      false
+    );
     if (!merged) throw new Error('Soldier geometry merge failed');
-    for (const p of this.parts) p.dispose();
+    for (const p of this.parts) p.geo.dispose();
     this.parts = [];
-    if (faceCamera) merged.rotateY(Math.PI);
+    if (options.faceCamera) merged.rotateY(Math.PI);
     merged.computeBoundingSphere();
     // Shared across every army / horde: disposeObject3D must leave it alone
     merged.userData.shared = true;
@@ -126,7 +251,7 @@ export function getTrooperGeometry(): TrooperGeometry {
     // Left arm: reaching across to the handguard
     .box(0.095, 0.105, 0.19, -0.1925, 0.285, -0.065, T_SUIT, -0.6)
     .box(0.085, 0.085, 0.245, -0.095, 0.225, -0.215, T_PLATE_LIGHT, 0, -0.841)
-    .build();
+    .build({ directional: true });
 
   const leg = new PartBuilder()
     .box(0.125, 0.19, 0.14, 0, -0.105, 0, T_SUIT)
@@ -146,7 +271,7 @@ export function getTrooperGeometry(): TrooperGeometry {
     .box(0.052, 0.065, 0.15, rx, ry, -0.32, 0x566376) // handguard
     .box(0.028, 0.028, 0.11, rx, ry + 0.006, -0.445, 0xaab7c8) // barrel
     .box(0.044, 0.044, 0.045, rx, ry + 0.006, -0.49, 0x1a1f28) // muzzle brake
-    .build();
+    .build({ directional: true });
 
   trooperCache = { body, leg, rifle };
   return trooperCache;
@@ -207,14 +332,14 @@ export function getRaiderGeometry(): RaiderGeometry {
     .box(0.25, 0.33, 0.03, -0.175, 0.21, -0.2, R_DARK)
     .box(0.2, 0.28, 0.03, -0.175, 0.21, -0.222, 0xc21d1d)
     .box(0.08, 0.08, 0.03, -0.175, 0.21, -0.245, R_BONE)
-    .build(true);
+    .build({ faceCamera: true, directional: true });
 
   const leg = new PartBuilder()
     .box(0.13, 0.19, 0.145, 0, -0.105, 0, 0x1e1517)
     .box(0.145, 0.07, 0.17, 0, -0.215, -0.01, R_CRIMSON)
     .box(0.14, 0.15, 0.155, 0, -0.31, 0, 0x7d1212)
     .box(0.15, 0.065, 0.22, 0, -0.39, -0.03, 0x120c0d)
-    .build(true);
+    .build({ faceCamera: true });
 
   raiderCache = { body, leg };
   return raiderCache;
@@ -246,8 +371,8 @@ export function createContactShadowMaterial(): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false });
 }
 
-export function createTrooperMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+export function createTrooperMaterial(): LitMaterial {
+  return lit({
     vertexColors: true,
     roughness: 0.5,
     metalness: 0.18,
@@ -257,8 +382,8 @@ export function createTrooperMaterial(): THREE.MeshStandardMaterial {
   });
 }
 
-export function createRifleMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+export function createRifleMaterial(): LitMaterial {
+  return lit({
     vertexColors: true,
     roughness: 0.4,
     metalness: 0.3,
@@ -267,14 +392,14 @@ export function createRifleMaterial(): THREE.MeshStandardMaterial {
   });
 }
 
-let raiderMatCache: { body: THREE.MeshStandardMaterial; shadow: THREE.MeshBasicMaterial } | null = null;
+let raiderMatCache: { body: LitMaterial; shadow: THREE.MeshBasicMaterial } | null = null;
 
 /** One material pair shared by every horde on the bridge. */
-export function getRaiderMaterials(): { body: THREE.MeshStandardMaterial; shadow: THREE.MeshBasicMaterial } {
+export function getRaiderMaterials(): { body: LitMaterial; shadow: THREE.MeshBasicMaterial } {
   if (raiderMatCache) return raiderMatCache;
   raiderMatCache = {
     body: shared(
-      new THREE.MeshStandardMaterial({
+      lit({
         vertexColors: true,
         roughness: 0.55,
         metalness: 0.15,

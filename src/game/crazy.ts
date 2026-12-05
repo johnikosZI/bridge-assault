@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { addContactShadow, lit, mergeStaticMeshes, type LitMaterial } from './perf';
 import { createBarrelHpSprite } from './textures';
 
 // ---------------------------------------------------------------------------
@@ -352,19 +354,20 @@ export class ShockwavePool {
 export interface KegVisual {
   root: THREE.Group;
   body: THREE.Group;
-  shellMat: THREE.MeshStandardMaterial;
+  shellMat: LitMaterial;
   coreMat: THREE.MeshBasicMaterial;
   hpSprite: { sprite: THREE.Sprite; update: (hp: number) => void };
 }
 
 let kegGeoCache: {
-  drum: THREE.BufferGeometry;
-  band: THREE.BufferGeometry;
-  cap: THREE.BufferGeometry;
+  /** Drum + cap, already stacked. */
+  shell: THREE.BufferGeometry;
+  /** Both hazard bands, already placed. */
+  bands: THREE.BufferGeometry;
   core: THREE.BufferGeometry;
   ring: THREE.BufferGeometry;
 } | null = null;
-let kegBandMat: THREE.MeshStandardMaterial | null = null;
+let kegBandMat: LitMaterial | null = null;
 let kegRingMat: THREE.MeshBasicMaterial | null = null;
 let kegSignMat: THREE.SpriteMaterial | null = null;
 
@@ -410,15 +413,21 @@ export function buildNukeKegModel(initialHp: number): KegVisual {
   if (!kegGeoCache) {
     const ring = new THREE.RingGeometry(1.25, 1.45, 30);
     ring.rotateX(-Math.PI / 2);
+    // Static parts are stacked and merged ONCE here, then shared by every keg on the bridge
+    const drum = new THREE.CylinderGeometry(0.68, 0.74, 1.5, 14).translate(0, 0.78, 0);
+    const cap = new THREE.CylinderGeometry(0.5, 0.66, 0.2, 14).translate(0, 1.62, 0);
+    const bandParts = [0.36, 1.2].map((by) =>
+      new THREE.TorusGeometry(0.73, 0.07, 6, 18).rotateX(Math.PI / 2).translate(0, by, 0)
+    );
     kegGeoCache = {
-      drum: sharedGeo(new THREE.CylinderGeometry(0.68, 0.74, 1.5, 14)),
-      band: sharedGeo(new THREE.TorusGeometry(0.73, 0.07, 6, 18)),
-      cap: sharedGeo(new THREE.CylinderGeometry(0.5, 0.66, 0.2, 14)),
+      shell: sharedGeo(mergeGeometries([drum, cap], false)),
+      bands: sharedGeo(mergeGeometries(bandParts, false)),
       core: sharedGeo(new THREE.CylinderGeometry(0.3, 0.3, 0.26, 10)),
       ring: sharedGeo(ring),
     };
+    for (const part of [drum, cap, ...bandParts]) part.dispose();
     kegBandMat = sharedMat(
-      new THREE.MeshStandardMaterial({ color: 0xffc81a, emissive: 0x7a4a00, emissiveIntensity: 0.6, roughness: 0.4 })
+      lit({ color: 0xffc81a, emissive: 0x7a4a00, emissiveIntensity: 0.6, roughness: 0.4 })
     );
     kegRingMat = sharedMat(
       new THREE.MeshBasicMaterial({
@@ -435,7 +444,7 @@ export function buildNukeKegModel(initialHp: number): KegVisual {
   const body = new THREE.Group();
   root.add(body);
 
-  const shellMat = new THREE.MeshStandardMaterial({
+  const shellMat = lit({
     color: 0xc2161a,
     emissive: 0xff2a0a,
     emissiveIntensity: 0.5,
@@ -444,19 +453,11 @@ export function buildNukeKegModel(initialHp: number): KegVisual {
   });
   const coreMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
 
-  const drum = new THREE.Mesh(geo.drum, shellMat);
-  drum.position.y = 0.78;
-  drum.castShadow = true;
-  body.add(drum);
-  for (const by of [0.36, 1.2]) {
-    const band = new THREE.Mesh(geo.band, kegBandMat!);
-    band.rotation.x = Math.PI / 2;
-    band.position.y = by;
-    body.add(band);
-  }
-  const cap = new THREE.Mesh(geo.cap, shellMat);
-  cap.position.y = 1.62;
-  body.add(cap);
+  const shell = new THREE.Mesh(geo.shell, shellMat);
+  shell.castShadow = true;
+  body.add(shell);
+  body.add(new THREE.Mesh(geo.bands, kegBandMat!));
+  addContactShadow(body, 1.15, 1.15);
   const core = new THREE.Mesh(geo.core, coreMat);
   core.position.y = 1.78;
   body.add(core);
@@ -487,7 +488,7 @@ export interface TurretVisual {
   coil: THREE.Group;
   orb: THREE.Mesh;
   glowMat: THREE.MeshBasicMaterial;
-  ringMat: THREE.MeshStandardMaterial;
+  ringMat: LitMaterial;
   hpSprite: { sprite: THREE.Sprite; update: (hp: number) => void };
   /** World-space height of the discharge orb (lightning origin). */
   orbY: number;
@@ -495,32 +496,44 @@ export interface TurretVisual {
 }
 
 let turretGeoCache: {
-  base: THREE.BufferGeometry;
-  pylon: THREE.BufferGeometry;
-  rings: THREE.BufferGeometry[];
+  /** Base + pylon + 4 fins, already assembled. */
+  stand: THREE.BufferGeometry;
+  /** The three coil rings, already stacked (local to the spinning coil group). */
+  coil: THREE.BufferGeometry;
   orb: THREE.BufferGeometry;
-  fin: THREE.BufferGeometry;
 } | null = null;
-let turretBaseMat: THREE.MeshStandardMaterial | null = null;
+let turretBaseMat: LitMaterial | null = null;
 
 const TURRET_RED = 0xff2f2a;
 const TURRET_BLUE = 0x39d4ff;
 
 export function buildTeslaTurretModel(initialHp: number): TurretVisual {
   if (!turretGeoCache) {
+    // 6 stand parts and 3 coil rings are assembled ONCE here and shared by every turret
+    const standParts: THREE.BufferGeometry[] = [
+      new THREE.CylinderGeometry(0.62, 0.78, 0.5, 8).translate(0, 0.25, 0),
+      new THREE.CylinderGeometry(0.16, 0.26, 2.3, 8).translate(0, 1.6, 0),
+    ];
+    for (let i = 0; i < 4; i++) {
+      standParts.push(
+        new THREE.BoxGeometry(0.1, 0.9, 0.5).translate(0, 0.85, 0.42).rotateY((i / 4) * Math.PI * 2)
+      );
+    }
+    const coilParts = [0.58, 0.46, 0.34].map((r, i) =>
+      new THREE.TorusGeometry(r, 0.075, 6, 18).rotateX(Math.PI / 2).translate(0, 0.3 + i * 0.42, 0)
+    );
     turretGeoCache = {
-      base: sharedGeo(new THREE.CylinderGeometry(0.62, 0.78, 0.5, 8)),
-      pylon: sharedGeo(new THREE.CylinderGeometry(0.16, 0.26, 2.3, 8)),
-      rings: [0.58, 0.46, 0.34].map((r) => sharedGeo(new THREE.TorusGeometry(r, 0.075, 6, 18))),
+      stand: sharedGeo(mergeGeometries(standParts, false)),
+      coil: sharedGeo(mergeGeometries(coilParts, false)),
       orb: sharedGeo(new THREE.SphereGeometry(0.34, 12, 10)),
-      fin: sharedGeo(new THREE.BoxGeometry(0.1, 0.9, 0.5)),
     };
-    turretBaseMat = sharedMat(new THREE.MeshStandardMaterial({ color: 0x232a36, roughness: 0.45, metalness: 0.7 }));
+    for (const part of [...standParts, ...coilParts]) part.dispose();
+    turretBaseMat = sharedMat(lit({ color: 0x232a36, roughness: 0.45, metalness: 0.7 }));
   }
   const geo = turretGeoCache;
   const root = new THREE.Group();
 
-  const ringMat = new THREE.MeshStandardMaterial({
+  const ringMat = lit({
     color: 0xd8dde6,
     emissive: TURRET_RED,
     emissiveIntensity: 0.9,
@@ -529,31 +542,15 @@ export function buildTeslaTurretModel(initialHp: number): TurretVisual {
   });
   const glowMat = new THREE.MeshBasicMaterial({ color: TURRET_RED, toneMapped: false });
 
-  const base = new THREE.Mesh(geo.base, turretBaseMat!);
-  base.position.y = 0.25;
-  base.castShadow = true;
-  root.add(base);
-  const pylon = new THREE.Mesh(geo.pylon, turretBaseMat!);
-  pylon.position.y = 1.6;
-  pylon.castShadow = true;
-  root.add(pylon);
-  for (let i = 0; i < 4; i++) {
-    const fin = new THREE.Mesh(geo.fin, turretBaseMat!);
-    fin.rotation.y = (i / 4) * Math.PI * 2;
-    fin.position.y = 0.85;
-    fin.translateZ(0.42);
-    root.add(fin);
-  }
+  const stand = new THREE.Mesh(geo.stand, turretBaseMat!);
+  stand.castShadow = true;
+  root.add(stand);
+  addContactShadow(root, 1.05, 1.05);
 
   const coil = new THREE.Group();
   coil.position.y = 1.5;
   root.add(coil);
-  geo.rings.forEach((g, i) => {
-    const ring = new THREE.Mesh(g, ringMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.3 + i * 0.42;
-    coil.add(ring);
-  });
+  coil.add(new THREE.Mesh(geo.coil, ringMat));
 
   const orbY = 3.15;
   const orb = new THREE.Mesh(geo.orb, glowMat);
@@ -599,15 +596,15 @@ export interface MechVisual {
 export function buildWarMechModel(): MechVisual {
   const root = new THREE.Group();
 
-  const armorMat = new THREE.MeshStandardMaterial({
+  const armorMat = lit({
     color: 0x2f6fc4,
     emissive: 0x0d2a55,
     emissiveIntensity: 0.55,
     roughness: 0.35,
     metalness: 0.55,
   });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x18202e, roughness: 0.55, metalness: 0.6 });
-  const goldMat = new THREE.MeshStandardMaterial({
+  const darkMat = lit({ color: 0x18202e, roughness: 0.55, metalness: 0.6 });
+  const goldMat = lit({
     color: 0xffcf40,
     emissive: 0x7a5200,
     emissiveIntensity: 0.6,
@@ -782,6 +779,10 @@ export function buildWarMechModel(): MechVisual {
     torso.add(flame);
     thrusters.push(flame);
   }
+
+  // 43 boxes -> one mesh per material inside each rigid part (legs, torso, pods, arms)
+  for (const part of [leftLeg, rightLeg, torso, cannonArm, shieldArm]) mergeStaticMeshes(part);
+  for (const pod of pods) mergeStaticMeshes(pod, { transparent: true });
 
   return {
     root,

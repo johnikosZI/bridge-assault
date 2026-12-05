@@ -46,6 +46,16 @@ const SFX_FILES: Record<SfxKey, string> = {
   defeat: `${BASE}sfx/defeat.mp3`,
 };
 
+/**
+ * Polyphony cap. A multi-kill used to start a fresh voice for every shot, hit, zap and blast on top of
+ * the ones still ringing: 30-40 WebAudio sources mixing at once on a phone, each one two or three
+ * nodes built on the main thread mid-frame. Routine sounds (gunfire, metal hits, zaps, small blasts)
+ * stop stacking at the soft cap, where one more is inaudible anyway; set-piece sounds may use the
+ * rest of the headroom up to the hard cap.
+ */
+const VOICE_SOFT_CAP = 10;
+const VOICE_HARD_CAP = 20;
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private compressor: DynamicsCompressorNode | null = null;
@@ -70,6 +80,8 @@ class SoundEngine {
   private lastBreachAt = -10;
   private lastBreachImpactAt = -10;
   private noiseBuffer: AudioBuffer | null = null;
+  /** AudioContext end times of the voices currently sounding (pruned in place, never reallocated). */
+  private voiceEnds: number[] = [];
 
   setMuted(muted: boolean): void {
     this.muted = muted;
@@ -208,13 +220,32 @@ class SoundEngine {
     return { ctx: this.ctx, out: this.compressor };
   }
 
-  private playSample(key: SfxKey, volume = 0.7, playbackRate = 1.0): boolean {
+  /**
+   * Reserves a voice lasting `duration` seconds from `startAt`. Returns false when the mix is already
+   * full (`routine` sounds give up at the soft cap). Time-based, so no `onended` callbacks to miss.
+   */
+  private claimVoice(now: number, startAt: number, duration: number, routine: boolean): boolean {
+    const ends = this.voiceEnds;
+    let live = 0;
+    for (let i = 0; i < ends.length; i++) {
+      if (ends[i] > now) ends[live++] = ends[i];
+    }
+    ends.length = live;
+    if (live >= (routine ? VOICE_SOFT_CAP : VOICE_HARD_CAP)) return false;
+    ends.push(startAt + duration);
+    return true;
+  }
+
+  /** Returns true when the sound is handled (played, or deliberately dropped by the polyphony cap). */
+  private playSample(key: SfxKey, volume = 0.7, playbackRate = 1.0, routine = false): boolean {
     const audio = this.ready();
     if (!audio) return false;
     const buf = this.buffers.get(key);
     if (!buf) return false;
 
     const { ctx, out } = audio;
+    const now = ctx.currentTime;
+    if (!this.claimVoice(now, now, buf.duration / playbackRate, routine)) return true;
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
     src.buffer = buf;
@@ -237,18 +268,19 @@ class SoundEngine {
 
     if (kind === 'sniper') {
       const rate = 0.96 + Math.random() * 0.08;
-      if (this.playSample('shot_sniper', 0.52, rate)) return;
+      if (this.playSample('shot_sniper', 0.52, rate, true)) return;
     } else if (kind === 'heavy') {
       const rate = 0.95 + Math.random() * 0.12;
-      if (this.playSample('shot_heavy', 0.42, rate)) return;
+      if (this.playSample('shot_heavy', 0.42, rate, true)) return;
     } else {
       const key: SfxKey = Math.random() > 0.5 ? 'shot_1' : 'shot_2';
       const rate = 0.94 + Math.random() * 0.14;
-      if (this.playSample(key, 0.24, rate)) return;
+      if (this.playSample(key, 0.24, rate, true)) return;
     }
 
     // Fallback synth while samples finish decoding
     const { ctx, out } = audio;
+    if (!this.claimVoice(now, now, 0.06, true)) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = kind === 'normal' ? 'triangle' : 'sawtooth';
@@ -269,7 +301,7 @@ class SoundEngine {
     if (now - this.lastLaserAt < 0.14) return;
     this.lastLaserAt = now;
 
-    this.playSample('laser_pulse', 0.34, 0.95 + Math.random() * 0.12);
+    this.playSample('laser_pulse', 0.34, 0.95 + Math.random() * 0.12, true);
   }
 
   playAirstrikeRoar(): void {
@@ -294,7 +326,7 @@ class SoundEngine {
       this.playSample('gate_big', 0.65, 1.0);
     } else {
       const pitch = 0.96 * Math.pow(1.04, this.gateStreak);
-      this.playSample('gate_pos', 0.44, pitch);
+      this.playSample('gate_pos', 0.44, pitch, true);
     }
   }
 
@@ -310,7 +342,7 @@ class SoundEngine {
     this.lastHitAt = now;
 
     const key: SfxKey = Math.random() > 0.5 ? 'metal_1' : 'metal_2';
-    this.playSample(key, 0.22, 0.92 + Math.random() * 0.2);
+    this.playSample(key, 0.22, 0.92 + Math.random() * 0.2, true);
   }
 
   playMaceSlam(): void {
@@ -327,7 +359,7 @@ class SoundEngine {
     if (big) {
       this.playSample('explosion_big', 0.82, 0.95 + Math.random() * 0.1);
     } else {
-      this.playSample('explosion_small', 0.54, 0.92 + Math.random() * 0.16);
+      this.playSample('explosion_small', 0.54, 0.92 + Math.random() * 0.16, true);
     }
   }
 
@@ -359,6 +391,7 @@ class SoundEngine {
   ): void {
     const { ctx, out } = audio;
     const t0 = ctx.currentTime + delay;
+    if (!this.claimVoice(ctx.currentTime, t0, duration + 0.03, false)) return;
     const src = ctx.createBufferSource();
     src.buffer = this.getNoise(ctx);
     src.loop = true;
@@ -390,6 +423,7 @@ class SoundEngine {
   ): void {
     const { ctx, out } = audio;
     const t0 = ctx.currentTime + delay;
+    if (!this.claimVoice(ctx.currentTime, t0, duration + 0.03, false)) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
@@ -410,6 +444,8 @@ class SoundEngine {
     if (!audio) return;
     const now = audio.ctx.currentTime;
     if (!big && now - this.lastZapAt < 0.085) return;
+    // Routine crackle: skip it when the mix is already busy (it is two voices on its own)
+    if (!big && this.voiceEnds.length >= VOICE_SOFT_CAP) return;
     this.lastZapAt = now;
     const v = big ? 0.2 : 0.11;
     this.noiseBurst(audio, 'bandpass', 5200 + Math.random() * 1800, 1500, big ? 0.2 : 0.1, v, 2.2);

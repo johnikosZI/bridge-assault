@@ -81,30 +81,20 @@ body {
   z-index: 12;
 }
 
+/* Pooled combat text: 10 nodes built once, each popup is a transform + opacity animation driven from
+   main.ts (Web Animations). Never positioned with left/top, so showing one costs no layout. */
 .float-popup {
   position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
   font-weight: 900;
   font-size: 20px;
   letter-spacing: 0.02em;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92), 0 0 2px #000;
-  transform: translate(-50%, -50%);
-  animation: floatUp 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   white-space: nowrap;
-}
-
-@keyframes floatUp {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -20%) scale(0.72);
-  }
-  20% {
-    opacity: 1;
-    transform: translate(-50%, -60%) scale(1.12);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -180%) scale(0.95);
-  }
+  will-change: transform, opacity;
+  contain: layout style;
 }
 
 .hidden {
@@ -1764,21 +1754,6 @@ body {
   pointer-events: none;
 }
 
-.coach-card.pop {
-  animation: coachIn 0.3s cubic-bezier(0.22, 1.2, 0.36, 1);
-}
-
-@keyframes coachIn {
-  0% {
-    opacity: 0;
-    transform: translateY(10px) scale(0.95);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 .coach-step {
   font-size: 9px;
   font-weight: 900;
@@ -1855,7 +1830,6 @@ body {
   .fever-vignette,
   .combo-hud.fever,
   .ult-btn.ready,
-  .coach-card.pop,
   .ult-btn.coach-spot::before,
   .ult-btn.coach-spot::after {
     animation: none;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sound } from './audio';
+import { albedoScale, QUALITY, type LitMaterial } from './perf';
 import {
   buildIonBeamModel,
   buildMeteorModel,
@@ -359,9 +360,13 @@ interface CarpetBomb {
   damage: number;
 }
 
-const MAX_VISIBLE_SOLDIERS = 150;
+/** Troopers drawn at once (the squad counter always shows the real head-count). */
+const MAX_VISIBLE_SOLDIERS = QUALITY.maxSoldiers;
+/** Slot spacing for a full 150-trooper block; smaller visible caps spread out to cover the same ground. */
+const FORMATION_SPREAD = Math.sqrt(150 / MAX_VISIBLE_SOLDIERS);
+/** Gameplay pool (a full pool drops shots = real damage), so it is the same size on every device. */
 const MAX_PROJECTILES = 320;
-const MAX_PARTICLES = 440;
+const MAX_PARTICLES = QUALITY.maxParticles;
 /** Enemies only start marching once they are this close, so handcrafted placements stay accurate. */
 const ACTIVATION_Z = -62;
 /** Campaign entities stream in this far ahead of the squad. */
@@ -374,16 +379,15 @@ const SPAWN_AHEAD = 150;
  */
 const DRAW_DISTANCE = 100;
 /** Raiders drawn per horde, and how many retired horde visuals are kept for reuse. */
-const HORDE_VIS_CAP = 50;
+const HORDE_VIS_CAP = QUALITY.hordeVisCap;
+/** Raiders a horde shows on the full-detail profile: lower caps space out to fill the same footprint. */
+const HORDE_FULL_VIS = 50;
 const HORDE_POOL_MAX = 8;
 /**
- * Adaptive resolution: if a phone cannot hold ~50 fps the canvas steps down from 2x to no less than
- * 1.5x device pixels (0.25 per step). It never steps back up mid-session, so there is no oscillation.
+ * Adaptive resolution: if a device cannot hold ~50 fps the canvas steps down through
+ * QUALITY.pixelRatioSteps (desktop 2x -> 1.75x -> 1.5x, phones 1.35x -> 1.15x -> 1.0x device pixels).
+ * It never steps back up mid-session, so there is no oscillation.
  */
-const MIN_PIXEL_RATIO = 1.5;
-/** Phones already start at 1.5x, so their safety net reaches one notch lower. */
-const MIN_PIXEL_RATIO_COARSE = 1.25;
-const PIXEL_RATIO_STEP = 0.25;
 const SLOW_FRAME_SECONDS = 1 / 50;
 const PERF_WINDOW_FRAMES = 90;
 /** Boot Camp: the squad can never drop below this, and the meter waits for the final lesson. */
@@ -469,6 +473,11 @@ const ARMOR_BASE_GLOW = new THREE.Color(0x1d3f66);
 const ARMOR_TITAN_TINT = new THREE.Color().setRGB(1.95, 1.5, 0.5);
 const ARMOR_TITAN_GLOW = new THREE.Color(0xc27a00);
 
+/** Swept hit test so fast rounds never tunnel through a target between frames. */
+function sweptCross(z: number, prevZ: number, targetZ: number, radius: number): boolean {
+  return z <= targetZ + radius && prevZ >= targetZ - radius;
+}
+
 export class BridgeGameEngine {
   private container: HTMLElement;
   private onHud: (snapshot: HudSnapshot) => void;
@@ -505,8 +514,8 @@ export class BridgeGameEngine {
   private soldierLegs!: THREE.InstancedMesh;
   private soldierRifles!: THREE.InstancedMesh;
   private soldierShadows!: THREE.InstancedMesh;
-  private armorMat!: THREE.MeshStandardMaterial;
-  private rifleMat!: THREE.MeshStandardMaterial;
+  private armorMat!: LitMaterial;
+  private rifleMat!: LitMaterial;
   private soldierOffsets: FormationSlot[] = [];
   /** 0 = standing firing line, 1 = full running stride (eases in/out when the bridge stops scrolling). */
   private strideBlend = 0;
@@ -540,10 +549,13 @@ export class BridgeGameEngine {
   private projCursor = 0;
   private particleCursor = 0;
   private hordePool: HordeVisualSet[] = [];
+  /** Never-drawn stand-ins that keep every compiled shader program alive (see warmUpShaders). */
+  private shaderKeepers: THREE.Object3D[] = [];
+  private warmedBiomes = new Set<BiomeId>();
 
   // Adaptive resolution governor
   private pixelRatio = 1;
-  private minPixelRatio = MIN_PIXEL_RATIO;
+  private pixelRatioStep = 0;
   private perfFrames = 0;
   private perfTime = 0;
   private perfSlowWindows = 0;
@@ -551,6 +563,7 @@ export class BridgeGameEngine {
   private dummy = new THREE.Object3D();
   private tmpColor = new THREE.Color();
   private tmpVec = new THREE.Vector3();
+  private aimScratch = { x: 0, z: 0 };
 
   // Active stage entities
   private stage: StageDefinition = STAGES[0];
@@ -721,15 +734,18 @@ export class BridgeGameEngine {
     this.onPopup = onPopup;
     this.onFx = onFx;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    // Phones and tablets (coarse pointer) start at 1.5x device pixels and a 512px shadow map: on a
-    // 3x iPhone screen that is 44% fewer pixels to shade than 2x, from the very first frame
-    const coarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, coarsePointer ? 1.5 : 2);
-    this.minPixelRatio = coarsePointer ? MIN_PIXEL_RATIO_COARSE : MIN_PIXEL_RATIO;
+    // Phones (see QUALITY in perf.ts): no MSAA, no shadow-map pass, 1.35x device pixels. On a 3x iPhone
+    // that is ~55% fewer pixels than 2x and no 4-sample resolve, from the very first frame.
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: QUALITY.antialias,
+      powerPreference: 'high-performance',
+      // Nothing reads the stencil buffer: skipping it trims per-pixel memory traffic
+      stencil: false,
+    });
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, QUALITY.pixelRatioSteps[0]);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(container.clientWidth || 393, container.clientHeight || 852);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = QUALITY.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
@@ -750,10 +766,9 @@ export class BridgeGameEngine {
 
     this.sun = new THREE.DirectionalLight(0xffe9c2, 1.55);
     this.sun.position.set(14, 28, 16);
-    this.sun.castShadow = true;
-    const shadowMapSize = coarsePointer ? 512 : 1024;
-    this.sun.shadow.mapSize.width = shadowMapSize;
-    this.sun.shadow.mapSize.height = shadowMapSize;
+    this.sun.castShadow = QUALITY.shadows;
+    this.sun.shadow.mapSize.width = QUALITY.shadowMapSize;
+    this.sun.shadow.mapSize.height = QUALITY.shadowMapSize;
     this.sun.shadow.camera.near = 4;
     this.sun.shadow.camera.far = 90;
     this.sun.shadow.camera.left = -22;
@@ -827,6 +842,7 @@ export class BridgeGameEngine {
 
     this.loadStage(this.save.selectedStage, false);
     this.refreshCameraTargets(true);
+    this.warmUpShaders();
 
     this.bindInputs();
     window.addEventListener('resize', this.handleResize);
@@ -841,7 +857,7 @@ export class BridgeGameEngine {
 
   private initPlayerSquad(): void {
     // Staggered ranks, wider than deep, so 150 troopers still stand in front of the defense line
-    this.soldierOffsets = buildFormationSlots(MAX_VISIBLE_SOLDIERS, 0.46, 0.35, 1.12);
+    this.soldierOffsets = buildFormationSlots(MAX_VISIBLE_SOLDIERS, 0.46 * FORMATION_SPREAD, 0.35 * FORMATION_SPREAD, 1.12);
 
     const geo = getTrooperGeometry();
     const make = (g: THREE.BufferGeometry, m: THREE.Material, count: number) => {
@@ -1048,7 +1064,46 @@ export class BridgeGameEngine {
     this.targetX = THREE.MathUtils.clamp(this.targetX, -this.layout.clampX, this.layout.clampX);
     this.playerX = THREE.MathUtils.clamp(this.playerX, -this.layout.clampX, this.layout.clampX);
     this.refreshCameraTargets(false);
+    this.warmUpBiome(biome);
     return true;
+  }
+
+  /**
+   * Compiles every shader the game can show while the title screen is still up.
+   *
+   * WebGL compiles a shader program the first time something using it is drawn, and on a phone that
+   * stalls the frame: the first knight, the first keg blast, the first Titanfall each cost a visible
+   * hitch right when the screen got busy. One of everything is built here, compiled up front and then
+   * kept (never drawn, never freed) so those programs also survive the moments when the last enemy of
+   * a kind dies and its materials are disposed.
+   */
+  private warmUpShaders(): void {
+    const warm = new THREE.Group();
+    const archetypes: EnemyArchetype[] = ['knight', 'shieldbearer', 'charger', 'bombardier', 'sawblade'];
+    for (const archetype of archetypes) warm.add(buildEnemyModel(archetype, 1).root);
+    warm.add(buildEnemyModel('knight', 1, 1.5, { isBoss: true, biome: this.env.biome }).root);
+    warm.add(buildBarrelBarricade(1, 'helicopter').root);
+    warm.add(buildGateModel('add', 1, 3.9, true).root, buildGateModel('add', 5, 3.9, false, true, true).root);
+    warm.add(buildNukeKegModel(1).root, buildTeslaTurretModel(1).root);
+    warm.add(buildMortarHazardModel(false).root, buildMortarHazardModel(true).root);
+
+    const horde = this.acquireHordeVisual();
+    warm.add(horde.root);
+    // Everything already in the scene (squad, vehicles, mech, FX pools), then the stand-ins
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.compile(warm, this.camera, this.scene);
+    warm.remove(horde.root);
+    this.hordePool.push(horde);
+    this.shaderKeepers.push(warm);
+  }
+
+  /** Same idea for the per-biome lane blocker, whose materials only exist once a biome is loaded. */
+  private warmUpBiome(biome: BiomeId): void {
+    if (this.warmedBiomes.has(biome)) return;
+    this.warmedBiomes.add(biome);
+    const blocker = buildObstacleModel(biome, 3.5).root;
+    this.renderer.compile(blocker, this.camera, this.scene);
+    this.shaderKeepers.push(blocker);
   }
 
   private unlockSignature(): string {
@@ -1543,7 +1598,9 @@ export class BridgeGameEngine {
 
     // Tighter ranks on 3-lane bridges so a horde never spills into the neighbouring lane
     const three = laneCount === 3;
-    const offsets = buildFormationSlots(visCount, three ? 0.47 : 0.52, three ? 0.38 : 0.42, 1.2);
+    // A big pack drawn with fewer raiders spreads them out so it still covers the same stretch of deck
+    const spread = Math.sqrt(Math.min(count, HORDE_FULL_VIS) / visCount);
+    const offsets = buildFormationSlots(visCount, (three ? 0.47 : 0.52) * spread, (three ? 0.38 : 0.42) * spread, 1.2);
     this.dummy.rotation.set(0, 0, 0);
     this.dummy.scale.setScalar(1.08);
     for (let i = 0; i < visCount; i++) {
@@ -1990,9 +2047,9 @@ export class BridgeGameEngine {
   }
 
   /**
-   * Safety net for weaker phones: two consecutive ~1.5s windows averaging under 50 fps step the canvas
-   * resolution down a notch (2x -> 1.75x -> 1.5x device pixels). Fill rate is the one cost that scales
-   * with every pixel on screen, so this buys back the most GPU time for the least visible change.
+   * Safety net for weaker devices: two consecutive ~1.5s windows averaging under 50 fps step the canvas
+   * resolution down a notch (see QUALITY.pixelRatioSteps). Fill rate is the one cost that scales with
+   * every pixel on screen, so this buys back the most GPU time for the least visible change.
    */
   private updateResolutionGovernor(rawDt: number): void {
     // Only judge real gameplay frames, and ignore tab switches / lock-screen stalls
@@ -2005,10 +2062,15 @@ export class BridgeGameEngine {
     this.perfFrames = 0;
     this.perfTime = 0;
     this.perfSlowWindows = average > SLOW_FRAME_SECONDS ? this.perfSlowWindows + 1 : 0;
-    if (this.perfSlowWindows < 2 || this.pixelRatio <= this.minPixelRatio) return;
+    const steps = QUALITY.pixelRatioSteps;
+    if (this.perfSlowWindows < 2 || this.pixelRatioStep >= steps.length - 1) return;
 
     this.perfSlowWindows = 0;
-    this.pixelRatio = Math.max(this.minPixelRatio, this.pixelRatio - PIXEL_RATIO_STEP);
+    this.pixelRatioStep += 1;
+    // Never above what the screen can show (a 1x laptop panel gains nothing from the upper steps)
+    const next = Math.min(window.devicePixelRatio || 1, steps[this.pixelRatioStep]);
+    if (next >= this.pixelRatio) return;
+    this.pixelRatio = next;
     this.renderer.setPixelRatio(this.pixelRatio);
   }
 
@@ -2609,25 +2671,43 @@ export class BridgeGameEngine {
     }
   }
 
+  /**
+   * Closest worthwhile target for a support weapon. Returns a shared scratch object (valid until the
+   * next call): the chopper, tank, drones and mech all ask several times a second and used to allocate
+   * a result plus one candidate object per improvement every time.
+   */
   private findPriorityTarget(fromX: number, xWeight: number): { x: number; z: number } | null {
-    let best: { x: number; z: number; score: number } | null = null;
+    const aim = this.aimScratch;
+    let bestScore = Infinity;
 
     for (const k of this.knights) {
       if (k.dead || k.z < -58 || k.z > 2) continue;
       const score = -k.z + Math.abs(k.x - fromX) * xWeight;
-      if (!best || score < best.score) best = { x: k.x, z: k.z, score };
+      if (score < bestScore) {
+        bestScore = score;
+        aim.x = k.x;
+        aim.z = k.z;
+      }
     }
     for (const b of this.barrels) {
       if (b.broken || b.z < -56 || b.z > 2) continue;
       const score = -b.z + Math.abs(b.x - fromX) * (xWeight + 0.1);
-      if (!best || score < best.score) best = { x: b.x, z: b.z, score };
+      if (score < bestScore) {
+        bestScore = score;
+        aim.x = b.x;
+        aim.z = b.z;
+      }
     }
     for (const h of this.hordes) {
       if (h.dead || h.z < -55 || h.z > 2) continue;
       const score = -h.z + Math.abs(h.x - fromX) * (xWeight + 0.1);
-      if (!best || score < best.score) best = { x: h.x, z: h.z, score };
+      if (score < bestScore) {
+        bestScore = score;
+        aim.x = h.x;
+        aim.z = h.z;
+      }
     }
-    return best ? { x: best.x, z: best.z } : null;
+    return bestScore === Infinity ? null : aim;
   }
 
   // -------------------------------------------------------------------------
@@ -3755,8 +3835,6 @@ export class BridgeGameEngine {
     const source: DamageSource =
       piercing || p.kind === 'plasma' ? 'pierce' : explosive ? 'explosive' : 'bullet';
     const laneHalf = this.layout.laneCount === 3 ? 1.9 : 2.1;
-    // Swept test so fast rounds never tunnel through a target between frames
-    const crosses = (tz: number, r: number) => p.z <= tz + r && prevZ >= tz - r;
 
     // Shoot-to-roll `?` gates: each round that crosses the card banks its damage toward the next roll
     // and flies on, so a `?` gate never shields the enemies behind it
@@ -3771,7 +3849,7 @@ export class BridgeGameEngine {
     // 0. Lane blockers soak up standard fire (railgun rounds pass straight through)
     if (!piercing) {
       for (const o of this.obstacles) {
-        if (o.hit || !crosses(o.z, 0.8) || Math.abs(p.x - o.x) > o.width / 2) continue;
+        if (o.hit || !sweptCross(p.z, prevZ, o.z, 0.8) || Math.abs(p.x - o.x) > o.width / 2) continue;
         this.spawnBurst(p.x, 1.1, o.z + 0.8, 0xffb300, 2, 3.5);
         if (explosive) this.applyAoeExplosion(p.x, o.z + 0.8, p.damage * 0.55, p.aoeRadius);
         return true;
@@ -3781,7 +3859,7 @@ export class BridgeGameEngine {
     // 0b. Nuke kegs & hostile Tesla turrets
     for (const kg of this.kegs) {
       if (kg.exploded || kg.fuse >= 0) continue;
-      if (!crosses(kg.z, 0.8) || Math.abs(p.x - kg.x) > 1.15) continue;
+      if (!sweptCross(p.z, prevZ, kg.z, 0.8) || Math.abs(p.x - kg.x) > 1.15) continue;
       if (piercing) {
         if (p.pierced.includes(kg)) continue;
         p.pierced.push(kg);
@@ -3795,7 +3873,7 @@ export class BridgeGameEngine {
     for (const t of this.turrets) {
       if (t.captured || t.gone) continue;
       // Generous hit box: fire from the outer lane clips it, hugging the curb hits with every round
-      if (!crosses(t.z, 0.7) || Math.abs(p.x - t.x) > (this.layout.laneCount === 3 ? 1.95 : 1.8)) continue;
+      if (!sweptCross(p.z, prevZ, t.z, 0.7) || Math.abs(p.x - t.x) > (this.layout.laneCount === 3 ? 1.95 : 1.8)) continue;
       if (piercing) {
         if (p.pierced.includes(t)) continue;
         p.pierced.push(t);
@@ -3813,7 +3891,7 @@ export class BridgeGameEngine {
       if (k.dead) continue;
       const radius =
         (k.archetype === 'bombardier' || k.archetype === 'necromancer' ? 1.15 : 1.45) * k.scale;
-      if (!crosses(k.z, radius) || Math.abs(p.x - k.x) > radius + 0.35) continue;
+      if (!sweptCross(p.z, prevZ, k.z, radius) || Math.abs(p.x - k.x) > radius + 0.35) continue;
       if (piercing) {
         if (p.pierced.includes(k)) continue;
         p.pierced.push(k);
@@ -3830,7 +3908,7 @@ export class BridgeGameEngine {
     // 2. Barrel Barricades
     for (const b of this.barrels) {
       if (b.broken) continue;
-      if (!crosses(b.z, 1.0) || Math.abs(p.x - b.x) > laneHalf) continue;
+      if (!sweptCross(p.z, prevZ, b.z, 1.0) || Math.abs(p.x - b.x) > laneHalf) continue;
       if (piercing) {
         if (p.pierced.includes(b)) continue;
         p.pierced.push(b);
@@ -3846,7 +3924,7 @@ export class BridgeGameEngine {
     // 3. Red Infantry Hordes
     for (const h of this.hordes) {
       if (h.dead) continue;
-      if (!crosses(h.z, 1.7) || Math.abs(p.x - h.x) > laneHalf) continue;
+      if (!sweptCross(p.z, prevZ, h.z, 1.7) || Math.abs(p.x - h.x) > laneHalf) continue;
       if (piercing) {
         if (p.pierced.includes(h)) continue;
         p.pierced.push(h);
@@ -3863,7 +3941,7 @@ export class BridgeGameEngine {
     if (!piercing) {
       for (const g of this.gates) {
         if (g.triggered || !g.shootable) continue;
-        if (!crosses(g.z, 0.6) || Math.abs(p.x - g.x) > g.width * 0.5) continue;
+        if (!sweptCross(p.z, prevZ, g.z, 0.6) || Math.abs(p.x - g.x) > g.width * 0.5) continue;
         this.chargeGate(g, p.damage, p.x);
         return true;
       }
@@ -3903,7 +3981,7 @@ export class BridgeGameEngine {
       const gold = k.coinReward + this.comboGold(k.coinReward);
       this.kills += k.isBoss ? 25 : 5;
       this.runCoins += gold;
-      const bodyColor = (k.visual.flashMaterials[0]?.color.getHex() ?? 0xd91e18) as number;
+      const bodyColor = k.visual.bodyColor;
       this.spawnBurst(k.x, 1.8, k.z, bodyColor, 26, 9.5);
       this.spawnBurst(k.x, 2.1, k.z, 0xffd242, 20, 8.5);
 
@@ -5408,8 +5486,9 @@ export class BridgeGameEngine {
     // TITAN SQUAD: troopers swell into 1.6x golden juggernauts (fewer are drawn so they never overlap)
     this.titanBlend += ((this.titanTime > 0 ? 1 : 0) - this.titanBlend) * Math.min(1, dt * 7);
     const tb = this.titanBlend < 0.002 ? 0 : this.titanBlend;
-    const size = 1 + TITAN_SCALE * tb;
-    const spread = 1 + 0.42 * tb;
+    const size = (1 + TITAN_SCALE * tb) * (1 + (QUALITY.trooperScale - 1) * (1 - tb));
+    // Titans stand on the first 64 slots; wider-spaced (mobile) slots need less extra room for them
+    const spread = 1 + (1.42 / FORMATION_SPREAD - 1) * tb;
     const cap = tb > 0.04 ? 64 : MAX_VISIBLE_SOLDIERS;
     this.squadCounter.sprite.position.y = 2.0 + 1.25 * tb;
 
@@ -5462,7 +5541,7 @@ export class BridgeGameEngine {
 
     // Titan armor burns gold
     const glowPulse = tb * (0.82 + 0.18 * Math.sin(this.animTime * 9));
-    this.armorMat.color.setRGB(1, 1, 1).lerp(ARMOR_TITAN_TINT, glowPulse);
+    this.armorMat.color.setRGB(1, 1, 1).lerp(ARMOR_TITAN_TINT, glowPulse).multiplyScalar(albedoScale(this.armorMat));
     this.armorMat.emissive.copy(ARMOR_BASE_GLOW).lerp(ARMOR_TITAN_GLOW, tb);
     this.armorMat.emissiveIntensity = 0.5 + 0.65 * tb;
 
@@ -5481,21 +5560,23 @@ export class BridgeGameEngine {
     const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 7);
     if (this.hasSniper) {
       const gold = this.hasMinigun ? 0.35 + 0.45 * pulse : 0.12 + 0.38 * pulse;
-      m.color.setRGB(2.0, 1.25, 2.3).lerp(RIFLE_GOLD_TINT, gold);
+      m.color.setRGB(2.0, 1.25, 2.3).lerp(RIFLE_GOLD_TINT, gold).multiplyScalar(albedoScale(m));
       m.emissive.setHex(0x8f4dff).lerp(RIFLE_GOLD_GLOW, gold);
       m.emissiveIntensity = 0.85 + 0.35 * pulse;
     } else if (this.hasMinigun || this.feverTime > 0 || this.titanTime > 0) {
-      m.color.copy(RIFLE_GOLD_TINT);
+      m.color.copy(RIFLE_GOLD_TINT).multiplyScalar(albedoScale(m));
       m.emissive.copy(RIFLE_GOLD_GLOW);
       m.emissiveIntensity = 0.6 + 0.3 * pulse;
     } else {
-      m.color.setRGB(1, 1, 1);
+      m.color.setScalar(albedoScale(m));
       m.emissive.setHex(0x000000);
       m.emissiveIntensity = 0;
     }
   }
 
-  private spawnBurst(x: number, y: number, z: number, color: number, count: number, speed: number): void {
+  private spawnBurst(x: number, y: number, z: number, color: number, amount: number, speed: number): void {
+    // Lighter profiles throw less debris per blast (never fewer than 3 chunks, so small hits still pop)
+    const count = QUALITY.burstScale < 1 ? Math.max(3, Math.round(amount * QUALITY.burstScale)) : amount;
     let spawned = 0;
     for (let n = 0; n < MAX_PARTICLES && spawned < count; n++) {
       const i = (this.particleCursor + n) % MAX_PARTICLES;

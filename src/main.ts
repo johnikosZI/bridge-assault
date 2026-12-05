@@ -187,7 +187,38 @@ let lastBuffSignature = '';
 let lastUltSignature = '';
 let lastComboSignature = '';
 let lastCoachSignature = '';
-const slottedPopups = new Map<string, { el: HTMLDivElement; timer: number }>();
+/**
+ * Floating combat text. Kills, gates and gold drops used to create, position (left/top) and remove a
+ * DOM node each, which meant style + layout work in the middle of the busiest frames. Now a fixed pool
+ * of nodes is built once and every popup is a compositor-only transform/opacity animation on one of
+ * them: no node churn, no layout, no forced reflow.
+ */
+const POPUP_POOL_SIZE = 10;
+const POPUP_MS = 750;
+const POPUP_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+interface PopupSlot {
+  el: HTMLDivElement;
+  text: string;
+  color: string;
+  key: string | null;
+  startedAt: number;
+  anim: Animation | null;
+  hideTimer: number;
+}
+
+const popupPool: PopupSlot[] = [];
+for (let i = 0; i < POPUP_POOL_SIZE; i++) {
+  const el = document.createElement('div');
+  el.className = 'float-popup';
+  popupLayer.appendChild(el);
+  popupPool.push({ el, text: '', color: '', key: null, startedAt: -Infinity, anim: null, hideTimer: 0 });
+}
+
+const reducedMotion =
+  typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canAnimate = typeof Element.prototype.animate === 'function';
+let flashAnim: Animation | null = null;
 
 const BUFF_ICONS: Record<BuffKind, string> = {
   helicopter: '🚁',
@@ -479,18 +510,46 @@ function renderCoach(snap: HudSnapshot): void {
       coachStep.textContent = `LESSON ${coach.step} / ${coach.total}`;
       coachTitle.textContent = coach.title;
       coachText.textContent = coach.text;
-      coachCard.classList.remove('pop');
-      void coachCard.offsetWidth;
-      coachCard.classList.add('pop');
+      // Web Animations restart on their own: no class toggle + forced reflow to re-trigger the pop-in
+      if (canAnimate && !reducedMotion) {
+        coachCard.animate(
+          [
+            { opacity: 0, transform: 'translateY(10px) scale(0.95)' },
+            { opacity: 1, transform: 'translateY(0) scale(1)' },
+          ],
+          { duration: 300, easing: 'cubic-bezier(0.22, 1.2, 0.36, 1)' }
+        );
+      }
     }
   }
   btnUltimate.classList.toggle('coach-spot', Boolean(coach?.spotUltimate) && snap.ultimateReady);
 }
 
+const FLASH_DEFAULT: Keyframe[] = [{ opacity: 0.5 }, { opacity: 0 }];
+const FLASH_BREACH: Keyframe[] = [
+  { opacity: 1 },
+  { opacity: 0.5, offset: 0.2 },
+  { opacity: 0.92, offset: 0.36 },
+  { opacity: 0 },
+];
+
 function playFx(fx: FxKind): void {
-  screenFlash.className = 'screen-flash';
-  void screenFlash.offsetWidth;
-  screenFlash.classList.add(fx, 'go');
+  if (!canAnimate) {
+    // Legacy path: CSS animation re-triggered with a forced reflow
+    screenFlash.className = 'screen-flash';
+    void screenFlash.offsetWidth;
+    screenFlash.classList.add(fx, 'go');
+    return;
+  }
+  // Opacity-only animation on the compositor; cancelling the previous one restarts it without a reflow
+  const className = `screen-flash ${fx}`;
+  if (screenFlash.className !== className) screenFlash.className = className;
+  flashAnim?.cancel();
+  const breach = fx === 'flash-red';
+  flashAnim = screenFlash.animate(breach ? FLASH_BREACH : FLASH_DEFAULT, {
+    duration: reducedMotion ? 10 : breach ? 620 : 340,
+    easing: 'ease-out',
+  });
 }
 
 function renderCrazyHud(snap: HudSnapshot): void {
@@ -521,39 +580,61 @@ function renderCrazyHud(snap: HudSnapshot): void {
     comboMult.textContent = `×${snap.comboMult}`;
     comboLabel.textContent = snap.fever ? `FEVER · ${snap.combo}` : `COMBO ${snap.combo}`;
   }
-  if (showCombo) comboFill.style.width = `${Math.round(snap.comboRatio * 100)}%`;
+  if (showCombo) setStyle(comboFill, 'width', `${Math.round(snap.comboRatio * 100)}%`);
 
   feverVignette.classList.toggle('hidden', !(live && snap.fever));
 }
 
 function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey?: string): void {
-  if (slotKey) {
-    const existing = slottedPopups.get(slotKey);
-    if (existing) {
-      window.clearTimeout(existing.timer);
-      existing.el.remove();
-      slottedPopups.delete(slotKey);
+  const now = performance.now();
+  // A keyed popup replaces its predecessor in place; otherwise take a finished slot, or failing that
+  // recycle whichever popup has been on screen the longest
+  let slot: PopupSlot | null = null;
+  let oldest = popupPool[0];
+  for (const candidate of popupPool) {
+    const busy = now - candidate.startedAt < POPUP_MS;
+    if (slotKey && busy && candidate.key === slotKey) {
+      slot = candidate;
+      break;
     }
+    if (!busy && !slot) slot = candidate;
+    if (candidate.startedAt < oldest.startedAt) oldest = candidate;
   }
+  slot ??= oldest;
 
-  const el = document.createElement('div');
-  el.className = 'float-popup';
-  el.textContent = text;
-  el.style.color = color;
-  el.style.left = `${sx}px`;
-  el.style.top = `${sy}px`;
-  popupLayer.appendChild(el);
-
-  const timer = window.setTimeout(() => {
-    el.remove();
-    if (slotKey && slottedPopups.get(slotKey)?.el === el) {
-      slottedPopups.delete(slotKey);
-    }
-  }, 760);
-
-  if (slotKey) {
-    slottedPopups.set(slotKey, { el, timer });
+  const el = slot.el;
+  if (slot.text !== text) {
+    slot.text = text;
+    el.textContent = text;
   }
+  if (slot.color !== color) {
+    slot.color = color;
+    el.style.color = color;
+  }
+  slot.key = slotKey ?? null;
+  slot.startedAt = now;
+
+  // Screen position lives in the transform (never left/top), so moving a popup is layout-free
+  const at = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
+  slot.anim?.cancel();
+  if (canAnimate) {
+    slot.anim = el.animate(
+      [
+        { opacity: 0, transform: `${at} translate(-50%, -20%) scale(0.72)` },
+        { opacity: 1, transform: `${at} translate(-50%, -60%) scale(1.12)`, offset: 0.2 },
+        { opacity: 0, transform: `${at} translate(-50%, -180%) scale(0.95)` },
+      ],
+      { duration: POPUP_MS, easing: POPUP_EASING }
+    );
+    return;
+  }
+  // No Web Animations: show it statically for the same time
+  el.style.transform = `${at} translate(-50%, -100%)`;
+  el.style.opacity = '1';
+  window.clearTimeout(slot.hideTimer);
+  slot.hideTimer = window.setTimeout(() => {
+    el.style.opacity = '0';
+  }, POPUP_MS);
 }
 
 function handleHud(snap: HudSnapshot): void {
