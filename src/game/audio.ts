@@ -13,6 +13,7 @@ const SFX_KEYS = [
   'arc_surge', 'shot_heavy', 'shot_sniper', 'laser_pulse', 'airstrike',
   'drum_low', 'drum_skin', 'drum_rim', 'brass',
   'metal_1', 'metal_2', 'explosion_small', 'explosion_big',
+  'latch_small', 'latch_big', 'latch_loss',
   'gate_pos', 'gate_big', 'gate_neg', 'powerup', 'victory', 'defeat',
   'arc', 'orbital_drop', 'ion_charge', 'ion_beam', 'ratchet', 'jackpot', 'servo',
   'summon', 'breach', 'shield_block', 'shatter', 'napalm', 'lava_rumble', 'lava_erupt',
@@ -565,11 +566,17 @@ class SoundEngine {
     this.playSample('airstrike', 0.68);
   }
 
-  playGatePositive(big = false): void {
+  playGateCue(kind: 'small' | 'big' | 'loss', style: 'tone' | 'latch' = 'tone'): void {
+    const latch = style === 'latch';
+    if (kind === 'loss') {
+      this.playSample(latch ? 'latch_loss' : 'gate_neg', latch ? 0.348 : 0.58);
+      return;
+    }
+
     const ctx = this.ready();
     if (!ctx) return;
     const now = ctx.currentTime;
-    if (!big && now - this.lastGateAt < 0.05) return;
+    if (kind === 'small' && now - this.lastGateAt < 0.05) return;
     this.lastGateAt = now;
 
     if (now - this.lastStreakTime < 0.6) {
@@ -579,16 +586,12 @@ class SoundEngine {
     }
     this.lastStreakTime = now;
 
-    if (big) {
-      this.playSample('gate_big', 0.65, 1.0);
+    if (kind === 'big') {
+      this.playSample(latch ? 'latch_big' : 'gate_big', latch ? 0.691 : 0.65);
     } else {
-      const pitch = 0.98 * Math.pow(1.025, this.gateStreak);
-      this.playSample('gate_pos', 0.44, pitch, true);
+      const pitch = (latch ? 1 : 0.98) * Math.pow(1.025, this.gateStreak);
+      this.playSample(latch ? 'latch_small' : 'gate_pos', latch ? 0.397 : 0.44, pitch, true);
     }
-  }
-
-  playGateNegative(): void {
-    this.playSample('gate_neg', 0.58, 1.0);
   }
 
   playMetalHit(): void {

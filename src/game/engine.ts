@@ -3137,18 +3137,18 @@ export class BridgeGameEngine {
       if (gate.compact && gate.op === 'add') {
         this.cascadeStreakTotal += gate.value;
         this.cascadeStreakTimer = 0.75;
-        sound.playGatePositive(false);
+        sound.playGateCue('small', 'latch');
         this.spawnBurst(gate.x, 1.0, 0, 0x3ec8ff, 5, 5.5);
         // Single cumulative climbing popup in dedicated slot so labels never overlap!
         this.popText(`+${this.cascadeStreakTotal}`, '#4ee2ff', this.playerX, 2.1, 0, 'cascade');
       } else {
         const isBig = gate.op === 'mul' || gate.value >= 10 || gate.op !== 'add';
-        sound.playGatePositive(isBig);
+        sound.playGateCue(isBig ? 'big' : 'small', 'latch');
         this.spawnBurst(gate.x, 1.0, 0, 0x3ec8ff, 14, 6);
         this.popText(label, '#4ee2ff', gate.x, 1.9, 0);
       }
     } else {
-      sound.playGateNegative();
+      sound.playGateCue('loss', 'latch');
       this.shakeStrength = Math.max(this.shakeStrength, 0.14);
       this.spawnBurst(gate.x, 1.0, 0, 0xff3b3b, 14, 6.5);
       this.popText(label, '#ff5c5c', gate.x, 1.9, 0);
@@ -3178,7 +3178,7 @@ export class BridgeGameEngine {
       const isMaxed = g.value >= g.maxValue;
       g.visual.refresh(g.op, g.value, isMaxed);
       if (isMaxed || (wasNeg && g.value >= 0)) {
-        sound.playGatePositive(true);
+        sound.playGateCue('big');
         this.spawnBurst(g.x, 1.5, g.z, isMaxed ? 0xffd447 : 0x3ec8ff, 12, 6.5);
       } else {
         sound.playMetalHit();
@@ -3628,7 +3628,7 @@ export class BridgeGameEngine {
       if (k.z > -36) {
         k.chargeState = 'telegraph';
         k.chargeTimer = 0.9;
-        sound.playGateNegative();
+        sound.playGateCue('loss');
         this.popText('CHARGE!', '#ff6a3c', k.x, 3.4 * k.scale, k.z);
       }
     } else if (k.chargeState === 'telegraph') {
@@ -5454,7 +5454,7 @@ export class BridgeGameEngine {
       }
       case 'ambush':
         this.spawnAmbush();
-        sound.playGateNegative();
+        sound.playGateCue('loss');
         pop('AMBUSH SURGE!');
         this.showBanner('AMBUSH SURGE — WIPE THEM OUT FOR BIG GOLD!');
         break;
@@ -5776,7 +5776,7 @@ export class BridgeGameEngine {
           text: mechOut ? 'Finish the Training Warlord to graduate!' : lesson.text,
           spotUltimate: ultSpot,
         };
-        if (!mechOut) sound.playGatePositive(false);
+        if (!mechOut) sound.playGateCue('small');
       }
       this.emitHud();
     }
@@ -6674,7 +6674,7 @@ export class BridgeGameEngine {
     this.dragging = false;
     this.bannerText = null;
     this.bannerTimer = 0;
-    sound.playGatePositive(true);
+    sound.playGateCue('big');
     this.onFx('flash-gold');
     this.emitHud();
     return true;
