@@ -2217,9 +2217,7 @@ export class BridgeGameEngine {
 
   private popText(text: string, color: string, x: number, y: number, z: number, slotKey?: string): void {
     const { sx, sy } = this.projectToScreen(x, y, z);
-    const w = this.container.clientWidth || 393;
-    // Keep popups inside the screen so long labels never clip at the edges
-    this.onPopup(text, color, THREE.MathUtils.clamp(sx, 64, w - 64), sy, slotKey);
+    this.onPopup(text, color, sx, sy, slotKey);
   }
 
   /** Removes troops (never during the victory beat). Returns how many were actually lost. */

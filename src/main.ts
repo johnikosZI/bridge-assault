@@ -830,21 +830,26 @@ function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey
   slot.startedAt = now;
 
   // Screen position lives in the transform (never left/top), so moving a popup is layout-free
-  const at = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
+  // Percentages follow the label's own size. Reserve 6% on each edge for its 1.12× peak scale.
+  const x = `clamp(calc(var(--popup-left) + 6%), calc(${sx.toFixed(1)}px - 50%), calc(100cqw - var(--popup-right) - 106%))`;
+  const at = (rise: number) => {
+    const y = `clamp(calc(var(--popup-top) + 6%), calc(${sy.toFixed(1)}px - ${rise}%), calc(100cqh - var(--popup-bottom) - 106%))`;
+    return `translate3d(${x}, ${y}, 0)`;
+  };
   slot.anim?.cancel();
   if (canAnimate) {
     slot.anim = el.animate(
       [
-        { opacity: 0, transform: `${at} translate(-50%, -20%) scale(0.72)` },
-        { opacity: 1, transform: `${at} translate(-50%, -60%) scale(1.12)`, offset: 0.2 },
-        { opacity: 0, transform: `${at} translate(-50%, -180%) scale(0.95)` },
+        { opacity: 0, transform: `${at(20)} scale(0.72)` },
+        { opacity: 1, transform: `${at(60)} scale(1.12)`, offset: 0.2 },
+        { opacity: 0, transform: `${at(180)} scale(0.95)` },
       ],
       { duration: POPUP_MS, easing: POPUP_EASING }
     );
     return;
   }
   // No Web Animations: show it statically for the same time
-  el.style.transform = `${at} translate(-50%, -100%)`;
+  el.style.transform = at(100);
   el.style.opacity = '1';
   window.clearTimeout(slot.hideTimer);
   slot.hideTimer = window.setTimeout(() => {
