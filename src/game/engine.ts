@@ -574,14 +574,6 @@ const ULT_READY_BANNERS: Record<UltimateKind, string> = {
   napalm: 'OVERDRIVE READY — TAP FOR NAPALM FIREWALL!',
   chrono: 'OVERDRIVE READY — TAP FOR BULLET TIME!',
 };
-const PERK_BANNERS: Record<PerkId, string> = {
-  ricochet: 'SHOTS BOUNCE TO NEARBY ENEMIES',
-  cryo: 'HITS CHILL & SLOW ENEMIES',
-  reinforce: 'KILLS CALL IN FRESH TROOPERS',
-  aegis: 'THE NEXT HIT IS BLOCKED',
-  explosive: 'FIREBALL ROUNDS ONLINE',
-  siphon: 'OVERDRIVE CHARGES FASTER',
-};
 /** Seconds between a mid-boss falling and the draft cards freezing the fight (lets the kill play out). */
 const PERK_DRAFT_DELAY = 0.9;
 /** Endless: a draft after every Nth boss kill (bosses arrive every 3rd wave). */
@@ -3283,9 +3275,12 @@ export class BridgeGameEngine {
   private collectSuperWeapon(b: BarrelEntity): void {
     b.collected = true;
     b.visual.root.visible = false;
-    sound.playPowerup();
-    this.spawnBurst(this.playerX, 1.6, 0, 0xffe44d, 22, 8);
     const px = this.playerX;
+    sound.playPowerup();
+    this.shakeStrength = Math.max(this.shakeStrength, 0.36);
+    this.onFx('flash-gold');
+    this.shocks.ring(px, 0, 5.2, 0xffd84d, 0.45);
+    this.spawnBurst(px, 1.6, 0, 0xffe44d, 22, 8);
     const pop = (text: string) => this.popText(text, '#ffeb6b', px, 2.3, 0);
     // Timed weapons run longer with every Marketplace upgrade level (+1.5s each)
     const duration = this.weaponDuration(b.reward, b.rewardDuration);
@@ -3295,21 +3290,18 @@ export class BridgeGameEngine {
         this.chopperMaxTime = duration;
         this.chopperTime = Math.min(duration + 3, this.chopperTime + duration);
         this.chopperVisual.root.position.set(px * 0.7, 9.0, 2);
-        pop('CHOPPER DEPLOYED!');
-        this.showBanner('ATTACK HELICOPTER INBOUND!');
+        pop('CHOPPER!');
         break;
       case 'tank':
         this.tankMaxTime = duration;
         this.tankTime = Math.min(duration + 3, this.tankTime + duration);
         this.tankVisual.root.position.set(px, 0, 1.4);
-        pop('ARMORED TANK!');
-        this.showBanner('ARMORED TANK DEPLOYED!');
+        pop('TANK!');
         break;
       case 'minigun':
         if (!this.hasMinigun) {
           this.hasMinigun = true;
-          pop('MINIGUNS EQUIPPED!');
-          this.showBanner('HEAVY MINIGUNS UNLOCKED!');
+          pop('MINIGUNS!');
         } else {
           this.damageBonus += 0.1;
           this.runCoins += 50;
@@ -3320,7 +3312,6 @@ export class BridgeGameEngine {
         if (!this.hasSpread) {
           this.hasSpread = true;
           pop('TRIPLE SHOT!');
-          this.showBanner('TRIPLE VOLLEY CANNONS!');
         } else {
           this.damageBonus += 0.12;
           this.runCoins += 50;
@@ -3332,7 +3323,6 @@ export class BridgeGameEngine {
         this.laserTime = Math.min(duration + 3, this.laserTime + duration);
         this.laserTick = 0;
         pop('PLASMA LASER!');
-        this.showBanner('PLASMA LASER — PIERCES EVERYTHING!');
         break;
       case 'airstrike':
         this.airstrikeQueued += 1;
@@ -3343,15 +3333,13 @@ export class BridgeGameEngine {
           this.airstrikeBank -= AIRSTRIKE_DURATION;
           this.airstrikeQueued += 1;
         }
-        pop('AIRSTRIKE CALLED!');
-        this.showBanner('CARPET BOMBER INBOUND!');
+        pop('AIRSTRIKE!');
         break;
       case 'sniper':
         if (!this.hasSniper) {
           this.hasSniper = true;
           this.sniperTimer = this.sniperInterval;
-          pop('RAILGUN SNIPERS!');
-          this.showBanner('RAILGUNS ONLINE — SHIELDS USELESS!');
+          pop('RAILGUNS!');
         } else {
           this.sniperInterval = Math.max(0.42, this.sniperInterval - 0.1);
           this.runCoins += 50;
@@ -3365,7 +3353,6 @@ export class BridgeGameEngine {
           if (!d.root.visible) d.root.position.set(px + (i === 0 ? -2.2 : 2.2), 7, 1.5);
         });
         pop('TWIN DRONES!');
-        this.showBanner('COMBAT DRONES DEPLOYED!');
         break;
       case 'tesla':
         this.teslaMaxTime = duration;
@@ -3374,7 +3361,6 @@ export class BridgeGameEngine {
         sound.playZap(true);
         this.shocks.ring(px, 0, 5, 0x7fe4ff, 0.5);
         pop('TESLA CANNON!');
-        this.showBanner('TESLA CANNON — LIGHTNING CHAINS ACROSS EVERY LANE!');
         break;
     }
     this.emitHud();
@@ -6703,7 +6689,7 @@ export class BridgeGameEngine {
     this.popText(stacks > 1 ? `${name} ×${stacks}!` : `${name}!`, '#ffd447', px, 2.9, 0, 'perk');
     // No dt spike on the frame the fight resumes
     this.lastFrameTime = performance.now();
-    this.showBanner(`PERK: ${name} — ${PERK_BANNERS[id]}`);
+    this.emitHud();
   }
 
   /** Reinforce perk: every N kills calls a fresh trooper into the squad. */
