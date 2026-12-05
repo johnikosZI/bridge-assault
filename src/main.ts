@@ -461,9 +461,9 @@ function renderMarketTab(): void {
         <span class="cmd-badge${badgeClass}">${badgeText}</span>
       </div>
       <div class="cmd-name">${cmd.name}</div>
-      <div class="cmd-passive">${cmd.passive}</div>
+      <div class="cmd-passive">${cmd.passive(lv)}</div>
       <div class="cmd-ult">ULT · ${cmd.ultName}</div>
-      ${cmd.id === 'paladin' ? `<div class="cmd-passive">Blocks all hits and defense-line breaches for ${getPaladinDomeDuration(lv)}s.</div>` : ''}
+      <div class="cmd-passive">${cmd.describeUltimate(lv)}</div>
       ${pipsHtml}
       ${nextHtml}
       ${actionsHtml}

@@ -5,7 +5,8 @@ export interface CommanderCatalogItem {
   name: string;
   icon: string;
   accent: string;
-  passive: string;
+  passive: (level: number) => string;
+  describeUltimate: (level: number) => string;
   ultName: string;
   unlockCost: number;
   baseUpgradeCost: number;
@@ -18,7 +19,8 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     name: 'Vanguard',
     icon: '🤖',
     accent: '#38b6ff',
-    passive: '+10% fire rate',
+    passive: (level) => `+${Math.round((getVanguardFireRateMult(level) - 1) * 100)}% squad fire rate`,
+    describeUltimate: () => 'Alternates between a mech that fights beside you and an ion beam that sweeps every lane.',
     ultName: 'Mech / Ion',
     unlockCost: 900,
     baseUpgradeCost: 550,
@@ -29,7 +31,8 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     name: 'Paladin',
     icon: '🛡️',
     accent: '#ffd447',
-    passive: '+1 troop / 4.5s',
+    passive: (level) => `Gain 1 troop every ${getPaladinRegenSeconds(level)}s`,
+    describeUltimate: (level) => `Blocks all hits and defense-line breaches for ${getPaladinDomeDuration(level)}s.`,
     ultName: 'Aegis Dome',
     unlockCost: 1800,
     baseUpgradeCost: 700,
@@ -40,7 +43,8 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     name: 'Pyromancer',
     icon: '🔥',
     accent: '#ff6a2b',
-    passive: 'Ignites enemies',
+    passive: () => 'Your bullets ignite enemies',
+    describeUltimate: () => 'A wall of fire sweeps every lane. Enemies keep burning after it passes.',
     ultName: 'Napalm Wall',
     unlockCost: 2800,
     baseUpgradeCost: 850,
@@ -51,7 +55,8 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     name: 'Chrono',
     icon: '⏱️',
     accent: '#b47aff',
-    passive: '6th shot 2× crit',
+    passive: (level) => `Every 6th shot deals ${Number(getChronoCritMult(level).toFixed(2))}× damage`,
+    describeUltimate: (level) => `Slows enemies and speeds up squad fire for ${getChronoDuration(level)}s.`,
     ultName: 'Bullet Time',
     unlockCost: 4200,
     baseUpgradeCost: 1000,
