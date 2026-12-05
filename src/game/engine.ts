@@ -1686,9 +1686,16 @@ export class BridgeGameEngine {
     this.showMysteryPrize(gate);
   }
 
-  /** Swaps the card to the cached, pre-rendered frame of its current prize (no canvas repaint). */
+  private jackpotGold(): number {
+    const reward = this.isEndless ? 150 + this.endlessCurrentWave * 60 : this.stage.clearBonusCoins * 0.45;
+    return Math.max(150, Math.round(reward / 25) * 25);
+  }
+
+  /** Show the prize this gate would pay if collected now. */
   private showMysteryPrize(gate: GateEntity): void {
-    gate.visual.refresh('mystery', gate.mysteryPrize + 1 + (gate.mysteryLocked ? MYSTERY_LOCKED_FRAME : 0));
+    const frame = gate.mysteryPrize + 1 + (gate.mysteryLocked ? MYSTERY_LOCKED_FRAME : 0);
+    const gold = MYSTERY_PRIZES[gate.mysteryPrize] === 'jackpot' ? this.jackpotGold() : undefined;
+    gate.visual.refresh('mystery', frame, false, gold);
   }
 
   private positionMovingGate(gate: GateEntity): void {
@@ -2424,6 +2431,11 @@ export class BridgeGameEngine {
       const chunk = this.currentEndlessChunk();
       if (chunk && chunk.wave > this.endlessCurrentWave) {
         this.endlessCurrentWave = chunk.wave;
+        for (const gate of this.gates) {
+          if (!gate.triggered && gate.op === 'mystery' && MYSTERY_PRIZES[gate.mysteryPrize] === 'jackpot') {
+            this.showMysteryPrize(gate);
+          }
+        }
         this.refHordeHp = Math.round(24 * Math.pow(1.115, chunk.wave - 1));
         this.showBanner(`WAVE ${chunk.wave} — ${Math.round(this.distance)}m`);
       }
@@ -5437,14 +5449,7 @@ export class BridgeGameEngine {
         this.showBanner('TESLA OVERCHARGE — DOUBLE-SPEED CHAIN LIGHTNING!');
         break;
       case 'jackpot': {
-        const jackpotGold = Math.max(
-          150,
-          Math.round(
-            (this.isEndless
-              ? 150 + this.endlessCurrentWave * 60
-              : this.stage.clearBonusCoins * 0.45) / 25
-          ) * 25
-        );
+        const jackpotGold = this.jackpotGold();
         this.runCoins += jackpotGold;
         sound.playJackpot();
         for (let i = 0; i < 4; i++) {

@@ -735,7 +735,7 @@ export const MYSTERY_REEL: Array<{ icon: string; word: string }> = [
   { icon: '\u{1F9BE}', word: 'TITAN SQUAD' },
   { icon: '\u2604\uFE0F', word: 'METEOR STRIKE' },
   { icon: '\u26A1', word: 'TESLA STORM' },
-  { icon: '\u{1F4B0}', word: 'JACKPOT +150G' },
+  { icon: '\u{1F4B0}', word: 'JACKPOT' },
   { icon: '\u{1F480}', word: 'AMBUSH SURGE' },
   { icon: '\u{1F680}', word: 'OVERDRIVE +60%' },
 ];
@@ -757,7 +757,7 @@ function splitMysteryFrame(frame: number): { index: number; locked: boolean } {
  * Purple & gold `?` gate card showing the prize it currently pays, with "SHOOT TO ROLL" along the
  * bottom (or "GUARANTEED" on a locked gate).
  */
-export function drawMysteryCanvas(canvas: HTMLCanvasElement, frame: number, moving = false): void {
+export function drawMysteryCanvas(canvas: HTMLCanvasElement, frame: number, moving = false, jackpotGold?: number): void {
   const ctx = canvas.getContext('2d')!;
   const w = canvas.width;
   const h = canvas.height;
@@ -824,12 +824,13 @@ export function drawMysteryCanvas(canvas: HTMLCanvasElement, frame: number, movi
   }
 
   // Prize name
-  fitFont(ctx, reel.word, w - pad * 2, 30, 13);
+  const label = jackpotGold === undefined ? reel.word : `${reel.word} +${jackpotGold.toLocaleString()}G`;
+  fitFont(ctx, label, w - pad * 2, 30, 13);
   ctx.lineWidth = 7;
   ctx.strokeStyle = 'rgba(20, 4, 46, 0.9)';
-  ctx.strokeText(reel.word, w / 2, h * 0.66);
+  ctx.strokeText(label, w / 2, h * 0.66);
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(reel.word, w / 2, h * 0.66);
+  ctx.fillText(label, w / 2, h * 0.66);
 
   // Caption strip (the bare `?` frame has none)
   if (index === 0) return;
@@ -843,13 +844,12 @@ export function drawMysteryCanvas(canvas: HTMLCanvasElement, frame: number, movi
 }
 
 /**
- * `?` gate prize cards, drawn ONCE per card size and shared by every mystery gate of that size. A roll
- * never repaints a canvas (emoji glyphs and all) or uploads a texture: the gate just swaps which
- * cached card its panel shows. Frames 1-6 are the prizes, +MYSTERY_LOCKED_FRAME their locked look.
+ * Gates of the same size share reel textures. Only a changed jackpot payout repaints a cached card.
+ * Frames 1–6 are prizes. Adding MYSTERY_LOCKED_FRAME selects the guaranteed variant.
  */
 const mysteryFrameCache = new Map<string, Map<number, THREE.CanvasTexture>>();
 
-export function getMysteryFrameTexture(w: number, h: number, moving: boolean, frame: number): THREE.CanvasTexture {
+export function getMysteryFrameTexture(w: number, h: number, moving: boolean, frame: number, jackpotGold?: number): THREE.CanvasTexture {
   const key = `${w}x${h}${moving ? 'm' : ''}`;
   let frames = mysteryFrameCache.get(key);
   if (!frames) {
@@ -861,12 +861,18 @@ export function getMysteryFrameTexture(w: number, h: number, moving: boolean, fr
   let texture = frames.get(slot);
   if (!texture) {
     const [canvas] = makeCanvas(w, h);
-    drawMysteryCanvas(canvas, slot, moving);
+    drawMysteryCanvas(canvas, slot, moving, jackpotGold);
     texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     // Shared between gates: disposeObject3D must leave it alone (freed by disposeMysteryFrameTextures)
     texture.userData.shared = true;
+    texture.userData.jackpotGold = jackpotGold;
     frames.set(slot, texture);
+  } else if (jackpotGold !== undefined && texture.userData.jackpotGold !== jackpotGold) {
+    // All live gates share the wave payout. Reuse this canvas as Endless advances.
+    drawMysteryCanvas(texture.image, slot, moving, jackpotGold);
+    texture.userData.jackpotGold = jackpotGold;
+    texture.needsUpdate = true;
   }
   return texture;
 }

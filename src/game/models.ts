@@ -117,7 +117,7 @@ export interface GateVisual {
   frameMat: LitMaterial;
   canvas: HTMLCanvasElement;
   texture: THREE.CanvasTexture;
-  refresh: (op: GateOp, value: number, isMaxed?: boolean) => void;
+  refresh: (op: GateOp, value: number, isMaxed?: boolean, jackpotGold?: number) => void;
 }
 
 export interface ObstacleVisual {
@@ -1500,10 +1500,9 @@ export function buildGateModel(
     root.add(rail);
   }
 
-  const refresh = (nextOp: GateOp, nextVal: number, isMaxed = false) => {
+  const refresh = (nextOp: GateOp, nextVal: number, isMaxed = false, jackpotGold?: number) => {
     if (nextOp === 'mystery') {
-      // Roulette reel: swap to the pre-rendered frame (no canvas repaint, no texture upload)
-      panelMat.map = getMysteryFrameTexture(canvas.width, canvas.height, moving, nextVal);
+      panelMat.map = getMysteryFrameTexture(canvas.width, canvas.height, moving, nextVal, jackpotGold);
       return;
     }
     drawGateCanvas(canvas, nextOp, nextVal, { compact, shootable, isMaxed, moving });
