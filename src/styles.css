@@ -1323,6 +1323,11 @@ body {
   cursor: pointer;
 }
 
+a.btn-secondary {
+  text-align: center;
+  text-decoration: none;
+}
+
 .btn-secondary:active {
   transform: scale(0.98);
 }

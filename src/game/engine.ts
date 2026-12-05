@@ -338,6 +338,7 @@ interface HordeVisualSet {
 }
 
 interface ObstacleEntity {
+  biome: BiomeId;
   z: number;
   x: number;
   width: number;
@@ -1973,6 +1974,7 @@ export class BridgeGameEngine {
     this.stageRoot.add(visual.root);
 
     this.obstacles.push({
+      biome: this.env.biome,
       z,
       x,
       width,
@@ -2611,7 +2613,7 @@ export class BridgeGameEngine {
       }
 
       if (i === 0) {
-        sound.playShot(this.hasMinigun || titan ? 'heavy' : 'normal');
+        sound.playShot(this.hasMinigun ? 'minigun' : titan ? 'heavy' : this.hasSpread ? 'spread' : 'normal');
       }
     }
   }
@@ -2662,7 +2664,7 @@ export class BridgeGameEngine {
         const vx = aim ? THREE.MathUtils.clamp((aim.x - cx) * 2.4, -18, 18) : 0;
         const rocketDmg = Math.max(45, squadBaseDps * 0.38) * this.weaponDamage('helicopter');
         this.spawnProjectile(cx, 4.0, -2.4, vx, -44, rocketDmg, 'rocket', 2.4);
-        sound.playShot('heavy');
+        sound.playAction('rocket');
       }
 
       if (this.chopperTime <= 0) {
@@ -2692,7 +2694,7 @@ export class BridgeGameEngine {
         const shellDmg = Math.max(58, squadBaseDps * 0.62) * this.weaponDamage('tank');
         this.spawnProjectile(tankX, 1.05, 0.1, vx, -46, shellDmg, 'shell', 2.9);
         this.spawnBurst(tankX, 1.05, -0.3, 0xffcc44, 6, 4);
-        sound.playShot('heavy');
+        sound.playAction('cannon');
       }
 
       if (this.tankTime <= 0) {
@@ -2791,6 +2793,7 @@ export class BridgeGameEngine {
           if (aim) {
             const droneDmg = Math.max(5, squadBaseDps * 0.045) * this.weaponDamage('drone');
             this.spawnProjectile(dronePosX, 2.3, -0.9, dirX * 62, dirZ * 62, droneDmg, 'drone', 0);
+            sound.playAction('droneShot');
           }
         }
       }
@@ -3224,7 +3227,6 @@ export class BridgeGameEngine {
         if (b.z >= -1.0 && b.z <= 1.2 && Math.abs(this.playerX - b.x) < crashHalf) {
           const loss = this.absorbHit(true) ? 0 : this.loseTroops(0.2, 6);
           this.popText(loss > 0 ? `-${loss} · CACHE LOST!` : 'CACHE LOST!', '#ff5c5c', b.x, 1.8, 0);
-          sound.playExplosion(false);
           this.shakeStrength = Math.max(this.shakeStrength, 0.28);
           this.breakBarrels(b, false);
         } else if (b.z > 6) {
@@ -3252,7 +3254,8 @@ export class BridgeGameEngine {
     b.broken = true;
     b.visual.barrelsGroup.visible = false;
     b.visual.hpSprite.sprite.visible = false;
-    sound.playExplosion(earnedByShooting);
+    sound.playAction('ironCrash');
+    if (earnedByShooting) sound.playExplosion(true);
     this.shakeStrength = Math.max(this.shakeStrength, earnedByShooting ? 0.3 : 0.25);
     this.spawnBurst(b.x, 0.85, b.z, 0xff8c22, 24, 9);
     this.spawnBurst(b.x, 1.1, b.z, 0xffe455, 14, 7.5);
@@ -3391,7 +3394,6 @@ export class BridgeGameEngine {
       if (o.z >= -1.0 && o.z <= 1.2 && Math.abs(this.playerX - o.x) < o.width / 2 + 0.3) {
         const loss = this.absorbHit(true) ? 0 : this.loseTroops(o.damagePercent, 5);
         if (loss > 0) this.popText(`CRASH! -${loss}`, '#ff5c5c', this.playerX, 2.1, 0);
-        sound.playExplosion(false);
         this.shakeStrength = Math.max(this.shakeStrength, 0.32);
         this.shatterObstacle(o);
       }
@@ -3399,6 +3401,7 @@ export class BridgeGameEngine {
   }
 
   private shatterObstacle(o: ObstacleEntity): void {
+    sound.playAction(o.biome === 'frost' ? 'iceBreak' : o.biome === 'toxic' ? 'ironCrash' : 'rubbleFall');
     o.hit = true;
     o.visual.root.visible = false;
     this.spawnBurst(o.x, 1.2, o.z, this.env.theme.glowA, 14, 8.5);
@@ -3538,7 +3541,7 @@ export class BridgeGameEngine {
           const loss = this.loseTroops(0.16, 4);
           if (loss > 0) {
             this.shakeStrength = Math.max(this.shakeStrength, 0.22);
-            sound.playMaceSlam();
+            sound.playAction('bodyImpact');
             this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 12, 7);
             this.popText(`-${loss}`, '#ff4d4d', this.playerX, 2.0, 0);
           }
@@ -3570,6 +3573,7 @@ export class BridgeGameEngine {
     const canAttack = k.z > -38 && k.z < 2.2 && (!k.isBoss || k.bossState === 'normal');
 
     if (k.slamWindup > 0) {
+      if (k.slamWindup > 0.22 && k.slamWindup - dt <= 0.22) sound.playAction('swing');
       k.slamWindup -= dt;
       // Remember how late the squad was still standing in the danger zone (CLOSE CALL check)
       if (this.slamThreatens(k)) k.slamLastInside = Math.max(0, k.slamWindup);
@@ -3632,7 +3636,7 @@ export class BridgeGameEngine {
       k.chargeTimer -= dt;
       if (k.chargeTimer <= 0) {
         k.chargeState = 'rush';
-        sound.playMaceSlam();
+        sound.playAction('mechStep');
         this.spawnBurst(k.x, 0.4, k.z, 0xff7a1a, 12, 8);
       }
     } else {
@@ -3643,7 +3647,7 @@ export class BridgeGameEngine {
         if (Math.abs(this.playerX - k.x) <= 1.75) {
           // Trampled!
           const loss = this.absorbHit(true) ? 0 : this.loseTroops(k.slamPercent, 6);
-          sound.playExplosion(true);
+          sound.playMaceSlam();
           this.shakeStrength = Math.max(this.shakeStrength, 0.42);
           this.spawnBurst(this.playerX, 1.0, 0, 0xff5a1a, 22, 9.5);
           this.spawnBurst(this.playerX, 1.0, 0, 0xff3b3b, 14, 8);
@@ -3711,7 +3715,7 @@ export class BridgeGameEngine {
         const from = { x: k.x + 0.9 * k.scale, y: 4.2 * k.scale, z: k.z };
         this.spawnAimedMortar(targetX, k.slamPercent, 1.0, 'PLASMA!', from);
         this.spawnBurst(from.x, from.y, from.z, 0xff4a3a, 8, 5);
-        sound.playShot('heavy');
+        sound.playLaserPulse();
       }
     }
   }
@@ -3776,7 +3780,7 @@ export class BridgeGameEngine {
     const impactX = k.x;
     const impactZ = k.z + 1.55 * k.scale;
 
-    sound.playMaceSlam();
+    sound.playMaceSlam(k.isBoss);
     this.shakeStrength = Math.max(this.shakeStrength, k.isBoss ? 0.34 : 0.2);
 
     // Stone rock chunks + bright golden sparks right off the mace impact!
@@ -3844,6 +3848,7 @@ export class BridgeGameEngine {
       }
 
       // Falling shell toward the locked target zone
+      if (!hz.plasma && hz.timer > 0.42 && hz.timer - dt <= 0.42) sound.playAction('incoming');
       hz.timer -= dt;
       hz.z += scrollDz * 0.08;
       if (Math.hypot(this.playerX - hz.x, hz.z) <= hz.radius) hz.lastInside = Math.max(0, hz.timer);
@@ -4195,6 +4200,7 @@ export class BridgeGameEngine {
         if (o.hit || !sweptCross(zLo, zHi, o.z, 0.8) || Math.abs(p.x - o.x) > o.width / 2) continue;
         this.spawnBurst(p.x, 1.1, o.z + 0.8, 0xffb300, 2, 3.5);
         if (explosive) this.applyAoeExplosion(p.x, o.z + 0.8, p.damage * 0.55, p.aoeRadius);
+        else sound.playAction(o.biome === 'frost' ? 'iceChip' : o.biome === 'toxic' ? 'ironHit' : 'stoneChip');
         return true;
       }
     }
@@ -4295,6 +4301,7 @@ export class BridgeGameEngine {
         if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
         continue;
       }
+      if (!explosive) sound.playAction('bodyImpact');
       this.damageHorde(h, p.damage, p.x, p.z);
       if (explosive) this.applyAoeExplosion(p.x, p.z, p.damage * 0.65, p.aoeRadius, loud);
       this.tryRicochet(p, h, p.x, h.z);
@@ -4331,8 +4338,9 @@ export class BridgeGameEngine {
     k.visual.hpBar.update(k.hp);
     if (source !== 'dot') {
       k.flashTimer = 0.08;
-      sound.playMetalHit();
       const bossShielded = k.isBoss && (k.bossState === 'shielded' || k.z < BOSS_ANCHOR_Z);
+      if (blocked || bossShielded) sound.playAction('shieldHit');
+      else sound.playMetalHit();
       const sparkColor = blocked ? 0xdfe6f5 : bossShielded ? 0xffaa33 : 0xffcc44;
       this.spawnBurst(hitX, blocked ? 1.9 : 1.4, hitZ + (blocked ? 1.2 * k.scale : 0.4), sparkColor, 2, 4.5);
     }
@@ -4834,7 +4842,7 @@ export class BridgeGameEngine {
     const stepIndex = Math.floor(this.mechStepPhase / Math.PI);
     if (stepIndex !== this.mechStepCount) {
       this.mechStepCount = stepIndex;
-      sound.playMechStomp();
+      sound.playAction('mechStep');
       this.shakeStrength = Math.max(this.shakeStrength, 0.07);
       this.spawnBurst(this.mechX + (stepIndex % 2 === 0 ? -0.62 : 0.62), 0.15, this.mechZ, 0x8a8478, 3, 3.5);
     }
@@ -4888,7 +4896,7 @@ export class BridgeGameEngine {
         this.spawnProjectile(px, off.y, this.mechZ + off.z, vx, -44, rocketDmg, 'rocket', 2.6);
         this.spawnBurst(px, off.y, this.mechZ + off.z, 0xffb040, 4, 5);
       }
-      sound.playShot('heavy');
+      sound.playAction('rocket');
     }
 
     if (this.mechTime <= 0) {
@@ -5218,6 +5226,7 @@ export class BridgeGameEngine {
   private lightKeg(kg: KegEntity, fuse: number): void {
     if (kg.exploded || kg.fuse >= 0) return;
     kg.fuse = Math.max(0.01, fuse);
+    if (fuse >= 0.15) sound.playAction('fuse');
     kg.visual.hpSprite.sprite.visible = false;
   }
 
@@ -5905,6 +5914,10 @@ export class BridgeGameEngine {
     const strideTarget = this.phase === 'playing' && this.squadAdvancing ? 1 : 0;
     this.strideBlend += (strideTarget - this.strideBlend) * Math.min(1, dt * 9);
     const stride = this.strideBlend;
+    const stepPhase = this.animTime * 11.5 / Math.PI;
+    if (strideTarget && !this.perkDraft && visible && Math.floor(stepPhase) !== Math.floor(stepPhase - dt * 11.5 / Math.PI)) {
+      sound.playAction('stride');
+    }
     this.animateCommander(dt, visible, size, spread, stride);
     const d = this.dummy;
     d.scale.setScalar(size);
@@ -6289,7 +6302,8 @@ export class BridgeGameEngine {
    */
   private syncCombatAudio = (): void => {
     const playing = this.phase === 'playing' && !document.hidden;
-    sound.setHelicopterActive(playing && !this.perkDraft && this.chopperTime > 0);
+    const fighting = playing && !this.perkDraft;
+    sound.setCombatLoops(fighting && this.chopperTime > 0, fighting && this.hasMinigun);
     let mode: MusicMode = 'off';
     if (playing) {
       mode = 'march';
@@ -6784,6 +6798,7 @@ export class BridgeGameEngine {
     const inv = RICOCHET_SPEED / best;
     const shot = this.spawnProjectile(x, 1.0, z, (tx - x) * inv, (tz - z) * inv, p.damage * RICOCHET_DAMAGE, 'ricochet', 0);
     if (!shot) return;
+    sound.playAction('ricochet');
     shot.ignore = from;
     // Just long enough to reach the target it was aimed at
     shot.life = best / RICOCHET_SPEED + 0.2;
@@ -6995,7 +7010,10 @@ export class BridgeGameEngine {
       }
     }
 
-    if (this.onIce && !wasOnIce) this.popText('SLICK ICE!', '#9fe8ff', this.playerX, 2.3, 0, 'zone');
+    if (this.onIce && !wasOnIce) {
+      sound.playAction('iceChip');
+      this.popText('SLICK ICE!', '#9fe8ff', this.playerX, 2.3, 0, 'zone');
+    }
 
     // Camping in acid for more than 0.7s gently eats 1-2 troopers (never the last one)
     if (inAcid && live) {
@@ -7004,6 +7022,7 @@ export class BridgeGameEngine {
         this.acidCamp = 0;
         const loss = Math.min(Math.max(0, Math.floor(this.squadCount) - 1), Math.random() < 0.5 ? 1 : 2);
         if (loss > 0) {
+          sound.playAction('corrosion');
           this.squadCount -= loss;
           this.spawnBurst(this.playerX, 0.6, 0.2, 0x8dff6a, 8, 5);
           this.popText(`ACID -${loss}`, '#8dff6a', this.playerX, 2.2, 0, 'zone');
@@ -7198,7 +7217,7 @@ export class BridgeGameEngine {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.syncCombatAudio);
-    sound.setHelicopterActive(false);
+    sound.setCombatLoops(false, false);
     sound.setMusicMode('off');
     this.musicMode = 'off';
     this.clearStage();

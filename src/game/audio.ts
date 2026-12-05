@@ -1,3 +1,5 @@
+import { ACTION_CUES, type ActionSound } from './actionSounds';
+
 // Minimal valid 1-sample silent PCM WAV data URI (44-byte header + 2 silent bytes).
 // Playing a looping silent HTMLAudioElement inside a user gesture switches iOS Safari's
 // AVAudioSession from "ambient" (silenced by the physical Silent/Ringer switch) to "playback",
@@ -7,17 +9,25 @@ const SILENT_WAV_URI =
 
 const SFX_KEYS = [
   'shot_1', 'shot_2', 'shot_3', 'barrel_1', 'barrel_2', 'rotor',
+  'minigun', 'stone_1', 'stone_2', 'mace_slam',
   'arc_surge', 'shot_heavy', 'shot_sniper', 'laser_pulse', 'airstrike',
   'drum_low', 'drum_skin', 'drum_rim', 'brass',
-  'metal_1', 'metal_2', 'mace_slam', 'explosion_small', 'explosion_big',
+  'metal_1', 'metal_2', 'explosion_small', 'explosion_big',
   'gate_pos', 'gate_big', 'gate_neg', 'powerup', 'victory', 'defeat',
   'arc', 'orbital_drop', 'ion_charge', 'ion_beam', 'ratchet', 'jackpot', 'servo',
   'summon', 'breach', 'shield_block', 'shatter', 'napalm', 'lava_rumble', 'lava_erupt',
-  'close_call',
+  'close_call', 'ice_chip', 'rubble', 'step_1', 'step_2',
+  'spread', 'rocket', 'cannon', 'incoming', 'swing', 'ricochet', 'sizzle', 'coins',
 ] as const;
 type SfxKey = (typeof SFX_KEYS)[number];
 const RIFLE_TAKES = ['shot_1', 'shot_2', 'shot_3'] as const;
-type ShotKind = 'normal' | 'heavy' | 'sniper';
+type ShotKind = 'normal' | 'heavy' | 'sniper' | 'spread';
+type LoopKey = 'rotor' | 'minigun';
+interface CombatLoop {
+  active: boolean;
+  source: AudioBufferSourceNode | null;
+  gain: GainNode | null;
+}
 
 const BASE = import.meta.env.BASE_URL;
 const SAMPLE_LOAD_CONCURRENCY = 6;
@@ -59,6 +69,7 @@ const MUSIC_DEFS: Record<Exclude<MusicMode, 'off'>, MusicDef> = {
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private compressor: DynamicsCompressorNode | null = null;
+  private loopBus: GainNode | null = null;
   private masterGain: GainNode | null = null;
   private iosAudioEl: HTMLAudioElement | null = null;
   private iosPlaybackActive = false;
@@ -68,12 +79,16 @@ class SoundEngine {
 
   private muted = false;
   private unlocked = false;
-  private lastShotAt: Record<ShotKind, number> = { normal: -1, heavy: -1, sniper: -1 };
+  private lastShotAt: Record<ShotKind, number> = { normal: -1, heavy: -1, sniper: -1, spread: -1 };
   private rifleTake = 0;
   private lastBarrelAt = -1;
   private nextBarrel: SfxKey = 'barrel_1';
-  private helicopterActive = false;
-  private rotor: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private loops: Record<LoopKey, CombatLoop> = {
+    rotor: { active: false, source: null, gain: null },
+    minigun: { active: false, source: null, gain: null },
+  };
+  private actionLastAt: Partial<Record<ActionSound, number>> = {};
+  private actionTake: Partial<Record<ActionSound, number>> = {};
   private lastHitAt = 0;
   private lastGateAt = 0;
   private lastLaserAt = 0;
@@ -111,7 +126,8 @@ class SoundEngine {
         this.activateIosPlaybackSession();
       }
     }
-    this.refreshRotor();
+    this.refreshLoop('rotor');
+    this.refreshLoop('minigun');
     this.refreshMusic(false);
   }
 
@@ -293,10 +309,10 @@ class SoundEngine {
       for (let i = start; i < SFX_KEYS.length; i += SAMPLE_LOAD_CONCURRENCY) {
         const key = SFX_KEYS[i];
         try {
-          const res = await fetch(`${BASE}sfx/${key}.mp3`);
+          const res = await fetch(`${BASE}sfx/${key}.mp3?v=3`);
           if (!res.ok) continue;
           this.buffers.set(key, await ctx.decodeAudioData(await res.arrayBuffer()));
-          if (key === 'rotor') this.refreshRotor();
+          if (key === 'rotor' || key === 'minigun') this.refreshLoop(key);
         } catch {
           // One missing sample shouldn't prevent the rest from loading.
         }
@@ -333,6 +349,8 @@ class SoundEngine {
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = this.muted ? 0 : 0.95;
 
+        this.loopBus = this.ctx.createGain();
+        this.loopBus.connect(this.compressor);
         this.compressor.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
 
@@ -364,7 +382,7 @@ class SoundEngine {
   }
 
   private ready(): AudioContext | null {
-    if (this.muted || !this.ctx || !this.compressor) return null;
+    if (this.muted || document.hidden || !this.ctx || !this.compressor) return null;
     if ((this.ctx.state as string) !== 'running') {
       void this.ctx.resume();
       return null;
@@ -428,7 +446,11 @@ class SoundEngine {
     this.playEffect(ctx, buffer, volume, buffer.duration / duration, false, delay);
   }
 
-  playShot(kind: ShotKind = 'normal'): void {
+  playShot(kind: ShotKind | 'minigun' = 'normal'): void {
+    if (kind === 'minigun') {
+      if (this.loops.minigun.source) return;
+      kind = 'heavy'; // Keep firing audible while the loop downloads.
+    }
     const ctx = this.ready();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -436,7 +458,9 @@ class SoundEngine {
     if (now - this.lastShotAt[kind] < cooldown) return;
     this.lastShotAt[kind] = now;
 
-    if (kind === 'sniper') {
+    if (kind === 'spread') {
+      if (this.playSample('spread', 0.48, 0.96 + Math.random() * 0.06, true)) return;
+    } else if (kind === 'sniper') {
       if (this.playSample('shot_sniper', 0.52, 0.96 + Math.random() * 0.08, true)) return;
     } else if (kind === 'heavy') {
       if (this.playSample('shot_heavy', 0.55, 0.83 + Math.random() * 0.09, true)) return;
@@ -450,45 +474,72 @@ class SoundEngine {
     }
   }
 
-  setHelicopterActive(active: boolean): void {
-    if (this.helicopterActive === active) return;
-    this.helicopterActive = active;
-    this.refreshRotor();
+  setCombatLoops(rotor: boolean, minigun: boolean): void {
+    if (this.loops.rotor.active === rotor && this.loops.minigun.active === minigun) return;
+    this.loops.rotor.active = rotor;
+    this.loops.minigun.active = minigun;
+    this.refreshLoop('rotor');
+    this.refreshLoop('minigun');
   }
 
-  private refreshRotor(): void {
+  private refreshLoop(key: LoopKey): void {
     const ctx = this.ctx;
-    if (!ctx || !this.compressor) return;
+    if (!ctx || !this.loopBus) return;
+    const loop = this.loops[key];
     const now = ctx.currentTime;
-    if (!this.helicopterActive || this.muted) {
-      if (this.rotor) {
-        const { source, gain } = this.rotor;
-        gain.gain.setTargetAtTime(0, now, 0.015);
-        source.stop(now + 0.08);
-        this.rotor = null;
+    if (!loop.active || this.muted) {
+      if (loop.source && loop.gain) {
+        loop.gain.gain.setTargetAtTime(0, now, 0.015);
+        loop.source.stop(now + 0.08);
+        loop.source = null;
+        loop.gain = null;
       }
       return;
     }
-    const buffer = this.buffers.get('rotor');
-    if (!buffer || this.rotor) return;
+    const buffer = this.buffers.get(key);
+    if (!buffer) return;
+    // Keep blade pulses audible when the sustained rotary gun is also firing.
+    const level = key === 'rotor' ? .84 : this.loops.rotor.active ? .24 : .34;
+    if (loop.gain) {
+      loop.gain.gain.setTargetAtTime(level, now, .055);
+      return;
+    }
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
     source.buffer = buffer;
     source.loop = true;
+    if (key === 'minigun') {
+      // Play the recorded spin-up once, then repeat the crossfaded firing section.
+      source.loopStart = .68;
+      source.loopEnd = 2.64;
+    }
     gain.gain.setValueAtTime(0, now);
-    gain.gain.setTargetAtTime(0.32, now, 0.055);
+    gain.gain.setTargetAtTime(level, now, .035);
     source.connect(gain);
-    gain.connect(this.compressor);
+    gain.connect(this.loopBus);
     source.onended = () => {
       source.disconnect();
       gain.disconnect();
     };
     source.start();
-    this.rotor = { source, gain };
+    loop.source = source;
+    loop.gain = gain;
+  }
+
+  playAction(action: ActionSound): void {
+    const ctx = this.ready();
+    const cue = ACTION_CUES[action];
+    if (!ctx || ctx.currentTime - (this.actionLastAt[action] ?? -10) < cue.cooldown) return;
+    const index = this.actionTake[action] ?? 0;
+    const rate = cue.rate * (.96 + Math.random() * .08);
+    if (this.playSample(cue.takes[index], cue.gain, rate, !('foreground' in cue))) {
+      this.actionLastAt[action] = ctx.currentTime;
+      this.actionTake[action] = (index + 1) % cue.takes.length;
+    }
   }
 
   playHelicopterCannon(): void {
-    this.playSample('shot_heavy', 0.23, 1.18 + Math.random() * 0.05, true);
+    this.playSample('cannon', 0.18, 1.25 + Math.random() * 0.07, true);
   }
 
   playBarrelHit(): void {
@@ -550,8 +601,16 @@ class SoundEngine {
     this.playSample(key, 0.22, 0.92 + Math.random() * 0.2, true);
   }
 
-  playMaceSlam(): void {
-    this.playSample('mace_slam', 0.85, 0.9 + Math.random() * 0.14);
+  playMaceSlam(boss = false): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    if (this.loopBus) {
+      const level = this.loopBus.gain;
+      level.cancelScheduledValues(ctx.currentTime);
+      level.setTargetAtTime(0.54, ctx.currentTime, 0.008);
+      level.setTargetAtTime(1, ctx.currentTime + 0.09, 0.075);
+    }
+    this.playSample('mace_slam', boss ? 0.98 : 0.84, (boss ? 0.73 : 0.94) + Math.random() * 0.08);
   }
 
   playExplosion(big = false): void {
@@ -593,12 +652,8 @@ class SoundEngine {
     const ctx = this.ready();
     if (!ctx) return;
     this.lastExplosionAt = ctx.currentTime;
-    this.playSample('mace_slam', 0.90, 0.67);
+    this.playMaceSlam(true);
     this.playSample('explosion_big', 0.74, 0.74);
-  }
-
-  playMechStomp(): void {
-    this.playSample('drum_low', 0.38, 0.95 + Math.random() * 0.12, true);
   }
 
   playIonCannon(duration: number): void {

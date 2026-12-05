@@ -472,7 +472,7 @@ function renderMarketTab(): void {
         save.commanderLevels[cmd.id] = 1;
         save.selectedCommander = cmd.id;
         writeSave(save);
-        sound.playPowerup();
+        sound.playAction('coins');
         engine.setSave(save);
         renderHome();
       });
@@ -482,7 +482,7 @@ function renderMarketTab(): void {
         sound.unlock();
         save.selectedCommander = cmd.id;
         writeSave(save);
-        sound.playPowerup();
+        sound.playAction('equip');
         engine.setSave(save);
         renderHome();
       });
@@ -492,7 +492,7 @@ function renderMarketTab(): void {
         save.gold -= cost;
         save.commanderLevels[cmd.id] = lv + 1;
         writeSave(save);
-        sound.playPowerup();
+        sound.playAction('coins');
         engine.setSave(save);
         renderHome();
       });
@@ -519,7 +519,7 @@ function renderMarketTab(): void {
       save.gold -= u.cost;
       save[u.key] += 1;
       writeSave(save);
-      sound.playPowerup();
+      sound.playAction('coins');
       engine.setSave(save);
       renderHome();
     });
@@ -569,7 +569,7 @@ function renderMarketTab(): void {
         save.weaponLevels[item.kind] = lv + 1;
       }
       writeSave(save);
-      sound.playPowerup();
+      sound.playAction('coins');
       engine.setSave(save);
       renderHome();
     });
@@ -1105,7 +1105,7 @@ btnClaimChest.addEventListener('click', () => {
   save.gold += chest.gold;
   save.claimedStarChests = [...save.claimedStarChests, chest.stars];
   writeSave(save);
-  sound.playPowerup();
+  sound.playAction('coins');
   engine.setSave(save);
   renderHome();
 });
