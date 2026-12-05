@@ -732,7 +732,6 @@ export class BridgeGameEngine {
   private obstacles: ObstacleEntity[] = [];
   private kegs: KegEntity[] = [];
   private turrets: TurretEntity[] = [];
-  private announcedArchetypes = new Set<string>();
 
   // Runtime state
   private save: SaveData;
@@ -1382,7 +1381,6 @@ export class BridgeGameEngine {
     this.breachFlash = 0;
     this.squadAdvancing = false;
     this.strideBlend = 0;
-    this.announcedArchetypes.clear();
 
     this.hasMinigun = false;
     this.hasSpread = false;
@@ -2822,7 +2820,7 @@ export class BridgeGameEngine {
       if (g.triggered || g.z > 0 || g.z < -LASER_REACH) continue;
       if (Math.abs(g.x - px) > g.width * 0.5) continue;
       if (g.op === 'mystery') this.rollMysteryGate(g, dmg, px);
-      else if (g.shootable) this.chargeGate(g, dmg, px);
+      else if (g.shootable && g.value < g.maxValue) this.chargeGate(g, dmg, px);
     }
     for (const kg of this.kegs) {
       if (kg.exploded || kg.z > 1 || kg.z < -LASER_REACH) continue;
@@ -3409,23 +3407,6 @@ export class BridgeGameEngine {
   // Enemies
   // -------------------------------------------------------------------------
 
-  private announceArchetype(k: KnightEntity): void {
-    if (k.isBoss || k.archetype === 'knight') return;
-    if (this.announcedArchetypes.has(k.archetype)) return;
-    this.announcedArchetypes.add(k.archetype);
-    if (k.archetype === 'shieldbearer') {
-      this.showBanner('SHIELDBEARER — PIERCE OR BLAST IT!');
-    } else if (k.archetype === 'charger') {
-      this.showBanner('CHARGER — LEAVE THE RED LANE!');
-    } else if (k.archetype === 'sawblade') {
-      this.showBanner('SAWBLADE ROLLER — MELT IT OR DODGE IT!');
-    } else if (k.archetype === 'necromancer') {
-      this.showBanner('NECROMANCER — SNIPE IT BEFORE IT RAISES MORE!');
-    } else {
-      this.showBanner('BOMBARDIER — GUN IT DOWN!');
-    }
-  }
-
   private updateKnights(dt: number, scrollDz: number): void {
     const anchoredBoss = this.getAnchoredBoss();
     const bossAnchored = anchoredBoss !== null;
@@ -3488,11 +3469,6 @@ export class BridgeGameEngine {
       k.visual.root.scale.setScalar(this.stepAppear(k, dt));
 
       if (k.z < -90) continue; // far up the bridge: nothing to animate yet
-
-      if (!k.announced && k.z > -46) {
-        k.announced = true;
-        this.announceArchetype(k);
-      }
 
       // Walk / hover cycle
       const rushing = k.archetype === 'charger' && k.chargeState === 'rush';
@@ -4322,10 +4298,10 @@ export class BridgeGameEngine {
       return true;
     }
 
-    // 4. Capped Shootable Math Gates (railgun rounds fly straight through)
+    // 4. Gates absorb standard fire only while they can still charge.
     if (!piercing) {
       for (const g of this.gates) {
-        if (g.triggered || !g.shootable) continue;
+        if (g.triggered || !g.shootable || g.value >= g.maxValue) continue;
         if (!sweptCross(zLo, zHi, g.z, 0.6) || Math.abs(p.x - g.x) > g.width * 0.5) continue;
         this.chargeGate(g, p.damage, p.x);
         return true;
@@ -4543,12 +4519,6 @@ export class BridgeGameEngine {
   /** Squad damage per second before support weapons; every toy scales off this. */
   private squadDps(): number {
     return Math.max(12, this.squadCount) * getFireRate(this.save) * getBulletDamage(this.save) * this.damageBonus;
-  }
-
-  private announceOnce(key: string, banner: string): void {
-    if (this.announcedArchetypes.has(key)) return;
-    this.announcedArchetypes.add(key);
-    this.showBanner(banner);
   }
 
   // -------------------------------------------------------------------------
@@ -5301,7 +5271,6 @@ export class BridgeGameEngine {
       kg.visual.root.position.z = kg.z;
       kg.visual.root.scale.setScalar(this.stepAppear(kg, dt));
       if (kg.z < -82) continue;
-      if (kg.z > -52) this.announceOnce('keg', 'NUKE KEG — SHOOT IT TO BLAST EVERY LANE!');
 
       const lit = kg.fuse >= 0;
       const pulse = 0.5 + 0.5 * Math.sin(this.animTime * (lit ? 44 : 6) + kg.x);
@@ -5368,7 +5337,6 @@ export class BridgeGameEngine {
         t.visual.root.visible = false;
         continue;
       }
-      if (t.z > -44) this.announceOnce('turret', 'TESLA TURRET — SHOOT IT BLUE TO CAPTURE IT!');
 
       t.flashTimer = Math.max(0, t.flashTimer - dt);
       t.visual.coil.rotation.y += dt * (t.captured ? 9 : 2.2);
@@ -6912,7 +6880,6 @@ export class BridgeGameEngine {
     zn.timer = LAVA_TELEGRAPH;
     sound.playLava(false);
     this.popText('LAVA FISSURE!', '#ff8a3a', x, 2.4, -3, 'zone');
-    this.announceOnce('zone-lava', 'LAVA FISSURE — STEP OUT OF THE GLOWING LANE!');
   }
 
   private inZone(zn: ZoneEntity, x: number, z: number): boolean {
@@ -6961,11 +6928,6 @@ export class BridgeGameEngine {
         continue;
       }
       v.mat.opacity = Math.min(1, zn.age * 2) * (0.82 + 0.18 * Math.sin(this.animTime * 3 + zn.x));
-      if (!zn.announced && zn.z + zn.halfL > -44) {
-        zn.announced = true;
-        if (zn.kind === 'ice') this.announceOnce('zone-ice', 'ICE PATCH — SLICK STEERING, FROZEN FOES SHATTER!');
-        else this.announceOnce('zone-acid', 'ACID POOL — LURE ENEMIES IN, DO NOT CAMP IN IT!');
-      }
       // The squad's ranks reach a little ahead of its centre
       const under = inX && zn.z - zn.halfL <= 0.8 && zn.z + zn.halfL >= -1.2;
 
