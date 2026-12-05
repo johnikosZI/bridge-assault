@@ -7,6 +7,7 @@ export interface CommanderCatalogItem {
   accent: string;
   passive: (level: number) => string;
   describeUltimate: (level: number) => string;
+  upgradeStats: { label: string; value: (level: number) => string }[];
   ultName: string;
   unlockCost: number;
   baseUpgradeCost: number;
@@ -21,6 +22,11 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     accent: '#38b6ff',
     passive: (level) => `+${Math.round((getVanguardFireRateMult(level) - 1) * 100)}% squad fire rate`,
     describeUltimate: () => 'Alternates between a mech that fights beside you and an ion beam that sweeps every lane.',
+    upgradeStats: [
+      { label: 'Squad fire rate', value: level => bonus(getVanguardFireRateMult(level)) },
+      { label: 'Mech duration', value: level => seconds(getVanguardMechDuration(level)) },
+      { label: 'Ion damage bonus', value: level => bonus(getVanguardUltMult(level)) },
+    ],
     ultName: 'Mech / Ion',
     unlockCost: 900,
     baseUpgradeCost: 550,
@@ -33,6 +39,10 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     accent: '#ffd447',
     passive: (level) => `Gain 1 troop every ${getPaladinRegenSeconds(level)}s`,
     describeUltimate: (level) => `Blocks all hits and defense-line breaches for ${getPaladinDomeDuration(level)}s.`,
+    upgradeStats: [
+      { label: 'Time to gain 1 troop', value: level => seconds(getPaladinRegenSeconds(level)) },
+      { label: 'Dome duration', value: level => seconds(getPaladinDomeDuration(level)) },
+    ],
     ultName: 'Aegis Dome',
     unlockCost: 1800,
     baseUpgradeCost: 700,
@@ -45,6 +55,10 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     accent: '#ff6a2b',
     passive: () => 'Your bullets ignite enemies',
     describeUltimate: () => 'A wall of fire sweeps every lane. Enemies keep burning after it passes.',
+    upgradeStats: [
+      { label: 'Burn damage bonus', value: level => bonus(getPyroDamageMult(level)) },
+      { label: 'Napalm damage bonus', value: level => bonus(getPyroDamageMult(level)) },
+    ],
     ultName: 'Napalm Wall',
     unlockCost: 2800,
     baseUpgradeCost: 850,
@@ -57,6 +71,10 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     accent: '#b47aff',
     passive: (level) => `Every 6th shot deals ${Number(getChronoCritMult(level).toFixed(2))}× damage`,
     describeUltimate: (level) => `Slows enemies and speeds up squad fire for ${getChronoDuration(level)}s.`,
+    upgradeStats: [
+      { label: 'Sixth-shot damage', value: level => `${Number(getChronoCritMult(level).toFixed(2))}×` },
+      { label: 'Bullet Time duration', value: level => seconds(getChronoDuration(level)) },
+    ],
     ultName: 'Bullet Time',
     unlockCost: 4200,
     baseUpgradeCost: 1000,
@@ -84,6 +102,10 @@ export function getVanguardUltMult(level: number): number {
   return 1 + (level - 1) * 0.15;
 }
 
+export function getVanguardMechDuration(level: number): number {
+  return 12 * getVanguardUltMult(level);
+}
+
 export function getPaladinRegenSeconds(level: number): number {
   return Math.max(2.5, 4.5 - (level - 1) * 0.5);
 }
@@ -104,30 +126,12 @@ export function getChronoDuration(level: number): number {
   return 6.5 + (level - 1) * 1.0;
 }
 
-export function getCommanderUpgradeSummary(id: CommanderId, currentLevel: number, maxLevel: number): string {
-  const lv = currentLevel >= maxLevel ? maxLevel : currentLevel + 1;
-  const prefix = currentLevel >= maxLevel ? 'Total:' : `Lv.${lv}:`;
-  switch (id) {
-    case 'vanguard': {
-      const ratePct = Math.round((getVanguardFireRateMult(lv) - 1) * 100);
-      const ultPct = Math.round((getVanguardUltMult(lv) - 1) * 100);
-      return `${prefix} +${ratePct}% rate · +${ultPct}% ult`;
-    }
-    case 'paladin': {
-      const sec = getPaladinRegenSeconds(lv).toFixed(1).replace(/\.0$/, '');
-      const dome = getPaladinDomeDuration(lv).toFixed(1).replace(/\.0$/, '');
-      return `${prefix} +1/${sec}s · ${dome}s dome`;
-    }
-    case 'pyromancer': {
-      const pct = Math.round((getPyroDamageMult(lv) - 1) * 100);
-      return `${prefix} +${pct}% burn & napalm`;
-    }
-    case 'chrono': {
-      const crit = getChronoCritMult(lv).toFixed(2).replace(/0$/, '');
-      const dur = getChronoDuration(lv).toFixed(1).replace(/\.0$/, '');
-      return `${prefix} ${crit}× crit · ${dur}s ult`;
-    }
-  }
+function bonus(multiplier: number): string {
+  return `+${Math.round((multiplier - 1) * 100)}%`;
+}
+
+function seconds(duration: number): string {
+  return `${Number(duration.toFixed(1))} s`;
 }
 
 export function hasAffordableCommanderItem(save: SaveData): boolean {

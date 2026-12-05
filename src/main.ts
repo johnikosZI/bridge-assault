@@ -15,7 +15,6 @@ import {
   COMMANDER_CATALOG,
   getCommanderLevel,
   getCommanderUpgradeCost,
-  getCommanderUpgradeSummary,
   getNextUnclaimedChest,
   getTotalStars,
   hasAffordableCommanderItem,
@@ -31,7 +30,7 @@ import {
   writeSave,
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
-import type { BuffKind, HudSnapshot, PerkChoice, UltimateKind } from './game/types';
+import type { BuffKind, CommanderId, HudSnapshot, PerkChoice, UltimateKind } from './game/types';
 import { createWiki } from './ui/wiki';
 import { SVG } from './ui/icons';
 import {
@@ -194,6 +193,7 @@ installGuideBody.innerHTML = buildInstallGuideMarkup();
 
 const save = loadSave();
 const openWiki = createWiki(save);
+let viewedCommander: CommanderId = save.selectedCommander ?? 'vanguard';
 // Clamp legacy saves nicely if selectedStage is out of range
 if (save.selectedStage !== 99 && (save.selectedStage < 1 || save.selectedStage > STAGES.length)) {
   save.selectedStage = Math.min(save.unlockedStage, STAGES.length);
@@ -433,42 +433,53 @@ function renderMarketTab(): void {
     const owned = save.unlockedCommanders.includes(cmd.id);
     const equipped = owned && save.selectedCommander === cmd.id;
     const lv = getCommanderLevel(save, cmd.id);
+    const status = equipped ? 'Active' : owned ? 'Owned' : 'Locked';
+    if (cmd.id !== viewedCommander) {
+      const row = document.createElement('button');
+      row.className = 'commander-row';
+      row.innerHTML = `<span aria-hidden="true">${cmd.icon}</span><strong>${cmd.name}</strong>
+        <span class="cmd-row-status">${status}${owned ? ` · Lv. ${lv}` : ''}</span><span aria-hidden="true">›</span>`;
+      row.addEventListener('click', () => {
+        viewedCommander = cmd.id;
+        renderMarketTab();
+        marketScroll.scrollTop = 0;
+        commanderGrid.querySelector<HTMLElement>('.cmd-name')?.focus({ preventScroll: true });
+      });
+      commanderGrid.appendChild(row);
+      continue;
+    }
     const maxed = owned && lv >= cmd.maxLevel;
     const cost = owned ? getCommanderUpgradeCost(cmd, lv) : cmd.unlockCost;
     const canBuy = !maxed && save.gold >= cost;
 
     const card = document.createElement('div');
-    card.className = `commander-card${equipped ? ' equipped' : ''}${owned ? '' : ' locked'}${maxed ? ' maxed' : ''}${canBuy ? ' affordable' : ''}`;
-    card.style.setProperty('--cmd-accent', cmd.accent);
+    card.className = `commander-card${equipped ? ' equipped' : ''}`;
 
-    const badgeText = !owned ? 'LOCKED' : maxed ? 'MAX' : `LV.${lv}`;
-    const badgeClass = !owned ? '' : maxed ? ' max' : equipped ? ' active' : ' owned';
-    const pipsHtml = owned
-      ? `<div class="wpn-pips">${Array.from({ length: cmd.maxLevel }, (_, i) => `<i class="wpn-pip${i < lv ? ' on' : ''}"></i>`).join('')}</div>`
-      : '';
-    const nextHtml = owned
-      ? `<div class="wpn-next">${getCommanderUpgradeSummary(cmd.id, lv, cmd.maxLevel)}</div>`
-      : '';
-
-    const actionsHtml = !owned
-      ? `<button class="cmd-btn cmd-buy${canBuy ? ' affordable' : ''}"${canBuy ? '' : ' disabled'}>UNLOCK · ${formatCost(cost)}</button>`
-      : `<div class="cmd-actions">
-          <button class="cmd-btn cmd-equip${equipped ? ' active' : ''}"${equipped ? ' disabled' : ''}>${equipped ? 'ACTIVE' : 'EQUIP'}</button>
-          <button class="cmd-btn cmd-upg${canBuy ? ' affordable' : ''}${maxed ? ' maxed' : ''}"${canBuy ? '' : ' disabled'}>${maxed ? 'MAX' : `UPG · ${formatCost(cost)}`}</button>
-        </div>`;
-
+    const nextLv = lv + 1;
+    const showNext = !maxed;
+    const action = owned ? 'cmd-upg' : 'cmd-buy';
+    const purchaseLabel = owned ? `Upgrade to Lv. ${nextLv}` : 'Unlock at Lv. 1';
+    const rows = cmd.upgradeStats.map(stat => `
+      <tr><th scope="row">${stat.label}</th><td>${stat.value(lv)}</td>
+      ${showNext ? `<td>${stat.value(nextLv)}</td>` : ''}</tr>`).join('');
     card.innerHTML = `
       <div class="cmd-top">
-        <span class="cmd-icon">${cmd.icon}</span>
-        <span class="cmd-badge${badgeClass}">${badgeText}</span>
+        <span class="cmd-icon" aria-hidden="true">${cmd.icon}</span>
+        <div><div class="cmd-state">${status}</div><h3 class="cmd-name" tabindex="-1">${cmd.name}</h3></div>
+        <span class="cmd-badge">Lv. ${lv} / ${cmd.maxLevel}</span>
       </div>
-      <div class="cmd-name">${cmd.name}</div>
-      <div class="cmd-passive">${cmd.passive(lv)}</div>
-      <div class="cmd-ult">ULT · ${cmd.ultName}</div>
-      <div class="cmd-passive">${cmd.describeUltimate(lv)}</div>
-      ${pipsHtml}
-      ${nextHtml}
-      ${actionsHtml}
+      <p class="cmd-ability"><strong>${cmd.ultName}.</strong> ${cmd.id === 'pyromancer' ? cmd.passive(lv) + '. ' : ''}${cmd.describeUltimate(lv)}</p>
+      <table class="cmd-stats" aria-label="${cmd.name} upgrade effects">
+        <thead><tr><th scope="col">Upgrade effect</th><th scope="col">Lv. ${lv}</th>
+          ${showNext ? `<th scope="col">Lv. ${nextLv}</th>` : ''}</tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div class="cmd-actions">
+        ${owned && !equipped ? '<button class="cmd-btn cmd-equip">Equip</button>' : ''}
+        <button class="cmd-btn ${action}${canBuy ? ' affordable' : ''}"${canBuy ? '' : ' disabled'}>
+          ${maxed ? 'Max level' : `${purchaseLabel} · ${formatCost(cost)}`}
+        </button>
+      </div>
     `;
 
     if (!owned) {
@@ -505,7 +516,7 @@ function renderMarketTab(): void {
         renderHome();
       });
     }
-    commanderGrid.appendChild(card);
+    commanderGrid.prepend(card);
   }
 
   armoryGrid.innerHTML = '';
@@ -1148,6 +1159,7 @@ btnConfirmReset.addEventListener('click', () => {
   sound.unlock();
   const fresh = resetSave(save.muted);
   Object.assign(save, fresh);
+  viewedCommander = save.selectedCommander ?? 'vanguard';
   sound.setMusicMuted(Boolean(save.musicMuted));
   overlayReset.classList.add('hidden');
   selectedWorldId = 1;

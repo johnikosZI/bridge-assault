@@ -81,6 +81,7 @@ import {
   getPyroDamageMult,
   getVanguardFireRateMult,
   getVanguardUltMult,
+  getVanguardMechDuration,
   rollPerkChoices,
 } from './progression';
 import {
@@ -507,7 +508,6 @@ const KEG_CHAIN_FUSE = 0.16;
 const TURRET_RANGE = 26;
 const TESLA_JUMPS = 5;
 const TESLA_JUMP_RANGE = 15;
-const MECH_DURATION = 12;
 const MECH_FALL_TIME = 0.6;
 const MECH_LAND_Z = -4.6;
 const MECH_WALK_Z = -1.5;
@@ -4740,12 +4740,15 @@ export class BridgeGameEngine {
     this.shocks.ring(this.mechX, this.mechZ, 4.4, 0x6ff2ff, MECH_FALL_TIME);
   }
 
+  private mechDuration(): number {
+    return getVanguardMechDuration(this.commanderId === 'vanguard' ? this.commanderLevel() : 1);
+  }
+
   /** The mech slams into the deck: bridge-wide shockwave, knockback, flipped turrets, swatted mortars. */
   private mechImpact(): void {
     const m = this.mech;
     this.mechState = 'active';
-    const ultMult = this.commanderId === 'vanguard' ? getVanguardUltMult(this.commanderLevel()) : 1;
-    this.mechTime = MECH_DURATION * ultMult;
+    this.mechTime = this.mechDuration();
     this.mechCannonTimer = 0.35;
     this.mechRocketTimer = 0.55;
     this.mechStepPhase = 0;
@@ -6187,7 +6190,7 @@ export class BridgeGameEngine {
     timed('drone', this.droneTime, this.droneMaxTime);
     timed('tesla', this.teslaTime, this.teslaMaxTime);
     if (this.mechState === 'active') {
-      buffs.push({ kind: 'mech', label: 'TITAN MECH', remaining: this.mechTime, maxDuration: MECH_DURATION });
+      buffs.push({ kind: 'mech', label: 'TITAN MECH', remaining: this.mechTime, maxDuration: this.mechDuration() });
     }
     if (this.titanTime > 0) {
       buffs.push({ kind: 'titan', label: 'TITAN SQUAD 2×', remaining: this.titanTime, maxDuration: TITAN_DURATION });

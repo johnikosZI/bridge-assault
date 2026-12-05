@@ -1949,201 +1949,96 @@ a.btn-secondary {
 
 .commander-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
 
 .commander-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-top: 3px solid var(--cmd-accent, #38b6ff);
-  border-radius: 16px;
-  padding: 10px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  background: #152334;
+  border: 1px solid #35495c;
+  border-radius: 14px;
+  padding: 15px;
   color: var(--text);
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 
-.commander-card.equipped {
-  border-color: var(--cmd-accent, #38b6ff);
-  background: rgba(18, 40, 72, 0.94);
-}
-
-.commander-card.locked {
-  background: rgba(14, 17, 25, 0.72);
-  border-style: dashed;
-  border-top-style: solid;
-}
-
-.commander-card.affordable {
-  border-color: rgba(255, 212, 71, 0.7);
-  border-style: solid;
-}
-
-.commander-card:disabled {
-  opacity: 0.62;
-  cursor: not-allowed;
-}
-
-.commander-card:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.cmd-top {
+.cmd-top, .commander-row, .cmd-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 9px;
 }
 
 .cmd-icon {
-  font-size: 23px;
-  line-height: 1;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  font-size: 24px;
+  border: 1px solid #42546a;
+  border-radius: 10px;
+  background: #203044;
 }
 
+.cmd-name { margin: 0; font-size: 21px; line-height: 1.2; }
+.cmd-state, .cmd-badge {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+.cmd-state { color: #a9bcce; }
+.commander-card.equipped .cmd-state { color: #8be6ed; }
 .cmd-badge {
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.07em;
-  padding: 3px 7px;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--muted);
+  margin-left: auto;
+  padding: 4px 6px;
+  border: 1px solid #435368;
+  border-radius: 6px;
+  color: #c9d7e4;
+  white-space: nowrap;
 }
+.cmd-ability { margin: 12px 0; color: #bfcede; font-size: 13px; line-height: 1.45; }
+.cmd-ability strong { color: var(--text); }
 
-.cmd-badge.active {
-  background: rgba(56, 182, 255, 0.24);
-  color: #8ee5ff;
-}
+.cmd-stats { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cmd-stats th, .cmd-stats td { text-align: right; border-bottom: 1px solid #344457; padding: 8px 0 8px 6px; }
+.cmd-stats th:first-child { text-align: left; padding-left: 0; }
+.cmd-stats thead th { color: #afc0d2; font-size: 11px; }
+.cmd-stats tbody th { font-weight: 600; }
+.cmd-stats td { white-space: nowrap; }
+.cmd-stats td:nth-child(3) { color: #ffdb75; font-weight: 800; }
 
-.cmd-badge.owned {
-  background: rgba(255, 255, 255, 0.14);
-  color: #dce8ff;
+.cmd-actions { margin-top: 14px; }
+.cmd-btn, .commander-row { min-height: 44px; font: inherit; cursor: pointer; }
+.cmd-btn {
+  border: 0;
+  border-radius: 9px;
+  padding: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  flex: 1;
+  background: #293849;
+  color: #c8d4e1;
 }
+.cmd-equip { flex: 0 0 auto; padding-inline: 15px; }
+.cmd-btn.affordable { background: #ffdb75; color: #261b0e; }
+.cmd-btn:disabled { cursor: default; opacity: .66; }
+.cmd-btn:active:enabled, .commander-row:active { transform: scale(.985); }
 
-.cmd-badge.max {
-  background: rgba(255, 212, 71, 0.22);
-  color: var(--gold);
+.commander-row {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #304053;
+  color: #e8f0f9;
+  background: #111d2c;
+  font-size: 14px;
+  text-align: left;
 }
+.cmd-row-status { color: #b0bfce; font-size: 12px; margin-left: auto; }
 
 .wpn-next {
   font-size: 10px;
   font-weight: 800;
   color: #8ce4ff;
   line-height: 1.2;
-}
-
-.cmd-actions {
-  margin-top: auto;
-  display: flex;
-  gap: 5px;
-}
-
-.cmd-btn {
-  border: none;
-  border-radius: 9px;
-  padding: 6px 5px;
-  font-family: inherit;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  text-align: center;
-  cursor: pointer;
-}
-
-.cmd-btn:disabled {
-  opacity: 0.62;
-  cursor: not-allowed;
-}
-
-.cmd-btn:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-.cmd-buy {
-  margin-top: auto;
-  width: 100%;
-  background: rgba(255, 212, 71, 0.16);
-  color: var(--gold);
-}
-
-.cmd-equip {
-  flex: 0.9;
-  background: rgba(255, 255, 255, 0.1);
-  color: #dce8ff;
-}
-
-.cmd-equip.active {
-  background: rgba(56, 182, 255, 0.24);
-  color: #8ee5ff;
-  opacity: 1;
-}
-
-.cmd-upg {
-  flex: 1.3;
-  background: rgba(255, 212, 71, 0.16);
-  color: var(--gold);
-}
-
-.cmd-btn.affordable {
-  background: linear-gradient(180deg, #ffe066, #f5a800);
-  color: #261400;
-}
-
-.cmd-upg.maxed {
-  background: rgba(255, 255, 255, 0.07);
-  color: var(--muted);
-}
-
-.cmd-name {
-  font-size: 14px;
-  font-weight: 900;
-  line-height: 1.1;
-}
-
-.cmd-passive {
-  font-size: 11px;
-  color: #cbe2ff;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.cmd-ult {
-  font-size: 10px;
-  color: var(--muted);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-
-.cmd-cta {
-  margin-top: auto;
-  padding: 6px 8px;
-  border-radius: 10px;
-  text-align: center;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  background: rgba(255, 255, 255, 0.08);
-  color: #d7e7ff;
-}
-
-.commander-card.equipped .cmd-cta {
-  background: rgba(56, 182, 255, 0.22);
-  color: #8ee5ff;
-}
-
-.commander-card.locked .cmd-cta {
-  background: rgba(255, 212, 71, 0.16);
-  color: var(--gold);
-}
-
-.commander-card.affordable .cmd-cta {
-  background: linear-gradient(180deg, #ffe066, #f5a800);
-  color: #261400;
 }
 
 /* 3-Star Milestone Chest Bar */
