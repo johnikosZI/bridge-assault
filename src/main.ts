@@ -17,6 +17,7 @@ import {
   getCommanderUpgradeCost,
   getCommanderUpgradeSummary,
   getNextUnclaimedChest,
+  getPaladinDomeDuration,
   getTotalStars,
   hasAffordableCommanderItem,
 } from './game/progression';
@@ -52,6 +53,10 @@ const bossBar = document.getElementById('boss-bar')!;
 const bossName = document.getElementById('boss-name')!;
 const bossHpText = document.getElementById('boss-hp-text')!;
 const bossFill = document.getElementById('boss-fill')!;
+const aegisInfo = document.getElementById('btn-aegis-info')!;
+const aegisStatus = document.getElementById('aegis-status')!;
+const aegisGuide = document.getElementById('aegis-guide') as HTMLDetailsElement;
+const aegisDuration = document.getElementById('aegis-duration')!;
 const buffRow = document.getElementById('buff-row')!;
 const eventBanner = document.getElementById('event-banner')!;
 const dragHint = document.getElementById('drag-hint')!;
@@ -458,6 +463,7 @@ function renderMarketTab(): void {
       <div class="cmd-name">${cmd.name}</div>
       <div class="cmd-passive">${cmd.passive}</div>
       <div class="cmd-ult">ULT · ${cmd.ultName}</div>
+      ${cmd.id === 'paladin' ? `<div class="cmd-passive">Blocks all hits and defense-line breaches for ${getPaladinDomeDuration(lv)}s.</div>` : ''}
       ${pipsHtml}
       ${nextHtml}
       ${actionsHtml}
@@ -845,7 +851,7 @@ function renderPerkDraft(snap: HudSnapshot): void {
   for (const perk of draft) {
     const btn = document.createElement('button');
     btn.className = 'perk-card';
-    const stackHtml = perk.stacks > 0 ? `<span class="perk-stack">LV.${perk.stacks + 1}</span>` : '';
+    const stackHtml = perk.id !== 'aegis' && perk.stacks > 0 ? `<span class="perk-stack">LV.${perk.stacks + 1}</span>` : '';
     btn.innerHTML = `
       <span class="perk-icon">${perk.icon}</span>
       <span class="perk-body">
@@ -931,13 +937,24 @@ function handleHud(snap: HudSnapshot): void {
     bossBar.classList.add('hidden');
   }
 
-  const buffTexts = snap.buffs.map((b) => {
+  const dome = snap.buffs.find((buff) => buff.kind === 'aegis');
+  const charges = snap.aegisCharges;
+  aegisInfo.classList.toggle('hidden', !isPlaying || !!snap.perkDraft || (!dome && charges === 0));
+  if (dome || charges > 0) {
+    const status = [dome && `DOME ${Math.ceil(dome.remaining)}s`, charges > 0 && `SHIELD ×${charges}`].filter(Boolean).join(' · ');
+    setText(aegisStatus, status);
+    const label = `${status}. Pause for Aegis info`;
+    if (aegisInfo.getAttribute('aria-label') !== label) aegisInfo.setAttribute('aria-label', label);
+  }
+  if (snap.phase === 'paused') {
+    setText(aegisDuration, String(getPaladinDomeDuration(getCommanderLevel(save, 'paladin'))));
+  } else {
+    aegisGuide.open = false;
+  }
+  const buffTexts = snap.buffs.filter((b) => b.kind !== 'aegis').map((b) => {
     const timeText = b.remaining > 0 ? ` ${Math.ceil(b.remaining)}s` : '';
     return `${BUFF_ICONS[b.kind]} ${b.label}${timeText}`;
   });
-  if (snap.aegisCharges > 0) {
-    buffTexts.push(`🛡️ AEGIS${snap.aegisCharges > 1 ? ` ×${snap.aegisCharges}` : ''}`);
-  }
   const signature = buffTexts.join('|');
   if (signature !== lastBuffSignature) {
     lastBuffSignature = signature;
@@ -1144,6 +1161,14 @@ btnUltimate.addEventListener('click', (e) => {
   if (e.detail === 0) engine.triggerUltimate();
 });
 
+aegisInfo.addEventListener('keydown', (event) => {
+  if (event.key === ' ') event.stopPropagation();
+});
+aegisInfo.addEventListener('click', () => {
+  engine.setPaused(true);
+  aegisGuide.open = true;
+  aegisGuide.querySelector('summary')?.focus();
+});
 btnPause.addEventListener('click', () => engine.setPaused(true));
 btnResume.addEventListener('click', () => engine.setPaused(false));
 

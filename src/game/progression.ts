@@ -149,7 +149,7 @@ export const PERK_CATALOG: PerkDefinition[] = [
   { id: 'ricochet', name: 'Ricochet', desc: 'Shots bounce to nearby lanes', icon: '↪️' },
   { id: 'cryo', name: 'Cryo Rounds', desc: 'Slows enemies by 25%', icon: '❄️' },
   { id: 'reinforce', name: 'Reinforce', desc: '+1 troop every 12 kills', icon: '🪖' },
-  { id: 'aegis', name: 'Aegis Shield', desc: 'Blocks next hit or breach', icon: '🛡️' },
+  { id: 'aegis', name: 'Aegis Shield', desc: 'Gain 1 charge. Automatically blocks the next hit or defense-line breach.', icon: '🛡️' },
   { id: 'explosive', name: 'Blast Crits', desc: 'Every 8th shot explodes', icon: '💥' },
   { id: 'siphon', name: 'Overdrive +', desc: '+35% faster ultimate', icon: '⚡' },
 ];

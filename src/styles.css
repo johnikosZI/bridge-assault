@@ -298,6 +298,8 @@ body {
   gap: 6px;
 }
 
+.buff-items { display: contents; }
+
 .buff-pill {
   display: inline-flex;
   align-items: center;
@@ -311,6 +313,27 @@ body {
   font-weight: 900;
   letter-spacing: 0.04em;
 }
+
+#btn-aegis-info {
+  min-height: 44px;
+  cursor: pointer;
+  pointer-events: auto;
+  font-family: inherit;
+}
+.aegis-guide {
+  margin-top: 12px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.aegis-guide summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 700;
+  color: var(--gold);
+}
+.aegis-guide p { margin: 4px 0 8px; }
+#overlay-pause .modal-card { max-height: 100%; overflow-y: auto; }
 
 .event-banner {
   position: absolute;

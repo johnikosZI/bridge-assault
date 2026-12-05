@@ -60,7 +60,12 @@
             </div>
           </div>
 
-          <div id="buff-row" class="buff-row"></div>
+          <div class="buff-row">
+            <button id="btn-aegis-info" class="buff-pill hidden" aria-controls="aegis-guide">
+              <span aria-hidden="true">🛡️</span><span id="aegis-status"></span><span aria-hidden="true">ⓘ</span>
+            </button>
+            <div id="buff-row" class="buff-items"></div>
+          </div>
         </header>
 
         <!-- Boot Camp coaching pill: docked at the very bottom below the defense line so it never blocks enemies or slam rings -->
@@ -295,6 +300,12 @@
         <section id="overlay-pause" class="overlay modal hidden">
           <div class="modal-card">
             <h2>PAUSED</h2>
+            <details id="aegis-guide" class="aegis-guide">
+              <summary>How Aegis works</summary>
+              <p><strong>Shield perk.</strong> Each pick adds one charge. A hit or a group crossing the defense line uses one charge and costs you zero troops.</p>
+              <p><strong>Paladin’s Dome.</strong> Activate it with Overdrive to block every hit and breach for <span id="aegis-duration">8</span> seconds. Your Shield charges stay banked until the Dome expires.</p>
+              <p>Gate bonuses and penalties still apply.</p>
+            </details>
             <div class="modal-actions" style="margin-top: 16px">
               <button id="btn-resume" class="btn-primary">RESUME</button>
               <button id="btn-restart-pause" class="btn-secondary">RESTART</button>
