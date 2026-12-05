@@ -320,19 +320,45 @@ body {
   pointer-events: auto;
   font-family: inherit;
 }
-.aegis-guide {
-  margin-top: 12px;
-  text-align: left;
-  font-size: 14px;
-  line-height: 1.4;
+#cryo-status {
+  color: #dffaff;
+  border-color: #65bcff;
+  background: #102e52;
 }
-.aegis-guide summary {
-  cursor: pointer;
-  padding: 8px 0;
+
+#game-wiki {
+  width: min(420px, calc(100vw - 28px));
+  height: min(600px, 82dvh);
+  padding: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  background: #101520;
+  color: var(--text);
+}
+#game-wiki[open] { display: flex; flex-direction: column; }
+#game-wiki::backdrop { background: rgba(6, 8, 14, 0.84); }
+#game-wiki h2 { margin: 0; letter-spacing: 0.05em; }
+#wiki-sections { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+#wiki-sections button {
+  min-height: 44px;
+  color: var(--muted);
+  background: #182132;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
   font-weight: 700;
-  color: var(--gold);
+  cursor: pointer;
 }
-.aegis-guide p { margin: 4px 0 8px; }
+#wiki-sections button[aria-pressed="true"] {
+  color: #c6eeff;
+  background: #113457;
+  border-color: #3882ac;
+}
+#wiki-entries { margin-top: 12px; overflow-y: auto; overscroll-behavior: contain; }
+#wiki-entries article { border-top: 1px solid var(--border); padding: 12px 2px; }
+#wiki-entries h3 { margin: 0 0 5px; font-size: 16px; }
+#wiki-entries p { margin: 0; color: #becce0; font-size: 14px; line-height: 1.5; }
+#overlay-settings .modal-card,
 #overlay-pause .modal-card { max-height: 100%; overflow-y: auto; }
 
 .event-banner {
@@ -2228,9 +2254,15 @@ a.btn-secondary {
 
 /* Mid-Run Perk Draft Modal */
 .perk-modal {
+  max-height: 100%;
+  overflow-y: auto;
   border-color: rgba(255, 212, 71, 0.52);
   padding: 20px 16px 18px;
 }
+
+#btn-reroll { width: 100%; margin-top: 14px; }
+#btn-reroll:disabled { opacity: 0.5; cursor: default; }
+#reroll-balance { margin-bottom: 0; }
 
 .perk-cards {
   display: flex;

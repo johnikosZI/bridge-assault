@@ -259,6 +259,7 @@ export interface HudSnapshot {
   fever: boolean;
   /** Non-null when a Mid-Run Roguelike Perk Draft is active (game pauses until player picks 1 of 3). */
   perkDraft: PerkChoice[] | null;
+  perkRerollCost: number | null;
   /** Active perks collected in the current run. */
   activePerks: PerkId[];
   /** Stars earned on Victory (1..3 for campaign stages, 0 otherwise). */

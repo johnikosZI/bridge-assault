@@ -81,7 +81,6 @@ import {
   getPyroDamageMult,
   getVanguardFireRateMult,
   getVanguardUltMult,
-  PERK_CATALOG,
   rollPerkChoices,
 } from './progression';
 import {
@@ -860,6 +859,7 @@ export class BridgeGameEngine {
   private activePerks: PerkId[] = [];
   private perkDraft: PerkChoice[] | null = null;
   private perkDraftTimer = -1;
+  private perkRerolled = false;
   private endlessBossKills = 0;
   private ricochetChance = 0;
   private cryoStacks = 0;
@@ -1099,7 +1099,8 @@ export class BridgeGameEngine {
   private initProjectilePool(): void {
     const geo = new THREE.BoxGeometry(0.16, 0.16, 0.95);
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    this.projMesh = new THREE.InstancedMesh(geo, mat, MAX_PROJECTILES);
+    // Frost tracers use a second instance behind the tip in the same draw call.
+    this.projMesh = new THREE.InstancedMesh(geo, mat, MAX_PROJECTILES * 2);
     this.projMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.projMesh.frustumCulled = false;
 
@@ -4175,6 +4176,20 @@ export class BridgeGameEngine {
         this.dummy.scale.set(1.0, 1.0, 1.25);
         this.tmpColor.setHex(this.chronoTime > 0 ? 0xc79bff : 0x63e8ff);
       }
+      if (this.cryoStacks > 0) {
+        this.dummy.scale.x *= 1.65;
+        this.dummy.scale.y *= 1.65;
+        this.tmpColor.setHex(0xe9ffff);
+        this.dummy.updateMatrix();
+        this.projMesh.setMatrixAt(drawn, this.dummy.matrix);
+        this.projMesh.setColorAt(drawn++, this.tmpColor);
+
+        // Join a narrower blue tail to the white tip along the round's flight path.
+        const tailLength = Math.max(2, this.dummy.scale.z * 1.35);
+        this.dummy.translateZ(-0.475 * (this.dummy.scale.z + tailLength));
+        this.dummy.scale.set(this.dummy.scale.x * 0.8, this.dummy.scale.y * 0.8, tailLength);
+        this.tmpColor.setHex(0x287cff);
+      }
       this.dummy.updateMatrix();
       this.projMesh.setMatrixAt(drawn, this.dummy.matrix);
       this.projMesh.setColorAt(drawn, this.tmpColor);
@@ -6251,6 +6266,7 @@ export class BridgeGameEngine {
           : THREE.MathUtils.clamp(this.comboTimer / COMBO_WINDOW, 0, 1),
       fever: this.feverTime > 0,
       perkDraft: this.phase === 'playing' ? this.perkDraft : null,
+      perkRerollCost: this.perkDraft && !this.perkRerolled ? this.perkRerollCost() : null,
       activePerks: this.activePerks,
       earnedStars: this.earnedStars,
       runBreaches: this.runBreaches,
@@ -6677,6 +6693,7 @@ export class BridgeGameEngine {
   private openPerkDraft(): boolean {
     if (this.isTutorial || this.perkDraft || this.phase !== 'playing') return false;
     if (this.squadCount <= 0 || this.victoryTimer >= 0) return false;
+    this.perkRerolled = false;
     this.perkDraft = rollPerkChoices(this.perkCounts);
     this.dragging = false;
     this.bannerText = null;
@@ -6687,10 +6704,33 @@ export class BridgeGameEngine {
     return true;
   }
 
+  private perkRerollCost(): number {
+    const stage = this.isEndless ? this.endlessCurrentWave : this.stage.id;
+    return 50 + 25 * (stage - 1);
+  }
+
+  rerollPerks(): void {
+    if (this.phase !== 'playing' || !this.perkDraft || this.perkRerolled) return;
+    const cost = this.perkRerollCost();
+    if (this.runCoins + this.save.gold < cost) return;
+
+    const choices = rollPerkChoices(this.perkCounts, this.perkDraft);
+    const fromRun = Math.min(this.runCoins, cost);
+    this.runCoins -= fromRun;
+    if (fromRun < cost) {
+      this.save.gold -= cost - fromRun;
+      writeSave(this.save);
+    }
+    this.perkDraft = choices;
+    this.perkRerolled = true;
+    sound.playGateCue('big');
+    this.emitHud();
+  }
+
   /** The player tapped one of the three draft cards: bank the perk and resume the fight. */
   pickPerk(id: PerkId): void {
     if (!this.perkDraft) return;
-    const card = this.perkDraft.find((c) => c.id === id) ?? PERK_CATALOG.find((c) => c.id === id);
+    const card = this.perkDraft.find((c) => c.id === id);
     if (!card) return;
     this.perkDraft = null;
 
@@ -6706,13 +6746,15 @@ export class BridgeGameEngine {
     const px = this.playerX;
     sound.unlock();
     sound.playPowerup();
-    this.onFx('flash-gold');
-    this.shocks.ring(px, 0, 6.5, 0xffd447, 0.55);
-    this.spawnBurst(px, 1.6, 0, 0xffd447, 20, 8);
+    const cryo = id === 'cryo';
+    const color = cryo ? 0x66caff : 0xffd447;
+    this.onFx(cryo ? 'flash-cyan' : 'flash-gold');
+    this.shocks.ring(px, 0, 6.5, color, 0.55);
+    this.spawnBurst(px, 1.6, 0, color, 20, 8);
     this.spawnBurst(px, 1.6, 0, 0x3ec8ff, 12, 7);
     const name = card.name.toUpperCase();
     const count = id === 'aegis' ? this.aegisCharges : stacks;
-    this.popText(count > 1 ? `${name} ×${count}!` : `${name}!`, '#ffd447', px, 2.9, 0, 'perk');
+    this.popText(count > 1 ? `${name} ×${count}!` : `${name}!`, cryo ? '#b9edff' : '#ffd447', px, 2.9, 0, 'perk');
     // No dt spike on the frame the fight resumes
     this.lastFrameTime = performance.now();
     this.emitHud();

@@ -17,7 +17,6 @@ import {
   getCommanderUpgradeCost,
   getCommanderUpgradeSummary,
   getNextUnclaimedChest,
-  getPaladinDomeDuration,
   getTotalStars,
   hasAffordableCommanderItem,
 } from './game/progression';
@@ -33,6 +32,7 @@ import {
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
 import type { BuffKind, HudSnapshot, PerkChoice, UltimateKind } from './game/types';
+import { createWiki } from './ui/wiki';
 import { SVG } from './ui/icons';
 import {
   buildInstallGuideMarkup,
@@ -55,8 +55,7 @@ const bossHpText = document.getElementById('boss-hp-text')!;
 const bossFill = document.getElementById('boss-fill')!;
 const aegisInfo = document.getElementById('btn-aegis-info')!;
 const aegisStatus = document.getElementById('aegis-status')!;
-const aegisGuide = document.getElementById('aegis-guide') as HTMLDetailsElement;
-const aegisDuration = document.getElementById('aegis-duration')!;
+const cryoStatus = document.getElementById('cryo-status')!;
 const buffRow = document.getElementById('buff-row')!;
 const eventBanner = document.getElementById('event-banner')!;
 const dragHint = document.getElementById('drag-hint')!;
@@ -81,6 +80,8 @@ const overlaySettings = document.getElementById('overlay-settings')!;
 const overlayInstall = document.getElementById('overlay-install')!;
 const overlayPause = document.getElementById('overlay-pause')!;
 const overlayPerkDraft = document.getElementById('overlay-perk-draft')!;
+const btnReroll = document.querySelector<HTMLButtonElement>('#btn-reroll')!;
+const rerollBalance = document.getElementById('reroll-balance')!;
 const perkCardsEl = document.getElementById('perk-cards')!;
 const overlayVictory = document.getElementById('overlay-victory')!;
 const overlayDefeat = document.getElementById('overlay-defeat')!;
@@ -192,6 +193,7 @@ document.getElementById('mode-tutorial-icon')!.innerHTML = SVG.bootCamp;
 installGuideBody.innerHTML = buildInstallGuideMarkup();
 
 const save = loadSave();
+const openWiki = createWiki(save);
 // Clamp legacy saves nicely if selectedStage is out of range
 if (save.selectedStage !== 99 && (save.selectedStage < 1 || save.selectedStage > STAGES.length)) {
   save.selectedStage = Math.min(save.unlockedStage, STAGES.length);
@@ -841,6 +843,13 @@ function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey
 
 function renderPerkDraft(snap: HudSnapshot): void {
   const draft: PerkChoice[] | null = snap.phase === 'playing' ? snap.perkDraft : null;
+  if (draft) {
+    const balance = snap.gold + snap.runCoins;
+    const cost = snap.perkRerollCost;
+    btnReroll.disabled = cost === null || balance < cost;
+    setText(btnReroll, cost === null ? 'REROLL USED' : `REROLL · ${cost.toLocaleString()} G`);
+    setText(rerollBalance, `${balance.toLocaleString()} G available`);
+  }
   const sig = draft ? draft.map((p) => `${p.id}:${p.stacks}`).join('|') : '';
   if (sig === lastPerkSignature) return;
   lastPerkSignature = sig;
@@ -946,11 +955,9 @@ function handleHud(snap: HudSnapshot): void {
     const label = `${status}. Pause for Aegis info`;
     if (aegisInfo.getAttribute('aria-label') !== label) aegisInfo.setAttribute('aria-label', label);
   }
-  if (snap.phase === 'paused') {
-    setText(aegisDuration, String(getPaladinDomeDuration(getCommanderLevel(save, 'paladin'))));
-  } else {
-    aegisGuide.open = false;
-  }
+  const cryoStacks = snap.activePerks.reduce((count, perk) => count + Number(perk === 'cryo'), 0);
+  cryoStatus.classList.toggle('hidden', !isPlaying || cryoStacks === 0);
+  if (cryoStacks > 0) setText(cryoStatus, cryoStacks > 1 ? `❄ CRYO ×${cryoStacks}` : '❄ CRYO');
   const buffTexts = snap.buffs.filter((b) => b.kind !== 'aegis').map((b) => {
     const timeText = b.remaining > 0 ? ` ${Math.ceil(b.remaining)}s` : '';
     return `${BUFF_ICONS[b.kind]} ${b.label}${timeText}`;
@@ -1150,6 +1157,12 @@ btnConfirmReset.addEventListener('click', () => {
   renderHome();
 });
 
+btnReroll.addEventListener('click', () => {
+  sound.unlock();
+  engine.rerollPerks();
+  perkCardsEl.querySelector('button')?.focus({ preventScroll: true });
+});
+
 // In-Game Controls
 btnUltimate.addEventListener('pointerdown', (e) => {
   e.preventDefault();
@@ -1166,9 +1179,12 @@ aegisInfo.addEventListener('keydown', (event) => {
 });
 aegisInfo.addEventListener('click', () => {
   engine.setPaused(true);
-  aegisGuide.open = true;
-  aegisGuide.querySelector('summary')?.focus();
+  openWiki('aegis', btnResume);
 });
+for (const id of ['btn-settings-wiki', 'btn-pause-wiki']) {
+  const button = document.getElementById(id)!;
+  button.addEventListener('click', () => openWiki(undefined, button));
+}
 btnPause.addEventListener('click', () => engine.setPaused(true));
 btnResume.addEventListener('click', () => engine.setPaused(false));
 

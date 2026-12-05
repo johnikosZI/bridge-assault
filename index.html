@@ -61,9 +61,10 @@
           </div>
 
           <div class="buff-row">
-            <button id="btn-aegis-info" class="buff-pill hidden" aria-controls="aegis-guide">
+            <button id="btn-aegis-info" class="buff-pill hidden" aria-controls="game-wiki" aria-haspopup="dialog">
               <span aria-hidden="true">🛡️</span><span id="aegis-status"></span><span aria-hidden="true">ⓘ</span>
             </button>
+            <span id="cryo-status" class="buff-pill hidden"></span>
             <div id="buff-row" class="buff-items"></div>
           </div>
         </header>
@@ -278,6 +279,7 @@
             </div>
             <div class="modal-actions">
               <button id="btn-settings-music" class="btn-secondary">MUSIC: ON</button>
+              <button id="btn-settings-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">GAME WIKI</button>
               <button id="btn-settings-tutorial" class="btn-secondary">BOOT CAMP TUTORIAL</button>
               <button id="btn-settings-install" class="btn-secondary">ADD TO HOME SCREEN</button>
               <a href="./sfx/recordings.txt" target="_blank" rel="noopener" class="btn-secondary">SOUND CREDITS</a>
@@ -296,18 +298,22 @@
           </div>
         </section>
 
+        <dialog id="game-wiki" aria-labelledby="wiki-title">
+          <div class="modal-head-row">
+            <h2 id="wiki-title">GAME WIKI</h2>
+            <button id="wiki-close" class="icon-btn sm" aria-label="Close wiki" autofocus></button>
+          </div>
+          <div id="wiki-sections" role="group" aria-label="Wiki sections"></div>
+          <div id="wiki-entries" tabindex="0" role="region"></div>
+        </dialog>
+
         <!-- Pause Modal -->
         <section id="overlay-pause" class="overlay modal hidden">
           <div class="modal-card">
             <h2>PAUSED</h2>
-            <details id="aegis-guide" class="aegis-guide">
-              <summary>How Aegis works</summary>
-              <p><strong>Shield perk.</strong> Each pick adds one charge. A hit or a group crossing the defense line uses one charge and costs you zero troops.</p>
-              <p><strong>Paladin’s Dome.</strong> Activate it with Overdrive to block every hit and breach for <span id="aegis-duration">8</span> seconds. Your Shield charges stay banked until the Dome expires.</p>
-              <p>Gate bonuses and penalties still apply.</p>
-            </details>
             <div class="modal-actions" style="margin-top: 16px">
               <button id="btn-resume" class="btn-primary">RESUME</button>
+              <button id="btn-pause-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">GAME WIKI</button>
               <button id="btn-restart-pause" class="btn-secondary">RESTART</button>
               <button id="btn-quit-pause" class="btn-ghost">HOME</button>
             </div>
@@ -320,6 +326,8 @@
             <div class="result-tag victory-tag">MID-BOSS REWARD</div>
             <h2>CHOOSE A PERK</h2>
             <div id="perk-cards" class="perk-cards"></div>
+            <button id="btn-reroll" class="btn-secondary" aria-describedby="reroll-balance">REROLL</button>
+            <p id="reroll-balance" class="modal-sub"></p>
           </div>
         </section>
 

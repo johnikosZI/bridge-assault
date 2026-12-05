@@ -187,8 +187,11 @@ export function getNextUnclaimedChest(save: SaveData): StarChestMilestone | null
   return null;
 }
 
-export function rollPerkChoices(ownedCounts: Partial<Record<PerkId, number>>): PerkChoice[] {
-  const pool = [...PERK_CATALOG];
+export function rollPerkChoices(
+  ownedCounts: Partial<Record<PerkId, number>>,
+  previous: readonly PerkChoice[] = []
+): PerkChoice[] {
+  const pool = PERK_CATALOG.filter(perk => !previous.some(card => card.id === perk.id));
   // Fisher-Yates shuffle
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
