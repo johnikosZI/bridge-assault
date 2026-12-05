@@ -4137,7 +4137,7 @@ export class BridgeGameEngine {
       }
       p.life -= dt;
 
-      const maxRangeZ = this.isTutorial ? -38 : -74;
+      const maxRangeZ = this.isTutorial ? -42 : -74;
       if (p.life <= 0 || p.z < maxRangeZ || Math.abs(p.x) > boundX || this.resolveProjectileHits(p, prevZ)) {
         p.active = false;
         continue;
@@ -4223,7 +4223,7 @@ export class BridgeGameEngine {
     // 0b. Nuke kegs & hostile Tesla turrets
     for (const kg of this.kegs) {
       if (kg.exploded || kg.fuse >= 0) continue;
-      if (!sweptCross(zLo, zHi, kg.z, 0.8) || Math.abs(p.x - kg.x) > 1.15) continue;
+      if (!sweptCross(zLo, zHi, kg.z, 0.85) || Math.abs(p.x - kg.x) > 1.45) continue;
       if (piercing) {
         if (p.pierced.includes(kg)) continue;
         p.pierced.push(kg);

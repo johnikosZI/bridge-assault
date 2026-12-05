@@ -103,6 +103,16 @@ const btnEndlessQuick = document.getElementById('btn-endless-quick')!;
 const commanderGrid = document.getElementById('commander-grid')!;
 const armoryGrid = document.getElementById('armory-grid')!;
 const weaponGrid = document.getElementById('weapon-grid')!;
+const marketScroll = document.getElementById('market-scroll')!;
+const mtabCommanders = document.getElementById('mtab-commanders')!;
+const mtabSquad = document.getElementById('mtab-squad')!;
+const mtabWeapons = document.getElementById('mtab-weapons')!;
+const mdotCommanders = document.getElementById('mdot-commanders')!;
+const mdotSquad = document.getElementById('mdot-squad')!;
+const mdotWeapons = document.getElementById('mdot-weapons')!;
+const mpanelCommanders = document.getElementById('mpanel-commanders')!;
+const mpanelSquad = document.getElementById('mpanel-squad')!;
+const mpanelWeapons = document.getElementById('mpanel-weapons')!;
 const marketUnlockedCount = document.getElementById('market-unlocked-count')!;
 const marketDot = document.getElementById('market-dot')!;
 
@@ -194,7 +204,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 type HomeTab = 'play' | 'market' | 'worlds';
+type MarketSubTab = 'commanders' | 'squad' | 'weapons';
 let activeTab: HomeTab = 'play';
+let activeMarketTab: MarketSubTab = 'commanders';
 let selectedWorldId = 1;
 
 let hintTimeout = 0;
@@ -366,10 +378,42 @@ function getStatUpgrades() {
   ];
 }
 
+function setActiveMarketTab(sub: MarketSubTab): void {
+  activeMarketTab = sub;
+  mtabCommanders.classList.toggle('active', sub === 'commanders');
+  mtabSquad.classList.toggle('active', sub === 'squad');
+  mtabWeapons.classList.toggle('active', sub === 'weapons');
+  mtabCommanders.setAttribute('aria-selected', String(sub === 'commanders'));
+  mtabSquad.setAttribute('aria-selected', String(sub === 'squad'));
+  mtabWeapons.setAttribute('aria-selected', String(sub === 'weapons'));
+
+  mpanelCommanders.classList.toggle('hidden', sub !== 'commanders');
+  mpanelSquad.classList.toggle('hidden', sub !== 'squad');
+  mpanelWeapons.classList.toggle('hidden', sub !== 'weapons');
+  marketScroll.scrollTop = 0;
+  renderMarketTab();
+}
+
 function renderMarketTab(): void {
   const stats = getStatUpgrades();
   const unlocked = getUnlockedWeapons(save);
-  marketUnlockedCount.textContent = `${unlocked.length} / ${WEAPON_CATALOG.length} WEAPONS`;
+  const canAffordCommander = COMMANDER_CATALOG.some(
+    (c) => !save.unlockedCommanders.includes(c.id) && save.gold >= c.unlockCost
+  );
+  const canAffordSquad = stats.some((u) => save.gold >= u.cost);
+  const canAffordWeapon = hasAffordableMarketItem(save, []);
+  mdotCommanders.classList.toggle('hidden', !canAffordCommander);
+  mdotSquad.classList.toggle('hidden', !canAffordSquad);
+  mdotWeapons.classList.toggle('hidden', !canAffordWeapon);
+
+  if (activeMarketTab === 'commanders') {
+    marketUnlockedCount.textContent = `${save.unlockedCommanders.length} / ${COMMANDER_CATALOG.length} UNLOCKED`;
+  } else if (activeMarketTab === 'squad') {
+    const totalLv = save.squadLevel + save.damageLevel + save.fireRateLevel;
+    marketUnlockedCount.textContent = `LV.${totalLv} TOTAL`;
+  } else {
+    marketUnlockedCount.textContent = `${unlocked.length} / ${WEAPON_CATALOG.length} UNLOCKED`;
+  }
 
   commanderGrid.innerHTML = '';
   for (const cmd of COMMANDER_CATALOG) {
@@ -925,6 +969,11 @@ function showDragHintBriefly(): void {
 navPlay.addEventListener('click', () => setActiveTab('play'));
 navMarket.addEventListener('click', () => setActiveTab('market'));
 navWorlds.addEventListener('click', () => setActiveTab('worlds'));
+
+// Market Sub-Tabs
+mtabCommanders.addEventListener('click', () => setActiveMarketTab('commanders'));
+mtabSquad.addEventListener('click', () => setActiveMarketTab('squad'));
+mtabWeapons.addEventListener('click', () => setActiveMarketTab('weapons'));
 
 // Home Stage Stepper
 btnStagePrev.addEventListener('click', () => {

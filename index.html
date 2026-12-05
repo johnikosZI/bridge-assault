@@ -169,22 +169,40 @@
             </div>
           </div>
 
-          <!-- TAB 2: MARKET (Squad Stats + 9-Weapon Unlock & Upgrade Store) -->
+          <!-- TAB 2: MARKET (Commanders · Squad · Super-Weapons sub-tabs) -->
           <div id="tab-market" class="tab-view tab-sheet hidden">
             <div class="sheet-header">
               <h2>MARKET</h2>
-              <span id="market-unlocked-count" class="sheet-meta">2 / 9 WEAPONS</span>
+              <span id="market-unlocked-count" class="sheet-meta">1 / 4 UNLOCKED</span>
             </div>
 
-            <div class="sheet-scroll">
-              <div class="section-label">COMMANDERS</div>
-              <div class="commander-grid" id="commander-grid"></div>
+            <div class="market-subtabs" role="tablist" aria-label="Market categories">
+              <button id="mtab-commanders" class="market-subtab active" role="tab" aria-selected="true">
+                <span>COMMANDERS</span>
+                <span id="mdot-commanders" class="subtab-dot hidden"></span>
+              </button>
+              <button id="mtab-squad" class="market-subtab" role="tab" aria-selected="false">
+                <span>SQUAD</span>
+                <span id="mdot-squad" class="subtab-dot hidden"></span>
+              </button>
+              <button id="mtab-weapons" class="market-subtab" role="tab" aria-selected="false">
+                <span>WEAPONS</span>
+                <span id="mdot-weapons" class="subtab-dot hidden"></span>
+              </button>
+            </div>
 
-              <div class="section-label">SQUAD</div>
-              <div class="armory-grid" id="armory-grid"></div>
+            <div id="market-scroll" class="sheet-scroll">
+              <div id="mpanel-commanders" class="market-panel">
+                <div class="commander-grid" id="commander-grid"></div>
+              </div>
 
-              <div class="section-label">SUPER-WEAPONS</div>
-              <div class="weapon-grid" id="weapon-grid"></div>
+              <div id="mpanel-squad" class="market-panel hidden">
+                <div class="armory-grid" id="armory-grid"></div>
+              </div>
+
+              <div id="mpanel-weapons" class="market-panel hidden">
+                <div class="weapon-grid" id="weapon-grid"></div>
+              </div>
             </div>
           </div>
 

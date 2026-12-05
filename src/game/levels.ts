@@ -1836,19 +1836,19 @@ export const TUTORIAL_STAGE: StageDefinition = new StageBuilder({
   // 5. Solid lane blocker
   .lesson(258, 304, 'SOLID BARRIER', "Steer around! Bullets can't break it.", ['obstacle'])
   .block(308, 'right')
-  // 6. Nuke keg parked 9m in front of a meaty horde (220 HP pops cleanly in ~3s at 38m range!)
+  // 6. Nuke keg parked 9m in front of a meaty horde (95 HP pops reliably even with a small squad!)
   .lesson(310, 382, 'SHOOT THE NUKE KEG', 'Detonate it to wipe the whole horde!', ['keg'])
-  .keg(384, 'left', 220, 2200)
+  .keg(384, 'left', 95, 2200)
   .horde(393, 'left', 28, 30)
-  // 7. Weapon barrel cache (310 HP breaks reliably in ~4s; 6.5s chopper clears before Lesson 8)
+  // 7. Weapon barrel cache (130 HP breaks reliably so every recruit gets the Chopper!)
   .lesson(394, 452, 'SHOOT BARRELS TO 0 HP', "Unlock Super-Weapons (don't ram them!)", ['barrel'])
-  .cache(456, 'right', 310, 'helicopter', 6.5, true)
-  // 8. Curb Tesla turret (135 HP flips blue quickly so you see it zap the horde), then a full-deck `?` gate
+  .cache(456, 'right', 130, 'helicopter', 6.5, true)
+  // 8. Curb Tesla turret (105 HP flips blue quickly so you see it zap the horde), then a full-deck `?` gate
   .lesson(460, 534, 'CAPTURE TURRETS & ? GATES', 'Shoot red turrets blue & spin mystery gates!', [
     'turret',
     'mystery',
   ])
-  .turret(502, 'left', 135)
+  .turret(502, 'left', 105)
   .horde(514, 'right', 14, 20)
   .mystery(532, 'center', 'titan')
   // 9. OVERDRIVE: Training Warlord lasts long enough to tap OVERDRIVE and watch the War Mech smash it!

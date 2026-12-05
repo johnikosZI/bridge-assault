@@ -1841,6 +1841,58 @@ body {
    COMMANDERS, 3-STAR MASTERY CHESTS & MID-RUN PERK DRAFT
    ========================================================================== */
 
+.market-subtabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(12, 16, 26, 0.92);
+  border: 1px solid var(--border);
+}
+
+.market-subtab {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 9px 4px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.market-subtab.active {
+  background: linear-gradient(180deg, rgba(46, 152, 255, 0.28), rgba(20, 82, 176, 0.36));
+  border-color: rgba(99, 212, 255, 0.52);
+  color: #ffffff;
+}
+
+.market-subtab:active {
+  transform: scale(0.97);
+}
+
+.subtab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 6px rgba(255, 212, 71, 0.85);
+}
+
+.market-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .commander-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
