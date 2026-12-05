@@ -19,6 +19,7 @@ import {
   type TurretVisual,
 } from './crazy';
 import {
+  DEFAULT_DURATIONS,
   createEndlessBaseStage,
   createEndlessChunk,
   getEndlessBiome,
@@ -537,15 +538,6 @@ const MYSTERY_ROLL_FIRE_SECONDS = 0.2;
 const MYSTERY_ROLL_COOLDOWN = 0.28;
 const MYSTERY_FLASH_GOLD = new THREE.Color(0xffd447);
 const MID_BOSS_TROOPS = 8;
-/** Base duration of each timed super-weapon when a cache has to swap its reward for an unlocked one. */
-const CACHE_DURATIONS: Partial<Record<SuperWeaponKind, number>> = {
-  helicopter: 9,
-  tank: 10,
-  laser: 9,
-  airstrike: 6,
-  drone: 13,
-  tesla: 10,
-};
 const FINISHER_REAL = 0.75;
 const FINISHER_SCALE = 0.28;
 const ARMOR_BASE_GLOW = new THREE.Color(0x1d3f66);
@@ -747,7 +739,8 @@ export class BridgeGameEngine {
   private idleTimer = 0;
 
   // Super-weapon state (8 total)
-  private hasMinigun = false;
+  private minigunTime = 0;
+  private minigunMaxTime = 0;
   private hasSpread = false;
   private chopperTime = 0;
   private chopperMaxTime = 9;
@@ -1383,7 +1376,7 @@ export class BridgeGameEngine {
     this.squadAdvancing = false;
     this.strideBlend = 0;
 
-    this.hasMinigun = false;
+    this.minigunTime = 0;
     this.hasSpread = false;
     this.hasSniper = false;
     this.sniperInterval = 0.65;
@@ -1779,7 +1772,7 @@ export class BridgeGameEngine {
       ? spec.reward
       : resolveUnlockedCacheReward(this.save, spec.reward, this.cachesSpawned);
     this.cachesSpawned += 1;
-    const defaultDuration = reward === spec.reward ? spec.rewardDuration : CACHE_DURATIONS[reward];
+    const defaultDuration = reward === spec.reward ? spec.rewardDuration : DEFAULT_DURATIONS[reward];
     const visual = buildBarrelBarricade(spec.hp, reward);
     const x = laneToX(spec.lane, this.spawnLaneCount);
     const z = -(spec.z - currentDistance);
@@ -2462,6 +2455,7 @@ export class BridgeGameEngine {
     this.updateIdlePunisher(dt);
 
     // Combat & world updates
+    this.minigunTime = Math.max(0, this.minigunTime - dt);
     this.updateSquadFiring(dt);
     this.updateSuperWeapons(dt, scrollDz);
     this.updateGates(dt, scrollDz);
@@ -2569,7 +2563,7 @@ export class BridgeGameEngine {
     const baseRate =
       rawRate *
       this.fireRateBonus *
-      (this.hasMinigun ? 1.4 : 1.0) *
+      (this.minigunTime > 0 ? 1.4 : 1.0) *
       // Vanguard passive, and the squad's own clock races ahead during Bullet Time
       (this.commanderId === 'vanguard' && !this.isTutorial ? getVanguardFireRateMult(this.commanderLevel()) : 1) *
       (this.chronoTime > 0 ? CHRONO_FIRE_SCALE : 1);
@@ -2577,7 +2571,7 @@ export class BridgeGameEngine {
     const baseDmg =
       rawDmg *
       this.damageBonus *
-      (this.hasMinigun ? 1.2 * this.weaponDamage('minigun') : 1.0) *
+      (this.minigunTime > 0 ? 1.2 * this.weaponDamage('minigun') : 1.0) *
       (titan ? 2 : 1) *
       (fever ? 1.25 : 1);
 
@@ -2597,7 +2591,7 @@ export class BridgeGameEngine {
       const spreadX = (Math.random() - 0.5) * formationRadius * 1.5;
       const startX = THREE.MathUtils.clamp(this.playerX + spreadX, -muzzleLimit, muzzleLimit);
       const startZ = -0.6 - Math.random() * 0.45;
-      const bulletKind = this.hasMinigun || titan || fever ? 'gold' : 'bullet';
+      const bulletKind = this.minigunTime > 0 || titan || fever ? 'gold' : 'bullet';
       this.volleyCount += 1;
       // Chrono passive: every 6th volley is a piercing 2x crit rail round.
       // Blast Crits perk: every Nth volley is a fireball that splashes.
@@ -2629,7 +2623,7 @@ export class BridgeGameEngine {
       }
 
       if (i === 0) {
-        sound.playShot(this.hasMinigun ? 'minigun' : titan ? 'heavy' : this.hasSpread ? 'spread' : 'normal');
+        sound.playShot(this.minigunTime > 0 ? 'minigun' : titan ? 'heavy' : this.hasSpread ? 'spread' : 'normal');
       }
     }
   }
@@ -3161,7 +3155,12 @@ export class BridgeGameEngine {
         const isBig = gate.op === 'mul' || gate.value >= 10 || gate.op !== 'add';
         sound.playGateCue(isBig ? 'big' : 'small', 'latch');
         this.spawnBurst(gate.x, 1.0, 0, 0x3ec8ff, 14, 6);
-        this.popText(label, '#4ee2ff', gate.x, 1.9, 0);
+        if (gate.op === 'damage' || gate.op === 'firerate') {
+          this.shakeStrength = Math.max(this.shakeStrength, 0.16);
+          this.onFx('flash-cyan');
+        } else {
+          this.popText(label, '#4ee2ff', gate.x, 1.9, 0);
+        }
       }
     } else {
       sound.playGateCue('loss', 'latch');
@@ -3301,7 +3300,6 @@ export class BridgeGameEngine {
     this.onFx('flash-gold');
     this.shocks.ring(px, 0, 5.2, 0xffd84d, 0.45);
     this.spawnBurst(px, 1.6, 0, 0xffe44d, 22, 8);
-    const pop = (text: string) => this.popText(text, '#ffeb6b', px, 2.3, 0);
     // Timed weapons run longer with every Marketplace upgrade level (+1.5s each)
     const duration = this.weaponDuration(b.reward, b.rewardDuration);
 
@@ -3310,39 +3308,28 @@ export class BridgeGameEngine {
         this.chopperMaxTime = duration;
         this.chopperTime = Math.min(duration + 3, this.chopperTime + duration);
         this.chopperVisual.root.position.set(px * 0.7, 9.0, 2);
-        pop('CHOPPER!');
         break;
       case 'tank':
         this.tankMaxTime = duration;
         this.tankTime = Math.min(duration + 3, this.tankTime + duration);
         this.tankVisual.root.position.set(px, 0, 1.4);
-        pop('TANK!');
         break;
       case 'minigun':
-        if (!this.hasMinigun) {
-          this.hasMinigun = true;
-          pop('MINIGUNS!');
-        } else {
-          this.damageBonus += 0.1;
-          this.runCoins += 50;
-          pop('DMG +10% · +50G');
-        }
+        this.minigunMaxTime = duration;
+        this.minigunTime = duration;
         break;
       case 'spread':
         if (!this.hasSpread) {
           this.hasSpread = true;
-          pop('TRIPLE SHOT!');
         } else {
           this.damageBonus += 0.12;
           this.runCoins += 50;
-          pop('DMG +12% · +50G');
         }
         break;
       case 'laser':
         this.laserMaxTime = duration;
         this.laserTime = Math.min(duration + 3, this.laserTime + duration);
         this.laserTick = 0;
-        pop('PLASMA LASER!');
         break;
       case 'airstrike':
         this.airstrikeQueued += 1;
@@ -3353,17 +3340,14 @@ export class BridgeGameEngine {
           this.airstrikeBank -= AIRSTRIKE_DURATION;
           this.airstrikeQueued += 1;
         }
-        pop('AIRSTRIKE!');
         break;
       case 'sniper':
         if (!this.hasSniper) {
           this.hasSniper = true;
           this.sniperTimer = this.sniperInterval;
-          pop('RAILGUNS!');
         } else {
           this.sniperInterval = Math.max(0.42, this.sniperInterval - 0.1);
           this.runCoins += 50;
-          pop('RAILGUN RATE UP · +50G');
         }
         break;
       case 'drone':
@@ -3372,7 +3356,6 @@ export class BridgeGameEngine {
         this.droneVisuals.forEach((d, i) => {
           if (!d.root.visible) d.root.position.set(px + (i === 0 ? -2.2 : 2.2), 7, 1.5);
         });
-        pop('TWIN DRONES!');
         break;
       case 'tesla':
         this.teslaMaxTime = duration;
@@ -3380,7 +3363,6 @@ export class BridgeGameEngine {
         this.teslaTimer = 0;
         sound.playZap('surge');
         this.shocks.ring(px, 0, 5, 0x7fe4ff, 0.5);
-        pop('TESLA CANNON!');
         break;
     }
     this.emitHud();
@@ -4647,7 +4629,7 @@ export class BridgeGameEngine {
     );
   }
 
-  private addOverdrive(amount: number, raw = false): void {
+  private addOverdrive(amount: number, raw = false, announceReady = true): void {
     if (this.overdrive >= 100 || this.ultimateBusy() || this.victoryTimer >= 0) return;
     // Overdrive + perk: every stack charges the meter 35% faster
     const gain = raw ? amount : amount * this.overdriveRate * this.siphonRate * COMBO_CHARGE_BONUS[this.comboTier];
@@ -4658,7 +4640,7 @@ export class BridgeGameEngine {
     if (this.overdrive >= 100 && !this.overdriveAnnounced) {
       this.overdriveAnnounced = true;
       sound.playUltReady();
-      this.showBanner(ULT_READY_BANNERS[this.ultNext]);
+      if (announceReady) this.showBanner(ULT_READY_BANNERS[this.ultNext]);
     }
   }
 
@@ -5435,25 +5417,21 @@ export class BridgeGameEngine {
   private applyMystery(effect: MysteryEffect): void {
     const px = this.playerX;
     sound.playRoulette();
-    this.onFx('flash-gold');
+    this.shakeStrength = Math.max(this.shakeStrength, 0.32);
+    this.onFx(effect === 'tesla' ? 'flash-cyan' : 'flash-gold');
     this.shocks.ring(px, 0, 6.5, 0xc48bff, 0.6);
     this.spawnBurst(px, 1.6, 0, 0xc48bff, 18, 8);
     this.spawnBurst(px, 1.6, 0, 0xffd447, 14, 7);
-    const pop = (text: string) => this.popText(text, '#e9c4ff', px, 2.7, 0, 'mystery');
 
     switch (effect) {
       case 'titan':
         this.titanTime = TITAN_DURATION;
-        pop('TITAN SQUAD!');
-        this.showBanner('TITAN SQUAD — GOLDEN GIANTS, 2× DAMAGE!');
         break;
       case 'meteor':
         this.meteorQueue = METEOR_COUNT;
         this.meteorTimer = 0.3;
         this.meteorDamage = Math.max(160, this.squadDps() * 1.6);
         sound.playAirstrikeRoar();
-        pop('METEOR STRIKE!');
-        this.showBanner('ORBITAL METEOR STRIKE INBOUND!');
         break;
       case 'tesla':
         this.teslaMaxTime = 8;
@@ -5461,8 +5439,6 @@ export class BridgeGameEngine {
         this.teslaOvercharge = 8;
         this.teslaTimer = 0;
         sound.playZap('surge');
-        pop('TESLA OVERCHARGE!');
-        this.showBanner('TESLA OVERCHARGE — DOUBLE-SPEED CHAIN LIGHTNING!');
         break;
       case 'jackpot': {
         const jackpotGold = this.jackpotGold();
@@ -5471,20 +5447,15 @@ export class BridgeGameEngine {
         for (let i = 0; i < 4; i++) {
           this.spawnBurst(px + (Math.random() - 0.5) * 3, 2.4 + Math.random(), -0.5, 0xffd447, 8, 7);
         }
-        pop(`JACKPOT +${jackpotGold}G`);
-        this.showBanner(`JACKPOT! +${jackpotGold.toLocaleString()} GOLD`);
         break;
       }
       case 'ambush':
         this.spawnAmbush();
         sound.playGateCue('loss');
-        pop('AMBUSH SURGE!');
         this.showBanner('AMBUSH SURGE — WIPE THEM OUT FOR BIG GOLD!');
         break;
       case 'overdrive':
-        this.addOverdrive(60, true);
-        pop('OVERDRIVE +60%');
-        if (this.overdrive < 100) this.showBanner('OVERDRIVE SURGE! +60% METER');
+        this.addOverdrive(60, true, false);
         break;
     }
     this.emitHud();
@@ -6003,11 +5974,11 @@ export class BridgeGameEngine {
     const m = this.rifleMat;
     const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 7);
     if (this.hasSniper) {
-      const gold = this.hasMinigun ? 0.35 + 0.45 * pulse : 0.12 + 0.38 * pulse;
+      const gold = this.minigunTime > 0 ? 0.35 + 0.45 * pulse : 0.12 + 0.38 * pulse;
       m.color.setRGB(2.0, 1.25, 2.3).lerp(RIFLE_GOLD_TINT, gold).multiplyScalar(albedoScale(m));
       m.emissive.setHex(0x8f4dff).lerp(RIFLE_GOLD_GLOW, gold);
       m.emissiveIntensity = 0.85 + 0.35 * pulse;
-    } else if (this.hasMinigun || this.feverTime > 0 || this.titanTime > 0) {
+    } else if (this.minigunTime > 0 || this.feverTime > 0 || this.titanTime > 0) {
       m.color.copy(RIFLE_GOLD_TINT).multiplyScalar(albedoScale(m));
       m.emissive.copy(RIFLE_GOLD_GLOW);
       m.emissiveIntensity = 0.6 + 0.3 * pulse;
@@ -6209,7 +6180,7 @@ export class BridgeGameEngine {
         maxDuration: getChronoDuration(this.commanderLevel()),
       });
     }
-    permanent('minigun', this.hasMinigun);
+    timed('minigun', this.minigunTime, this.minigunMaxTime);
     permanent('spread', this.hasSpread);
     permanent('sniper', this.hasSniper);
     return buffs;
@@ -6327,7 +6298,7 @@ export class BridgeGameEngine {
   private syncCombatAudio = (): void => {
     const playing = this.phase === 'playing' && !document.hidden;
     const fighting = playing && !this.perkDraft;
-    sound.setCombatLoops(fighting && this.chopperTime > 0, fighting && this.hasMinigun);
+    sound.setCombatLoops(fighting && this.chopperTime > 0, fighting && this.minigunTime > 0);
     let mode: MusicMode = 'off';
     if (playing) {
       mode = 'march';
@@ -6753,9 +6724,7 @@ export class BridgeGameEngine {
     this.shocks.ring(px, 0, 6.5, color, 0.55);
     this.spawnBurst(px, 1.6, 0, color, 20, 8);
     this.spawnBurst(px, 1.6, 0, 0x3ec8ff, 12, 7);
-    const name = card.name.toUpperCase();
-    const count = id === 'aegis' ? this.aegisCharges : stacks;
-    this.popText(count > 1 ? `${name} ×${count}!` : `${name}!`, cryo ? '#b9edff' : '#ffd447', px, 2.9, 0, 'perk');
+    this.shakeStrength = Math.max(this.shakeStrength, 0.25);
     // No dt spike on the frame the fight resumes
     this.lastFrameTime = performance.now();
     this.emitHud();

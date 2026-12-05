@@ -10,7 +10,7 @@ type Entry = { id?: string; name: string; text: string };
 const weaponText: Record<SuperWeaponKind, string> = {
   helicopter: 'A chopper follows your squad and fires twin guns and rockets until its timer ends.',
   tank: 'A tank joins your squad for a short time. Its shells hit enemies around the point of impact.',
-  minigun: 'Your squad switches to rapid fire for the rest of the run. Another Minigun pickup adds damage and gold.',
+  minigun: 'Your squad fires faster and hits harder for 9 seconds. Each Market upgrade adds 1.5 seconds. Another pickup refreshes the timer.',
   spread: 'Your squad fires a three-way volley for the rest of the run, covering the lanes to either side.',
   laser: 'A sustained beam pierces targets along your lane. Steer to sweep it across the bridge.',
   drone: 'Two drones flank your squad and aim at targets on their own until their timer ends.',

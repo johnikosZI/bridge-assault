@@ -37,8 +37,9 @@ export const ENDLESS_CHUNK_LENGTH = 82;
 /** Distance from an Endless chunk start to its boss (everything else sits >= 36m in front of it). */
 const ENDLESS_BOSS_OFFSET = 86;
 
-const DEFAULT_DURATIONS: Partial<Record<SuperWeaponKind, number>> = {
+export const DEFAULT_DURATIONS: Partial<Record<SuperWeaponKind, number>> = {
   helicopter: 9,
+  minigun: 9,
   tank: 10,
   laser: 9,
   airstrike: 6,

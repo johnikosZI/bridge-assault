@@ -27,13 +27,13 @@ export const WEAPON_CATALOG: WeaponCatalogItem[] = [
   {
     kind: 'minigun',
     name: 'Minigun',
-    tag: 'Rapid gold fire',
+    tag: 'Timed rapid fire',
     icon: '🔥',
     starter: true,
     unlockCost: 0,
     baseUpgradeCost: 500,
     maxLevel: 5,
-    timed: false,
+    timed: true,
   },
   {
     kind: 'tank',
