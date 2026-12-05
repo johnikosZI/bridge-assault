@@ -279,6 +279,8 @@ const BUFF_ICONS: Record<BuffKind, string> = {
   sniper: '🎯',
   drone: '🛸',
   tesla: '⚡',
+  overcharge: '🌩️',
+  meteor: '☄️',
   mech: '🤖',
   titan: '🦾',
   aegis: '🛡️',

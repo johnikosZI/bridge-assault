@@ -11,10 +11,10 @@ const weaponText: Record<SuperWeaponKind, string> = {
   helicopter: 'A chopper follows your squad and fires twin guns and rockets until its timer ends.',
   tank: 'A tank joins your squad for a short time. Its shells hit enemies around the point of impact.',
   minigun: 'Your squad fires faster and hits harder for 9 seconds. Each Market upgrade adds 1.5 seconds. Another pickup refreshes the timer.',
-  spread: 'Your squad fires a three-way volley for the rest of the run, covering the lanes to either side.',
+  spread: 'For 12 seconds, your squad fires three rounds per volley, covering the lanes to either side. Each Market upgrade adds 1.5 seconds.',
   laser: 'A sustained beam pierces targets along your lane. Steer to sweep it across the bridge.',
   drone: 'Two drones flank your squad and aim at targets on their own until their timer ends.',
-  sniper: 'Adds piercing railgun shots for the rest of the run. They pass through blockers and deal extra damage to bosses.',
+  sniper: 'For 12 seconds, piercing shots pass through blockers and deal extra damage to bosses. Each Market upgrade adds 1.5 seconds.',
   airstrike: 'Calls in a jet that drops eight bombs across the bridge.',
   tesla: 'Lightning jumps between nearby targets, damaging several with one discharge.',
 };
@@ -22,7 +22,7 @@ const weaponText: Record<SuperWeaponKind, string> = {
 const basics: Entry[] = [
   { id: 'gates', icon: '✚', name: 'Squad gates', text: 'Steer through a gate to apply the number on its sign. Addition and multiplication change your troop count. Fire rate and damage gates change how your squad shoots.' },
   { id: 'mystery', icon: '🎲', name: 'Mystery gates & jackpots', text: 'Shoot a cycling mystery gate to change its prize. Move your fire away to hold the prize, then cross to collect it. A jackpot sign shows how much gold it pays.' },
-  { id: 'caches', icon: '📦', name: 'Weapon caches', text: 'Shoot the barrels until the cache breaks, then steer into the pickup. Crashing into intact barrels costs troops and destroys the reward.' },
+  { id: 'caches', icon: '📦', name: 'Weapon caches', text: 'Shoot the barrels until the cache breaks, then steer into the pickup. You carry one weapon or support pickup at a time. Collecting another replaces it, so steer past a cache to keep your current one. Boss perks and commander abilities work alongside your pickup. Crashing into intact barrels costs troops and destroys the reward.' },
   { id: 'defense', icon: '🚧', name: 'Defense line', text: 'Watch for enemies getting past you in every lane. A group that crosses the line behind your squad costs troops. Aegis can absorb the breach.' },
   { id: 'overdrive', icon: '⚡', name: 'Overdrive', text: 'When the meter is full, tap the ultimate button to use your commander’s ability.' },
   { id: 'drafts', icon: '🃏', name: 'Perk drafts', text: 'Defeat a mid-boss to choose one of three perks. You can spend gold once per draft to replace all three choices. A reroll costs 50 G on stage 1 and rises by 25 G per stage or Endless wave. Picks last for this run. Picking the same perk again strengthens its effect or adds a shield charge.' },
@@ -51,6 +51,7 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
       });
     case 'Field basics':
       return [...basics,
+        { id: 'meteor', icon: '☄️', name: 'Meteor Strike', text: 'A short barrage of meteors targets enemies ahead. It occupies the pickup slot until the last impact.' },
         { id: 'overcharge', icon: '🌩️', name: 'Tesla Overcharge', text: 'Cross a mystery gate showing Tesla Overcharge to fire faster violet chain lightning for 8 seconds.' },
         { id: 'effect-aegis', icon: '🛡️', name: 'Aegis Dome', text: 'Paladin’s dome blocks every hit and defense-line breach while active. Your Shield charges stay banked until it expires.' },
         { id: 'effect-chrono', icon: '⏱️', name: 'Bullet Time', text: 'Chrono slows enemy movement and speeds up squad fire.' },
@@ -76,9 +77,8 @@ function runItems(snap: HudSnapshot, save: SaveData): Map<string, string> {
   const secondsLeft = (value: number) => `${Math.ceil(value)} s left`;
   for (const buff of snap.buffs) {
     const key = ['aegis', 'mech', 'chrono', 'titan'].includes(buff.kind) ? `effect-${buff.kind}` : buff.kind;
-    items.set(key, buff.remaining < 0 ? 'This run' : secondsLeft(buff.remaining));
+    items.set(key, secondsLeft(buff.remaining));
   }
-  if (snap.teslaOverchargeRemaining > 0) items.set('overcharge', secondsLeft(snap.teslaOverchargeRemaining));
   if (snap.ionActive) items.set('ion', 'Active');
   if (snap.napalmActive) items.set('napalm', 'Active');
   if (snap.fever) items.set('fever', 'Active');

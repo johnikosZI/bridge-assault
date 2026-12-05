@@ -33,7 +33,7 @@ export type SuperWeaponKind =
   | 'tesla';
 
 /** Anything that can show up as a pill in the HUD buff row. */
-export type BuffKind = SuperWeaponKind | 'mech' | 'titan' | 'aegis' | 'chrono';
+export type BuffKind = SuperWeaponKind | 'meteor' | 'overcharge' | 'mech' | 'titan' | 'aegis' | 'chrono';
 
 export type EnemyArchetype =
   | 'knight'
@@ -215,7 +215,7 @@ export interface SaveData {
 export interface ActiveWeaponBuff {
   kind: BuffKind;
   label: string;
-  remaining: number; // -1 for permanent stage upgrade
+  remaining: number;
   maxDuration: number;
 }
 
@@ -242,7 +242,6 @@ export interface HudSnapshot {
   kills: number;
   buffs: ActiveWeaponBuff[];
   commanderId: CommanderId | null;
-  teslaOverchargeRemaining: number;
   ionActive: boolean;
   napalmActive: boolean;
   bannerText: string | null;

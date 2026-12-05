@@ -40,6 +40,8 @@ const ENDLESS_BOSS_OFFSET = 86;
 export const DEFAULT_DURATIONS: Partial<Record<SuperWeaponKind, number>> = {
   helicopter: 9,
   minigun: 9,
+  spread: 12,
+  sniper: 12,
   tank: 10,
   laser: 9,
   airstrike: 6,

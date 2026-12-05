@@ -490,6 +490,7 @@ const AIRSTRIKE_PASS_GAP = 3.0;
 const AIRSTRIKE_PASS_TIME = 2.6;
 const AIRSTRIKE_BOMBS = 8;
 const LASER_REACH = 64;
+const RAIL_FIRE_INTERVAL = 0.65;
 const RAIL_PIERCE_TARGETS = 3;
 const RAIL_KNIGHT_BONUS = 2.2;
 const LANE_ORDER: Record<Lane, number> = { left: 0, center: 1, right: 2 };
@@ -527,6 +528,9 @@ const FEVER_DURATION = 8;
 const TITAN_DURATION = 8;
 const TITAN_SCALE = 0.6;
 const METEOR_COUNT = 10;
+const METEOR_FIRST_DELAY = 0.3;
+const METEOR_INTERVAL = 0.21;
+const METEOR_FLIGHT = 0.5;
 const MAX_METEORS = 6;
 /** Cinematic boss kill: real seconds spent at FINISHER_SCALE game speed. */
 /** `?` gate roulette order. Index + 1 is the matching MYSTERY_REEL frame in textures.ts. */
@@ -738,10 +742,10 @@ export class BridgeGameEngine {
   private idleAnchorX = 0;
   private idleTimer = 0;
 
-  // Super-weapon state (8 total)
-  private minigunTime = 0;
-  private minigunMaxTime = 0;
-  private hasSpread = false;
+  // Weapon pickups
+  private riflePickup: 'minigun' | 'spread' | 'sniper' | null = null;
+  private rifleTime = 0;
+  private rifleMaxTime = 0;
   private chopperTime = 0;
   private chopperMaxTime = 9;
   private chopperFireTimer = 0;
@@ -757,8 +761,6 @@ export class BridgeGameEngine {
   private airstrikeElapsed = 0;
   private airstrikeDropped = 0;
   private airstrikePass = -1;
-  private hasSniper = false;
-  private sniperInterval = 0.65;
   private sniperTimer = 0;
   private droneTime = 0;
   private droneMaxTime = 13;
@@ -1376,29 +1378,7 @@ export class BridgeGameEngine {
     this.squadAdvancing = false;
     this.strideBlend = 0;
 
-    this.minigunTime = 0;
-    this.hasSpread = false;
-    this.hasSniper = false;
-    this.sniperInterval = 0.65;
-    this.sniperTimer = 0;
-    this.chopperTime = 0;
-    this.tankTime = 0;
-    this.laserTime = 0;
-    this.droneTime = 0;
-    this.airstrikeActive = false;
-    this.airstrikeQueued = 0;
-    this.airstrikeElapsed = 0;
-    this.airstrikeDropped = 0;
-    this.airstrikePass = -1;
-    this.chopperVisual.root.visible = false;
-    this.tankVisual.root.visible = false;
-    this.laserVisual.root.visible = false;
-    this.jetVisual.root.visible = false;
-    for (const d of this.droneVisuals) d.root.visible = false;
-    for (const b of this.bombs) {
-      b.active = false;
-      b.mesh.visible = false;
-    }
+    this.clearPickup();
 
     this.cascadeStreakTotal = 0;
     this.cascadeStreakTimer = 0;
@@ -1427,21 +1407,11 @@ export class BridgeGameEngine {
     this.ionState = 'idle';
     this.ion.root.visible = false;
     this.ionHit.clear();
-    this.teslaTime = 0;
-    this.teslaTimer = 0;
-    this.teslaOvercharge = 0;
-    this.titanTime = 0;
     this.titanBlend = 0;
-    this.meteorQueue = 0;
-    this.meteorTimer = 0;
     this.mysterySpawned = 0;
     this.cachesSpawned = 0;
     this.airstrikeBank = 0;
     this.previewUnlocks = this.unlockSignature();
-    for (const m of this.meteors) {
-      m.active = false;
-      m.mesh.visible = false;
-    }
     this.combo = 0;
     this.comboTimer = 0;
     this.comboTier = 0;
@@ -2455,7 +2425,10 @@ export class BridgeGameEngine {
     this.updateIdlePunisher(dt);
 
     // Combat & world updates
-    this.minigunTime = Math.max(0, this.minigunTime - dt);
+    if (this.riflePickup) {
+      this.rifleTime = Math.max(0, this.rifleTime - dt);
+      if (this.rifleTime === 0) this.riflePickup = null;
+    }
     this.updateSquadFiring(dt);
     this.updateSuperWeapons(dt, scrollDz);
     this.updateGates(dt, scrollDz);
@@ -2563,7 +2536,7 @@ export class BridgeGameEngine {
     const baseRate =
       rawRate *
       this.fireRateBonus *
-      (this.minigunTime > 0 ? 1.4 : 1.0) *
+      (this.riflePickup === 'minigun' ? 1.4 : 1.0) *
       // Vanguard passive, and the squad's own clock races ahead during Bullet Time
       (this.commanderId === 'vanguard' && !this.isTutorial ? getVanguardFireRateMult(this.commanderLevel()) : 1) *
       (this.chronoTime > 0 ? CHRONO_FIRE_SCALE : 1);
@@ -2571,7 +2544,7 @@ export class BridgeGameEngine {
     const baseDmg =
       rawDmg *
       this.damageBonus *
-      (this.minigunTime > 0 ? 1.2 * this.weaponDamage('minigun') : 1.0) *
+      (this.riflePickup === 'minigun' ? 1.2 * this.weaponDamage('minigun') : 1.0) *
       (titan ? 2 : 1) *
       (fever ? 1.25 : 1);
 
@@ -2591,7 +2564,7 @@ export class BridgeGameEngine {
       const spreadX = (Math.random() - 0.5) * formationRadius * 1.5;
       const startX = THREE.MathUtils.clamp(this.playerX + spreadX, -muzzleLimit, muzzleLimit);
       const startZ = -0.6 - Math.random() * 0.45;
-      const bulletKind = this.minigunTime > 0 || titan || fever ? 'gold' : 'bullet';
+      const bulletKind = this.riflePickup === 'minigun' || titan || fever ? 'gold' : 'bullet';
       this.volleyCount += 1;
       // Chrono passive: every 6th volley is a piercing 2x crit rail round.
       // Blast Crits perk: every Nth volley is a fireball that splashes.
@@ -2610,7 +2583,7 @@ export class BridgeGameEngine {
           0
         );
         this.spawnBurst(startX, 1.0, startZ - 0.3, 0xb47aff, 2, 4);
-      } else if (this.hasSpread) {
+      } else if (this.riflePickup === 'spread') {
         const splitDmg = damagePerProjectile * 0.42 * this.weaponDamage('spread');
         if (fireball) this.spawnProjectile(startX, 0.95, startZ, 0, -44, splitDmg, 'fireball', FIREBALL_RADIUS);
         else this.spawnProjectile(startX, 0.9, startZ, 0, -48, splitDmg, bulletKind, 0);
@@ -2623,7 +2596,7 @@ export class BridgeGameEngine {
       }
 
       if (i === 0) {
-        sound.playShot(this.minigunTime > 0 ? 'minigun' : titan ? 'heavy' : this.hasSpread ? 'spread' : 'normal');
+        sound.playShot(this.riflePickup === 'minigun' ? 'minigun' : titan ? 'heavy' : this.riflePickup === 'spread' ? 'spread' : 'normal');
       }
     }
   }
@@ -2739,10 +2712,10 @@ export class BridgeGameEngine {
     // 4. Carpet Bomber Jet
     this.updateAirstrike(dt, scrollDz, squadBaseDps);
 
-    // 5. Railgun Snipers: permanent piercing rounds
-    if (this.hasSniper) {
+    // 5. Railgun Snipers: timed piercing rounds
+    if (this.riflePickup === 'sniper') {
       this.sniperTimer += dt;
-      if (this.sniperTimer >= this.sniperInterval) {
+      if (this.sniperTimer >= RAIL_FIRE_INTERVAL) {
         this.sniperTimer = 0;
         const aim = this.findPriorityTarget(this.playerX, 0.9);
         let dirX = 0;
@@ -3291,6 +3264,47 @@ export class BridgeGameEngine {
     }
   }
 
+  /** Stop the previous pickup before another weapon or mystery power takes its place. */
+  private clearPickup(): void {
+    this.riflePickup = null;
+    this.rifleTime = 0;
+    this.chopperFireTimer = 0;
+    this.chopperRocketTimer = 0;
+    this.tankFireTimer = 0;
+    this.droneFireTimers[0] = 0;
+    this.droneFireTimers[1] = 0.08;
+    this.sniperTimer = 0;
+    this.chopperTime = 0;
+    this.tankTime = 0;
+    this.laserTime = 0;
+    this.droneTime = 0;
+    this.airstrikeActive = false;
+    this.airstrikeQueued = 0;
+    this.airstrikeElapsed = 0;
+    this.airstrikeDropped = 0;
+    this.airstrikePass = -1;
+    this.chopperVisual.root.visible = false;
+    this.tankVisual.root.visible = false;
+    this.laserVisual.root.visible = false;
+    this.jetVisual.root.visible = false;
+    for (const d of this.droneVisuals) d.root.visible = false;
+    for (const b of this.bombs) {
+      b.active = false;
+      b.mesh.visible = false;
+    }
+
+    this.teslaTime = 0;
+    this.teslaTimer = 0;
+    this.teslaOvercharge = 0;
+    this.titanTime = 0;
+    this.meteorQueue = 0;
+    this.meteorTimer = 0;
+    for (const m of this.meteors) {
+      m.active = false;
+      m.mesh.visible = false;
+    }
+  }
+
   private collectSuperWeapon(b: BarrelEntity): void {
     b.collected = true;
     b.visual.root.visible = false;
@@ -3302,33 +3316,30 @@ export class BridgeGameEngine {
     this.spawnBurst(px, 1.6, 0, 0xffe44d, 22, 8);
     // Timed weapons run longer with every Marketplace upgrade level (+1.5s each)
     const duration = this.weaponDuration(b.reward, b.rewardDuration);
+    this.clearPickup();
 
     switch (b.reward) {
       case 'helicopter':
         this.chopperMaxTime = duration;
-        this.chopperTime = Math.min(duration + 3, this.chopperTime + duration);
+        this.chopperTime = duration;
         this.chopperVisual.root.position.set(px * 0.7, 9.0, 2);
         break;
       case 'tank':
         this.tankMaxTime = duration;
-        this.tankTime = Math.min(duration + 3, this.tankTime + duration);
+        this.tankTime = duration;
         this.tankVisual.root.position.set(px, 0, 1.4);
         break;
       case 'minigun':
-        this.minigunMaxTime = duration;
-        this.minigunTime = duration;
-        break;
       case 'spread':
-        if (!this.hasSpread) {
-          this.hasSpread = true;
-        } else {
-          this.damageBonus += 0.12;
-          this.runCoins += 50;
-        }
+      case 'sniper':
+        this.riflePickup = b.reward;
+        this.rifleMaxTime = duration;
+        this.rifleTime = duration;
+        this.sniperTimer = RAIL_FIRE_INTERVAL;
         break;
       case 'laser':
         this.laserMaxTime = duration;
-        this.laserTime = Math.min(duration + 3, this.laserTime + duration);
+        this.laserTime = duration;
         this.laserTick = 0;
         break;
       case 'airstrike':
@@ -3341,25 +3352,16 @@ export class BridgeGameEngine {
           this.airstrikeQueued += 1;
         }
         break;
-      case 'sniper':
-        if (!this.hasSniper) {
-          this.hasSniper = true;
-          this.sniperTimer = this.sniperInterval;
-        } else {
-          this.sniperInterval = Math.max(0.42, this.sniperInterval - 0.1);
-          this.runCoins += 50;
-        }
-        break;
       case 'drone':
         this.droneMaxTime = duration;
-        this.droneTime = Math.min(duration + 4, this.droneTime + duration);
+        this.droneTime = duration;
         this.droneVisuals.forEach((d, i) => {
           if (!d.root.visible) d.root.position.set(px + (i === 0 ? -2.2 : 2.2), 7, 1.5);
         });
         break;
       case 'tesla':
         this.teslaMaxTime = duration;
-        this.teslaTime = Math.min(duration + 4, this.teslaTime + duration);
+        this.teslaTime = duration;
         this.teslaTimer = 0;
         sound.playZap('surge');
         this.shocks.ring(px, 0, 5, 0x7fe4ff, 0.5);
@@ -5423,19 +5425,20 @@ export class BridgeGameEngine {
     this.spawnBurst(px, 1.6, 0, 0xc48bff, 18, 8);
     this.spawnBurst(px, 1.6, 0, 0xffd447, 14, 7);
 
+    if (effect === 'titan' || effect === 'meteor' || effect === 'tesla') this.clearPickup();
     switch (effect) {
       case 'titan':
         this.titanTime = TITAN_DURATION;
         break;
       case 'meteor':
         this.meteorQueue = METEOR_COUNT;
-        this.meteorTimer = 0.3;
+        this.meteorTimer = METEOR_FIRST_DELAY;
         this.meteorDamage = Math.max(160, this.squadDps() * 1.6);
         sound.playAirstrikeRoar();
         break;
       case 'tesla':
         this.teslaMaxTime = 8;
-        this.teslaTime = Math.min(14, this.teslaTime + 8);
+        this.teslaTime = 8;
         this.teslaOvercharge = 8;
         this.teslaTimer = 0;
         sound.playZap('surge');
@@ -5497,7 +5500,7 @@ export class BridgeGameEngine {
       if (this.meteorTimer <= 0) {
         const m = this.meteors.find((mm) => !mm.active);
         if (m) {
-          this.meteorTimer = 0.21;
+          this.meteorTimer = METEOR_INTERVAL;
           this.meteorQueue -= 1;
           const aim = this.pickMeteorTarget();
           m.active = true;
@@ -5517,7 +5520,7 @@ export class BridgeGameEngine {
 
     for (const m of this.meteors) {
       if (!m.active) continue;
-      m.t += dt / 0.5;
+      m.t += dt / METEOR_FLIGHT;
       m.tz += scrollDz;
       m.sz += scrollDz;
       const p = Math.min(1, m.t);
@@ -5973,12 +5976,12 @@ export class BridgeGameEngine {
   private updateRifleGlow(): void {
     const m = this.rifleMat;
     const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 7);
-    if (this.hasSniper) {
-      const gold = this.minigunTime > 0 ? 0.35 + 0.45 * pulse : 0.12 + 0.38 * pulse;
+    if (this.riflePickup === 'sniper') {
+      const gold = 0.12 + 0.38 * pulse;
       m.color.setRGB(2.0, 1.25, 2.3).lerp(RIFLE_GOLD_TINT, gold).multiplyScalar(albedoScale(m));
       m.emissive.setHex(0x8f4dff).lerp(RIFLE_GOLD_GLOW, gold);
       m.emissiveIntensity = 0.85 + 0.35 * pulse;
-    } else if (this.minigunTime > 0 || this.feverTime > 0 || this.titanTime > 0) {
+    } else if (this.riflePickup === 'minigun' || this.feverTime > 0 || this.titanTime > 0) {
       m.color.copy(RIFLE_GOLD_TINT).multiplyScalar(albedoScale(m));
       m.emissive.copy(RIFLE_GOLD_GLOW);
       m.emissiveIntensity = 0.6 + 0.3 * pulse;
@@ -6145,10 +6148,6 @@ export class BridgeGameEngine {
     const timed = (kind: SuperWeaponKind, remaining: number, maxDuration: number) => {
       if (remaining > 0) buffs.push({ kind, label: WEAPON_LABELS[kind], remaining, maxDuration });
     };
-    const permanent = (kind: SuperWeaponKind, owned: boolean) => {
-      if (owned) buffs.push({ kind, label: WEAPON_LABELS[kind], remaining: -1, maxDuration: -1 });
-    };
-
     timed('helicopter', this.chopperTime, this.chopperMaxTime);
     timed('tank', this.tankTime, this.tankMaxTime);
     timed('laser', this.laserTime, this.laserMaxTime);
@@ -6157,7 +6156,22 @@ export class BridgeGameEngine {
       this.airstrikeQueued * AIRSTRIKE_DURATION;
     timed('airstrike', airstrikeRemaining, AIRSTRIKE_DURATION);
     timed('drone', this.droneTime, this.droneMaxTime);
-    timed('tesla', this.teslaTime, this.teslaMaxTime);
+    if (this.teslaOvercharge > 0) {
+      buffs.push({ kind: 'overcharge', label: 'TESLA OVERCHARGE', remaining: this.teslaOvercharge, maxDuration: this.teslaMaxTime });
+    } else {
+      timed('tesla', this.teslaTime, this.teslaMaxTime);
+    }
+    const meteorTime = this.meteorQueue > 0
+      ? this.meteorTimer + (this.meteorQueue - 1) * METEOR_INTERVAL + METEOR_FLIGHT
+      : this.meteors.reduce((time, m) => m.active ? Math.max(time, (1 - m.t) * METEOR_FLIGHT) : time, 0);
+    if (meteorTime > 0) {
+      buffs.push({
+        kind: 'meteor',
+        label: 'METEOR STRIKE',
+        remaining: meteorTime,
+        maxDuration: METEOR_FIRST_DELAY + (METEOR_COUNT - 1) * METEOR_INTERVAL + METEOR_FLIGHT,
+      });
+    }
     if (this.mechState === 'active') {
       buffs.push({ kind: 'mech', label: 'TITAN MECH', remaining: this.mechTime, maxDuration: this.mechDuration() });
     }
@@ -6180,9 +6194,7 @@ export class BridgeGameEngine {
         maxDuration: getChronoDuration(this.commanderLevel()),
       });
     }
-    timed('minigun', this.minigunTime, this.minigunMaxTime);
-    permanent('spread', this.hasSpread);
-    permanent('sniper', this.hasSniper);
+    if (this.riflePickup) timed(this.riflePickup, this.rifleTime, this.rifleMaxTime);
     return buffs;
   }
 
@@ -6221,7 +6233,6 @@ export class BridgeGameEngine {
       kills: this.kills,
       buffs: this.getActiveBuffs(),
       commanderId: this.commanderId,
-      teslaOverchargeRemaining: this.teslaOvercharge,
       ionActive: this.ionState !== 'idle',
       napalmActive: this.napalmActive,
       bannerText: this.bannerText,
@@ -6302,7 +6313,7 @@ export class BridgeGameEngine {
   private syncCombatAudio = (): void => {
     const playing = this.phase === 'playing' && !document.hidden;
     const fighting = playing && !this.perkDraft;
-    sound.setCombatLoops(fighting && this.chopperTime > 0, fighting && this.minigunTime > 0);
+    sound.setCombatLoops(fighting && this.chopperTime > 0, fighting && this.riflePickup === 'minigun');
     let mode: MusicMode = 'off';
     if (playing) {
       mode = 'march';

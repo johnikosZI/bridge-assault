@@ -9,7 +9,6 @@ export interface WeaponCatalogItem {
   unlockCost: number;
   baseUpgradeCost: number;
   maxLevel: number;
-  timed: boolean;
 }
 
 export const WEAPON_CATALOG: WeaponCatalogItem[] = [
@@ -22,7 +21,6 @@ export const WEAPON_CATALOG: WeaponCatalogItem[] = [
     unlockCost: 0,
     baseUpgradeCost: 450,
     maxLevel: 5,
-    timed: true,
   },
   {
     kind: 'minigun',
@@ -33,7 +31,6 @@ export const WEAPON_CATALOG: WeaponCatalogItem[] = [
     unlockCost: 0,
     baseUpgradeCost: 500,
     maxLevel: 5,
-    timed: true,
   },
   {
     kind: 'tank',
@@ -43,7 +40,6 @@ export const WEAPON_CATALOG: WeaponCatalogItem[] = [
     unlockCost: 650,
     baseUpgradeCost: 550,
     maxLevel: 5,
-    timed: true,
   },
   {
     kind: 'spread',
@@ -53,7 +49,6 @@ export const WEAPON_CATALOG: WeaponCatalogItem[] = [
     unlockCost: 850,
     baseUpgradeCost: 600,
     maxLevel: 5,
-    timed: false,
   },
   {
     kind: 'laser',
@@ -63,7 +58,6 @@ export const WEAPON_CATALOG: WeaponCatalogItem[] = [
     unlockCost: 1200,
     baseUpgradeCost: 700,
     maxLevel: 5,
-    timed: true,
   },
   {
     kind: 'drone',
@@ -73,7 +67,6 @@ export const WEAPON_CATALOG: WeaponCatalogItem[] = [
     unlockCost: 1500,
     baseUpgradeCost: 750,
     maxLevel: 5,
-    timed: true,
   },
   {
     kind: 'sniper',
@@ -83,7 +76,6 @@ export const WEAPON_CATALOG: WeaponCatalogItem[] = [
     unlockCost: 1950,
     baseUpgradeCost: 850,
     maxLevel: 5,
-    timed: false,
   },
   {
     kind: 'airstrike',
@@ -93,7 +85,6 @@ export const WEAPON_CATALOG: WeaponCatalogItem[] = [
     unlockCost: 2400,
     baseUpgradeCost: 950,
     maxLevel: 5,
-    timed: true,
   },
   {
     kind: 'tesla',
@@ -103,7 +94,6 @@ export const WEAPON_CATALOG: WeaponCatalogItem[] = [
     unlockCost: 3000,
     baseUpgradeCost: 1100,
     maxLevel: 5,
-    timed: true,
   },
 ];
 
@@ -154,7 +144,7 @@ export function getWeaponDurationBonus(
 
 /** Human-readable preview of what the next upgrade level grants (or total at MAX). */
 export function getWeaponUpgradeSummary(item: WeaponCatalogItem, currentLevel: number): string {
-  const hasDuration = item.timed && item.kind !== 'airstrike';
+  const hasDuration = item.kind !== 'airstrike';
   if (currentLevel >= item.maxLevel) {
     const totalDmg = (item.maxLevel - 1) * 22;
     const totalDur = ((item.maxLevel - 1) * 1.5).toFixed(1).replace(/\.0$/, '');
