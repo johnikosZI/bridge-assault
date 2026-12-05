@@ -1,8 +1,9 @@
-import type { SaveData, SuperWeaponKind } from './types';
+import type { CommanderId, SaveData, SuperWeaponKind } from './types';
 
 const STORAGE_KEY = 'bridge_assault_save_v1';
 
 const DEFAULT_UNLOCKED_WEAPONS: SuperWeaponKind[] = ['helicopter', 'minigun'];
+const DEFAULT_UNLOCKED_COMMANDERS: CommanderId[] = ['vanguard'];
 
 const DEFAULT_SAVE: SaveData = {
   gold: 0,
@@ -12,10 +13,15 @@ const DEFAULT_SAVE: SaveData = {
   damageLevel: 1,
   fireRateLevel: 1,
   muted: false,
+  musicMuted: false,
   bestEndlessDistance: 0,
   tutorialCompleted: false,
   unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
   weaponLevels: {},
+  unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
+  selectedCommander: 'vanguard',
+  stageStars: {},
+  claimedStarChests: [],
 };
 
 /** One-time gold reward for graduating from Boot Camp. */
@@ -24,19 +30,48 @@ export const TUTORIAL_GRADUATION_BONUS = 250;
 export function loadSave(): SaveData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SAVE, unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS], weaponLevels: {} };
+    if (!raw) {
+      return {
+        ...DEFAULT_SAVE,
+        unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
+        weaponLevels: {},
+        unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
+        stageStars: {},
+        claimedStarChests: [],
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<SaveData>;
-    const unlocked = Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
-      ? parsed.unlockedWeapons
-      : [...DEFAULT_UNLOCKED_WEAPONS];
+    const unlocked =
+      Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
+        ? parsed.unlockedWeapons
+        : [...DEFAULT_UNLOCKED_WEAPONS];
+    const commanders =
+      Array.isArray(parsed.unlockedCommanders) && parsed.unlockedCommanders.length > 0
+        ? parsed.unlockedCommanders
+        : [...DEFAULT_UNLOCKED_COMMANDERS];
+    const selectedCommander: CommanderId =
+      parsed.selectedCommander && commanders.includes(parsed.selectedCommander)
+        ? parsed.selectedCommander
+        : 'vanguard';
     return {
       ...DEFAULT_SAVE,
       ...parsed,
       unlockedWeapons: [...unlocked],
       weaponLevels: { ...(parsed.weaponLevels ?? {}) },
+      unlockedCommanders: [...commanders],
+      selectedCommander,
+      stageStars: { ...(parsed.stageStars ?? {}) },
+      claimedStarChests: Array.isArray(parsed.claimedStarChests) ? [...parsed.claimedStarChests] : [],
     };
   } catch {
-    return { ...DEFAULT_SAVE, unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS], weaponLevels: {} };
+    return {
+      ...DEFAULT_SAVE,
+      unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
+      weaponLevels: {},
+      unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
+      stageStars: {},
+      claimedStarChests: [],
+    };
   }
 }
 
@@ -54,6 +89,9 @@ export function resetSave(preserveMuted = false): SaveData {
     muted: preserveMuted,
     unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
     weaponLevels: {},
+    unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
+    stageStars: {},
+    claimedStarChests: [],
   };
   try {
     localStorage.removeItem(STORAGE_KEY);

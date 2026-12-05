@@ -177,6 +177,9 @@
             </div>
 
             <div class="sheet-scroll">
+              <div class="section-label">COMMANDERS</div>
+              <div class="commander-grid" id="commander-grid"></div>
+
               <div class="section-label">SQUAD</div>
               <div class="armory-grid" id="armory-grid"></div>
 
@@ -189,7 +192,16 @@
           <div id="tab-worlds" class="tab-view tab-sheet hidden">
             <div class="sheet-header">
               <h2>WORLDS</h2>
-              <span id="worlds-progress-meta" class="sheet-meta">1 / 35</span>
+              <span id="worlds-progress-meta" class="sheet-meta">★ 0 / 105</span>
+            </div>
+
+            <!-- 3-Star Mastery Milestone Chest Bar -->
+            <div id="star-chest-bar" class="star-chest-bar">
+              <div class="scb-info">
+                <span id="scb-label" class="scb-label">★ 0 / 10</span>
+                <div class="scb-track"><i id="scb-fill" class="scb-fill"></i></div>
+              </div>
+              <button id="btn-claim-chest" class="scb-btn" disabled>+600 G</button>
             </div>
 
             <div id="world-tabs" class="world-tabs" role="tablist"></div>
@@ -242,6 +254,7 @@
               <button id="btn-close-settings" class="icon-btn sm" aria-label="Close"></button>
             </div>
             <div class="modal-actions">
+              <button id="btn-settings-music" class="btn-secondary">MUSIC: ON</button>
               <button id="btn-settings-tutorial" class="btn-secondary">BOOT CAMP TUTORIAL</button>
               <button id="btn-settings-install" class="btn-secondary">ADD TO HOME SCREEN</button>
               <button id="btn-new-game" class="btn-danger-outline">NEW GAME</button>
@@ -271,11 +284,21 @@
           </div>
         </section>
 
+        <!-- Mid-Run Roguelike Perk Draft Modal -->
+        <section id="overlay-perk-draft" class="overlay modal hidden">
+          <div class="modal-card perk-modal">
+            <div class="result-tag victory-tag">MID-BOSS REWARD</div>
+            <h2>CHOOSE A PERK</h2>
+            <div id="perk-cards" class="perk-cards"></div>
+          </div>
+        </section>
+
         <!-- Victory Modal -->
         <section id="overlay-victory" class="overlay modal hidden">
           <div class="modal-card victory">
             <div id="vic-tag" class="result-tag victory-tag">STAGE CLEAR</div>
             <h2 id="vic-title">VICTORY</h2>
+            <div id="vic-stars" class="vic-stars hidden"></div>
             <p id="vic-note" class="modal-sub grad-note hidden"></p>
             <div class="stats-row">
               <div class="stat-box">

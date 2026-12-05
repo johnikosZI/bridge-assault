@@ -18,7 +18,7 @@ import {
   type BiomeTheme,
   type HpBarSprite,
 } from './textures';
-import type { BiomeId, EnemyArchetype, GateOp, Lane, SuperWeaponKind } from './types';
+import type { BiomeId, CommanderId, EnemyArchetype, GateOp, Lane, SuperWeaponKind } from './types';
 
 // ---------------------------------------------------------------------------
 // Lane layout (2-lane and 3-lane bridges)
@@ -2320,6 +2320,513 @@ export function buildCoachMarker(): CoachMarkerVisual {
 
   root.visible = false;
   return { root, ring, disc, arrow, ringMat, discMat };
+}
+
+// ---------------------------------------------------------------------------
+// Commanders: one hero model leading the squad (vertex-painted, 4 draw calls + a shadow blob)
+// ---------------------------------------------------------------------------
+
+/**
+ * Collects painted primitives and bakes them into ONE geometry, so a whole commander body is a
+ * single draw call no matter how many plates, capes and weapon parts it is sculpted from.
+ */
+class Sculpt {
+  private parts: THREE.BufferGeometry[] = [];
+
+  private add(
+    geo: THREE.BufferGeometry,
+    hex: number,
+    x: number,
+    y: number,
+    z: number,
+    rx: number,
+    ry: number,
+    rz: number
+  ): this {
+    if (rx !== 0) geo.rotateX(rx);
+    if (ry !== 0) geo.rotateY(ry);
+    if (rz !== 0) geo.rotateZ(rz);
+    geo.translate(x, y, z);
+    geo.deleteAttribute('uv');
+    this.parts.push(paint(geo, hex));
+    return this;
+  }
+
+  box(w: number, h: number, d: number, x: number, y: number, z: number, hex: number, rx = 0, ry = 0, rz = 0): this {
+    return this.add(new THREE.BoxGeometry(w, h, d), hex, x, y, z, rx, ry, rz);
+  }
+
+  cyl(rTop: number, rBottom: number, h: number, sides: number, x: number, y: number, z: number, hex: number, rx = 0, rz = 0): this {
+    return this.add(new THREE.CylinderGeometry(rTop, rBottom, h, sides), hex, x, y, z, rx, Math.PI / sides, rz);
+  }
+
+  cone(r: number, h: number, sides: number, x: number, y: number, z: number, hex: number, rx = 0, rz = 0): this {
+    return this.add(new THREE.ConeGeometry(r, h, sides), hex, x, y, z, rx, 0, rz);
+  }
+
+  ball(r: number, x: number, y: number, z: number, hex: number): this {
+    return this.add(new THREE.SphereGeometry(r, 8, 6), hex, x, y, z, 0, 0, 0);
+  }
+
+  /** Ring lying flat (in the XZ plane) before `rx` tilts it. */
+  ring(r: number, tube: number, x: number, y: number, z: number, hex: number, rx = 0): this {
+    return this.add(new THREE.TorusGeometry(r, tube, 5, 16), hex, x, y, z, Math.PI / 2 + rx, 0, 0);
+  }
+
+  build(): THREE.BufferGeometry {
+    const merged = this.parts.length === 1 ? this.parts[0] : mergeGeometries(this.parts, false);
+    if (!merged) throw new Error('Commander sculpt merge failed');
+    if (this.parts.length > 1) for (const part of this.parts) part.dispose();
+    this.parts = [];
+    return merged;
+  }
+}
+
+interface CommanderPalette {
+  suit: number;
+  plate: number;
+  light: number;
+  trim: number;
+  dark: number;
+  /** Faint self-lift so the hero stays readable on the dark magma / crimson decks. */
+  lift: number;
+}
+
+/** Same hip height and stance as a trooper, so the commander strides in step with the squad. */
+const COMMANDER_HIP_Y = 0.42;
+const COMMANDER_LEG_X = 0.095;
+
+export interface CommanderVisual {
+  id: CommanderId;
+  root: THREE.Group;
+  /** Upper body, head, arms, cape and weapon: bobs and leans with the stride. */
+  torso: THREE.Group;
+  leftLeg: THREE.Mesh;
+  rightLeg: THREE.Mesh;
+  armorMat: LitMaterial;
+  /** Unlit accents (visor, weapon glow, emblems). Scale its colour for a heartbeat pulse. */
+  glowMat: THREE.MeshBasicMaterial;
+  /** Signature colour for popups and sparks. */
+  accent: number;
+  /** Model-space point that sparks fly from (staff head, blade tip, rail muzzle). */
+  spark: THREE.Vector3;
+}
+
+/** Torso, arms and belt every commander shares; the silhouette comes from what is bolted on after. */
+function sculptCommanderFrame(b: Sculpt, c: CommanderPalette): void {
+  b.box(0.33, 0.09, 0.21, 0, 0.455, 0, c.dark)
+    .box(0.27, 0.13, 0.19, 0, 0.555, 0, c.suit)
+    .box(0.39, 0.23, 0.255, 0, 0.72, 0, c.plate)
+    .box(0.25, 0.14, 0.035, 0, 0.735, -0.14, c.light)
+    .box(0.22, 0.05, 0.2, 0, 0.855, 0, c.suit)
+    .box(0.15, 0.1, 0.25, 0.235, 0.84, 0, c.trim, 0, 0, -0.3)
+    .box(0.15, 0.1, 0.25, -0.235, 0.84, 0, c.trim, 0, 0, 0.3)
+    .box(0.1, 0.22, 0.115, 0.24, 0.7, 0, c.suit, 0.15)
+    .box(0.1, 0.22, 0.115, -0.24, 0.7, 0, c.suit, 0.15);
+}
+
+function sculptCommanderLeg(c: CommanderPalette): THREE.BufferGeometry {
+  return new Sculpt()
+    .box(0.135, 0.2, 0.15, 0, -0.11, 0, c.suit)
+    .box(0.15, 0.075, 0.18, 0, -0.225, -0.008, c.trim)
+    .box(0.145, 0.16, 0.16, 0, -0.32, 0, c.plate)
+    .box(0.155, 0.07, 0.235, 0, -0.39, -0.03, c.dark)
+    .build();
+}
+
+const COMMANDER_PALETTES: Record<CommanderId, CommanderPalette> = {
+  // (Golds are pushed warmer than they should read: ACES tone mapping washes bright yellows toward tan)
+  vanguard: { suit: 0x16223a, plate: 0x2f6fd0, light: 0x7ab4ff, trim: 0xffb21a, dark: 0x0e1626, lift: 0x163a6e },
+  paladin: { suit: 0xd9a52a, plate: 0xffffff, light: 0xffffff, trim: 0xffbb1a, dark: 0x8a6a1c, lift: 0x5e5848 },
+  pyromancer: { suit: 0x2a100d, plate: 0xc8201a, light: 0xee4a2c, trim: 0xff7a1a, dark: 0x180806, lift: 0x581408 },
+  chrono: { suit: 0x0b0a12, plate: 0x1f1b30, light: 0x40386a, trim: 0x9a5cff, dark: 0x050409, lift: 0x30206a },
+};
+
+const COMMANDER_ACCENTS: Record<CommanderId, number> = {
+  vanguard: 0x38b6ff,
+  paladin: 0xffd447,
+  pyromancer: 0xff6a2b,
+  chrono: 0xb47aff,
+};
+
+let commanderBlobGeo: THREE.BufferGeometry | null = null;
+let commanderBlobMat: THREE.MeshBasicMaterial | null = null;
+
+/**
+ * The squad's leader. Everything faces -Z (down the bridge) and the chase camera looks from behind
+ * and above, so each commander is told apart by what shows from there: crest, cape, halo, staff,
+ * rail-carbine. Built in trooper proportions; the engine scales the root to ~1.42x a trooper.
+ */
+export function buildCommanderModel(id: CommanderId): CommanderVisual {
+  const c = COMMANDER_PALETTES[id] ?? COMMANDER_PALETTES.vanguard;
+  const b = new Sculpt();
+  const g = new Sculpt();
+  const spark = new THREE.Vector3();
+  sculptCommanderFrame(b, c);
+
+  if (id === 'paladin') {
+    const holy = 0xfff3b0;
+    // Great helm with a gold cross ridge, and a halo the camera reads from above
+    b.cyl(0.125, 0.14, 0.22, 8, 0, 0.98, 0, c.plate)
+      .cyl(0.15, 0.15, 0.035, 8, 0, 0.9, 0, c.trim)
+      .box(0.04, 0.2, 0.03, 0, 0.98, -0.137, c.trim)
+      .box(0.045, 0.05, 0.27, 0, 1.105, 0, c.trim);
+    g.box(0.17, 0.03, 0.035, 0, 0.99, -0.14, holy).ring(0.16, 0.02, 0, 1.22, 0, 0xffe680);
+    // White cape with a gold hem and shoulder clasp
+    b.box(0.36, 0.5, 0.03, 0, 0.6, 0.2, 0xf6f2e6, 0.22)
+      .box(0.37, 0.05, 0.035, 0, 0.36, 0.255, c.trim, 0.22)
+      .box(0.4, 0.04, 0.06, 0, 0.865, 0.13, c.trim);
+    // Kite shield strapped to the left arm: stepped point, gold rim, glowing cross
+    b.box(0.09, 0.09, 0.2, -0.27, 0.62, -0.06, c.light)
+      .box(0.05, 0.42, 0.34, -0.36, 0.66, -0.06, c.plate)
+      .box(0.05, 0.14, 0.22, -0.36, 0.39, -0.06, c.plate)
+      .box(0.05, 0.08, 0.1, -0.36, 0.29, -0.06, c.plate)
+      .box(0.06, 0.04, 0.36, -0.36, 0.885, -0.06, c.trim);
+    g.box(0.02, 0.28, 0.05, -0.393, 0.65, -0.06, holy).box(0.02, 0.05, 0.22, -0.393, 0.72, -0.06, holy);
+    // Blade of light raised in the right hand
+    b.box(0.09, 0.2, 0.09, 0.26, 0.78, -0.08, c.light, -0.5).box(0.16, 0.035, 0.05, 0.265, 0.9, -0.125, c.trim, -0.35);
+    g.box(0.035, 0.5, 0.06, 0.27, 1.13, -0.21, 0xfff0a8, -0.35);
+    spark.set(0.27, 1.34, -0.29);
+  } else if (id === 'pyromancer') {
+    const ember = 0xffb030;
+    // Deep hood over a dark helm: two burning eyes, spiked ember mantle
+    b.cyl(0.11, 0.135, 0.18, 8, 0, 0.965, 0, 0x3a1512)
+      .cone(0.19, 0.36, 6, 0, 1.07, 0.04, c.plate, 0.3)
+      .cyl(0.165, 0.17, 0.05, 8, 0, 0.9, 0, c.trim)
+      .cone(0.07, 0.2, 4, 0.28, 0.95, 0, c.trim, 0, -0.5)
+      .cone(0.07, 0.2, 4, -0.28, 0.95, 0, c.trim, 0, 0.5);
+    g.box(0.15, 0.035, 0.035, 0, 0.965, -0.127, ember).ball(0.045, 0, 0.76, -0.16, ember);
+    // Long battle coat with a smouldering hem, crimson tabard in front
+    b.box(0.34, 0.52, 0.03, 0, 0.58, 0.2, c.plate, 0.2).box(0.16, 0.3, 0.03, 0, 0.5, -0.135, c.light, -0.1);
+    g.box(0.34, 0.04, 0.035, 0, 0.335, 0.252, 0xff8a20, 0.2);
+    // Fire staff: tall shaft, claw prongs, burning orb and a flame licking above it
+    b.box(0.09, 0.09, 0.2, 0.27, 0.66, -0.1, c.light)
+      .cyl(0.02, 0.02, 1.15, 6, 0.31, 0.72, -0.12, 0x2a1a12)
+      .cone(0.03, 0.15, 4, 0.26, 1.35, -0.12, c.trim, 0, 0.4)
+      .cone(0.03, 0.15, 4, 0.36, 1.35, -0.12, c.trim, 0, -0.4);
+    g.ball(0.09, 0.31, 1.39, -0.12, ember).cone(0.06, 0.2, 6, 0.31, 1.55, -0.12, 0xff6a1a);
+    // Left hand cups a second flame
+    b.box(0.09, 0.09, 0.24, -0.2, 0.68, -0.16, c.light, 0, -0.3);
+    g.ball(0.05, -0.15, 0.7, -0.32, 0xff8a20);
+    spark.set(0.31, 1.5, -0.12);
+  } else if (id === 'chrono') {
+    const cyan = 0x7dffea;
+    const violet = 0xb47aff;
+    // Sleek helm, swept fin, wide wrap-around visor
+    b.cyl(0.1, 0.135, 0.21, 8, 0, 0.975, 0, c.plate).box(0.03, 0.12, 0.22, 0, 1.07, 0.09, c.trim, 0.5);
+    g.box(0.22, 0.065, 0.05, 0, 0.975, -0.115, cyan)
+      .box(0.02, 0.04, 0.12, 0.125, 0.975, -0.04, violet)
+      .box(0.02, 0.04, 0.12, -0.125, 0.975, -0.04, violet);
+    // Phase pack: lit spine, twin vents and a tilted chrono ring behind the shoulders
+    b.box(0.22, 0.2, 0.09, 0, 0.74, 0.165, c.light);
+    g.box(0.04, 0.3, 0.02, 0, 0.7, 0.215, violet)
+      .box(0.06, 0.1, 0.02, 0.085, 0.76, 0.215, cyan)
+      .box(0.06, 0.1, 0.02, -0.085, 0.76, 0.215, cyan)
+      .ring(0.21, 0.016, 0, 0.92, 0.17, violet, 0.5);
+    // Long energy rail-carbine: twin rails with a glowing core between them
+    b.box(0.09, 0.09, 0.2, 0.17, 0.62, -0.08, c.light, 0, 0.5)
+      .box(0.09, 0.09, 0.3, -0.11, 0.64, -0.24, c.light, 0, -0.6)
+      .box(0.05, 0.085, 0.16, 0.07, 0.645, 0.1, c.dark)
+      .box(0.07, 0.1, 0.32, 0.06, 0.65, -0.12, c.plate)
+      .box(0.035, 0.04, 0.14, 0.06, 0.725, -0.14, c.trim)
+      .box(0.03, 0.03, 0.72, 0.06, 0.687, -0.6, 0x2a2640)
+      .box(0.03, 0.03, 0.72, 0.06, 0.623, -0.6, 0x2a2640);
+    g.box(0.02, 0.024, 0.7, 0.06, 0.655, -0.6, violet).box(0.05, 0.09, 0.03, 0.06, 0.655, -0.97, cyan);
+    spark.set(0.06, 0.655, -1.0);
+  } else {
+    const cyan = 0x7fe9ff;
+    // Faceted captain's helm with a tall gold crest
+    b.cyl(0.115, 0.145, 0.2, 8, 0, 0.975, 0, c.plate)
+      .cyl(0.152, 0.152, 0.04, 8, 0, 0.895, 0, c.trim)
+      .box(0.055, 0.16, 0.32, 0, 1.12, 0.02, c.trim)
+      .box(0.035, 0.07, 0.28, 0, 1.225, 0.03, 0xfff0a0);
+    g.box(0.2, 0.05, 0.04, 0, 0.965, -0.125, cyan).box(0.08, 0.08, 0.02, 0, 0.745, -0.16, cyan);
+    // Tactical pack, squad beacon, command antenna and a gold-hemmed half cape
+    b.box(0.25, 0.24, 0.12, 0, 0.72, 0.185, c.dark)
+      .box(0.27, 0.05, 0.13, 0, 0.83, 0.185, c.trim)
+      .box(0.015, 0.3, 0.015, 0.1, 0.99, 0.2, 0x8fa4c0)
+      .box(0.2, 0.34, 0.025, -0.13, 0.6, 0.27, 0x2456b0, 0.2)
+      .box(0.2, 0.04, 0.03, -0.13, 0.44, 0.305, c.trim, 0.2);
+    g.box(0.09, 0.09, 0.02, 0, 0.72, 0.25, cyan).box(0.035, 0.035, 0.035, 0.1, 1.15, 0.2, cyan);
+    // Heavy command rifle with a gold shroud
+    b.box(0.09, 0.09, 0.21, 0.17, 0.615, -0.1, c.light, 0, 0.6)
+      .box(0.09, 0.09, 0.25, -0.12, 0.64, -0.2, c.light, 0, -0.75)
+      .box(0.06, 0.1, 0.17, 0.05, 0.64, 0.02, 0x232a35)
+      .box(0.075, 0.11, 0.24, 0.03, 0.645, -0.17, 0x39424f)
+      .box(0.065, 0.075, 0.14, 0.03, 0.645, -0.33, c.trim)
+      .box(0.04, 0.04, 0.3, 0.03, 0.655, -0.43, 0xaab7c8);
+    g.box(0.05, 0.05, 0.04, 0.03, 0.655, -0.59, cyan);
+    spark.set(0.03, 0.655, -0.62);
+  }
+
+  const armorMat = lit({
+    vertexColors: true,
+    roughness: 0.42,
+    metalness: 0.2,
+    emissive: c.lift,
+    emissiveIntensity: 0.55,
+  });
+  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+
+  const root = new THREE.Group();
+  if (!commanderBlobGeo || !commanderBlobMat) {
+    commanderBlobGeo = new THREE.CircleGeometry(0.34, 14);
+    commanderBlobGeo.rotateX(-Math.PI / 2);
+    commanderBlobGeo.userData.shared = true;
+    commanderBlobMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false });
+    commanderBlobMat.userData.shared = true;
+  }
+  const blob = new THREE.Mesh(commanderBlobGeo, commanderBlobMat);
+  blob.position.y = 0.03;
+  blob.renderOrder = 1;
+  root.add(blob);
+
+  const torso = new THREE.Group();
+  torso.add(new THREE.Mesh(b.build(), armorMat), new THREE.Mesh(g.build(), glowMat));
+  root.add(torso);
+
+  const legGeo = sculptCommanderLeg(c);
+  const leftLeg = new THREE.Mesh(legGeo, armorMat);
+  leftLeg.position.set(-COMMANDER_LEG_X, COMMANDER_HIP_Y, 0);
+  const rightLeg = new THREE.Mesh(legGeo, armorMat);
+  rightLeg.position.set(COMMANDER_LEG_X, COMMANDER_HIP_Y, 0);
+  root.add(leftLeg, rightLeg);
+
+  return { id, root, torso, leftLeg, rightLeg, armorMat, glowMat, accent: COMMANDER_ACCENTS[id] ?? 0x38b6ff, spark };
+}
+
+// ---------------------------------------------------------------------------
+// Biome terrain zones: flat decals (ice patch, lava fissure, acid pool), pooled by the engine
+// ---------------------------------------------------------------------------
+
+export type TerrainZoneKind = 'ice' | 'lava' | 'acid';
+
+export interface TerrainZoneVisual {
+  /** Unit quad lying on the deck: scale X = width, Z = length. */
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  setKind: (kind: TerrainZoneKind) => void;
+}
+
+const zoneTextures = new Map<TerrainZoneKind, THREE.CanvasTexture>();
+let zoneGeo: THREE.BufferGeometry | null = null;
+
+function roundedPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+/** Painted once per kind and shared by every zone of that kind for the whole session. */
+function getZoneTexture(kind: TerrainZoneKind): THREE.CanvasTexture {
+  const cached = zoneTextures.get(kind);
+  if (cached) return cached;
+
+  const W = 64;
+  const H = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+  // Cheap repeatable noise so the decals look the same every session
+  let seed = kind === 'ice' ? 11 : kind === 'lava' ? 29 : 47;
+  const rnd = (): number => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+
+  if (kind === 'ice') {
+    roundedPath(ctx, 3, 3, W - 6, H - 6, 14);
+    const fill = ctx.createLinearGradient(0, 0, W, H);
+    fill.addColorStop(0, 'rgba(190, 244, 255, 0.72)');
+    fill.addColorStop(0.5, 'rgba(120, 214, 255, 0.5)');
+    fill.addColorStop(1, 'rgba(176, 240, 255, 0.7)');
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(236, 252, 255, 0.95)';
+    ctx.stroke();
+    // Skate scratches and frosty glints
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 16; i++) {
+      const x = 8 + rnd() * (W - 16);
+      const y = 10 + rnd() * (H - 30);
+      ctx.lineWidth = 0.8 + rnd() * 1.4;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.35 + rnd() * 0.45})`;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 6 + rnd() * 16, y + 8 + rnd() * 18);
+      ctx.stroke();
+    }
+  } else if (kind === 'lava') {
+    // Scorched band with a jagged molten crack running the full length of the lane
+    const scorch = ctx.createLinearGradient(0, 0, W, 0);
+    scorch.addColorStop(0, 'rgba(40, 6, 0, 0)');
+    scorch.addColorStop(0.3, 'rgba(70, 14, 0, 0.6)');
+    scorch.addColorStop(0.5, 'rgba(120, 30, 0, 0.78)');
+    scorch.addColorStop(0.7, 'rgba(70, 14, 0, 0.6)');
+    scorch.addColorStop(1, 'rgba(40, 6, 0, 0)');
+    ctx.fillStyle = scorch;
+    ctx.fillRect(0, 0, W, H);
+    const pts: Array<[number, number]> = [];
+    for (let y = -4; y <= H + 4; y += 12) pts.push([W / 2 + (rnd() - 0.5) * 30, y]);
+    const strokeCrack = (width: number, style: string): void => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = style;
+      ctx.lineJoin = 'miter';
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.stroke();
+    };
+    strokeCrack(15, 'rgba(255, 70, 0, 0.45)');
+    strokeCrack(8, 'rgba(255, 130, 20, 0.95)');
+    strokeCrack(3.5, 'rgba(255, 226, 120, 1)');
+    strokeCrack(1.2, 'rgba(255, 255, 240, 1)');
+    // Side fractures
+    for (let i = 1; i < pts.length - 1; i += 2) {
+      const dir = i % 4 === 1 ? 1 : -1;
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = 'rgba(255, 150, 30, 0.9)';
+      ctx.beginPath();
+      ctx.moveTo(pts[i][0], pts[i][1]);
+      ctx.lineTo(pts[i][0] + dir * (9 + rnd() * 9), pts[i][1] + 5 + rnd() * 6);
+      ctx.stroke();
+    }
+  } else {
+    roundedPath(ctx, 3, 3, W - 6, H - 6, 20);
+    const fill = ctx.createLinearGradient(0, 0, W, H);
+    fill.addColorStop(0, 'rgba(60, 236, 120, 0.72)');
+    fill.addColorStop(0.5, 'rgba(18, 168, 84, 0.66)');
+    fill.addColorStop(1, 'rgba(96, 244, 110, 0.72)');
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(190, 255, 130, 0.95)';
+    ctx.stroke();
+    // Dark sludge blotches and bright bubbles
+    for (let i = 0; i < 9; i++) {
+      ctx.fillStyle = `rgba(6, 96, 48, ${0.3 + rnd() * 0.3})`;
+      ctx.beginPath();
+      ctx.arc(12 + rnd() * (W - 24), 16 + rnd() * (H - 32), 4 + rnd() * 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 14; i++) {
+      const r = 1.6 + rnd() * 3.6;
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = `rgba(214, 255, 170, ${0.6 + rnd() * 0.4})`;
+      ctx.beginPath();
+      ctx.arc(10 + rnd() * (W - 20), 12 + rnd() * (H - 24), r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.userData.shared = true;
+  zoneTextures.set(kind, texture);
+  return texture;
+}
+
+/** One reusable ground decal. The engine keeps a small pool and re-skins them per biome. */
+export function buildTerrainZoneModel(): TerrainZoneVisual {
+  if (!zoneGeo) {
+    zoneGeo = new THREE.PlaneGeometry(1, 1);
+    zoneGeo.rotateX(-Math.PI / 2);
+    zoneGeo.userData.shared = true;
+  }
+  const mat = new THREE.MeshBasicMaterial({
+    map: getZoneTexture('ice'),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(zoneGeo, mat);
+  mesh.position.y = 0.03;
+  mesh.visible = false;
+  const setKind = (kind: TerrainZoneKind): void => {
+    const texture = getZoneTexture(kind);
+    if (mat.map !== texture) mat.map = texture;
+    mat.color.setHex(0xffffff);
+  };
+  return { mesh, mat, setKind };
+}
+
+// ---------------------------------------------------------------------------
+// Boss shield pylons (two are built once and reused for every shield phase)
+// ---------------------------------------------------------------------------
+
+export interface ShieldPylonVisual {
+  root: THREE.Group;
+  /** Floating power crystal: spins, and is where the link bolt to the boss starts. */
+  crystal: THREE.Mesh;
+  ring: THREE.Mesh;
+  glowMat: THREE.MeshBasicMaterial;
+  ringMat: THREE.MeshBasicMaterial;
+  hpBar: HpBarSprite;
+  crystalY: number;
+}
+
+export function buildShieldPylonModel(): ShieldPylonVisual {
+  const root = new THREE.Group();
+
+  // Plinth, column and four gold claws: one vertex-painted draw call
+  const stand = new Sculpt()
+    .cyl(0.52, 0.66, 0.36, 6, 0, 0.18, 0, 0x1c2430)
+    .cyl(0.56, 0.56, 0.07, 6, 0, 0.385, 0, 0xffc83a)
+    .cyl(0.17, 0.27, 1.45, 6, 0, 1.12, 0, 0x2a3446)
+    .cyl(0.3, 0.2, 0.14, 6, 0, 1.9, 0, 0xffc83a)
+    .box(0.07, 0.5, 0.1, 0.33, 2.14, 0, 0xd8a520, 0, 0, 0.35)
+    .box(0.07, 0.5, 0.1, -0.33, 2.14, 0, 0xd8a520, 0, 0, -0.35)
+    .box(0.1, 0.5, 0.07, 0, 2.14, 0.33, 0xd8a520, -0.35)
+    .box(0.1, 0.5, 0.07, 0, 2.14, -0.33, 0xd8a520, 0.35)
+    .build();
+  const standMesh = new THREE.Mesh(
+    stand,
+    lit({ vertexColors: true, roughness: 0.4, metalness: 0.6, emissive: 0x0e2a3c, emissiveIntensity: 0.5 })
+  );
+  standMesh.castShadow = true;
+  root.add(standMesh);
+  addContactShadow(root, 1.0, 1.0);
+
+  const crystalY = 2.55;
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x5ee6ff, toneMapped: false });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), glowMat);
+  crystal.scale.set(1, 1.55, 1);
+  crystal.position.y = crystalY;
+  root.add(crystal);
+
+  const ringGeo = new THREE.RingGeometry(1.05, 1.3, 26);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0x5ee6ff,
+    transparent: true,
+    opacity: 0.7,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.position.y = 0.07;
+  ring.renderOrder = 2;
+  root.add(ring);
+
+  const hpBar = createHpBarSprite(1, 1);
+  hpBar.sprite.scale.set(2.3, 0.68, 1);
+  hpBar.sprite.position.set(0, 3.75, 0);
+  root.add(hpBar.sprite);
+
+  root.visible = false;
+  return { root, crystal, ring, glowMat, ringMat, hpBar, crystalY };
 }
 
 export function disposeObject3D(obj: THREE.Object3D): void {

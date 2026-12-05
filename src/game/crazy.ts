@@ -888,3 +888,144 @@ export function buildMeteorModel(): THREE.Group {
   root.add(trail);
   return root;
 }
+
+// ---------------------------------------------------------------------------
+// Commander ultimates: Golden Aegis Dome (Paladin) and Napalm Firewall (Pyromancer)
+// ---------------------------------------------------------------------------
+
+export interface AegisDomeVisual {
+  root: THREE.Group;
+  /** Unit-radius translucent hemisphere: scale to the dome radius. */
+  shell: THREE.Mesh;
+  /** Faceted wire lattice just outside the shell (spins slowly). */
+  lattice: THREE.Mesh;
+  ring: THREE.Mesh;
+  shellMat: THREE.MeshBasicMaterial;
+  latticeMat: THREE.MeshBasicMaterial;
+  ringMat: THREE.MeshBasicMaterial;
+}
+
+export function buildAegisDomeModel(): AegisDomeVisual {
+  const root = new THREE.Group();
+  const glow = (color: number, opacity: number, wireframe = false) =>
+    new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity,
+      wireframe,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+
+  const shellMat = glow(0xffc93a, 0.2);
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 9, 0, Math.PI * 2, 0, Math.PI / 2), shellMat);
+  const latticeMat = glow(0xfff0a8, 0.5, true);
+  const lattice = new THREE.Mesh(new THREE.SphereGeometry(1.015, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2), latticeMat);
+  const ringMat = glow(0xffe07a, 0.9);
+  const ringGeo = new THREE.RingGeometry(0.93, 1.02, 40);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.position.y = 0.09;
+  for (const m of [shell, lattice, ring]) {
+    m.renderOrder = 6;
+    root.add(m);
+  }
+  root.visible = false;
+  return { root, shell, lattice, ring, shellMat, latticeMat, ringMat };
+}
+
+export interface FirewallVisual {
+  root: THREE.Group;
+  /** Upright flame sheets, 1 unit wide and 1 tall with the base on the deck: scale X = bridge width. */
+  front: THREE.Mesh;
+  back: THREE.Mesh;
+  /** Burning strip on the deck under the wall. */
+  scorch: THREE.Mesh;
+  frontTex: THREE.CanvasTexture;
+  backTex: THREE.Texture;
+  frontMat: THREE.MeshBasicMaterial;
+  backMat: THREE.MeshBasicMaterial;
+  scorchMat: THREE.MeshBasicMaterial;
+}
+
+/** Tileable band of flame tongues on black (drawn additively, so black is simply "no fire"). */
+function makeFlameTexture(): THREE.CanvasTexture {
+  const S = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, S, S);
+  const heat = ctx.createLinearGradient(0, S, 0, 0);
+  heat.addColorStop(0, '#fff3c0');
+  heat.addColorStop(0.16, '#ffb02a');
+  heat.addColorStop(0.42, '#f2480c');
+  heat.addColorStop(0.74, '#8a1200');
+  heat.addColorStop(1, '#000000');
+  ctx.fillStyle = heat;
+  ctx.fillRect(0, 0, S, S);
+  // Carve the gaps between tongues out of the top (pattern repeats every 16px, so it tiles)
+  ctx.fillStyle = '#000';
+  const depths = [86, 58, 100, 70, 92, 52, 78, 64];
+  for (let i = 0; i < 8; i++) {
+    const cx = i * 16 + 8;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, 0);
+    ctx.lineTo(cx + 10, 0);
+    ctx.quadraticCurveTo(cx + 3, depths[i] * 0.55, cx + (i % 2 === 0 ? 2 : -2), depths[i]);
+    ctx.quadraticCurveTo(cx - 3, depths[i] * 0.55, cx - 10, 0);
+    ctx.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.repeat.set(3, 1);
+  return texture;
+}
+
+export function buildFirewallModel(): FirewallVisual {
+  const root = new THREE.Group();
+  const additive = (map: THREE.Texture | null, color: number, opacity: number) =>
+    new THREE.MeshBasicMaterial({
+      map,
+      color,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+
+  const frontTex = makeFlameTexture();
+  // Same pixels, independent scroll: the two sheets slide against each other so the fire boils
+  const backTex = frontTex.clone();
+  backTex.repeat.set(2, 1);
+  backTex.needsUpdate = true;
+
+  const sheet = new THREE.PlaneGeometry(1, 1);
+  sheet.translate(0, 0.5, 0);
+  const frontMat = additive(frontTex, 0xffffff, 0.95);
+  const backMat = additive(backTex, 0xffb060, 0.7);
+  const front = new THREE.Mesh(sheet, frontMat);
+  const back = new THREE.Mesh(sheet, backMat);
+  // The rear sheet leans away from the camera so the wall has depth from the chase view
+  back.position.z = -0.9;
+  back.rotation.x = -0.42;
+
+  const scorchMat = additive(null, 0xff7a1a, 0.8);
+  const scorchGeo = new THREE.PlaneGeometry(1, 4.4);
+  scorchGeo.rotateX(-Math.PI / 2);
+  const scorch = new THREE.Mesh(scorchGeo, scorchMat);
+  scorch.position.set(0, 0.1, 0.6);
+
+  for (const m of [scorch, back, front]) {
+    m.renderOrder = 7;
+    root.add(m);
+  }
+  root.visible = false;
+  return { root, front, back, scorch, frontTex, backTex, frontMat, backMat, scorchMat };
+}

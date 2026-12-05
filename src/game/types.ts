@@ -7,7 +7,19 @@ export type GateOp = 'add' | 'mul' | 'firerate' | 'damage' | 'mystery';
 /** Outcomes a purple/gold `?` roulette gate can land on. */
 export type MysteryEffect = 'titan' | 'meteor' | 'tesla' | 'jackpot' | 'ambush' | 'overdrive';
 
-export type UltimateKind = 'mech' | 'ion';
+export type UltimateKind = 'mech' | 'ion' | 'aegis' | 'napalm' | 'chrono';
+
+export type CommanderId = 'vanguard' | 'paladin' | 'pyromancer' | 'chrono';
+
+export type PerkId = 'ricochet' | 'cryo' | 'reinforce' | 'aegis' | 'explosive' | 'siphon';
+
+export interface PerkChoice {
+  id: PerkId;
+  name: string;
+  desc: string;
+  icon: string;
+  stacks: number;
+}
 
 export type SuperWeaponKind =
   | 'helicopter'
@@ -21,7 +33,7 @@ export type SuperWeaponKind =
   | 'tesla';
 
 /** Anything that can show up as a pill in the HUD buff row. */
-export type BuffKind = SuperWeaponKind | 'mech' | 'titan';
+export type BuffKind = SuperWeaponKind | 'mech' | 'titan' | 'aegis' | 'chrono';
 
 export type EnemyArchetype =
   | 'knight'
@@ -180,6 +192,7 @@ export interface SaveData {
   damageLevel: number;
   fireRateLevel: number;
   muted: boolean;
+  musicMuted?: boolean;
   bestEndlessDistance: number;
   /** Set once Boot Camp has been cleared (older saves simply lack the field). */
   tutorialCompleted?: boolean;
@@ -187,6 +200,14 @@ export interface SaveData {
   unlockedWeapons: SuperWeaponKind[];
   /** Per-weapon upgrade levels (1..5) purchased in the Marketplace. */
   weaponLevels: Partial<Record<SuperWeaponKind, number>>;
+  /** Unlocked Commanders (defaults to ['vanguard']). */
+  unlockedCommanders: CommanderId[];
+  /** Currently active Commander leading the squad. */
+  selectedCommander: CommanderId;
+  /** Best star rating (1..3) earned per campaign stage ID. */
+  stageStars: Record<number, number>;
+  /** Star milestone chest thresholds already claimed (e.g. 10, 25, 45, 70, 100). */
+  claimedStarChests: number[];
 }
 
 export interface ActiveWeaponBuff {
@@ -234,4 +255,14 @@ export interface HudSnapshot {
   /** 0..1 time left before the combo starts to decay (or FEVER time left while in fever). */
   comboRatio: number;
   fever: boolean;
+  /** Non-null when a Mid-Run Roguelike Perk Draft is active (game pauses until player picks 1 of 3). */
+  perkDraft: PerkChoice[] | null;
+  /** Active perks collected in the current run. */
+  activePerks: PerkId[];
+  /** Stars earned on Victory (1..3 for campaign stages, 0 otherwise). */
+  earnedStars: number;
+  /** Breaches suffered during this run (for 2-star mastery check). */
+  runBreaches: number;
+  /** Active Aegis shield charges protecting against the next breach/slam. */
+  aegisCharges: number;
 }

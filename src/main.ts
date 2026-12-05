@@ -11,6 +11,11 @@ import {
   WEAPON_CATALOG,
 } from './game/marketplace';
 import {
+  COMMANDER_CATALOG,
+  getNextUnclaimedChest,
+  getTotalStars,
+} from './game/progression';
+import {
   getBulletDamage,
   getFireRate,
   getStartingSquad,
@@ -21,7 +26,7 @@ import {
   writeSave,
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
-import type { BuffKind, HudSnapshot } from './game/types';
+import type { BuffKind, HudSnapshot, PerkChoice, UltimateKind } from './game/types';
 import { SVG } from './ui/icons';
 import {
   buildInstallGuideMarkup,
@@ -65,6 +70,8 @@ const overlayTitle = document.getElementById('overlay-title')!;
 const overlaySettings = document.getElementById('overlay-settings')!;
 const overlayInstall = document.getElementById('overlay-install')!;
 const overlayPause = document.getElementById('overlay-pause')!;
+const overlayPerkDraft = document.getElementById('overlay-perk-draft')!;
+const perkCardsEl = document.getElementById('perk-cards')!;
 const overlayVictory = document.getElementById('overlay-victory')!;
 const overlayDefeat = document.getElementById('overlay-defeat')!;
 const overlayReset = document.getElementById('overlay-reset')!;
@@ -93,10 +100,16 @@ const btnPlay = document.getElementById('btn-play')!;
 const btnPlayLabel = document.getElementById('btn-play-label')!;
 const btnEndlessQuick = document.getElementById('btn-endless-quick')!;
 
+const commanderGrid = document.getElementById('commander-grid')!;
 const armoryGrid = document.getElementById('armory-grid')!;
 const weaponGrid = document.getElementById('weapon-grid')!;
 const marketUnlockedCount = document.getElementById('market-unlocked-count')!;
 const marketDot = document.getElementById('market-dot')!;
+
+const starChestBar = document.getElementById('star-chest-bar')!;
+const scbLabel = document.getElementById('scb-label')!;
+const scbFill = document.getElementById('scb-fill')!;
+const btnClaimChest = document.getElementById('btn-claim-chest') as HTMLButtonElement;
 
 const worldTabs = document.getElementById('world-tabs')!;
 const worldStagesGrid = document.getElementById('world-stages-grid')!;
@@ -115,6 +128,7 @@ const btnTitleMute = document.getElementById('btn-title-mute')!;
 const btnPause = document.getElementById('btn-pause')!;
 const btnSettings = document.getElementById('btn-settings')!;
 const btnCloseSettings = document.getElementById('btn-close-settings')!;
+const btnSettingsMusic = document.getElementById('btn-settings-music')!;
 const btnSettingsTutorial = document.getElementById('btn-settings-tutorial')!;
 const btnSettingsInstall = document.getElementById('btn-settings-install')!;
 const btnNewGame = document.getElementById('btn-new-game')!;
@@ -127,6 +141,7 @@ const btnQuitPause = document.getElementById('btn-quit-pause')!;
 
 const vicTag = document.getElementById('vic-tag')!;
 const vicTitle = document.getElementById('vic-title')!;
+const vicStars = document.getElementById('vic-stars')!;
 const vicNote = document.getElementById('vic-note')!;
 const vicSquad = document.getElementById('vic-squad')!;
 const vicKills = document.getElementById('vic-kills')!;
@@ -162,6 +177,7 @@ if (save.selectedStage !== 99 && (save.selectedStage < 1 || save.selectedStage >
   save.selectedStage = Math.min(save.unlockedStage, STAGES.length);
 }
 sound.setMuted(save.muted);
+sound.setMusicMuted(Boolean(save.musicMuted));
 
 // Mobile audio unlock on all gestures
 const unlockAudio = (): void => {
@@ -187,6 +203,7 @@ let lastBuffSignature = '';
 let lastUltSignature = '';
 let lastComboSignature = '';
 let lastCoachSignature = '';
+let lastPerkSignature = '';
 /**
  * Floating combat text. Kills, gates and gold drops used to create, position (left/top) and remove a
  * DOM node each, which meant style + layout work in the middle of the busiest frames. Now a fixed pool
@@ -220,6 +237,14 @@ const reducedMotion =
 const canAnimate = typeof Element.prototype.animate === 'function';
 let flashAnim: Animation | null = null;
 
+const ULTIMATE_META: Record<UltimateKind, { icon: string; name: string }> = {
+  mech: { icon: '🤖', name: 'TITANFALL' },
+  ion: { icon: '🛰️', name: 'ION CANNON' },
+  aegis: { icon: '🛡️', name: 'AEGIS DOME' },
+  napalm: { icon: '🔥', name: 'NAPALM' },
+  chrono: { icon: '⏱️', name: 'BULLET TIME' },
+};
+
 const BUFF_ICONS: Record<BuffKind, string> = {
   helicopter: '🚁',
   tank: '🛡️',
@@ -232,6 +257,8 @@ const BUFF_ICONS: Record<BuffKind, string> = {
   tesla: '⚡',
   mech: '🤖',
   titan: '🦾',
+  aegis: '🛡️',
+  chrono: '⏱️',
 };
 
 const textCache = new WeakMap<HTMLElement, string>();
@@ -264,12 +291,24 @@ function updateMuteIcons(): void {
   btnTitleMute.innerHTML = icon;
 }
 
+function updateMusicButton(): void {
+  btnSettingsMusic.textContent = save.musicMuted ? 'MUSIC: OFF' : 'MUSIC: ON';
+}
+
 function toggleMute(): void {
   sound.unlock();
   save.muted = !save.muted;
   sound.setMuted(save.muted);
   writeSave(save);
   updateMuteIcons();
+}
+
+function toggleMusic(): void {
+  sound.unlock();
+  save.musicMuted = !save.musicMuted;
+  sound.setMusicMuted(save.musicMuted);
+  writeSave(save);
+  updateMusicButton();
 }
 
 function setActiveTab(tab: HomeTab): void {
@@ -331,6 +370,54 @@ function renderMarketTab(): void {
   const stats = getStatUpgrades();
   const unlocked = getUnlockedWeapons(save);
   marketUnlockedCount.textContent = `${unlocked.length} / ${WEAPON_CATALOG.length} WEAPONS`;
+
+  commanderGrid.innerHTML = '';
+  for (const cmd of COMMANDER_CATALOG) {
+    const owned = save.unlockedCommanders.includes(cmd.id);
+    const equipped = save.selectedCommander === cmd.id;
+    const canBuy = !owned && save.gold >= cmd.unlockCost;
+    const card = document.createElement('button');
+    card.className = `commander-card${equipped ? ' equipped' : ''}${owned ? '' : ' locked'}${canBuy ? ' affordable' : ''}`;
+    card.style.setProperty('--cmd-accent', cmd.accent);
+    card.disabled = !owned && !canBuy;
+
+    const badgeText = equipped ? 'ACTIVE' : owned ? 'OWNED' : 'LOCKED';
+    const badgeClass = equipped ? ' active' : owned ? ' owned' : '';
+    const ctaText = equipped ? 'EQUIPPED' : owned ? 'EQUIP' : `UNLOCK · ${formatCost(cmd.unlockCost)}`;
+
+    card.innerHTML = `
+      <div class="cmd-top">
+        <span class="cmd-icon">${cmd.icon}</span>
+        <span class="cmd-badge${badgeClass}">${badgeText}</span>
+      </div>
+      <div class="cmd-name">${cmd.name}</div>
+      <div class="cmd-passive">${cmd.passive}</div>
+      <div class="cmd-ult">ULT · ${cmd.ultName}</div>
+      <div class="cmd-cta">${ctaText}</div>
+    `;
+
+    card.addEventListener('click', () => {
+      if (!owned) {
+        if (save.gold < cmd.unlockCost) return;
+        sound.unlock();
+        save.gold -= cmd.unlockCost;
+        save.unlockedCommanders = [...save.unlockedCommanders, cmd.id];
+        save.selectedCommander = cmd.id;
+        writeSave(save);
+        sound.playPowerup();
+        engine.setSave(save);
+        renderHome();
+      } else if (!equipped) {
+        sound.unlock();
+        save.selectedCommander = cmd.id;
+        writeSave(save);
+        sound.playPowerup();
+        engine.setSave(save);
+        renderHome();
+      }
+    });
+    commanderGrid.appendChild(card);
+  }
 
   armoryGrid.innerHTML = '';
   for (const u of stats) {
@@ -407,10 +494,28 @@ function renderMarketTab(): void {
 }
 
 function renderWorldsTab(): void {
-  const clearedCount = Math.min(save.unlockedStage, STAGES.length);
-  worldsProgressMeta.textContent = `${clearedCount} / ${STAGES.length}`;
+  const totalStars = getTotalStars(save);
+  worldsProgressMeta.textContent = `★ ${totalStars} / ${STAGES.length * 3}`;
   worldsEndlessBest.textContent = `Best ${save.bestEndlessDistance}m`;
   worldsTutorialMeta.textContent = save.tutorialCompleted ? 'Replay' : `+${TUTORIAL_GRADUATION_BONUS} G`;
+
+  const nextChest = getNextUnclaimedChest(save);
+  starChestBar.classList.toggle('hidden', !nextChest && totalStars === 0);
+  if (nextChest) {
+    const ready = totalStars >= nextChest.stars;
+    const pct = Math.min(100, Math.round((totalStars / nextChest.stars) * 100));
+    scbLabel.textContent = `★ ${totalStars} / ${nextChest.stars} CHEST`;
+    scbFill.style.width = `${pct}%`;
+    btnClaimChest.textContent = ready ? `CLAIM +${formatCost(nextChest.gold)}` : `+${formatCost(nextChest.gold)}`;
+    btnClaimChest.disabled = !ready;
+    btnClaimChest.classList.toggle('ready', ready);
+  } else {
+    scbLabel.textContent = `★ ${totalStars} · ALL CHESTS CLAIMED`;
+    scbFill.style.width = '100%';
+    btnClaimChest.textContent = 'DONE';
+    btnClaimChest.disabled = true;
+    btnClaimChest.classList.remove('ready');
+  }
 
   worldTabs.innerHTML = '';
   for (const w of WORLDS) {
@@ -432,17 +537,22 @@ function renderWorldsTab(): void {
   worldStagesGrid.innerHTML = '';
   for (const s of worldStages) {
     const locked = s.id > save.unlockedStage;
+    const earned = save.stageStars[s.id] ?? 0;
     const theme = BIOME_THEMES[s.biome];
     const card = document.createElement('button');
     card.className = `world-stage-card${save.selectedStage === s.id ? ' active' : ''}${locked ? ' locked' : ''}`;
     card.style.setProperty('--biome', theme.accentCss);
     card.disabled = locked;
+    const starsHtml = locked
+      ? ''
+      : `<div class="wsc-stars">${[1, 2, 3].map((n) => `<span class="wsc-star${n <= earned ? ' lit' : ''}">★</span>`).join('')}</div>`;
     card.innerHTML = `
       <div class="wsc-top">
         <span>STAGE ${s.id}</span>
         ${locked ? SVG.lock : `<span class="sp-lanes${s.laneCount === 3 ? ' lanes-3' : ''}">${s.laneCount}L</span>`}
       </div>
       <div class="wsc-name">${s.name}</div>
+      ${starsHtml}
     `;
     card.addEventListener('click', () => {
       if (locked) return;
@@ -455,10 +565,14 @@ function renderWorldsTab(): void {
 function renderHome(): void {
   titleGold.textContent = save.gold.toLocaleString();
   updateMuteIcons();
+  updateMusicButton();
 
   // Affordability gold dot on MARKET nav button
   const statCosts = getStatUpgrades().map((u) => u.cost);
-  marketDot.classList.toggle('hidden', !hasAffordableMarketItem(save, statCosts));
+  const canAffordCommander = COMMANDER_CATALOG.some(
+    (c) => !save.unlockedCommanders.includes(c.id) && save.gold >= c.unlockCost
+  );
+  marketDot.classList.toggle('hidden', !(hasAffordableMarketItem(save, statCosts) || canAffordCommander));
 
   // iPhone install chip
   installChip.classList.toggle('hidden', !shouldShowInstallChip());
@@ -564,10 +678,10 @@ function renderCrazyHud(snap: HudSnapshot): void {
     btnUltimate.classList.toggle('active', snap.ultimateActive);
     btnUltimate.disabled = !ready;
     btnUltimate.style.setProperty('--p', `${pct}%`);
-    const mech = snap.ultimateKind === 'mech';
-    ultIcon.textContent = ready ? (mech ? '🤖' : '🛰️') : '⚡';
+    const meta = ULTIMATE_META[snap.ultimateKind] ?? ULTIMATE_META.mech;
+    ultIcon.textContent = ready ? meta.icon : '⚡';
     ultLabel.textContent = ready ? 'TAP!' : snap.ultimateActive ? 'LIVE' : `${pct}%`;
-    ultName.textContent = ready ? (mech ? 'TITANFALL' : 'ION CANNON') : 'OVERDRIVE';
+    ultName.textContent = ready ? meta.name : 'OVERDRIVE';
   }
 
   const showCombo = live && !snap.isTutorial && (snap.fever || snap.combo >= 5);
@@ -637,6 +751,37 @@ function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey
   }, POPUP_MS);
 }
 
+function renderPerkDraft(snap: HudSnapshot): void {
+  const draft: PerkChoice[] | null = snap.phase === 'playing' ? snap.perkDraft : null;
+  const sig = draft ? draft.map((p) => `${p.id}:${p.stacks}`).join('|') : '';
+  if (sig === lastPerkSignature) return;
+  lastPerkSignature = sig;
+  overlayPerkDraft.classList.toggle('hidden', !draft);
+  if (!draft) return;
+
+  perkCardsEl.innerHTML = '';
+  for (const perk of draft) {
+    const btn = document.createElement('button');
+    btn.className = 'perk-card';
+    const stackHtml = perk.stacks > 0 ? `<span class="perk-stack">LV.${perk.stacks + 1}</span>` : '';
+    btn.innerHTML = `
+      <span class="perk-icon">${perk.icon}</span>
+      <span class="perk-body">
+        <span class="perk-name-row">
+          <span class="perk-name">${perk.name}</span>
+          ${stackHtml}
+        </span>
+        <span class="perk-desc">${perk.desc}</span>
+      </span>
+    `;
+    btn.addEventListener('click', () => {
+      sound.unlock();
+      engine.pickPerk(perk.id);
+    });
+    perkCardsEl.appendChild(btn);
+  }
+}
+
 function handleHud(snap: HudSnapshot): void {
   const wasTitle = lastSnap?.phase === 'title';
   lastSnap = snap;
@@ -651,6 +796,7 @@ function handleHud(snap: HudSnapshot): void {
 
   renderCrazyHud(snap);
   renderCoach(snap);
+  renderPerkDraft(snap);
 
   if (isTitle) {
     if (!wasTitle) {
@@ -707,6 +853,9 @@ function handleHud(snap: HudSnapshot): void {
     const timeText = b.remaining > 0 ? ` ${Math.ceil(b.remaining)}s` : '';
     return `${BUFF_ICONS[b.kind]} ${b.label}${timeText}`;
   });
+  if (snap.aegisCharges > 0) {
+    buffTexts.push(`🛡️ AEGIS${snap.aegisCharges > 1 ? ` ×${snap.aegisCharges}` : ''}`);
+  }
   const signature = buffTexts.join('|');
   if (signature !== lastBuffSignature) {
     lastBuffSignature = signature;
@@ -732,6 +881,13 @@ function handleHud(snap: HudSnapshot): void {
     vicCoins.textContent = `+${snap.runCoins}`;
     vicTag.textContent = snap.isTutorial ? 'BOOT CAMP' : 'STAGE CLEAR';
     vicTitle.textContent = snap.isTutorial ? 'GRADUATED!' : 'VICTORY';
+    const showStars = !snap.isTutorial && !snap.isEndless;
+    vicStars.classList.toggle('hidden', !showStars);
+    if (showStars) {
+      vicStars.innerHTML = [1, 2, 3]
+        .map((n) => `<span class="vic-star${n <= snap.earnedStars ? ' lit' : ''}">★</span>`)
+        .join('');
+    }
     vicNote.classList.toggle('hidden', !(snap.isTutorial && snap.graduationBonus > 0));
     if (snap.isTutorial && snap.graduationBonus > 0) {
       vicNote.textContent = `+${snap.graduationBonus} G graduation bonus banked`;
@@ -850,9 +1006,22 @@ btnCloseSettings.addEventListener('click', () => {
   overlaySettings.classList.add('hidden');
 });
 
-// Sound & Reset
+// Sound, Music, Chests & Reset
 btnMute.addEventListener('click', toggleMute);
 btnTitleMute.addEventListener('click', toggleMute);
+btnSettingsMusic.addEventListener('click', toggleMusic);
+
+btnClaimChest.addEventListener('click', () => {
+  const chest = getNextUnclaimedChest(save);
+  if (!chest || getTotalStars(save) < chest.stars) return;
+  sound.unlock();
+  save.gold += chest.gold;
+  save.claimedStarChests = [...save.claimedStarChests, chest.stars];
+  writeSave(save);
+  sound.playPowerup();
+  engine.setSave(save);
+  renderHome();
+});
 
 btnNewGame.addEventListener('click', () => {
   sound.unlock();
@@ -868,6 +1037,7 @@ btnConfirmReset.addEventListener('click', () => {
   sound.unlock();
   const fresh = resetSave(save.muted);
   Object.assign(save, fresh);
+  sound.setMusicMuted(Boolean(save.musicMuted));
   overlayReset.classList.add('hidden');
   selectedWorldId = 1;
   engine.setSave(save);

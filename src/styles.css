@@ -1831,7 +1831,323 @@ body {
   .combo-hud.fever,
   .ult-btn.ready,
   .ult-btn.coach-spot::before,
-  .ult-btn.coach-spot::after {
+  .ult-btn.coach-spot::after,
+  .scb-btn.ready {
     animation: none;
   }
+}
+
+/* ==========================================================================
+   COMMANDERS, 3-STAR MASTERY CHESTS & MID-RUN PERK DRAFT
+   ========================================================================== */
+
+.commander-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.commander-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--cmd-accent, #38b6ff);
+  border-radius: 16px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.commander-card.equipped {
+  border-color: var(--cmd-accent, #38b6ff);
+  background: rgba(18, 40, 72, 0.94);
+}
+
+.commander-card.locked {
+  background: rgba(14, 17, 25, 0.72);
+  border-style: dashed;
+  border-top-style: solid;
+}
+
+.commander-card.affordable {
+  border-color: rgba(255, 212, 71, 0.7);
+  border-style: solid;
+}
+
+.commander-card:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.commander-card:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.cmd-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cmd-icon {
+  font-size: 23px;
+  line-height: 1;
+}
+
+.cmd-badge {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  padding: 3px 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+}
+
+.cmd-badge.active {
+  background: rgba(56, 182, 255, 0.24);
+  color: #8ee5ff;
+}
+
+.cmd-badge.owned {
+  background: rgba(255, 255, 255, 0.14);
+  color: #dce8ff;
+}
+
+.cmd-name {
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.cmd-passive {
+  font-size: 11px;
+  color: #cbe2ff;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.cmd-ult {
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.cmd-cta {
+  margin-top: auto;
+  padding: 6px 8px;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  background: rgba(255, 255, 255, 0.08);
+  color: #d7e7ff;
+}
+
+.commander-card.equipped .cmd-cta {
+  background: rgba(56, 182, 255, 0.22);
+  color: #8ee5ff;
+}
+
+.commander-card.locked .cmd-cta {
+  background: rgba(255, 212, 71, 0.16);
+  color: var(--gold);
+}
+
+.commander-card.affordable .cmd-cta {
+  background: linear-gradient(180deg, #ffe066, #f5a800);
+  color: #261400;
+}
+
+/* 3-Star Milestone Chest Bar */
+.star-chest-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid rgba(255, 212, 71, 0.32);
+}
+
+.scb-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.scb-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+}
+
+.scb-track {
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.scb-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #ffae00, #ffe66d);
+}
+
+.scb-btn {
+  flex: none;
+  border: 1px solid rgba(255, 212, 71, 0.35);
+  border-radius: 11px;
+  padding: 8px 11px;
+  background: rgba(255, 212, 71, 0.14);
+  color: var(--gold);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.scb-btn:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.scb-btn.ready {
+  border-color: #fff0a0;
+  background: linear-gradient(180deg, #ffe066, #f5a800);
+  color: #261400;
+  animation: ultPulse 0.9s ease-in-out infinite;
+}
+
+.scb-btn.ready:active {
+  transform: scale(0.95);
+}
+
+/* Stage Card & Victory Stars */
+.wsc-stars {
+  display: flex;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.wsc-star {
+  font-size: 12px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.18);
+}
+
+.wsc-star.lit {
+  color: var(--gold);
+}
+
+.vic-stars {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+
+.vic-star {
+  font-size: 32px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.16);
+}
+
+.vic-star.lit {
+  color: var(--gold);
+  text-shadow: 0 2px 14px rgba(255, 212, 71, 0.55);
+}
+
+/* Mid-Run Perk Draft Modal */
+.perk-modal {
+  border-color: rgba(255, 212, 71, 0.52);
+  padding: 20px 16px 18px;
+}
+
+.perk-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 14px;
+}
+
+.perk-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 15px;
+  border: 1.5px solid rgba(110, 195, 255, 0.35);
+  background: rgba(18, 30, 52, 0.96);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.perk-card:active {
+  transform: scale(0.97);
+  border-color: var(--gold);
+}
+
+.perk-icon {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: rgba(56, 182, 255, 0.18);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+}
+
+.perk-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.perk-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.perk-name {
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.perk-stack {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(255, 212, 71, 0.2);
+  color: var(--gold);
+}
+
+.perk-desc {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
 }
