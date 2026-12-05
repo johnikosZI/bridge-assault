@@ -1,0 +1,5108 @@
+import * as THREE from 'three';
+import { sound } from './audio';
+import {
+  buildIonBeamModel,
+  buildMeteorModel,
+  buildNukeKegModel,
+  buildTeslaTurretModel,
+  buildWarMechModel,
+  LightningPool,
+  ShockwavePool,
+  type IonBeamVisual,
+  type KegVisual,
+  type MechVisual,
+  type TurretVisual,
+} from './crazy';
+import {
+  createEndlessBaseStage,
+  createEndlessChunk,
+  getEndlessBiome,
+  getEndlessLaneCount,
+  STAGES,
+} from './levels';
+import {
+  buildBarrelBarricade,
+  buildBombModel,
+  buildBridgeEnvironment,
+  buildCastleFinish,
+  buildDefenseLine,
+  buildDroneModel,
+  buildEnemyModel,
+  buildGateModel,
+  buildHelicopterModel,
+  buildJetModel,
+  buildLaserBeamModel,
+  buildMortarHazardModel,
+  buildObstacleModel,
+  buildTankModel,
+  disposeObject3D,
+  getLaneLayout,
+  laneToX,
+  type BarrelVisual,
+  type BridgeEnvironment,
+  type DroneVisual,
+  type GateVisual,
+  type HazardVisual,
+  type HelicopterVisual,
+  type JetVisual,
+  type KnightVisual,
+  type LaneLayout,
+  type LaserBeamVisual,
+  type ObstacleVisual,
+  type TankVisual,
+} from './models';
+import {
+  buildFormationSlots,
+  createContactShadowMaterial,
+  createRifleMaterial,
+  createTrooperMaterial,
+  getContactShadowGeometry,
+  getRaiderGeometry,
+  getRaiderMaterials,
+  getTrooperGeometry,
+  SOLDIER_HIP_Y,
+  SOLDIER_LEG_X,
+  type FormationSlot,
+} from './soldiers';
+import { getBulletDamage, getFireRate, getStartingSquad, writeSave } from './storage';
+import {
+  createHpBarSprite,
+  createSquadCounterSprite,
+  formatGateLabel,
+  isGatePositive,
+  WEAPON_LABELS,
+} from './textures';
+import type {
+  ActiveWeaponBuff,
+  BarrelCacheSpec,
+  BiomeId,
+  EnemyArchetype,
+  GateOp,
+  GateSpec,
+  HazardSpec,
+  HordeSpec,
+  HudSnapshot,
+  KegSpec,
+  KnightSpec,
+  Lane,
+  MysteryEffect,
+  ObstacleSpec,
+  SaveData,
+  StageDefinition,
+  SuperWeaponKind,
+  TurretSpec,
+  UltimateKind,
+} from './types';
+
+type DamageSource = 'bullet' | 'pierce' | 'explosive';
+
+/** One-shot screen effects the DOM layer plays on top of the canvas. */
+export type FxKind = 'flash-white' | 'flash-gold' | 'flash-cyan';
+
+interface GateEntity {
+  z: number;
+  x: number;
+  baseX: number;
+  width: number;
+  op: GateOp;
+  value: number;
+  maxValue: number;
+  compact: boolean;
+  shootable: boolean;
+  hitsPerStep: number;
+  damageAccum: number;
+  triggered: boolean;
+  flashTimer: number;
+  moving: boolean;
+  moveAmp: number;
+  moveSpeed: number;
+  movePhase: number;
+  appear: number;
+  /** `?` roulette gates: forced result (or null = random) and the reel animation state. */
+  mysteryForce: MysteryEffect | null;
+  mysteryTimer: number;
+  mysteryFrame: number;
+  visual: GateVisual;
+}
+
+interface KnightEntity {
+  z: number;
+  x: number;
+  hp: number;
+  maxHp: number;
+  scale: number;
+  archetype: EnemyArchetype;
+  isBoss: boolean;
+  bossTitle: string;
+  speed: number;
+  slamPercent: number;
+  coinReward: number;
+  animPhase: number;
+  slamCycleTimer: number;
+  slamWindup: number; // > 0 during telegraphed windup
+  slamWindupTotal: number;
+  slamRecovery: number; // > 0 right after impact
+  slamRadius: number;
+  contactTimer: number;
+  flashTimer: number;
+  bossState: 'normal' | 'shielded' | 'vulnerable';
+  bossPhaseTimer: number;
+  bossMortarTimer: number;
+  chargeState: 'approach' | 'telegraph' | 'rush';
+  chargeTimer: number;
+  holdTimer: number;
+  castTimer: number;
+  castFlash: number;
+  /** Necromancer: raises this many more raider packs before it gives up and marches in. */
+  summonsLeft: number;
+  /** Sawblade: true once it has revved up and started rolling. */
+  sawRevved: boolean;
+  announced: boolean;
+  appear: number;
+  dead: boolean;
+  visual: KnightVisual;
+}
+
+interface KegEntity {
+  z: number;
+  x: number;
+  hp: number;
+  maxHp: number;
+  blast: number;
+  /** >= 0 while the chain-reaction fuse burns down; -1 when unlit. */
+  fuse: number;
+  exploded: boolean;
+  flashTimer: number;
+  appear: number;
+  visual: KegVisual;
+}
+
+interface TurretEntity {
+  z: number;
+  x: number;
+  hp: number;
+  maxHp: number;
+  captured: boolean;
+  gone: boolean;
+  zapTimer: number;
+  flashTimer: number;
+  appear: number;
+  visual: TurretVisual;
+}
+
+interface Meteor {
+  mesh: THREE.Group;
+  active: boolean;
+  sx: number;
+  sy: number;
+  sz: number;
+  tx: number;
+  tz: number;
+  t: number;
+}
+
+interface ChainPick {
+  ref: object | null;
+  /** 0 knight, 1 horde, 2 barrel cache, 3 keg, 4 turret */
+  type: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+interface BarrelEntity {
+  z: number;
+  x: number;
+  hp: number;
+  maxHp: number;
+  reward: SuperWeaponKind;
+  rewardDuration: number;
+  coinReward: number;
+  broken: boolean;
+  destroyedByCrash: boolean;
+  collected: boolean;
+  rewardZ: number;
+  flashTimer: number;
+  shakeTimer: number;
+  appear: number;
+  visual: BarrelVisual;
+}
+
+interface HordeEntity {
+  z: number;
+  x: number;
+  count: number;
+  maxCount: number;
+  hpPerEnemy: number;
+  currentFrontHp: number;
+  speed: number;
+  coinReward: number;
+  contactTimer: number;
+  appear: number;
+  dead: boolean;
+  root: THREE.Group;
+  bodyInst: THREE.InstancedMesh;
+  legInst: THREE.InstancedMesh;
+  shadowInst: THREE.InstancedMesh;
+  offsets: FormationSlot[];
+  hpBar: { sprite: THREE.Sprite; update: (hp: number) => void };
+}
+
+interface ObstacleEntity {
+  z: number;
+  x: number;
+  width: number;
+  damagePercent: number;
+  hit: boolean;
+  appear: number;
+  visual: ObstacleVisual;
+}
+
+interface HazardEntity {
+  triggerDistance: number;
+  x: number;
+  z: number;
+  damagePercent: number;
+  radius: number;
+  state: 'queued' | 'falling' | 'done';
+  timer: number;
+  duration: number;
+  plasma: boolean;
+  label: string;
+  fromX: number | null;
+  fromY: number;
+  fromZ: number;
+  visual: HazardVisual | null;
+}
+
+interface Projectile {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vz: number;
+  damage: number;
+  kind: 'bullet' | 'gold' | 'rocket' | 'shell' | 'rail' | 'drone' | 'plasma';
+  life: number;
+  aoeRadius: number;
+  pierced: object[];
+}
+
+interface Particle {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  scale: number;
+  color: number;
+  life: number;
+  maxLife: number;
+  gravity: number;
+}
+
+interface CarpetBomb {
+  mesh: THREE.Group;
+  active: boolean;
+  sx: number;
+  sy: number;
+  sz: number;
+  tx: number;
+  tz: number;
+  t: number;
+  damage: number;
+}
+
+const MAX_VISIBLE_SOLDIERS = 150;
+const MAX_PROJECTILES = 320;
+const MAX_PARTICLES = 440;
+/** Enemies only start marching once they are this close, so handcrafted placements stay accurate. */
+const ACTIVATION_Z = -62;
+/** Campaign entities stream in this far ahead of the squad. */
+const SPAWN_AHEAD = 150;
+const CAM_LOOK_Y = 0.3;
+const CAM_LOOK_Z = -15.5;
+/** Bosses anchor this far ahead of the squad; until then an entry shield soaks most damage. */
+const BOSS_ANCHOR_Z = -14.0;
+const BOSS_ENTRY_DAMAGE_SCALE = 0.12;
+/** Standing in the same spot this long calls an artillery strike on the squad. */
+const IDLE_LIMIT = 4.2;
+const IDLE_REPEAT = 2.3;
+const IDLE_RADIUS = 0.9;
+const MORTAR_RADIUS = 2.25;
+const ARTILLERY_RADIUS = 1.8;
+const AIRSTRIKE_DURATION = 6;
+const AIRSTRIKE_PASS_GAP = 3.0;
+const AIRSTRIKE_PASS_TIME = 2.6;
+const AIRSTRIKE_BOMBS = 8;
+const LASER_REACH = 64;
+const RAIL_PIERCE_TARGETS = 3;
+const RAIL_KNIGHT_BONUS = 2.2;
+const LANE_ORDER: Record<Lane, number> = { left: 0, center: 1, right: 2 };
+/** Glowing line just behind the squad; any enemy that gets past BREACH_Z tears into the rear ranks. */
+const DEFENSE_LINE_Z = 2.8;
+const BREACH_Z = 3.2;
+const CONTACT_SHADOW_Y = 0.035;
+const LINE_CYAN = new THREE.Color(0x4fe3ff);
+const LINE_CRIMSON = new THREE.Color(0xff1f3a);
+const RIFLE_GOLD_TINT = new THREE.Color().setRGB(2.5, 1.9, 0.75);
+const RIFLE_GOLD_GLOW = new THREE.Color(0xffa31a);
+
+// --- CRAZY EXPANSION tuning ---
+/** Nuke kegs flatten every lane within this many metres. */
+const KEG_BLAST_RADIUS = 8.5;
+const KEG_CHAIN_FUSE = 0.16;
+const TURRET_RANGE = 26;
+const TESLA_JUMPS = 5;
+const TESLA_JUMP_RANGE = 15;
+const MECH_DURATION = 12;
+const MECH_FALL_TIME = 0.6;
+const MECH_LAND_Z = -4.6;
+const MECH_WALK_Z = -1.5;
+const ION_CHARGE = 0.5;
+const ION_PASS_OUT = 1.5;
+const ION_PASS_BACK = 1.15;
+const ION_NEAR_Z = -2.5;
+const ION_FAR_Z = -66;
+/** Kill-streak thresholds for x2, x3 and FEVER MODE. */
+const COMBO_TIERS = [12, 35, 70];
+const COMBO_MULT = [1, 2, 3, 4];
+const COMBO_GOLD_BONUS = [0, 0.2, 0.4, 0.75];
+const COMBO_CHARGE_BONUS = [1, 1.15, 1.3, 1.6];
+const COMBO_WINDOW = 5;
+const FEVER_DURATION = 8;
+const TITAN_DURATION = 8;
+const TITAN_SCALE = 0.6;
+const METEOR_COUNT = 10;
+const MAX_METEORS = 6;
+/** Cinematic boss kill: real seconds spent at FINISHER_SCALE game speed. */
+const FINISHER_REAL = 0.75;
+const FINISHER_SCALE = 0.28;
+const ARMOR_BASE_GLOW = new THREE.Color(0x1d3f66);
+const ARMOR_TITAN_TINT = new THREE.Color().setRGB(1.95, 1.5, 0.5);
+const ARMOR_TITAN_GLOW = new THREE.Color(0xc27a00);
+
+export class BridgeGameEngine {
+  private container: HTMLElement;
+  private onHud: (snapshot: HudSnapshot) => void;
+  private onPopup: (text: string, color: string, screenX: number, screenY: number, slotKey?: string) => void;
+  private onFx: (fx: FxKind) => void;
+
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private hemi: THREE.HemisphereLight;
+  private sun: THREE.DirectionalLight;
+  private rim: THREE.DirectionalLight;
+  private env!: BridgeEnvironment;
+  private layout: LaneLayout = getLaneLayout(2);
+  /** Lane layout used for entities being spawned right now (stage or Endless chunk). */
+  private spawnLaneCount: 2 | 3 = 2;
+  private spawnInstant = true;
+
+  // Camera rig (smoothly re-frames when the bridge widens to 3 lanes)
+  private camY = 16.2;
+  private camZ = 15.2;
+  private camFov = 53;
+  private camTargetY = 16.2;
+  private camTargetZ = 15.2;
+  private camTargetFov = 53;
+  private camFollow = 0.1;
+
+  private stageRoot = new THREE.Group();
+  private finishLineGroup: THREE.Group | null = null;
+
+  // Player army instanced meshes
+  private playerRoot = new THREE.Group();
+  private soldierBodies!: THREE.InstancedMesh;
+  private soldierLegs!: THREE.InstancedMesh;
+  private soldierRifles!: THREE.InstancedMesh;
+  private soldierShadows!: THREE.InstancedMesh;
+  private armorMat!: THREE.MeshStandardMaterial;
+  private rifleMat!: THREE.MeshStandardMaterial;
+  private soldierOffsets: FormationSlot[] = [];
+  /** 0 = standing firing line, 1 = full running stride (eases in/out when the bridge stops scrolling). */
+  private strideBlend = 0;
+  private squadAdvancing = false;
+  private defenseLine = buildDefenseLine();
+  private breachFlash = 0;
+  private squadCounter = createSquadCounterSprite();
+
+  // Super weapon companions
+  private chopperVisual: HelicopterVisual;
+  private tankVisual: TankVisual;
+  private laserVisual: LaserBeamVisual;
+  private jetVisual: JetVisual;
+  private droneVisuals: DroneVisual[] = [];
+  private bombs: CarpetBomb[] = [];
+
+  // CRAZY EXPANSION: pooled FX + set-piece models (built once, reused forever)
+  private lightning = new LightningPool();
+  private shocks = new ShockwavePool();
+  private mech: MechVisual;
+  private ion: IonBeamVisual;
+  private meteors: Meteor[] = [];
+
+  // Projectile & particle pools
+  private projMesh!: THREE.InstancedMesh;
+  private projectiles: Projectile[] = [];
+  private particleMesh!: THREE.InstancedMesh;
+  private particles: Particle[] = [];
+
+  private dummy = new THREE.Object3D();
+  private tmpColor = new THREE.Color();
+  private tmpVec = new THREE.Vector3();
+
+  // Active stage entities
+  private stage: StageDefinition = STAGES[0];
+  private isEndless = false;
+  private endlessNextWave = 1;
+  private endlessSpawnedZ = 0;
+  private endlessCurrentWave = 1;
+  private endlessChunks: Array<{ wave: number; startZ: number; length: number }> = [];
+  private endlessEnvCheck = false;
+  private cleanupTimer = 0;
+
+  // Campaign streaming cursors (specs are sorted by z)
+  private cursorGates = 0;
+  private cursorKnights = 0;
+  private cursorBarrels = 0;
+  private cursorHordes = 0;
+  private cursorObstacles = 0;
+  private cursorKegs = 0;
+  private cursorTurrets = 0;
+  private campaignGoal = 1;
+  private victoryTimer = -1;
+
+  private gates: GateEntity[] = [];
+  private knights: KnightEntity[] = [];
+  private barrels: BarrelEntity[] = [];
+  private hordes: HordeEntity[] = [];
+  private hazards: HazardEntity[] = [];
+  private obstacles: ObstacleEntity[] = [];
+  private kegs: KegEntity[] = [];
+  private turrets: TurretEntity[] = [];
+  private announcedArchetypes = new Set<string>();
+
+  // Runtime state
+  private save: SaveData;
+  private phase: HudSnapshot['phase'] = 'title';
+  private distance = 0;
+  private playerX = 2.0;
+  private targetX = 2.0;
+  private squadCount = 10;
+  private runCoins = 0;
+  private kills = 0;
+  private fireRateBonus = 1;
+  private damageBonus = 1;
+  private idleAnchorX = 0;
+  private idleTimer = 0;
+
+  // Super-weapon state (8 total)
+  private hasMinigun = false;
+  private hasSpread = false;
+  private chopperTime = 0;
+  private chopperMaxTime = 9;
+  private chopperFireTimer = 0;
+  private chopperRocketTimer = 0;
+  private tankTime = 0;
+  private tankMaxTime = 10;
+  private tankFireTimer = 0;
+  private laserTime = 0;
+  private laserMaxTime = 9;
+  private laserTick = 0;
+  private airstrikeActive = false;
+  private airstrikeQueued = 0;
+  private airstrikeElapsed = 0;
+  private airstrikeDropped = 0;
+  private airstrikePass = -1;
+  private hasSniper = false;
+  private sniperInterval = 0.65;
+  private sniperTimer = 0;
+  private droneTime = 0;
+  private droneMaxTime = 13;
+  private droneFireTimers = [0, 0.08];
+
+  private cascadeStreakTotal = 0;
+  private cascadeStreakTimer = 0;
+
+  // OVERDRIVE meter & ultimates (Titanfall mech <-> orbital ion cannon, alternating)
+  private overdrive = 0;
+  private overdriveRate = 1;
+  private overdriveAnnounced = false;
+  private ultNext: UltimateKind = 'mech';
+  private mechState: 'idle' | 'falling' | 'active' | 'leaving' = 'idle';
+  private mechTimer = 0;
+  private mechTime = 0;
+  private mechX = 0;
+  private mechZ = MECH_LAND_Z;
+  private mechSide = 1;
+  private mechCannonTimer = 0;
+  private mechRocketTimer = 0;
+  private mechStepPhase = 0;
+  private mechStepCount = 0;
+  private ionState: 'idle' | 'charge' | 'out' | 'back' = 'idle';
+  private ionTimer = 0;
+  private ionZ = ION_NEAR_Z;
+  private ionDamage = 0;
+  private ionHit = new Set<object>();
+
+  // Tesla cannon (9th super-weapon)
+  private teslaTime = 0;
+  private teslaMaxTime = 10;
+  private teslaTimer = 0;
+  private teslaOvercharge = 0;
+  private chainVisited: object[] = [];
+  private chainPick: ChainPick = { ref: null, type: 0, x: 0, y: 0, z: 0 };
+
+  // Mystery gate effects
+  private titanTime = 0;
+  private titanBlend = 0;
+  private meteorQueue = 0;
+  private meteorTimer = 0;
+  private meteorDamage = 0;
+  private lastMystery: MysteryEffect | null = null;
+  /** Typical raider HP on the current stage / wave (necromancer summons, ambush hordes). */
+  private refHordeHp = 20;
+
+  // Killstreak combo / FEVER
+  private combo = 0;
+  private comboTimer = 0;
+  private comboTier = 0;
+  private feverTime = 0;
+
+  // Cinematic slow-mo boss finisher
+  private finisher: { k: KnightEntity; real: number; burst: number; booms: number } | null = null;
+  private camPunch = 0;
+  private frameScroll = 0;
+
+  private fireAccumulator = 0;
+  private animTime = 0;
+  private shakeStrength = 0;
+  private bannerText: string | null = null;
+  private bannerTimer = 0;
+  private hudThrottle = 0;
+  private rafId = 0;
+  private lastFrameTime = 0;
+
+  // Input state
+  private dragging = false;
+  private lastPointerX = 0;
+  private keys = new Set<string>();
+
+  constructor(
+    container: HTMLElement,
+    save: SaveData,
+    onHud: (snapshot: HudSnapshot) => void,
+    onPopup: (text: string, color: string, screenX: number, screenY: number, slotKey?: string) => void,
+    onFx: (fx: FxKind) => void = () => {}
+  ) {
+    this.container = container;
+    this.save = save;
+    this.onHud = onHud;
+    this.onPopup = onPopup;
+    this.onFx = onFx;
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(container.clientWidth || 393, container.clientHeight || 852);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x221f1c);
+    this.scene.fog = new THREE.FogExp2(0x25211e, 0.0105);
+
+    const w = container.clientWidth || 393;
+    const h = container.clientHeight || 852;
+    this.camera = new THREE.PerspectiveCamera(53, w / h, 0.5, 220);
+    this.camera.position.set(0, this.camY, this.camZ);
+    this.camera.lookAt(0, CAM_LOOK_Y, CAM_LOOK_Z);
+
+    this.hemi = new THREE.HemisphereLight(0xfff1d6, 0x3b4459, 0.94);
+    this.scene.add(this.hemi);
+
+    this.sun = new THREE.DirectionalLight(0xffe9c2, 1.55);
+    this.sun.position.set(14, 28, 16);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.width = 1024;
+    this.sun.shadow.mapSize.height = 1024;
+    this.sun.shadow.camera.near = 4;
+    this.sun.shadow.camera.far = 90;
+    this.sun.shadow.camera.left = -22;
+    this.sun.shadow.camera.right = 22;
+    this.sun.shadow.camera.top = 36;
+    this.sun.shadow.camera.bottom = -20;
+    this.scene.add(this.sun);
+
+    this.rim = new THREE.DirectionalLight(0x52a8ff, 0.55);
+    this.rim.position.set(-16, 12, -20);
+    this.scene.add(this.rim);
+
+    this.scene.add(this.stageRoot);
+
+    this.initPlayerSquad();
+    this.scene.add(this.playerRoot);
+
+    this.defenseLine.root.position.set(0, 0, DEFENSE_LINE_Z);
+    this.scene.add(this.defenseLine.root);
+
+    this.chopperVisual = buildHelicopterModel();
+    this.chopperVisual.root.visible = false;
+    this.scene.add(this.chopperVisual.root);
+
+    this.tankVisual = buildTankModel();
+    this.tankVisual.root.visible = false;
+    this.scene.add(this.tankVisual.root);
+
+    this.laserVisual = buildLaserBeamModel();
+    this.laserVisual.root.visible = false;
+    this.scene.add(this.laserVisual.root);
+
+    this.jetVisual = buildJetModel();
+    this.jetVisual.root.visible = false;
+    this.scene.add(this.jetVisual.root);
+
+    for (let i = 0; i < 2; i++) {
+      const drone = buildDroneModel();
+      drone.root.visible = false;
+      this.scene.add(drone.root);
+      this.droneVisuals.push(drone);
+    }
+
+    for (let i = 0; i < AIRSTRIKE_BOMBS; i++) {
+      const mesh = buildBombModel();
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.bombs.push({ mesh, active: false, sx: 0, sy: 0, sz: 0, tx: 0, tz: 0, t: 0, damage: 0 });
+    }
+
+    this.scene.add(this.shocks.root, this.lightning.root);
+
+    this.mech = buildWarMechModel();
+    this.mech.root.visible = false;
+    this.scene.add(this.mech.root);
+
+    this.ion = buildIonBeamModel();
+    this.ion.root.visible = false;
+    this.scene.add(this.ion.root);
+
+    for (let i = 0; i < MAX_METEORS; i++) {
+      const mesh = buildMeteorModel();
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.meteors.push({ mesh, active: false, sx: 0, sy: 0, sz: 0, tx: 0, tz: 0, t: 0 });
+    }
+
+    this.initProjectilePool();
+    this.initParticlePool();
+
+    this.loadStage(this.save.selectedStage, false);
+    this.refreshCameraTargets(true);
+
+    this.bindInputs();
+    window.addEventListener('resize', this.handleResize);
+
+    this.lastFrameTime = performance.now();
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  // -------------------------------------------------------------------------
+  // Setup
+  // -------------------------------------------------------------------------
+
+  private initPlayerSquad(): void {
+    // Staggered ranks, wider than deep, so 150 troopers still stand in front of the defense line
+    this.soldierOffsets = buildFormationSlots(MAX_VISIBLE_SOLDIERS, 0.46, 0.35, 1.12);
+
+    const geo = getTrooperGeometry();
+    const make = (g: THREE.BufferGeometry, m: THREE.Material, count: number) => {
+      const mesh = new THREE.InstancedMesh(g, m, count);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      return mesh;
+    };
+
+    // 4 draw calls for the whole army: armored upper body, legs (2 instances each), rifle, contact shadow
+    const armorMat = createTrooperMaterial();
+    this.armorMat = armorMat;
+    this.rifleMat = createRifleMaterial();
+    this.soldierBodies = make(geo.body, armorMat, MAX_VISIBLE_SOLDIERS);
+    this.soldierBodies.castShadow = true;
+    this.soldierLegs = make(geo.leg, armorMat, MAX_VISIBLE_SOLDIERS * 2);
+    this.soldierRifles = make(geo.rifle, this.rifleMat, MAX_VISIBLE_SOLDIERS);
+    this.soldierShadows = make(getContactShadowGeometry(), createContactShadowMaterial(), MAX_VISIBLE_SOLDIERS);
+    this.soldierShadows.renderOrder = 1;
+
+    this.playerRoot.add(this.soldierShadows, this.soldierLegs, this.soldierBodies, this.soldierRifles);
+
+    this.squadCounter.sprite.position.set(0, 2.0, 1.8);
+    this.playerRoot.add(this.squadCounter.sprite);
+  }
+
+  private initProjectilePool(): void {
+    const geo = new THREE.BoxGeometry(0.16, 0.16, 0.95);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.projMesh = new THREE.InstancedMesh(geo, mat, MAX_PROJECTILES);
+    this.projMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.projMesh.frustumCulled = false;
+
+    for (let i = 0; i < MAX_PROJECTILES; i++) {
+      this.projectiles.push({
+        active: false,
+        x: 0,
+        y: -50,
+        z: 0,
+        vx: 0,
+        vz: 0,
+        damage: 1,
+        kind: 'bullet',
+        life: 0,
+        aoeRadius: 0,
+        pierced: [],
+      });
+      this.dummy.position.set(0, -50, 0);
+      this.dummy.scale.setScalar(0.001);
+      this.dummy.updateMatrix();
+      this.projMesh.setMatrixAt(i, this.dummy.matrix);
+      this.projMesh.setColorAt(i, this.tmpColor.setHex(0x66e0ff));
+    }
+    this.scene.add(this.projMesh);
+  }
+
+  private initParticlePool(): void {
+    const geo = new THREE.DodecahedronGeometry(0.18, 0);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.particleMesh = new THREE.InstancedMesh(geo, mat, MAX_PARTICLES);
+    this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.particleMesh.frustumCulled = false;
+
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      this.particles.push({
+        active: false,
+        x: 0,
+        y: -50,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        scale: 1,
+        color: 0xffffff,
+        life: 0,
+        maxLife: 1,
+        gravity: 16,
+      });
+      this.dummy.position.set(0, -50, 0);
+      this.dummy.scale.setScalar(0.001);
+      this.dummy.updateMatrix();
+      this.particleMesh.setMatrixAt(i, this.dummy.matrix);
+      this.particleMesh.setColorAt(i, this.tmpColor.setHex(0xffffff));
+    }
+    this.scene.add(this.particleMesh);
+  }
+
+  private bindInputs(): void {
+    const dom = this.renderer.domElement;
+
+    const onDown = (e: PointerEvent) => {
+      sound.unlock();
+      if (this.phase !== 'playing') return;
+      this.dragging = true;
+      this.lastPointerX = e.clientX;
+      dom.setPointerCapture?.(e.pointerId);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (!this.dragging || this.phase !== 'playing') return;
+      const dx = e.clientX - this.lastPointerX;
+      this.lastPointerX = e.clientX;
+      const width = Math.max(260, dom.clientWidth);
+      // A full-width swipe always crosses the whole bridge, 2-lane or 3-lane
+      const sensitivity = (this.layout.bridgeWidth * 1.15) / width;
+      this.targetX = THREE.MathUtils.clamp(
+        this.targetX + dx * sensitivity,
+        -this.layout.clampX,
+        this.layout.clampX
+      );
+    };
+
+    const onUp = () => {
+      this.dragging = false;
+    };
+
+    dom.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+
+    window.addEventListener('keydown', (e) => {
+      const key = e.key.toLowerCase();
+      this.keys.add(key);
+      // Desktop: Space / E fires the ultimate (Space must not also "click" a focused HUD button)
+      if (key === ' ' && this.phase === 'playing') e.preventDefault();
+      if ((key === ' ' || key === 'e') && !e.repeat) this.triggerUltimate();
+    });
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.key.toLowerCase());
+    });
+  }
+
+  handleResize = (): void => {
+    const w = this.container.clientWidth || 393;
+    const h = this.container.clientHeight || 852;
+    this.camera.aspect = w / h;
+    this.renderer.setSize(w, h);
+    this.refreshCameraTargets(true);
+  };
+
+  /**
+   * Picks camera height / distance for the current bridge width and solves the FOV so the whole deck,
+   * every lane and BOTH curbs stay on screen at the squad's row, even on 360-393px portrait phones.
+   */
+  private refreshCameraTargets(snap: boolean): void {
+    const w = this.container.clientWidth || 393;
+    const h = this.container.clientHeight || 852;
+    const aspect = w / h;
+    const three = this.layout.laneCount === 3;
+
+    this.camTargetY = three ? 19.5 : 16.2;
+    this.camTargetZ = three ? 18.2 : 15.2;
+    this.camFollow = three ? 0.06 : 0.1;
+
+    const dy = CAM_LOOK_Y - this.camTargetY;
+    const dz = CAM_LOOK_Z - this.camTargetZ;
+    const len = Math.hypot(dy, dz);
+    // View-space depth of the squad row at (0, 0, 0)
+    const depth = (-this.camTargetY * dy - this.camTargetZ * dz) / len;
+    const needHalfWidth = this.layout.bridgeWidth / 2 + 0.6 + this.layout.clampX * this.camFollow;
+    const fitFov = THREE.MathUtils.radToDeg(2 * Math.atan(needHalfWidth / (depth * aspect)));
+    this.camTargetFov = THREE.MathUtils.clamp(fitFov, 45, 70);
+
+    if (snap) {
+      this.camY = this.camTargetY;
+      this.camZ = this.camTargetZ;
+      this.camFov = this.camTargetFov;
+      this.camera.fov = this.camFov;
+    }
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Swaps bridge deck, chasm, scenery, fog and lighting whenever the biome or lane count changes. */
+  private applyEnvironment(biome: BiomeId, laneCount: 2 | 3): boolean {
+    if (this.env && this.env.biome === biome && this.env.laneCount === laneCount) return false;
+    if (this.env) {
+      this.scene.remove(this.env.root);
+      disposeObject3D(this.env.root);
+    }
+    this.env = buildBridgeEnvironment(biome, laneCount);
+    this.scene.add(this.env.root);
+
+    const theme = this.env.theme;
+    (this.scene.background as THREE.Color).setHex(theme.sky);
+    const fog = this.scene.fog as THREE.FogExp2;
+    fog.color.setHex(theme.fog);
+    fog.density = theme.fogDensity;
+    this.hemi.color.setHex(theme.hemiSky);
+    this.hemi.groundColor.setHex(theme.hemiGround);
+    this.hemi.intensity = theme.hemiIntensity;
+    this.sun.color.setHex(theme.sun);
+    this.sun.intensity = theme.sunIntensity;
+    this.rim.color.setHex(theme.rim);
+    this.rim.intensity = theme.rimIntensity;
+
+    this.layout = getLaneLayout(laneCount);
+    this.defenseLine.setWidth(this.layout.bridgeWidth);
+    this.targetX = THREE.MathUtils.clamp(this.targetX, -this.layout.clampX, this.layout.clampX);
+    this.playerX = THREE.MathUtils.clamp(this.playerX, -this.layout.clampX, this.layout.clampX);
+    this.refreshCameraTargets(false);
+    return true;
+  }
+
+  setSave(save: SaveData): void {
+    this.save = save;
+    if (this.phase === 'title') {
+      this.squadCount = getStartingSquad(save);
+      this.updatePlayerSquadVisuals(0);
+      this.emitHud();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Stage loading & streaming
+  // -------------------------------------------------------------------------
+
+  loadStage(stageId: number, startPlaying: boolean): void {
+    this.clearStage();
+    this.isEndless = stageId === 99;
+    this.stage = this.isEndless
+      ? createEndlessBaseStage()
+      : STAGES.find((s) => s.id === stageId) || STAGES[0];
+
+    const biome = this.isEndless ? getEndlessBiome(1) : this.stage.biome;
+    const laneCount = this.isEndless ? getEndlessLaneCount(1) : this.stage.laneCount;
+    this.applyEnvironment(biome, laneCount);
+    this.spawnLaneCount = laneCount;
+
+    this.distance = 0;
+    this.playerX = laneCount === 2 && (this.stage.id === 1 || this.isEndless) ? 2.0 : 0;
+    this.targetX = this.playerX;
+    this.idleAnchorX = this.playerX;
+    this.idleTimer = 0;
+    this.squadCount = getStartingSquad(this.save);
+    this.runCoins = 0;
+    this.kills = 0;
+    this.fireRateBonus = 1;
+    this.damageBonus = 1;
+    this.victoryTimer = -1;
+    this.breachFlash = 0;
+    this.squadAdvancing = false;
+    this.strideBlend = 0;
+    this.announcedArchetypes.clear();
+
+    this.hasMinigun = false;
+    this.hasSpread = false;
+    this.hasSniper = false;
+    this.sniperInterval = 0.65;
+    this.sniperTimer = 0;
+    this.chopperTime = 0;
+    this.tankTime = 0;
+    this.laserTime = 0;
+    this.droneTime = 0;
+    this.airstrikeActive = false;
+    this.airstrikeQueued = 0;
+    this.airstrikeElapsed = 0;
+    this.airstrikeDropped = 0;
+    this.airstrikePass = -1;
+    this.chopperVisual.root.visible = false;
+    this.tankVisual.root.visible = false;
+    this.laserVisual.root.visible = false;
+    this.jetVisual.root.visible = false;
+    for (const d of this.droneVisuals) d.root.visible = false;
+    for (const b of this.bombs) {
+      b.active = false;
+      b.mesh.visible = false;
+    }
+
+    this.cascadeStreakTotal = 0;
+    this.cascadeStreakTimer = 0;
+
+    // CRAZY EXPANSION state (every run starts with 40% of the OVERDRIVE meter already banked)
+    this.overdrive = 40;
+    this.overdriveRate = 1;
+    this.overdriveAnnounced = false;
+    this.ultNext = 'mech';
+    this.mechState = 'idle';
+    this.mechTime = 0;
+    this.mech.root.visible = false;
+    for (const t of this.mech.thrusters) t.visible = false;
+    this.ionState = 'idle';
+    this.ion.root.visible = false;
+    this.ionHit.clear();
+    this.teslaTime = 0;
+    this.teslaTimer = 0;
+    this.teslaOvercharge = 0;
+    this.titanTime = 0;
+    this.titanBlend = 0;
+    this.meteorQueue = 0;
+    this.meteorTimer = 0;
+    this.lastMystery = null;
+    for (const m of this.meteors) {
+      m.active = false;
+      m.mesh.visible = false;
+    }
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.comboTier = 0;
+    this.feverTime = 0;
+    this.finisher = null;
+    this.camPunch = 0;
+    this.frameScroll = 0;
+    this.lightning.clear();
+    this.shocks.clear();
+    this.cursorKegs = 0;
+    this.cursorTurrets = 0;
+    const stageHordeHp = this.stage.hordes.map((h) => h.hpPerEnemy).sort((a, b) => a - b);
+    this.refHordeHp = stageHordeHp.length > 0 ? stageHordeHp[Math.floor(stageHordeHp.length / 2)] : 22;
+
+    this.bannerText = null;
+    this.bannerTimer = 0;
+    this.fireAccumulator = 0;
+    this.endlessNextWave = 1;
+    this.endlessSpawnedZ = 0;
+    this.endlessCurrentWave = 1;
+    this.endlessChunks = [];
+    this.endlessEnvCheck = false;
+    this.cleanupTimer = 0;
+    this.cursorGates = 0;
+    this.cursorKnights = 0;
+    this.cursorBarrels = 0;
+    this.cursorHordes = 0;
+    this.cursorObstacles = 0;
+
+    // Reset pools & hide stale instances immediately
+    for (let i = 0; i < MAX_PROJECTILES; i++) {
+      this.projectiles[i].active = false;
+      this.dummy.position.set(0, -50, 0);
+      this.dummy.scale.setScalar(0.001);
+      this.dummy.updateMatrix();
+      this.projMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.projMesh.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      this.particles[i].active = false;
+      this.dummy.position.set(0, -50, 0);
+      this.dummy.scale.setScalar(0.001);
+      this.dummy.updateMatrix();
+      this.particleMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.particleMesh.instanceMatrix.needsUpdate = true;
+
+    this.spawnInstant = true;
+    if (this.isEndless) {
+      // Stream the first chunks ahead (infinite streaming continues as distance grows!)
+      this.campaignGoal = 1;
+      this.streamEndlessChunks();
+    } else {
+      const bossSpec = this.stage.knights.find((k) => k.isBoss);
+      // The boss anchors 14m ahead of the squad: that is where the run's progress bar tops out
+      this.campaignGoal = bossSpec ? Math.max(1, bossSpec.z - 14) : this.stage.length;
+      for (const hz of this.stage.hazards) this.queueHazard(hz);
+      this.streamCampaignEntities();
+
+      this.finishLineGroup = buildCastleFinish(this.layout.bridgeWidth, this.stage.biome);
+      this.finishLineGroup.position.set(0, 0, -(this.stage.length - 2));
+      this.stageRoot.add(this.finishLineGroup);
+    }
+    this.spawnInstant = false;
+
+    this.phase = startPlaying ? 'playing' : 'title';
+    this.updatePlayerSquadVisuals(0);
+    this.emitHud();
+  }
+
+  /** Spawns campaign entities as they come within SPAWN_AHEAD metres (keeps long stages cheap on phones). */
+  private streamCampaignEntities(): void {
+    const horizon = this.distance + SPAWN_AHEAD;
+    const s = this.stage;
+    this.spawnLaneCount = s.laneCount;
+
+    if (this.cursorGates < s.gates.length && s.gates[this.cursorGates].z <= horizon) {
+      const batch: GateSpec[] = [];
+      // Pull whole rows together so moving gate rows that share a z stay grouped
+      while (this.cursorGates < s.gates.length && s.gates[this.cursorGates].z <= horizon + 0.5) {
+        batch.push(s.gates[this.cursorGates++]);
+      }
+      this.spawnGateRows(batch, this.distance);
+    }
+    while (this.cursorKnights < s.knights.length && s.knights[this.cursorKnights].z <= horizon) {
+      this.spawnKnightEntity(s.knights[this.cursorKnights++], this.distance);
+    }
+    while (this.cursorBarrels < s.barrels.length && s.barrels[this.cursorBarrels].z <= horizon) {
+      this.spawnBarrelEntity(s.barrels[this.cursorBarrels++], this.distance);
+    }
+    while (this.cursorHordes < s.hordes.length && s.hordes[this.cursorHordes].z <= horizon) {
+      this.spawnHordeEntity(s.hordes[this.cursorHordes++], this.distance);
+    }
+    while (this.cursorObstacles < s.obstacles.length && s.obstacles[this.cursorObstacles].z <= horizon) {
+      this.spawnObstacleEntity(s.obstacles[this.cursorObstacles++], this.distance);
+    }
+    while (this.cursorKegs < s.kegs.length && s.kegs[this.cursorKegs].z <= horizon) {
+      this.spawnKegEntity(s.kegs[this.cursorKegs++], this.distance);
+    }
+    while (this.cursorTurrets < s.turrets.length && s.turrets[this.cursorTurrets].z <= horizon) {
+      this.spawnTurretEntity(s.turrets[this.cursorTurrets++], this.distance);
+    }
+  }
+
+  private isBossAlive(): boolean {
+    return this.knights.some((k) => k.isBoss && !k.dead);
+  }
+
+  /**
+   * Endless streaming. While any boss is alive NOTHING from the next chunk is spawned, so gates and
+   * weapon caches can never float behind a boss. Boss chunks also end with a 50m empty arena.
+   */
+  private streamEndlessChunks(): void {
+    while (!this.isBossAlive() && this.endlessSpawnedZ - this.distance < SPAWN_AHEAD) {
+      const chunk = createEndlessChunk(this.endlessNextWave, this.endlessSpawnedZ);
+      const offset = this.distance;
+      this.spawnLaneCount = chunk.laneCount;
+      this.spawnGateRows(chunk.gates, offset);
+      for (const k of chunk.knights) this.spawnKnightEntity(k, offset);
+      for (const b of chunk.barrels) this.spawnBarrelEntity(b, offset);
+      for (const h of chunk.hordes) this.spawnHordeEntity(h, offset);
+      for (const o of chunk.obstacles) this.spawnObstacleEntity(o, offset);
+      for (const kg of chunk.kegs) this.spawnKegEntity(kg, offset);
+      for (const t of chunk.turrets) this.spawnTurretEntity(t, offset);
+      for (const hz of chunk.hazards) this.queueHazard(hz);
+
+      this.endlessChunks.push({ wave: chunk.wave, startZ: chunk.startZ, length: chunk.length });
+      if (this.endlessChunks.length > 6) this.endlessChunks.shift();
+      this.endlessSpawnedZ += chunk.length;
+      this.endlessNextWave += 1;
+    }
+  }
+
+  private currentEndlessChunk(): { wave: number; startZ: number; length: number } | null {
+    let current: { wave: number; startZ: number; length: number } | null = null;
+    for (const c of this.endlessChunks) {
+      if (c.startZ <= this.distance) current = c;
+    }
+    return current;
+  }
+
+  private spawnGateRows(specs: GateSpec[], currentDistance: number): void {
+    const layout = getLaneLayout(this.spawnLaneCount);
+    const edge = layout.bridgeWidth / 2;
+    const movingRows = new Map<number, GateSpec[]>();
+
+    for (const spec of specs) {
+      if (!spec.moving) {
+        const width = spec.width ?? (layout.laneCount === 3 ? 3.5 : spec.lane === 'center' ? 7.6 : 3.9);
+        this.spawnGateEntity(spec, currentDistance, laneToX(spec.lane, layout.laneCount), width, 0, 0);
+        continue;
+      }
+      const key = Math.round(spec.z * 10);
+      const row = movingRows.get(key);
+      if (row) row.push(spec);
+      else movingRows.set(key, [spec]);
+    }
+
+    for (const row of movingRows.values()) {
+      row.sort((a, b) => LANE_ORDER[a.lane] - LANE_ORDER[b.lane]);
+      const n = row.length;
+      if (n === 1) {
+        // Solo gate sweeps the full width of the bridge
+        const spec = row[0];
+        const width = spec.width ?? (layout.laneCount === 3 ? 3.6 : 3.4);
+        const amp = Math.max(0, edge - 0.3 - width / 2);
+        const phase = spec.lane === 'left' ? -Math.PI / 2 : spec.lane === 'right' ? Math.PI / 2 : 0;
+        this.spawnGateEntity(spec, currentDistance, 0, width, amp, phase);
+      } else {
+        // 2-3 gates slide together as one rigid row
+        const width = n === 2 ? (layout.laneCount === 3 ? 3.4 : 2.9) : 3.0;
+        const gap = 0.12;
+        const total = n * width + (n - 1) * gap;
+        const amp = Math.max(0, edge - 0.3 - total / 2);
+        row.forEach((spec, i) => {
+          const baseX = -total / 2 + width / 2 + i * (width + gap);
+          this.spawnGateEntity(spec, currentDistance, baseX, width, amp, 0);
+        });
+      }
+    }
+  }
+
+  private spawnGateEntity(
+    spec: GateSpec,
+    currentDistance: number,
+    baseX: number,
+    width: number,
+    moveAmp: number,
+    movePhase: number
+  ): void {
+    const compact = Boolean(spec.compact);
+    const shootable = Boolean(spec.shootable);
+    const moving = Boolean(spec.moving) && moveAmp > 0;
+    const maxValue = spec.maxValue ?? 10;
+    const visual = buildGateModel(spec.op, spec.value, width, compact, shootable, moving);
+    const z = -(spec.z - currentDistance);
+    visual.root.position.set(baseX, 0, z);
+    this.stageRoot.add(visual.root);
+
+    const gate: GateEntity = {
+      z,
+      x: baseX,
+      baseX,
+      width,
+      op: spec.op,
+      value: spec.value,
+      maxValue,
+      compact,
+      shootable,
+      hitsPerStep: spec.hitsPerStep ?? 24,
+      damageAccum: 0,
+      triggered: false,
+      flashTimer: 0,
+      moving,
+      moveAmp,
+      moveSpeed: spec.moveSpeed ?? 1.5,
+      movePhase,
+      appear: this.spawnInstant ? 1 : 0,
+      mysteryForce: spec.mystery ?? null,
+      mysteryTimer: 0,
+      mysteryFrame: 0,
+      visual,
+    };
+    this.positionMovingGate(gate);
+    this.gates.push(gate);
+  }
+
+  private positionMovingGate(gate: GateEntity): void {
+    if (!gate.moving) return;
+    gate.x = gate.baseX + Math.sin(this.animTime * gate.moveSpeed + gate.movePhase) * gate.moveAmp;
+    gate.visual.root.position.x = gate.x;
+  }
+
+  private spawnKnightEntity(spec: KnightSpec, currentDistance: number): void {
+    const scale = spec.scale ?? 1.0;
+    const archetype: EnemyArchetype = spec.archetype ?? 'knight';
+    const isBoss = Boolean(spec.isBoss);
+    const visual = buildEnemyModel(archetype, spec.hp, scale, { isBoss, biome: this.env.biome });
+    const x = laneToX(spec.lane, this.spawnLaneCount);
+    const z = -(spec.z - currentDistance);
+    visual.root.position.set(x, 0, z);
+    this.stageRoot.add(visual.root);
+
+    // Slam telegraphs tighten from 0.68s on Stage 1 down to 0.60s on Stage 10
+    const tier = this.isEndless
+      ? Math.min(9, (this.endlessNextWave - 1) * 0.75)
+      : Math.min(9, Math.max(0, this.stage.id - 1));
+    const knightWindup = 0.68 - tier * (0.08 / 9);
+    const slamWindupTotal = isBoss ? Math.min(0.68, knightWindup + 0.04) : knightWindup;
+
+    this.knights.push({
+      z,
+      x,
+      hp: spec.hp,
+      maxHp: spec.hp,
+      scale,
+      archetype,
+      isBoss,
+      bossTitle: spec.bossTitle ?? 'Crimson Warlord',
+      speed: spec.speed ?? (archetype === 'sawblade' ? 8.5 : 2.2),
+      slamPercent: spec.slamPercent ?? 0.24,
+      coinReward: spec.coinReward ?? 50,
+      animPhase: Math.random() * Math.PI * 2,
+      slamCycleTimer: 0.55 + Math.random() * 0.5,
+      slamWindup: 0,
+      slamWindupTotal,
+      slamRecovery: 0,
+      slamRadius: 2.15 * Math.min(1.45, scale),
+      contactTimer: 0,
+      flashTimer: 0,
+      bossState: 'normal',
+      bossPhaseTimer: 4.6,
+      bossMortarTimer: 1.4,
+      chargeState: 'approach',
+      chargeTimer: 0,
+      holdTimer: 8,
+      castTimer: archetype === 'necromancer' ? 1.6 : 0.9,
+      castFlash: 0,
+      summonsLeft: 4,
+      sawRevved: false,
+      announced: false,
+      appear: this.spawnInstant ? 1 : 0,
+      dead: false,
+      visual,
+    });
+  }
+
+  private spawnBarrelEntity(spec: BarrelCacheSpec, currentDistance: number): void {
+    const visual = buildBarrelBarricade(spec.hp, spec.reward);
+    const x = laneToX(spec.lane, this.spawnLaneCount);
+    const z = -(spec.z - currentDistance);
+    visual.root.position.set(x, 0, z);
+    this.stageRoot.add(visual.root);
+
+    this.barrels.push({
+      z,
+      x,
+      hp: spec.hp,
+      maxHp: spec.hp,
+      reward: spec.reward,
+      rewardDuration: spec.rewardDuration ?? 9,
+      coinReward: spec.coinReward ?? 60,
+      broken: false,
+      destroyedByCrash: false,
+      collected: false,
+      rewardZ: z - 1.25,
+      flashTimer: 0,
+      shakeTimer: 0,
+      appear: this.spawnInstant ? 1 : 0,
+      visual,
+    });
+  }
+
+  private spawnHordeEntity(spec: HordeSpec, currentDistance: number): void {
+    this.spawnHordeAt(
+      laneToX(spec.lane, this.spawnLaneCount),
+      -(spec.z - currentDistance),
+      spec.count,
+      spec.hpPerEnemy,
+      spec.speed ?? 2.6,
+      spec.coinReward ?? 45,
+      this.spawnLaneCount
+    );
+  }
+
+  /** Spawns a raider horde at an exact spot (also used by necromancer summons and AMBUSH SURGE). */
+  private spawnHordeAt(
+    x: number,
+    z: number,
+    count: number,
+    hpPerEnemy: number,
+    speed: number,
+    coinReward: number,
+    laneCount: 2 | 3
+  ): HordeEntity {
+    const root = new THREE.Group();
+    root.position.set(x, 0, z);
+
+    // 3 draw calls per horde, all sharing one raider geometry + material set
+    const visCount = Math.min(count, 50);
+    const geo = getRaiderGeometry();
+    const mats = getRaiderMaterials();
+    const bodyInst = new THREE.InstancedMesh(geo.body, mats.body, visCount);
+    const legInst = new THREE.InstancedMesh(geo.leg, mats.body, visCount * 2);
+    const shadowInst = new THREE.InstancedMesh(getContactShadowGeometry(), mats.shadow, visCount);
+    shadowInst.renderOrder = 1;
+    for (const inst of [bodyInst, legInst, shadowInst]) {
+      inst.frustumCulled = false;
+      root.add(inst);
+    }
+    bodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    legInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+    // Tighter ranks on 3-lane bridges so a horde never spills into the neighbouring lane
+    const three = laneCount === 3;
+    const offsets = buildFormationSlots(visCount, three ? 0.47 : 0.52, three ? 0.38 : 0.42, 1.2);
+    for (let i = 0; i < visCount; i++) {
+      this.dummy.position.set(offsets[i].ox, CONTACT_SHADOW_Y, offsets[i].oz);
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.scale.setScalar(1.08);
+      this.dummy.updateMatrix();
+      shadowInst.setMatrixAt(i, this.dummy.matrix);
+    }
+    shadowInst.instanceMatrix.needsUpdate = true;
+
+    const hpBar = createHpBarSprite(count, count);
+    hpBar.sprite.position.set(0, 2.55, 0);
+    hpBar.sprite.scale.set(2.4, 0.72, 1);
+    root.add(hpBar.sprite);
+
+    this.stageRoot.add(root);
+
+    const horde: HordeEntity = {
+      z,
+      x,
+      count,
+      maxCount: count,
+      hpPerEnemy,
+      currentFrontHp: hpPerEnemy,
+      speed,
+      coinReward,
+      contactTimer: 0,
+      appear: this.spawnInstant ? 1 : 0,
+      dead: false,
+      root,
+      bodyInst,
+      legInst,
+      shadowInst,
+      offsets,
+      hpBar,
+    };
+    this.layoutHordeInstances(horde);
+    this.hordes.push(horde);
+    return horde;
+  }
+
+  private spawnKegEntity(spec: KegSpec, currentDistance: number): void {
+    const visual = buildNukeKegModel(spec.hp);
+    const x = laneToX(spec.lane, this.spawnLaneCount);
+    const z = -(spec.z - currentDistance);
+    visual.root.position.set(x, 0, z);
+    this.stageRoot.add(visual.root);
+    this.kegs.push({
+      z,
+      x,
+      hp: spec.hp,
+      maxHp: spec.hp,
+      blast: spec.blast,
+      fuse: -1,
+      exploded: false,
+      flashTimer: 0,
+      appear: this.spawnInstant ? 1 : 0,
+      visual,
+    });
+  }
+
+  private spawnTurretEntity(spec: TurretSpec, currentDistance: number): void {
+    const layout = getLaneLayout(this.spawnLaneCount);
+    const visual = buildTeslaTurretModel(spec.hp);
+    // Mounted on the curb of the bridge, just outside the outer lane
+    const x = (spec.side === 'left' ? -1 : 1) * (layout.bridgeWidth / 2 - 0.55);
+    const z = -(spec.z - currentDistance);
+    visual.root.position.set(x, 0, z);
+    this.stageRoot.add(visual.root);
+    this.turrets.push({
+      z,
+      x,
+      hp: spec.hp,
+      maxHp: spec.hp,
+      captured: false,
+      gone: false,
+      zapTimer: 0,
+      flashTimer: 0,
+      appear: this.spawnInstant ? 1 : 0,
+      visual,
+    });
+  }
+
+  private spawnObstacleEntity(spec: ObstacleSpec, currentDistance: number): void {
+    const width = spec.width ?? (this.spawnLaneCount === 3 ? 3.2 : 3.5);
+    const visual = buildObstacleModel(this.env.biome, width);
+    const x = laneToX(spec.lane, this.spawnLaneCount);
+    const z = -(spec.z - currentDistance);
+    visual.root.position.set(x, 0, z);
+    this.stageRoot.add(visual.root);
+
+    this.obstacles.push({
+      z,
+      x,
+      width,
+      damagePercent: THREE.MathUtils.clamp(spec.damagePercent ?? 0.2, 0.18, 0.25),
+      hit: false,
+      appear: this.spawnInstant ? 1 : 0,
+      visual,
+    });
+  }
+
+  private queueHazard(spec: HazardSpec): void {
+    this.hazards.push({
+      triggerDistance: spec.z,
+      x: laneToX(spec.lane, this.spawnLaneCount),
+      z: -1.4,
+      damagePercent: spec.damagePercent ?? 0.2,
+      radius: MORTAR_RADIUS,
+      state: 'queued',
+      timer: 0,
+      duration: 1.1,
+      plasma: false,
+      label: 'MORTAR!',
+      fromX: null,
+      fromY: 0,
+      fromZ: 0,
+      visual: null,
+    });
+  }
+
+  /** Mortar aimed at a fixed spot near the squad (boss barrages, bombardier plasma, idle artillery). */
+  private spawnAimedMortar(
+    targetX: number,
+    damagePercent: number,
+    duration: number,
+    label: string,
+    from: { x: number; y: number; z: number } | null,
+    radius = MORTAR_RADIUS
+  ): void {
+    const plasma = from !== null;
+    const visual = buildMortarHazardModel(plasma);
+    visual.root.position.set(targetX, 0, -0.4);
+    // The telegraph ring always matches the real blast radius
+    visual.ring.scale.setScalar(radius / MORTAR_RADIUS);
+    visual.fill.scale.setScalar(radius / MORTAR_RADIUS);
+    this.stageRoot.add(visual.root);
+    this.hazards.push({
+      triggerDistance: 0,
+      x: targetX,
+      z: -0.4,
+      damagePercent,
+      radius,
+      state: 'falling',
+      timer: duration,
+      duration,
+      plasma,
+      label,
+      fromX: from ? from.x : null,
+      fromY: from ? from.y : 0,
+      fromZ: from ? from.z : 0,
+      visual,
+    });
+  }
+
+  private clearStage(): void {
+    while (this.stageRoot.children.length > 0) {
+      const child = this.stageRoot.children[0];
+      this.stageRoot.remove(child);
+      disposeObject3D(child);
+    }
+    this.gates = [];
+    this.knights = [];
+    this.barrels = [];
+    this.hordes = [];
+    this.hazards = [];
+    this.obstacles = [];
+    this.kegs = [];
+    this.turrets = [];
+    this.finisher = null;
+    this.finishLineGroup = null;
+  }
+
+  private retireExpiredEntities(): void {
+    this.gates = this.gates.filter((g) => {
+      if (g.triggered || g.z > 10) {
+        this.stageRoot.remove(g.visual.root);
+        disposeObject3D(g.visual.root);
+        return false;
+      }
+      return true;
+    });
+
+    this.barrels = this.barrels.filter((b) => {
+      if (b.collected || b.z > 12) {
+        this.stageRoot.remove(b.visual.root);
+        disposeObject3D(b.visual.root);
+        return false;
+      }
+      return true;
+    });
+
+    this.kegs = this.kegs.filter((kg) => {
+      if (kg.exploded || kg.z > 12) {
+        this.stageRoot.remove(kg.visual.root);
+        disposeObject3D(kg.visual.root);
+        return false;
+      }
+      return true;
+    });
+
+    this.turrets = this.turrets.filter((t) => {
+      if (t.gone || t.z > 12) {
+        this.stageRoot.remove(t.visual.root);
+        disposeObject3D(t.visual.root);
+        return false;
+      }
+      return true;
+    });
+
+    this.knights = this.knights.filter((k) => {
+      // A boss mid-finisher keeps its model until the slow-mo explosion chain is over
+      if (this.finisher && this.finisher.k === k) return true;
+      if (k.dead || (!k.isBoss && k.z > 10)) {
+        this.stageRoot.remove(k.visual.root);
+        disposeObject3D(k.visual.root);
+        return false;
+      }
+      return true;
+    });
+
+    this.hordes = this.hordes.filter((h) => {
+      if (h.dead || h.z > 10) {
+        this.stageRoot.remove(h.root);
+        disposeObject3D(h.root);
+        return false;
+      }
+      return true;
+    });
+
+    this.obstacles = this.obstacles.filter((o) => {
+      if (o.hit || o.z > 12) {
+        this.stageRoot.remove(o.visual.root);
+        disposeObject3D(o.visual.root);
+        return false;
+      }
+      return true;
+    });
+
+    this.hazards = this.hazards.filter((hz) => {
+      if (hz.state === 'done') {
+        if (hz.visual) {
+          this.stageRoot.remove(hz.visual.root);
+          disposeObject3D(hz.visual.root);
+        }
+        return false;
+      }
+      return true;
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Flow control
+  // -------------------------------------------------------------------------
+
+  startGame(stageId?: number): void {
+    sound.unlock();
+    const targetStage = stageId ?? this.save.selectedStage;
+    this.loadStage(targetStage, true);
+    this.showBanner(
+      this.isEndless
+        ? 'ENDLESS BRIDGE — SURVIVE!'
+        : `STAGE ${this.stage.id}: ${this.stage.name.toUpperCase()}`
+    );
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.phase === 'playing' && paused) {
+      this.phase = 'paused';
+      this.dragging = false;
+      this.emitHud();
+    } else if (this.phase === 'paused' && !paused) {
+      this.phase = 'playing';
+      this.lastFrameTime = performance.now();
+      this.emitHud();
+    }
+  }
+
+  // Allows Endless players to explicitly retire & persist their run record + coins
+  retireEndlessRun(): void {
+    if (!this.isEndless) {
+      this.returnToTitle();
+      return;
+    }
+    this.runCoins += this.endlessDistancePay();
+    this.save.gold += this.runCoins;
+    this.save.bestEndlessDistance = Math.max(this.save.bestEndlessDistance, Math.round(this.distance));
+    writeSave(this.save);
+    this.returnToTitle();
+  }
+
+  returnToTitle(): void {
+    this.loadStage(this.save.selectedStage, false);
+  }
+
+  private showBanner(text: string): void {
+    this.bannerText = text;
+    this.bannerTimer = 2.0;
+    this.emitHud();
+  }
+
+  private projectToScreen(x: number, y: number, z: number): { sx: number; sy: number } {
+    this.tmpVec.set(x, y, z).project(this.camera);
+    const w = this.container.clientWidth || 393;
+    const h = this.container.clientHeight || 852;
+    return {
+      sx: (this.tmpVec.x * 0.5 + 0.5) * w,
+      sy: (-this.tmpVec.y * 0.5 + 0.5) * h,
+    };
+  }
+
+  private popText(text: string, color: string, x: number, y: number, z: number, slotKey?: string): void {
+    const { sx, sy } = this.projectToScreen(x, y, z);
+    const w = this.container.clientWidth || 393;
+    // Keep popups inside the screen so long labels never clip at the edges
+    this.onPopup(text, color, THREE.MathUtils.clamp(sx, 64, w - 64), sy, slotKey);
+  }
+
+  /** Removes troops (never during the victory beat). Returns how many were actually lost. */
+  private loseTroops(percent: number, minLoss: number): number {
+    if (this.victoryTimer >= 0 || this.squadCount <= 0) return 0;
+    const loss = Math.min(this.squadCount, Math.max(minLoss, Math.round(this.squadCount * percent)));
+    this.squadCount = Math.max(0, this.squadCount - loss);
+    if (loss > 0) this.breakCombo();
+    return loss;
+  }
+
+  private stepAppear(entity: { appear: number }, dt: number): number {
+    if (entity.appear >= 1) return 1;
+    entity.appear = Math.min(1, entity.appear + dt * 3.2);
+    const t = entity.appear;
+    return Math.max(0.001, 1 - (1 - t) * (1 - t));
+  }
+
+  private loop = (now: number): void => {
+    this.rafId = requestAnimationFrame(this.loop);
+    const rawDt = (now - this.lastFrameTime) / 1000;
+    this.lastFrameTime = now;
+    const realDt = Math.min(rawDt, 0.05);
+    // Cinematic boss kill: the whole simulation drops to ~0.28x speed, the camera stays real-time
+    const dt = this.finisher && this.phase === 'playing' ? realDt * FINISHER_SCALE : realDt;
+
+    this.animTime += dt;
+    this.frameScroll = 0;
+
+    if (this.phase === 'playing') {
+      this.updatePlaying(dt);
+      this.updateFinisher(realDt);
+    } else if (this.phase === 'title') {
+      this.updateTitleIdle(dt);
+    }
+
+    this.updateDefenseLine(dt);
+    this.updateParticles(dt);
+    this.lightning.update(dt);
+    this.shocks.update(dt, this.frameScroll);
+    this.updateCamera(realDt);
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  private updateTitleIdle(dt: number): void {
+    this.updatePlayerSquadVisuals(dt);
+    for (const k of this.knights) {
+      if (k.z < -65) continue;
+      k.animPhase += dt * 3.0;
+      k.visual.rightArm.rotation.x = -0.65 + Math.sin(k.animPhase) * 0.35;
+      k.visual.torso.rotation.x = 0.08 + Math.sin(k.animPhase) * 0.05;
+    }
+    for (const b of this.barrels) {
+      b.visual.rewardSprite.position.y = 2.45 + Math.sin(this.animTime * 3.5) * 0.2;
+    }
+    for (const g of this.gates) {
+      this.positionMovingGate(g);
+      this.spinMysteryGate(g, dt);
+    }
+    for (const o of this.obstacles) this.animateObstacle(o);
+  }
+
+  private getAnchoredBoss(): KnightEntity | null {
+    for (const k of this.knights) {
+      if (k.isBoss && !k.dead && k.z >= BOSS_ANCHOR_Z) {
+        return k;
+      }
+    }
+    return null;
+  }
+
+  private updatePlaying(dt: number): void {
+    // Endless: swap biome / widen the bridge in the empty arena right after a boss falls
+    if (this.endlessEnvCheck) {
+      this.endlessEnvCheck = false;
+      this.advanceEndlessEnvironment();
+    }
+
+    const clampX = this.layout.clampX;
+
+    // Keyboard steering
+    const steerSpeed = this.layout.laneCount === 3 ? 13.5 : 10.5;
+    if (this.keys.has('arrowleft') || this.keys.has('a')) {
+      this.targetX = Math.max(-clampX, this.targetX - steerSpeed * dt);
+    }
+    if (this.keys.has('arrowright') || this.keys.has('d')) {
+      this.targetX = Math.min(clampX, this.targetX + steerSpeed * dt);
+    }
+    this.targetX = THREE.MathUtils.clamp(this.targetX, -clampX, clampX);
+    this.playerX = THREE.MathUtils.lerp(this.playerX, this.targetX, Math.min(1, dt * 15));
+
+    // An anchored Boss pauses bridge scrolling until it is defeated
+    const anchoredBoss = this.getAnchoredBoss();
+    const celebrating = this.victoryTimer >= 0;
+
+    // Endless smooth scroll speed ramp capped at 13.8 m/s
+    const activeScrollSpeed = this.isEndless
+      ? Math.min(13.8, this.stage.scrollSpeed + (this.endlessCurrentWave - 1) * 0.24)
+      : this.stage.scrollSpeed;
+    const scrollDz = anchoredBoss || celebrating ? 0 : activeScrollSpeed * dt;
+    this.squadAdvancing = scrollDz > 0;
+    this.frameScroll = scrollDz;
+
+    if (scrollDz > 0) {
+      this.distance += scrollDz;
+      this.env.bridgeTexture.offset.y += scrollDz * this.env.deckScrollFactor;
+      this.env.chasmTexture.offset.y += scrollDz * (this.env.chasmTexture.repeat.y / 280) * 0.55;
+
+      for (const chunk of this.env.propChunks) {
+        chunk.position.z += scrollDz;
+        if (chunk.position.z > 32) {
+          chunk.position.z -= this.env.propChunks.length * this.env.chunkLength;
+        }
+      }
+
+      if (this.finishLineGroup) {
+        this.finishLineGroup.position.z += scrollDz;
+      }
+    }
+
+    // Streaming & wave tracking
+    if (this.isEndless) {
+      const chunk = this.currentEndlessChunk();
+      if (chunk && chunk.wave > this.endlessCurrentWave) {
+        this.endlessCurrentWave = chunk.wave;
+        this.refHordeHp = Math.round(24 * Math.pow(1.115, chunk.wave - 1));
+        this.showBanner(`WAVE ${chunk.wave} — ${Math.round(this.distance)}m`);
+      }
+      this.streamEndlessChunks();
+    } else {
+      this.streamCampaignEntities();
+    }
+
+    // Cascade cumulative streak decay
+    if (this.cascadeStreakTimer > 0) {
+      this.cascadeStreakTimer -= dt;
+      if (this.cascadeStreakTimer <= 0) {
+        this.cascadeStreakTotal = 0;
+      }
+    }
+
+    // Banner countdown
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= dt;
+      if (this.bannerTimer <= 0) {
+        this.bannerText = null;
+      }
+    }
+
+    this.updateIdlePunisher(dt);
+
+    // Combat & world updates
+    this.updateSquadFiring(dt);
+    this.updateSuperWeapons(dt, scrollDz);
+    this.updateGates(dt, scrollDz);
+    this.updateBarrels(dt, scrollDz);
+    this.updateObstacles(dt, scrollDz);
+    this.updateKnights(dt, scrollDz);
+    this.updateHordes(dt, scrollDz);
+    this.updateHazards(dt, scrollDz);
+    this.updateKegs(dt, scrollDz);
+    this.updateTurrets(dt, scrollDz);
+    this.updateUltimates(dt, scrollDz);
+    this.updateTesla(dt);
+    this.updateMysteryEffects(dt, scrollDz);
+    this.updateCombo(dt);
+    this.updateProjectiles(dt);
+    this.updatePlayerSquadVisuals(dt);
+
+    // Periodic memory cleanup for retired entities (crucial for long stages & infinite Endless runs!)
+    this.cleanupTimer += dt;
+    if (this.cleanupTimer >= 0.45) {
+      this.cleanupTimer = 0;
+      this.retireExpiredEntities();
+    }
+
+    // Campaign: the Stage Boss is dead -> brief explosion beat, then Victory. No scrolling past leftovers.
+    if (this.victoryTimer >= 0) {
+      this.victoryTimer -= dt;
+      if (this.victoryTimer <= 0) {
+        this.handleVictory();
+      }
+      return;
+    }
+
+    // Defeat check
+    if (this.squadCount <= 0) {
+      this.handleDefeat();
+      return;
+    }
+
+    this.hudThrottle += dt;
+    if (this.hudThrottle >= 0.065) {
+      this.hudThrottle = 0;
+      this.emitHud();
+    }
+  }
+
+  /** Real punishment for standing still: camp in one spot and enemy artillery zeroes in on the squad. */
+  private updateIdlePunisher(dt: number): void {
+    if (Math.abs(this.playerX - this.idleAnchorX) > IDLE_RADIUS) {
+      this.idleAnchorX = this.playerX;
+      this.idleTimer = 0;
+      return;
+    }
+    // Grace period on the opening cascade and during the victory beat
+    if (this.distance < 45 || this.victoryTimer >= 0) return;
+
+    this.idleTimer += dt;
+    if (this.idleTimer >= IDLE_LIMIT) {
+      this.idleTimer = IDLE_LIMIT - IDLE_REPEAT;
+      this.spawnAimedMortar(this.playerX, 0.15, 1.0, 'ARTILLERY!', null, ARTILLERY_RADIUS);
+      this.popText('KEEP MOVING!', '#ffb347', this.playerX, 2.6, 0, 'idle');
+    }
+  }
+
+  private advanceEndlessEnvironment(): void {
+    const wave = this.endlessNextWave;
+    const biome = getEndlessBiome(wave);
+    const laneCount = getEndlessLaneCount(wave);
+    const widened = laneCount !== this.env.laneCount;
+    if (this.applyEnvironment(biome, laneCount)) {
+      // Clear lingering mortar markers that were aimed with the old layout
+      for (const hz of this.hazards) {
+        if (hz.state === 'queued') hz.state = 'done';
+      }
+      const label = this.env.theme.label.toUpperCase();
+      this.showBanner(widened ? `${label} FRONT — BRIDGE WIDENS TO 3 LANES!` : `ENTERING THE ${label} FRONT`);
+      this.spawnBurst(this.playerX, 1.6, -4, this.env.theme.glowA, 26, 9);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Player fire & super-weapons
+  // -------------------------------------------------------------------------
+
+  private updateSquadFiring(dt: number): void {
+    const titan = this.titanTime > 0;
+    const fever = this.feverTime > 0;
+    const baseRate = getFireRate(this.save) * this.fireRateBonus * (this.hasMinigun ? 1.4 : 1.0);
+    // TITAN SQUAD doubles damage; FEVER MODE adds another 25%
+    const baseDmg =
+      getBulletDamage(this.save) *
+      this.damageBonus *
+      (this.hasMinigun ? 1.2 : 1.0) *
+      (titan ? 2 : 1) *
+      (fever ? 1.25 : 1);
+
+    const effectiveVolleyPerSec = Math.min(30, Math.max(3.2, Math.sqrt(this.squadCount) * baseRate * 1.1));
+    const totalDps = this.squadCount * baseRate * baseDmg;
+    const damagePerProjectile = totalDps / effectiveVolleyPerSec;
+
+    this.fireAccumulator += effectiveVolleyPerSec * dt;
+    let shotsToFire = Math.floor(this.fireAccumulator);
+    if (shotsToFire > 4) shotsToFire = 4;
+    this.fireAccumulator -= shotsToFire;
+
+    const formationRadius = Math.min(1.65, 0.32 + Math.sqrt(this.squadCount) * 0.12);
+    const muzzleLimit = this.layout.bridgeWidth / 2 - 0.6;
+
+    for (let i = 0; i < shotsToFire; i++) {
+      const spreadX = (Math.random() - 0.5) * formationRadius * 1.5;
+      const startX = THREE.MathUtils.clamp(this.playerX + spreadX, -muzzleLimit, muzzleLimit);
+      const startZ = -0.6 - Math.random() * 0.45;
+      const bulletKind = this.hasMinigun || titan || fever ? 'gold' : 'bullet';
+
+      if (this.hasSpread) {
+        const splitDmg = damagePerProjectile * 0.42;
+        this.spawnProjectile(startX, 0.9, startZ, 0, -48, splitDmg, bulletKind, 0);
+        this.spawnProjectile(startX, 0.9, startZ, -6.2, -47, splitDmg, bulletKind, 0);
+        this.spawnProjectile(startX, 0.9, startZ, 6.2, -47, splitDmg, bulletKind, 0);
+      } else {
+        this.spawnProjectile(startX, 0.9, startZ, 0, -48, damagePerProjectile, bulletKind, 0);
+      }
+
+      if (i === 0) {
+        sound.playShot(this.hasMinigun || titan ? 'heavy' : 'normal');
+      }
+    }
+  }
+
+  private updateSuperWeapons(dt: number, scrollDz: number): void {
+    // Support DPS scales with the squad (~55-90% bonus encounter DPS) rather than flat numbers
+    const squadBaseDps = this.squadDps();
+    const clampX = this.layout.clampX;
+
+    // 1. Attack Helicopter Gunship
+    if (this.chopperTime > 0) {
+      this.chopperTime = Math.max(0, this.chopperTime - dt);
+      this.chopperVisual.root.visible = true;
+
+      const chopperLimit = clampX * 0.78;
+      const targetChopperX = THREE.MathUtils.clamp(this.playerX * 0.72, -chopperLimit, chopperLimit);
+      const prevX = this.chopperVisual.root.position.x;
+      const nextX = THREE.MathUtils.lerp(prevX, targetChopperX, Math.min(1, dt * 6));
+      this.chopperVisual.root.position.set(
+        nextX,
+        5.35 + Math.sin(this.animTime * 4.2) * 0.2,
+        -1.6 + Math.cos(this.animTime * 2.7) * 0.25
+      );
+      this.chopperVisual.root.rotation.z = THREE.MathUtils.clamp((prevX - nextX) * 2.4, -0.32, 0.32);
+      this.chopperVisual.root.rotation.x = -0.15;
+      this.chopperVisual.mainRotor.rotation.y += dt * 34;
+      this.chopperVisual.tailRotor.rotation.x += dt * 42;
+
+      // Twin rotary autocannons (~35% encounter DPS)
+      this.chopperFireTimer += dt;
+      if (this.chopperFireTimer >= 0.14) {
+        this.chopperFireTimer = 0;
+        const cx = this.chopperVisual.root.position.x;
+        const aim = this.findPriorityTarget(cx, 0.45);
+        const vx = aim ? THREE.MathUtils.clamp((aim.x - cx) * 2.2, -16, 16) : 0;
+        const cannonDmg = Math.max(8, squadBaseDps * 0.028);
+        this.spawnProjectile(cx - 0.65, 4.3, -2.2, vx, -56, cannonDmg, 'gold', 0);
+        this.spawnProjectile(cx + 0.65, 4.3, -2.2, vx, -56, cannonDmg, 'gold', 0);
+      }
+
+      // Homing Explosive Rockets every 1.1s (~35% encounter DPS + splash)
+      this.chopperRocketTimer += dt;
+      if (this.chopperRocketTimer >= 1.1) {
+        this.chopperRocketTimer = 0;
+        const cx = this.chopperVisual.root.position.x;
+        const aim = this.findPriorityTarget(cx, 0.45);
+        const vx = aim ? THREE.MathUtils.clamp((aim.x - cx) * 2.4, -18, 18) : 0;
+        const rocketDmg = Math.max(45, squadBaseDps * 0.38);
+        this.spawnProjectile(cx, 4.0, -2.4, vx, -44, rocketDmg, 'rocket', 2.4);
+        sound.playShot('heavy');
+      }
+
+      if (this.chopperTime <= 0) {
+        this.chopperVisual.root.visible = false;
+      }
+    }
+
+    // 2. Armored Tank Support (~55% encounter DPS + splash shells)
+    if (this.tankTime > 0) {
+      this.tankTime = Math.max(0, this.tankTime - dt);
+      this.tankVisual.root.visible = true;
+
+      const desiredTankX = THREE.MathUtils.clamp(
+        this.playerX + (this.playerX > 0 ? -1.75 : 1.75),
+        -(clampX - 0.15),
+        clampX - 0.15
+      );
+      const tankX = THREE.MathUtils.lerp(this.tankVisual.root.position.x, desiredTankX, Math.min(1, dt * 6));
+      this.tankVisual.root.position.set(tankX, Math.abs(Math.sin(this.animTime * 14)) * 0.04, 1.4);
+
+      this.tankFireTimer += dt;
+      if (this.tankFireTimer >= 1.15) {
+        this.tankFireTimer = 0;
+        const aim = this.findPriorityTarget(tankX, 0.45);
+        const vx = aim ? THREE.MathUtils.clamp((aim.x - tankX) * 1.9, -15, 15) : 0;
+        this.tankVisual.turret.rotation.y = -vx * 0.03;
+        const shellDmg = Math.max(58, squadBaseDps * 0.62);
+        this.spawnProjectile(tankX, 1.05, 0.1, vx, -46, shellDmg, 'shell', 2.9);
+        this.spawnBurst(tankX, 1.05, -0.3, 0xffcc44, 6, 4);
+        sound.playShot('heavy');
+      }
+
+      if (this.tankTime <= 0) {
+        this.tankVisual.root.visible = false;
+      }
+    }
+
+    // 3. Plasma Laser Beam: continuous piercing beam straight down the squad's lane
+    if (this.laserTime > 0) {
+      this.laserTime = Math.max(0, this.laserTime - dt);
+      const beam = this.laserVisual;
+      beam.root.visible = true;
+      beam.root.position.set(this.playerX, 0.95, -0.9);
+      const flicker = 1 + Math.sin(this.animTime * 46) * 0.14;
+      beam.root.scale.set(flicker, 1, LASER_REACH);
+      beam.muzzle.scale.set(1 / flicker, 1, 1 / LASER_REACH);
+      const glowMat = beam.glow.material as THREE.MeshBasicMaterial;
+      glowMat.opacity = 0.34 + Math.sin(this.animTime * 30) * 0.1;
+
+      this.laserTick -= dt;
+      if (this.laserTick <= 0) {
+        this.laserTick = 0.1;
+        this.applyLaserTick(Math.max(4, squadBaseDps * 0.85 * 0.1));
+        sound.playLaserPulse();
+      }
+
+      if (this.laserTime <= 0) {
+        beam.root.visible = false;
+      }
+    }
+
+    // 4. Carpet Bomber Jet
+    this.updateAirstrike(dt, scrollDz, squadBaseDps);
+
+    // 5. Railgun Snipers: permanent piercing rounds
+    if (this.hasSniper) {
+      this.sniperTimer += dt;
+      if (this.sniperTimer >= this.sniperInterval) {
+        this.sniperTimer = 0;
+        const aim = this.findPriorityTarget(this.playerX, 0.9);
+        let dirX = 0;
+        let dirZ = -1;
+        if (aim) {
+          const dx = aim.x - this.playerX;
+          const dz = Math.min(-4, aim.z + 0.8);
+          const len = Math.hypot(dx, dz);
+          dirX = dx / len;
+          dirZ = dz / len;
+        }
+        const railDmg = Math.max(26, squadBaseDps * 0.22);
+        this.spawnProjectile(this.playerX, 1.15, -0.8, dirX * 118, dirZ * 118, railDmg, 'rail', 0);
+        this.spawnBurst(this.playerX, 1.15, -1.0, 0xc28bff, 5, 4.5);
+        this.spawnBurst(this.playerX, 1.15, -1.0, 0xffd447, 3, 3.5);
+        sound.playShot('sniper');
+      }
+    }
+
+    // 6. Twin Combat Drones flanking the squad
+    if (this.droneTime > 0) {
+      this.droneTime = Math.max(0, this.droneTime - dt);
+      const droneLimit = this.layout.bridgeWidth / 2 - 0.5;
+      for (let i = 0; i < this.droneVisuals.length; i++) {
+        const drone = this.droneVisuals[i];
+        const side = i === 0 ? -1 : 1;
+        drone.root.visible = true;
+        const desiredX = THREE.MathUtils.clamp(this.playerX + side * 2.2, -droneLimit, droneLimit);
+        const dronePosX = THREE.MathUtils.lerp(drone.root.position.x, desiredX, Math.min(1, dt * 7));
+        drone.root.position.set(
+          dronePosX,
+          2.55 + Math.sin(this.animTime * 5.2 + i * 2.1) * 0.16,
+          -0.5 + Math.cos(this.animTime * 3.1 + i) * 0.14
+        );
+        for (const rotor of drone.rotors) rotor.rotation.y += dt * 48;
+
+        const aim = this.findPriorityTarget(dronePosX, 0.2);
+        let dirX = 0;
+        let dirZ = -1;
+        if (aim) {
+          const dx = aim.x - dronePosX;
+          const dz = Math.min(-3, aim.z + 1.2);
+          const len = Math.hypot(dx, dz);
+          dirX = dx / len;
+          dirZ = dz / len;
+        }
+        // Nose (-Z) swivels toward the current target
+        drone.root.rotation.y = THREE.MathUtils.lerp(
+          drone.root.rotation.y,
+          Math.atan2(-dirX, -dirZ),
+          Math.min(1, dt * 10)
+        );
+        drone.root.rotation.z = Math.sin(this.animTime * 4 + i) * 0.08;
+
+        this.droneFireTimers[i] += dt;
+        if (this.droneFireTimers[i] >= 0.15) {
+          this.droneFireTimers[i] = 0;
+          if (aim) {
+            const droneDmg = Math.max(5, squadBaseDps * 0.045);
+            this.spawnProjectile(dronePosX, 2.3, -0.9, dirX * 62, dirZ * 62, droneDmg, 'drone', 0);
+          }
+        }
+      }
+
+      if (this.droneTime <= 0) {
+        for (const d of this.droneVisuals) d.root.visible = false;
+      }
+    }
+  }
+
+  /** Damages everything standing in the beam. Pierces all targets and ignores Shieldbearer shields. */
+  private applyLaserTick(dmg: number): void {
+    const px = this.playerX;
+    const laneHalf = this.layout.laneCount === 3 ? 1.9 : 2.15;
+
+    for (const k of this.knights) {
+      if (k.dead || k.z > 1 || k.z < -LASER_REACH) continue;
+      if (Math.abs(k.x - px) <= 1.0 * k.scale + 0.7) {
+        this.damageKnight(k, dmg, px, k.z, 'pierce');
+        this.spawnBurst(px, 1.3, k.z + 0.9, 0x7ff2ff, 2, 4);
+      }
+    }
+    for (const b of this.barrels) {
+      if (b.broken || b.z > 1 || b.z < -LASER_REACH) continue;
+      if (Math.abs(b.x - px) <= laneHalf) {
+        this.damageBarrel(b, dmg, px);
+      }
+    }
+    for (const h of this.hordes) {
+      if (h.dead || h.z > 1.5 || h.z < -LASER_REACH) continue;
+      if (Math.abs(h.x - px) <= laneHalf) {
+        this.damageHorde(h, dmg * 1.25, px, h.z + 0.6);
+      }
+    }
+    for (const g of this.gates) {
+      if (g.triggered || !g.shootable || g.z > 0 || g.z < -LASER_REACH) continue;
+      if (Math.abs(g.x - px) <= g.width * 0.5) {
+        this.chargeGate(g, dmg, px);
+      }
+    }
+    for (const kg of this.kegs) {
+      if (kg.exploded || kg.z > 1 || kg.z < -LASER_REACH) continue;
+      if (Math.abs(kg.x - px) <= 1.2) this.damageKeg(kg, dmg, px);
+    }
+    for (const t of this.turrets) {
+      if (t.captured || t.gone || t.z > 1 || t.z < -LASER_REACH) continue;
+      if (Math.abs(t.x - px) <= 1.9) this.damageTurret(t, dmg, px);
+    }
+  }
+
+  /** Two strafing passes, 4 bombs each: a rolling carpet of 8 explosions across ALL lanes ahead. */
+  private updateAirstrike(dt: number, scrollDz: number, squadBaseDps: number): void {
+    if (!this.airstrikeActive && this.airstrikeQueued > 0) {
+      this.airstrikeQueued -= 1;
+      this.airstrikeActive = true;
+      this.airstrikeElapsed = 0;
+      this.airstrikeDropped = 0;
+      this.airstrikePass = -1;
+    }
+
+    if (this.airstrikeActive) {
+      this.airstrikeElapsed += dt;
+      const pass = this.airstrikeElapsed < AIRSTRIKE_PASS_GAP ? 0 : 1;
+      const local = (this.airstrikeElapsed - pass * AIRSTRIKE_PASS_GAP) / AIRSTRIKE_PASS_TIME;
+      const jet = this.jetVisual;
+
+      if (pass !== this.airstrikePass) {
+        this.airstrikePass = pass;
+        sound.playAirstrikeRoar();
+        this.shakeStrength = Math.max(this.shakeStrength, 0.16);
+      }
+
+      if (local <= 1) {
+        const dir = pass === 0 ? 1 : -1;
+        const sweep = this.layout.clampX * 0.6;
+        jet.root.visible = true;
+        jet.root.position.set(
+          THREE.MathUtils.lerp(-sweep * dir, sweep * dir, local),
+          9.4 - Math.sin(local * Math.PI) * 1.9,
+          THREE.MathUtils.lerp(20, -84, local)
+        );
+        jet.root.rotation.set(0.05, -dir * 0.06, -dir * 0.32 * Math.cos(local * Math.PI));
+        const flame = 0.8 + Math.sin(this.animTime * 60) * 0.25;
+        for (const g of jet.engineGlow) g.scale.set(1, flame, 1);
+      } else {
+        jet.root.visible = false;
+      }
+
+      // Release bombs in sequence under the jet
+      while (this.airstrikeDropped < AIRSTRIKE_BOMBS) {
+        const idx = this.airstrikeDropped;
+        const dropPass = Math.floor(idx / 4);
+        const slot = idx % 4;
+        const dropAt = dropPass * AIRSTRIKE_PASS_GAP + 0.5 + slot * 0.4;
+        if (this.airstrikeElapsed < dropAt) break;
+
+        const lanes = this.layout.laneXs;
+        const bomb = this.bombs[idx];
+        bomb.active = true;
+        bomb.t = 0;
+        bomb.sx = jet.root.position.x;
+        bomb.sy = jet.root.position.y - 0.5;
+        bomb.sz = jet.root.position.z;
+        bomb.tx = lanes[(idx + dropPass) % lanes.length];
+        bomb.tz = -(9 + slot * 9.5);
+        bomb.damage = Math.max(140, squadBaseDps * 1.5);
+        bomb.mesh.visible = true;
+        this.airstrikeDropped += 1;
+      }
+
+      if (this.airstrikeElapsed >= AIRSTRIKE_DURATION) {
+        this.airstrikeActive = false;
+        jet.root.visible = false;
+      }
+    }
+
+    // Falling bombs ride along with the scrolling bridge
+    for (const bomb of this.bombs) {
+      if (!bomb.active) continue;
+      bomb.t += dt / 0.45;
+      bomb.tz += scrollDz;
+      const p = Math.min(1, bomb.t);
+      bomb.mesh.position.set(
+        THREE.MathUtils.lerp(bomb.sx, bomb.tx, p),
+        THREE.MathUtils.lerp(bomb.sy, 0.4, p * p),
+        THREE.MathUtils.lerp(bomb.sz, bomb.tz, p)
+      );
+      bomb.mesh.rotation.set(Math.PI * 0.5 * (1 - p) + Math.PI, 0, this.animTime * 6);
+      if (p >= 1) {
+        bomb.active = false;
+        bomb.mesh.visible = false;
+        this.detonateCarpetBomb(bomb.tz, bomb.damage);
+      }
+    }
+  }
+
+  private detonateCarpetBomb(z: number, dmg: number): void {
+    const band = 4.8;
+    sound.playExplosion(true);
+    this.shakeStrength = Math.max(this.shakeStrength, 0.3);
+    for (const lx of this.layout.laneXs) {
+      this.spawnBurst(lx, 1.0, z, 0xff8822, 12, 10);
+      this.spawnBurst(lx, 1.3, z, 0xffee55, 7, 7.5);
+      this.spawnBurst(lx, 0.6, z, 0x2a2a2e, 5, 8);
+    }
+
+    for (const k of this.knights) {
+      if (!k.dead && Math.abs(k.z - z) <= band + k.scale) {
+        this.damageKnight(k, dmg, k.x, k.z, 'explosive');
+      }
+    }
+    for (const b of this.barrels) {
+      if (!b.broken && Math.abs(b.z - z) <= band) {
+        this.damageBarrel(b, dmg, b.x);
+      }
+    }
+    for (const h of this.hordes) {
+      if (!h.dead && Math.abs(h.z - z) <= band + 1) {
+        this.damageHorde(h, dmg * 1.3, h.x, h.z);
+      }
+    }
+    // Carpet bombs also flatten lane blockers
+    for (const o of this.obstacles) {
+      if (!o.hit && Math.abs(o.z - z) <= band) {
+        this.shatterObstacle(o);
+      }
+    }
+    for (const kg of this.kegs) {
+      if (!kg.exploded && Math.abs(kg.z - z) <= band) this.damageKeg(kg, dmg, kg.x);
+    }
+    for (const t of this.turrets) {
+      if (!t.captured && !t.gone && Math.abs(t.z - z) <= band) this.damageTurret(t, dmg, t.x);
+    }
+  }
+
+  private findPriorityTarget(fromX: number, xWeight: number): { x: number; z: number } | null {
+    let best: { x: number; z: number; score: number } | null = null;
+
+    for (const k of this.knights) {
+      if (k.dead || k.z < -58 || k.z > 2) continue;
+      const score = -k.z + Math.abs(k.x - fromX) * xWeight;
+      if (!best || score < best.score) best = { x: k.x, z: k.z, score };
+    }
+    for (const b of this.barrels) {
+      if (b.broken || b.z < -56 || b.z > 2) continue;
+      const score = -b.z + Math.abs(b.x - fromX) * (xWeight + 0.1);
+      if (!best || score < best.score) best = { x: b.x, z: b.z, score };
+    }
+    for (const h of this.hordes) {
+      if (h.dead || h.z < -55 || h.z > 2) continue;
+      const score = -h.z + Math.abs(h.x - fromX) * (xWeight + 0.1);
+      if (!best || score < best.score) best = { x: h.x, z: h.z, score };
+    }
+    return best ? { x: best.x, z: best.z } : null;
+  }
+
+  // -------------------------------------------------------------------------
+  // Gates
+  // -------------------------------------------------------------------------
+
+  private updateGates(dt: number, scrollDz: number): void {
+    for (const gate of this.gates) {
+      if (gate.triggered) continue;
+      gate.z += scrollDz;
+      gate.visual.root.position.z = gate.z;
+      this.positionMovingGate(gate);
+      this.spinMysteryGate(gate, dt);
+
+      const appear = this.stepAppear(gate, dt);
+      if (gate.flashTimer > 0) {
+        gate.flashTimer -= dt;
+        const s = 1 + gate.flashTimer * 0.5;
+        gate.visual.root.scale.set(s, s * appear, 1);
+      } else {
+        gate.visual.root.scale.set(1, appear, 1);
+      }
+
+      if (gate.z >= -1.0 && gate.z <= 1.2) {
+        const halfW = gate.width * 0.5 + 0.35;
+        if (Math.abs(this.playerX - gate.x) <= halfW) {
+          this.triggerGate(this.pickClosestSibling(gate));
+        }
+      } else if (gate.z > 4.5) {
+        gate.triggered = true;
+        gate.visual.root.visible = false;
+      }
+    }
+  }
+
+  /** On 3-lane rows the trigger zones touch, so always resolve to the card the squad is actually under. */
+  private pickClosestSibling(gate: GateEntity): GateEntity {
+    if (gate.compact) return gate;
+    let best = gate;
+    let bestDist = Math.abs(this.playerX - gate.x);
+    for (const other of this.gates) {
+      if (other === gate || other.triggered || other.compact) continue;
+      if (Math.abs(other.z - gate.z) >= 0.5) continue;
+      const d = Math.abs(this.playerX - other.x);
+      if (d < bestDist && d <= other.width * 0.5 + 0.35) {
+        best = other;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  /** Roulette reel on `?` gates: the card flicks through the possible prizes while it approaches. */
+  private spinMysteryGate(gate: GateEntity, dt: number): void {
+    if (gate.op !== 'mystery' || gate.triggered || gate.z < -72) return;
+    gate.mysteryTimer -= dt;
+    if (gate.mysteryTimer > 0) return;
+    gate.mysteryTimer = 0.13;
+    gate.mysteryFrame = (gate.mysteryFrame + 1) % 7;
+    gate.visual.refresh('mystery', gate.mysteryFrame);
+  }
+
+  private triggerGate(gate: GateEntity): void {
+    gate.triggered = true;
+    gate.visual.root.visible = false;
+
+    if (gate.op === 'mystery') {
+      this.rollMystery(gate);
+      for (const other of this.gates) {
+        if (!other.triggered && !other.compact && Math.abs(other.z - gate.z) < 0.5) {
+          other.triggered = true;
+          other.visual.root.visible = false;
+        }
+      }
+      return;
+    }
+
+    const positive = isGatePositive(gate.op, gate.value);
+    const label = formatGateLabel(gate.op, gate.value);
+
+    if (gate.op === 'add') {
+      this.squadCount = Math.max(0, this.squadCount + gate.value);
+    } else if (gate.op === 'mul') {
+      this.squadCount = Math.min(9999, Math.max(1, Math.round(this.squadCount * gate.value)));
+    } else if (gate.op === 'firerate') {
+      this.fireRateBonus += gate.value / 100;
+    } else if (gate.op === 'damage') {
+      this.damageBonus += gate.value / 100;
+    }
+
+    if (positive) {
+      if (gate.compact && gate.op === 'add') {
+        this.cascadeStreakTotal += gate.value;
+        this.cascadeStreakTimer = 0.75;
+        sound.playGatePositive(false);
+        this.spawnBurst(gate.x, 1.0, 0, 0x3ec8ff, 5, 5.5);
+        // Single cumulative climbing popup in dedicated slot so labels never overlap!
+        this.popText(`+${this.cascadeStreakTotal}`, '#4ee2ff', this.playerX, 2.1, 0, 'cascade');
+      } else {
+        const isBig = gate.op === 'mul' || gate.value >= 10 || gate.op !== 'add';
+        sound.playGatePositive(isBig);
+        this.spawnBurst(gate.x, 1.0, 0, 0x3ec8ff, 14, 6);
+        this.popText(label, '#4ee2ff', gate.x, 1.9, 0);
+      }
+    } else {
+      sound.playGateNegative();
+      this.shakeStrength = Math.max(this.shakeStrength, 0.14);
+      this.spawnBurst(gate.x, 1.0, 0, 0xff3b3b, 14, 6.5);
+      this.popText(label, '#ff5c5c', gate.x, 1.9, 0);
+    }
+
+    // Disable sibling choices on non-compact gate rows (pairs and 3-way rows)
+    if (!gate.compact) {
+      for (const other of this.gates) {
+        if (!other.triggered && !other.compact && Math.abs(other.z - gate.z) < 0.5) {
+          other.triggered = true;
+          other.visual.root.visible = false;
+        }
+      }
+    }
+  }
+
+  /** Shootable gates charge up to a hard cap (+5..+10). */
+  private chargeGate(g: GateEntity, dmg: number, hitX: number): void {
+    if (g.op === 'mystery' || g.value >= g.maxValue) return;
+    g.damageAccum += dmg;
+    g.flashTimer = 0.07;
+    if (g.damageAccum >= g.hitsPerStep) {
+      const steps = Math.floor(g.damageAccum / g.hitsPerStep);
+      g.damageAccum -= steps * g.hitsPerStep;
+      const wasNeg = g.value < 0;
+      g.value = Math.min(g.maxValue, g.value + steps);
+      const isMaxed = g.value >= g.maxValue;
+      g.visual.refresh(g.op, g.value, isMaxed);
+      if (isMaxed || (wasNeg && g.value >= 0)) {
+        sound.playGatePositive(true);
+        this.spawnBurst(g.x, 1.5, g.z, isMaxed ? 0xffd447 : 0x3ec8ff, 12, 6.5);
+      } else {
+        sound.playMetalHit();
+      }
+    }
+    this.spawnBurst(hitX, 1.1, g.z + 0.2, 0x7ae2ff, 2, 3.5);
+  }
+
+  // -------------------------------------------------------------------------
+  // Barrel caches & super-weapon pickups
+  // -------------------------------------------------------------------------
+
+  private updateBarrels(dt: number, scrollDz: number): void {
+    const crashHalf = this.layout.laneCount === 3 ? 1.9 : 2.15;
+
+    for (const b of this.barrels) {
+      if (b.collected) continue;
+      b.z += scrollDz;
+      b.rewardZ = b.z - 1.25;
+      b.visual.root.position.z = b.z;
+      b.visual.root.scale.setScalar(this.stepAppear(b, dt));
+
+      b.visual.rewardSprite.position.y = (b.broken ? 1.55 : 2.45) + Math.sin(this.animTime * 4.4 + b.x) * 0.2;
+
+      if (b.shakeTimer > 0) {
+        b.shakeTimer -= dt;
+        b.visual.barrelsGroup.position.x = (Math.random() - 0.5) * 0.16;
+      } else {
+        b.visual.barrelsGroup.position.x = 0;
+      }
+
+      if (b.flashTimer > 0) {
+        b.flashTimer -= dt;
+        for (const m of b.visual.barrelMaterials) {
+          m.emissive.setHex(0x885522);
+          m.emissiveIntensity = b.flashTimer * 6;
+        }
+      } else {
+        for (const m of b.visual.barrelMaterials) {
+          m.emissiveIntensity = 0;
+        }
+      }
+
+      if (!b.broken) {
+        // Crashing into unbroken barrels hurts your squad AND DESTROYS the cache reward!
+        if (b.z >= -1.0 && b.z <= 1.2 && Math.abs(this.playerX - b.x) < crashHalf) {
+          const loss = this.loseTroops(0.2, 6);
+          this.popText(`-${loss} · CACHE LOST!`, '#ff5c5c', b.x, 1.8, 0);
+          sound.playExplosion(false);
+          this.shakeStrength = Math.max(this.shakeStrength, 0.28);
+          this.breakBarrels(b, false);
+        } else if (b.z > 6) {
+          b.collected = true;
+          b.visual.root.visible = false;
+        }
+      } else if (!b.destroyedByCrash) {
+        // Shot open! Golden super-weapon pickup glides toward player as it approaches
+        const distX = Math.abs(this.playerX - b.x);
+        if (b.rewardZ > -9 && distX < 3.8) {
+          b.x = THREE.MathUtils.lerp(b.x, this.playerX, Math.min(1, dt * 6));
+          b.visual.root.position.x = b.x;
+        }
+        if (b.rewardZ >= -3.4 && b.rewardZ <= 2.4 && Math.abs(this.playerX - b.x) < 3.2) {
+          this.collectSuperWeapon(b);
+        } else if (b.rewardZ > 5.5) {
+          b.collected = true;
+          b.visual.root.visible = false;
+        }
+      }
+    }
+  }
+
+  private breakBarrels(b: BarrelEntity, earnedByShooting: boolean): void {
+    b.broken = true;
+    b.visual.barrelsGroup.visible = false;
+    b.visual.hpSprite.sprite.visible = false;
+    sound.playExplosion(earnedByShooting);
+    this.shakeStrength = Math.max(this.shakeStrength, earnedByShooting ? 0.3 : 0.25);
+    this.spawnBurst(b.x, 0.85, b.z, 0xff8c22, 24, 9);
+    this.spawnBurst(b.x, 1.1, b.z, 0xffe455, 14, 7.5);
+    this.spawnBurst(b.x, 0.7, b.z, 0x303236, 12, 7.5);
+
+    if (earnedByShooting) {
+      const gold = b.coinReward + this.comboGold(b.coinReward);
+      this.runCoins += gold;
+      this.popText(`+${gold}G`, '#ffd84d', b.x, 2.0, b.z);
+      this.addCombo(3);
+      this.addOverdrive(14);
+    } else {
+      // Cache destroyed by ramming — no free super-weapon!
+      b.destroyedByCrash = true;
+      b.collected = true;
+      b.visual.rewardSprite.visible = false;
+      b.visual.root.visible = false;
+    }
+  }
+
+  private collectSuperWeapon(b: BarrelEntity): void {
+    b.collected = true;
+    b.visual.root.visible = false;
+    sound.playPowerup();
+    this.spawnBurst(this.playerX, 1.6, 0, 0xffe44d, 22, 8);
+    const px = this.playerX;
+    const pop = (text: string) => this.popText(text, '#ffeb6b', px, 2.3, 0);
+
+    switch (b.reward) {
+      case 'helicopter':
+        this.chopperMaxTime = b.rewardDuration;
+        this.chopperTime = Math.min(b.rewardDuration + 3, this.chopperTime + b.rewardDuration);
+        this.chopperVisual.root.position.set(px * 0.7, 9.0, 2);
+        pop('CHOPPER DEPLOYED!');
+        this.showBanner('ATTACK HELICOPTER INBOUND!');
+        break;
+      case 'tank':
+        this.tankMaxTime = b.rewardDuration;
+        this.tankTime = Math.min(b.rewardDuration + 3, this.tankTime + b.rewardDuration);
+        this.tankVisual.root.position.set(px, 0, 1.4);
+        pop('ARMORED TANK!');
+        this.showBanner('ARMORED TANK DEPLOYED!');
+        break;
+      case 'minigun':
+        if (!this.hasMinigun) {
+          this.hasMinigun = true;
+          pop('MINIGUNS EQUIPPED!');
+          this.showBanner('HEAVY MINIGUNS UNLOCKED!');
+        } else {
+          this.damageBonus += 0.1;
+          this.runCoins += 50;
+          pop('DMG +10% · +50G');
+        }
+        break;
+      case 'spread':
+        if (!this.hasSpread) {
+          this.hasSpread = true;
+          pop('TRIPLE SHOT!');
+          this.showBanner('TRIPLE VOLLEY CANNONS!');
+        } else {
+          this.damageBonus += 0.12;
+          this.runCoins += 50;
+          pop('DMG +12% · +50G');
+        }
+        break;
+      case 'laser':
+        this.laserMaxTime = b.rewardDuration;
+        this.laserTime = Math.min(b.rewardDuration + 3, this.laserTime + b.rewardDuration);
+        this.laserTick = 0;
+        pop('PLASMA LASER!');
+        this.showBanner('PLASMA LASER — PIERCES EVERYTHING!');
+        break;
+      case 'airstrike':
+        this.airstrikeQueued += 1;
+        pop('AIRSTRIKE CALLED!');
+        this.showBanner('CARPET BOMBER INBOUND!');
+        break;
+      case 'sniper':
+        if (!this.hasSniper) {
+          this.hasSniper = true;
+          this.sniperTimer = this.sniperInterval;
+          pop('RAILGUN SNIPERS!');
+          this.showBanner('RAILGUNS ONLINE — SHIELDS USELESS!');
+        } else {
+          this.sniperInterval = Math.max(0.42, this.sniperInterval - 0.1);
+          this.runCoins += 50;
+          pop('RAILGUN RATE UP · +50G');
+        }
+        break;
+      case 'drone':
+        this.droneMaxTime = b.rewardDuration;
+        this.droneTime = Math.min(b.rewardDuration + 4, this.droneTime + b.rewardDuration);
+        this.droneVisuals.forEach((d, i) => {
+          if (!d.root.visible) d.root.position.set(px + (i === 0 ? -2.2 : 2.2), 7, 1.5);
+        });
+        pop('TWIN DRONES!');
+        this.showBanner('COMBAT DRONES DEPLOYED!');
+        break;
+      case 'tesla':
+        this.teslaMaxTime = b.rewardDuration;
+        this.teslaTime = Math.min(b.rewardDuration + 4, this.teslaTime + b.rewardDuration);
+        this.teslaTimer = 0;
+        sound.playZap(true);
+        this.shocks.ring(px, 0, 5, 0x7fe4ff, 0.5);
+        pop('TESLA CANNON!');
+        this.showBanner('TESLA CANNON — LIGHTNING CHAINS ACROSS EVERY LANE!');
+        break;
+    }
+    this.emitHud();
+  }
+
+  // -------------------------------------------------------------------------
+  // Lane blockers / pillars
+  // -------------------------------------------------------------------------
+
+  private animateObstacle(o: ObstacleEntity): void {
+    const pulse = 0.6 + Math.sin(this.animTime * 7 + o.x) * 0.4;
+    (o.visual.chevron.material as THREE.MeshBasicMaterial).opacity = 0.5 + pulse * 0.45;
+    // Chevrons flow toward the squad
+    o.visual.chevronTexture.offset.y = -(this.animTime * 1.3) % 1;
+    o.visual.beacon.scale.setScalar(0.8 + pulse * 0.6);
+  }
+
+  private updateObstacles(dt: number, scrollDz: number): void {
+    for (const o of this.obstacles) {
+      if (o.hit) continue;
+      o.z += scrollDz;
+      o.visual.root.position.z = o.z;
+      o.visual.root.scale.setScalar(this.stepAppear(o, dt));
+      if (o.z < -80) continue;
+      this.animateObstacle(o);
+
+      if (o.z >= -1.0 && o.z <= 1.2 && Math.abs(this.playerX - o.x) < o.width / 2 + 0.3) {
+        const loss = this.loseTroops(o.damagePercent, 5);
+        if (loss > 0) this.popText(`CRASH! -${loss}`, '#ff5c5c', this.playerX, 2.1, 0);
+        sound.playExplosion(false);
+        this.shakeStrength = Math.max(this.shakeStrength, 0.32);
+        this.shatterObstacle(o);
+      }
+    }
+  }
+
+  private shatterObstacle(o: ObstacleEntity): void {
+    o.hit = true;
+    o.visual.root.visible = false;
+    this.spawnBurst(o.x, 1.2, o.z, this.env.theme.glowA, 14, 8.5);
+    this.spawnBurst(o.x, 0.8, o.z, this.env.theme.pillar, 16, 7.5);
+    this.spawnBurst(o.x, 1.4, o.z, 0xffb300, 8, 6.5);
+  }
+
+  // -------------------------------------------------------------------------
+  // Enemies
+  // -------------------------------------------------------------------------
+
+  private announceArchetype(k: KnightEntity): void {
+    if (k.isBoss || k.archetype === 'knight') return;
+    if (this.announcedArchetypes.has(k.archetype)) return;
+    this.announcedArchetypes.add(k.archetype);
+    if (k.archetype === 'shieldbearer') {
+      this.showBanner('SHIELDBEARER — PIERCE OR BLAST IT!');
+    } else if (k.archetype === 'charger') {
+      this.showBanner('CHARGER — LEAVE THE RED LANE!');
+    } else if (k.archetype === 'sawblade') {
+      this.showBanner('SAWBLADE ROLLER — MELT IT OR DODGE IT!');
+    } else if (k.archetype === 'necromancer') {
+      this.showBanner('NECROMANCER — SNIPE IT BEFORE IT RAISES MORE!');
+    } else {
+      this.showBanner('BOMBARDIER — GUN IT DOWN!');
+    }
+  }
+
+  private updateKnights(dt: number, scrollDz: number): void {
+    const bossAnchored = this.getAnchoredBoss() !== null;
+
+    for (const k of this.knights) {
+      if (k.dead) continue;
+
+      const anchored = k.isBoss && k.z >= BOSS_ANCHOR_Z;
+      if (anchored) {
+        // ANCHORED BOSS SHOWDOWN: stays pinned in front of squad, never walks behind!
+        k.z = THREE.MathUtils.lerp(k.z, -11.4, Math.min(1, dt * 3));
+        this.updateBossPhases(k, dt);
+      } else if (k.archetype === 'charger') {
+        this.updateCharger(k, dt, scrollDz);
+      } else if (k.archetype === 'bombardier') {
+        this.updateBombardier(k, dt, scrollDz, bossAnchored);
+      } else if (k.archetype === 'necromancer') {
+        this.updateNecromancer(k, dt, scrollDz, bossAnchored);
+      } else if (k.archetype === 'sawblade') {
+        this.updateSawblade(k, dt, scrollDz);
+      } else {
+        k.z += scrollDz;
+        if (k.z > ACTIVATION_Z) k.z += k.speed * dt;
+      }
+      if (k.dead) continue;
+
+      k.visual.root.position.set(k.x, 0, k.z);
+      k.visual.root.scale.setScalar(this.stepAppear(k, dt));
+
+      if (k.z < -90) continue; // far up the bridge: nothing to animate yet
+
+      if (!k.announced && k.z > -46) {
+        k.announced = true;
+        this.announceArchetype(k);
+      }
+
+      // Walk / hover cycle
+      const rushing = k.archetype === 'charger' && k.chargeState === 'rush';
+      const saw = k.archetype === 'sawblade' && !k.isBoss;
+      const caster = (k.archetype === 'bombardier' || k.archetype === 'necromancer') && !k.isBoss;
+      k.animPhase += dt * (k.bossState === 'vulnerable' ? 1.8 : rushing ? 16 : 5.0);
+      if (saw) {
+        this.animateSawblade(k, dt);
+      } else if (caster) {
+        k.visual.body.position.y = 0.28 + Math.sin(k.animPhase * 0.6) * 0.14;
+        if (k.castFlash > 0) k.castFlash -= dt;
+        const castPeriod = k.archetype === 'necromancer' ? 4.4 : 1.9;
+        const charge = 1 - THREE.MathUtils.clamp(k.castTimer / castPeriod, 0, 1);
+        if (k.visual.castOrb) {
+          k.visual.castOrb.scale.setScalar(0.7 + charge * 0.9 + (k.castFlash > 0 ? 0.8 : 0));
+        }
+        k.visual.rightArm.rotation.x = THREE.MathUtils.lerp(
+          k.visual.rightArm.rotation.x,
+          k.castFlash > 0 ? -2.2 : -0.5 - charge * 0.6,
+          Math.min(1, dt * 10)
+        );
+      } else {
+        const stride = rushing ? 0.9 : 0.4;
+        k.visual.leftLeg.rotation.x = Math.sin(k.animPhase) * stride;
+        k.visual.rightLeg.rotation.x = -Math.sin(k.animPhase) * stride;
+        k.visual.leftArm.rotation.x = -Math.sin(k.animPhase) * 0.32;
+      }
+
+      // Boss shield visual
+      k.visual.shieldAura.visible = k.isBoss && (k.bossState === 'shielded' || k.z < BOSS_ANCHOR_Z);
+      if (k.visual.shieldAura.visible) {
+        k.visual.shieldAura.rotation.y += dt * 1.8;
+      }
+
+      if (k.archetype === 'charger' && !k.isBoss) {
+        this.animateCharger(k, dt);
+      } else if (!caster && !saw) {
+        this.updateSlamCycle(k, dt);
+      }
+
+      // Hit flash decay
+      if (k.flashTimer > 0) {
+        k.flashTimer -= dt;
+        for (const m of k.visual.flashMaterials) {
+          m.emissive.setHex(k.bossState === 'vulnerable' ? 0xffe066 : 0xff9966);
+          m.emissiveIntensity = Math.max(0, k.flashTimer * 7);
+        }
+      } else {
+        const vulnerable = k.bossState === 'vulnerable';
+        for (const m of k.visual.flashMaterials) {
+          m.emissive.setHex(vulnerable ? 0x664400 : k.visual.baseEmissive);
+          m.emissiveIntensity = vulnerable ? 0.35 : k.visual.baseEmissiveIntensity;
+        }
+      }
+
+      // Direct body collision if the squad walks straight into an enemy
+      const bodyRadius = (caster ? 1.2 : 1.65) * k.scale;
+      if (!k.isBoss && !rushing && !saw && k.z >= -1.8 && k.z <= 1.8 && Math.abs(this.playerX - k.x) <= bodyRadius) {
+        k.contactTimer -= dt;
+        if (k.contactTimer <= 0) {
+          k.contactTimer = 0.5;
+          const loss = this.loseTroops(0.16, 4);
+          if (loss > 0) {
+            this.shakeStrength = Math.max(this.shakeStrength, 0.22);
+            sound.playMaceSlam();
+            this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 12, 7);
+            this.popText(`-${loss}`, '#ff4d4d', this.playerX, 2.0, 0);
+          }
+        }
+      }
+
+      // Slipped past the squad: the stronger it still is, the harder it hits the rear ranks
+      // (a dodged sawblade just rolls off the back of the bridge)
+      if (!k.isBoss && !saw && k.z > BREACH_Z) {
+        const hpRatio = THREE.MathUtils.clamp(k.hp / k.maxHp, 0.25, 1);
+        this.breachDefenseLine(k.x, Math.max(4, Math.round(this.squadCount * (0.12 + 0.16 * hpRatio))));
+        k.dead = true;
+        k.visual.root.visible = false;
+      }
+    }
+  }
+
+  /** Telegraphed mace slam cycle for Knights, Shieldbearers and Bosses (0.60-0.68s windup). */
+  private updateSlamCycle(k: KnightEntity, dt: number): void {
+    const canAttack = k.z > -38 && k.z < 2.2 && (!k.isBoss || k.bossState === 'normal');
+
+    if (k.slamWindup > 0) {
+      k.slamWindup -= dt;
+      const p = 1 - Math.max(0, k.slamWindup) / k.slamWindupTotal;
+
+      // Show & grow red ground telegraph ring
+      k.visual.slamRing.visible = true;
+      k.visual.slamFill.visible = true;
+      k.visual.slamFill.scale.setScalar(0.2 + p * 0.8);
+
+      // Raise spiked mace high overhead
+      k.visual.rightArm.rotation.x = THREE.MathUtils.lerp(-0.45, -2.5, p);
+      k.visual.torso.rotation.x = THREE.MathUtils.lerp(0.15, -0.22, p);
+
+      if (k.slamWindup <= 0) {
+        // IMPACT!
+        k.visual.slamRing.visible = false;
+        k.visual.slamFill.visible = false;
+        k.slamRecovery = 0.32;
+        k.slamCycleTimer = k.isBoss ? 1.1 : 1.25;
+        this.executeKnightSlamImpact(k);
+      }
+    } else if (k.slamRecovery > 0) {
+      k.slamRecovery -= dt;
+      k.visual.rightArm.rotation.x = -0.2;
+      k.visual.torso.rotation.x = 0.4;
+    } else {
+      k.visual.slamRing.visible = false;
+      k.visual.slamFill.visible = false;
+      const idleArm = k.bossState === 'vulnerable' ? 0.2 : -0.65;
+      const idleTorso = k.bossState === 'vulnerable' ? 0.35 : 0.08;
+      k.visual.rightArm.rotation.x = THREE.MathUtils.lerp(k.visual.rightArm.rotation.x, idleArm, dt * 6);
+      k.visual.torso.rotation.x = THREE.MathUtils.lerp(k.visual.torso.rotation.x, idleTorso, dt * 6);
+
+      if (canAttack) {
+        k.slamCycleTimer -= dt;
+        if (k.slamCycleTimer <= 0) {
+          k.slamWindup = k.slamWindupTotal;
+        }
+      }
+    }
+  }
+
+  /** Charger: march in, plant, paint a red lane rush arrow, then sprint straight down the lane. */
+  private updateCharger(k: KnightEntity, dt: number, scrollDz: number): void {
+    const prevZ = k.z;
+
+    if (k.chargeState === 'approach') {
+      k.z += scrollDz;
+      if (k.z > ACTIVATION_Z) k.z += k.speed * dt;
+      if (k.z > -36) {
+        k.chargeState = 'telegraph';
+        k.chargeTimer = 0.9;
+        sound.playGateNegative();
+        this.popText('CHARGE!', '#ff6a3c', k.x, 3.4 * k.scale, k.z);
+      }
+    } else if (k.chargeState === 'telegraph') {
+      k.z += scrollDz;
+      k.chargeTimer -= dt;
+      if (k.chargeTimer <= 0) {
+        k.chargeState = 'rush';
+        sound.playMaceSlam();
+        this.spawnBurst(k.x, 0.4, k.z, 0xff7a1a, 12, 8);
+      }
+    } else {
+      k.z += scrollDz + 30 * dt;
+      if (Math.random() < 0.7) this.spawnBurst(k.x, 0.3, k.z - 1.2, 0xff8a2a, 2, 4);
+
+      if (prevZ < -0.6 && k.z >= -0.6) {
+        if (Math.abs(this.playerX - k.x) <= 1.75) {
+          // Trampled!
+          const loss = this.loseTroops(k.slamPercent, 6);
+          sound.playExplosion(true);
+          this.shakeStrength = Math.max(this.shakeStrength, 0.42);
+          this.spawnBurst(this.playerX, 1.0, 0, 0xff5a1a, 22, 9.5);
+          this.spawnBurst(this.playerX, 1.0, 0, 0xff3b3b, 14, 8);
+          if (loss > 0) this.popText(`TRAMPLED! -${loss}`, '#ff4d4d', this.playerX, 2.3, 0);
+          k.dead = true;
+          k.visual.root.visible = false;
+          return;
+        }
+      }
+      // A sidestepped charger that wasn't killed still triggers the defense-line breach check in updateKnights
+    }
+  }
+
+  private animateCharger(k: KnightEntity, dt: number): void {
+    const arrow = k.visual.rushArrow;
+    const showArrow = k.chargeState !== 'approach' && k.z < -1.5;
+    if (arrow) {
+      arrow.mesh.visible = showArrow;
+      if (showArrow) {
+        // Stretch the arrow from the charger all the way past the squad
+        const length = Math.max(2, -k.z + 3 - 1.2);
+        arrow.mesh.scale.set(1, length, 1);
+        arrow.texture.repeat.set(1, length / 3.2);
+        arrow.texture.offset.y = -(this.animTime * 3.4) % 1;
+        const flash = k.chargeState === 'telegraph' ? 0.55 + Math.abs(Math.sin(this.animTime * 16)) * 0.4 : 0.95;
+        (arrow.mesh.material as THREE.MeshBasicMaterial).opacity = flash;
+      }
+    }
+
+    let torsoLean = 0.1;
+    let armPose = -0.3;
+    if (k.chargeState === 'telegraph') {
+      // Pawing the ground, coiling up
+      torsoLean = 0.5 + Math.sin(this.animTime * 22) * 0.05;
+      armPose = 0.6;
+    } else if (k.chargeState === 'rush') {
+      torsoLean = 0.85;
+      armPose = -1.3;
+    }
+    k.visual.torso.rotation.x = THREE.MathUtils.lerp(k.visual.torso.rotation.x, torsoLean, Math.min(1, dt * 12));
+    k.visual.rightArm.rotation.x = THREE.MathUtils.lerp(k.visual.rightArm.rotation.x, armPose, Math.min(1, dt * 12));
+    if (k.chargeState !== 'approach') {
+      k.visual.leftArm.rotation.x = k.visual.rightArm.rotation.x;
+    }
+  }
+
+  /** Bombardier: floats in, holds its distance and lobs plasma mortars at the squad's lane. */
+  private updateBombardier(k: KnightEntity, dt: number, scrollDz: number, bossAnchored: boolean): void {
+    k.z += scrollDz;
+    if (k.z > ACTIVATION_Z) k.z += k.speed * (bossAnchored ? 2.4 : 1) * dt;
+
+    const holdZ = -27;
+    if (!bossAnchored && k.holdTimer > 0 && k.z > holdZ) {
+      k.z = holdZ;
+      k.holdTimer -= dt;
+    }
+
+    if (k.z > -42 && k.z < -5) {
+      k.castTimer -= dt;
+      if (k.castTimer <= 0) {
+        k.castTimer = 1.9;
+        k.castFlash = 0.28;
+        const limit = this.layout.clampX - 0.2;
+        const targetX = THREE.MathUtils.clamp(this.playerX, -limit, limit);
+        const from = { x: k.x + 0.9 * k.scale, y: 4.2 * k.scale, z: k.z };
+        this.spawnAimedMortar(targetX, k.slamPercent, 1.0, 'PLASMA!', from);
+        this.spawnBurst(from.x, from.y, from.z, 0xff4a3a, 8, 5);
+        sound.playShot('heavy');
+      }
+    }
+  }
+
+  private updateBossPhases(k: KnightEntity, dt: number): void {
+    k.bossPhaseTimer -= dt;
+    const sweepLimit = this.layout.clampX - 1.0;
+
+    if (k.bossState === 'normal') {
+      // Sweep between lanes toward player so player must actively dodge telegraphed slams
+      k.x = THREE.MathUtils.lerp(k.x, THREE.MathUtils.clamp(this.playerX, -sweepLimit, sweepLimit), dt * 1.6);
+      if (k.bossPhaseTimer <= 0) {
+        k.bossState = 'shielded';
+        k.bossPhaseTimer = 3.2;
+        k.bossMortarTimer = 0.45;
+        k.slamWindup = 0;
+        k.visual.slamRing.visible = false;
+        k.visual.slamFill.visible = false;
+        this.showBanner('BOSS SHIELDED — DODGE MORTARS!');
+      }
+    } else if (k.bossState === 'shielded') {
+      k.x = THREE.MathUtils.lerp(k.x, 0, dt * 2.2);
+      k.bossMortarTimer -= dt;
+      if (k.bossMortarTimer <= 0) {
+        k.bossMortarTimer = 1.05;
+        const limit = this.layout.clampX - 0.6;
+        const aimX = THREE.MathUtils.clamp(this.playerX, -limit, limit);
+        this.spawnAimedMortar(aimX, k.slamPercent * 0.9, 1.0, 'MORTAR!', null);
+        if (this.layout.laneCount === 3) {
+          // Wider bridge, wider barrage: a second shell cuts off one escape lane
+          const lanes = this.layout.laneXs.filter((lx) => Math.abs(lx - aimX) > 1.9);
+          const flankX = lanes[Math.floor(Math.random() * lanes.length)];
+          if (flankX !== undefined) {
+            this.spawnAimedMortar(flankX, k.slamPercent * 0.9, 1.0, 'MORTAR!', null);
+          }
+        }
+      }
+      if (k.bossPhaseTimer <= 0) {
+        k.bossState = 'vulnerable';
+        k.bossPhaseTimer = 3.4;
+        this.showBanner('BOSS EXPOSED — 1.5× DAMAGE!');
+      }
+    } else {
+      // Vulnerable recovery window!
+      if (k.bossPhaseTimer <= 0) {
+        k.bossState = 'normal';
+        k.bossPhaseTimer = 4.6;
+        k.slamCycleTimer = 0.45;
+      }
+    }
+  }
+
+  private executeKnightSlamImpact(k: KnightEntity): void {
+    const impactX = k.x;
+    const impactZ = k.z + 1.55 * k.scale;
+
+    sound.playMaceSlam();
+    this.shakeStrength = Math.max(this.shakeStrength, k.isBoss ? 0.34 : 0.2);
+
+    // Stone rock chunks + bright golden sparks right off the mace impact!
+    this.spawnBurst(impactX, 0.25, impactZ, 0x3b352e, 14, 7.5);
+    this.spawnBurst(impactX, 0.35, impactZ, 0xffd242, 14, 8.5);
+
+    // For anchored bosses, a sweeping shockwave lane slam travels down to player Z!
+    if (k.isBoss) {
+      // Boss shockwave hits the boss's X lane band if player didn't dodge out of the lane
+      const bossWaveHalfW = this.layout.laneCount === 3 ? 2.3 : 2.05;
+      if (Math.abs(this.playerX - impactX) <= bossWaveHalfW) {
+        const loss = this.loseTroops(k.slamPercent, 5);
+        if (loss > 0) {
+          this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 16, 8);
+          this.popText(`SLAM! -${loss}`, '#ff4d4d', this.playerX, 2.2, 0);
+        }
+      }
+      // Visual shockwave dust down the lane
+      for (let dz = 2; dz <= 10; dz += 2.6) {
+        this.spawnBurst(impactX, 0.25, impactZ + dz, 0xff7722, 4, 5.5);
+      }
+      return;
+    }
+
+    // Giant Knight / Shieldbearer slam: 22-30% squad loss if the squad is inside the telegraphed circle!
+    const dist = Math.hypot(this.playerX - impactX, 0 - impactZ);
+    if (dist <= k.slamRadius + 0.85) {
+      const loss = this.loseTroops(k.slamPercent, 4);
+      if (loss > 0) {
+        this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 16, 8);
+        this.popText(`SLAM! -${loss}`, '#ff4d4d', this.playerX, 2.1, 0);
+      }
+    } else if (dist <= k.slamRadius + 3.2) {
+      // Clean dodge of a slam that was aimed at the squad keeps the killstreak rolling
+      this.addCombo(2);
+    }
+  }
+
+  private updateHazards(dt: number, scrollDz: number): void {
+    for (const hz of this.hazards) {
+      if (hz.state === 'done') continue;
+
+      if (hz.state === 'queued') {
+        if (this.distance >= hz.triggerDistance) {
+          hz.state = 'falling';
+          hz.timer = hz.duration;
+          hz.z = -1.2;
+          hz.visual = buildMortarHazardModel(false);
+          hz.visual.root.position.set(hz.x, 0, hz.z);
+          this.stageRoot.add(hz.visual.root);
+        }
+        continue;
+      }
+
+      // Falling shell toward the locked target zone
+      hz.timer -= dt;
+      hz.z += scrollDz * 0.08;
+      if (hz.visual) {
+        hz.visual.root.position.set(hz.x, 0, hz.z);
+        const p = 1 - Math.max(0, hz.timer) / hz.duration;
+        hz.visual.fill.scale.setScalar((0.15 + p * 0.85) * (hz.radius / MORTAR_RADIUS));
+        if (hz.fromX !== null) {
+          // Plasma shot arcs from the bombardier's staff to the target ring
+          hz.visual.orb.position.set(
+            (hz.fromX - hz.x) * (1 - p),
+            Math.max(0.4, hz.fromY * (1 - p) + Math.sin(p * Math.PI) * 5.5),
+            (hz.fromZ - hz.z) * (1 - p)
+          );
+        } else {
+          hz.visual.orb.position.y = Math.max(0.4, (1 - p) * 16);
+        }
+      }
+
+      if (hz.timer <= 0) {
+        hz.state = 'done';
+        if (hz.visual) hz.visual.root.visible = false;
+        sound.playExplosion(false);
+        this.shakeStrength = Math.max(this.shakeStrength, 0.2);
+        this.spawnBurst(hz.x, 0.5, hz.z, hz.plasma ? 0xff2a4a : 0xff6622, 18, 8.5);
+        this.spawnBurst(hz.x, 0.8, hz.z, hz.plasma ? 0xffa0b0 : 0xffee55, 10, 6.5);
+
+        if (Math.hypot(this.playerX - hz.x, 0 - hz.z) <= hz.radius) {
+          const loss = this.loseTroops(hz.damagePercent, 4);
+          if (loss > 0) this.popText(`${hz.label} -${loss}`, '#ff5c5c', this.playerX, 2.1, 0);
+        } else if (Math.hypot(this.playerX - hz.x, 0 - hz.z) <= hz.radius + 2.6) {
+          this.addCombo(1);
+        }
+      }
+    }
+  }
+
+  private layoutHordeInstances(h: HordeEntity): void {
+    const vis = Math.max(0, Math.min(Math.ceil(h.count), h.offsets.length));
+    // Raiders only break into their run once the horde has activated and is closing on the squad
+    const marching = this.phase === 'playing' && h.z > ACTIVATION_Z;
+    const d = this.dummy;
+    d.scale.setScalar(1);
+
+    for (let i = 0; i < vis; i++) {
+      const o = h.offsets[i];
+      let swing = 0;
+      let bob = 0;
+      if (marching) {
+        const w = this.animTime * 9.5 + o.phase;
+        swing = Math.sin(w) * 0.72;
+        bob = Math.abs(Math.cos(w)) * 0.05;
+      }
+      const y = SOLDIER_HIP_Y + bob;
+
+      // Upper body leans into the charge (+Z) and rolls with each step so the raised axes sway
+      d.position.set(o.ox, y, o.oz);
+      d.rotation.set(marching ? 0.15 : 0, swing * 0.12, swing * 0.06);
+      d.updateMatrix();
+      h.bodyInst.setMatrixAt(i, d.matrix);
+
+      d.position.set(o.ox - SOLDIER_LEG_X, y, o.oz);
+      d.rotation.set(swing, 0, 0);
+      d.updateMatrix();
+      h.legInst.setMatrixAt(i * 2, d.matrix);
+
+      d.position.set(o.ox + SOLDIER_LEG_X, y, o.oz);
+      d.rotation.set(-swing, 0, 0);
+      d.updateMatrix();
+      h.legInst.setMatrixAt(i * 2 + 1, d.matrix);
+    }
+    d.rotation.set(0, 0, 0);
+
+    // Fallen raiders simply drop out of the draw range (contact shadows are static per slot)
+    h.bodyInst.count = vis;
+    h.legInst.count = vis * 2;
+    h.shadowInst.count = vis;
+    h.bodyInst.instanceMatrix.needsUpdate = true;
+    h.legInst.instanceMatrix.needsUpdate = true;
+  }
+
+  private updateHordes(dt: number, scrollDz: number): void {
+    const contactHalf = this.layout.laneCount === 3 ? 1.9 : 2.3;
+
+    for (const h of this.hordes) {
+      if (h.dead) continue;
+      h.z += scrollDz;
+      if (h.z > ACTIVATION_Z) h.z += h.speed * dt;
+      h.root.position.set(h.x, 0, h.z);
+      h.root.scale.setScalar(this.stepAppear(h, dt));
+
+      // Skip per-soldier animation while the horde is still far up the bridge
+      if (h.z > -85) this.layoutHordeInstances(h);
+
+      if (h.z >= -1.8 && h.z <= 1.8 && Math.abs(this.playerX - h.x) <= contactHalf) {
+        h.contactTimer -= dt;
+        if (h.contactTimer <= 0 && this.victoryTimer < 0) {
+          h.contactTimer = 0.13;
+          const clash = Math.min(3, h.count, this.squadCount);
+          if (clash > 0) this.breakCombo();
+          this.squadCount = Math.max(0, this.squadCount - clash);
+          h.count = Math.max(0, h.count - clash);
+          h.hpBar.update(h.count);
+          this.spawnBurst((this.playerX + h.x) * 0.5, 0.8, 0, 0xff4444, 7, 6);
+          if (h.count <= 0) {
+            this.killHorde(h);
+          }
+        }
+      }
+
+      // The survivors pour through the defense line and maul the rear of the squad
+      if (!h.dead && h.z > BREACH_Z) {
+        this.breachDefenseLine(h.x, Math.max(3, Math.ceil(h.count * 0.55)));
+        h.dead = true;
+        h.root.visible = false;
+      }
+    }
+  }
+
+  /**
+   * An enemy crossed the defense line behind the squad. Costs troops (capped at the squad size, never
+   * during the victory beat), flashes the line crimson and retires the enemy via the caller.
+   */
+  private breachDefenseLine(x: number, rawLoss: number): void {
+    if (this.victoryTimer >= 0 || this.squadCount <= 0) return;
+    const loss = Math.min(this.squadCount, rawLoss);
+    this.squadCount = Math.max(0, this.squadCount - loss);
+    this.breachFlash = 1;
+    this.breakCombo();
+
+    sound.playGateNegative();
+    sound.playMaceSlam();
+    this.shakeStrength = Math.max(this.shakeStrength, 0.38);
+
+    // Red sparks rip along the line around the breach point
+    const half = this.layout.bridgeWidth / 2 - 0.5;
+    for (let i = -2; i <= 2; i++) {
+      const bx = THREE.MathUtils.clamp(x + i * 0.75, -half, half);
+      this.spawnBurst(bx, 0.35, DEFENSE_LINE_Z, i === 0 ? 0xffb3a8 : 0xff2338, i === 0 ? 10 : 7, 7.5);
+    }
+    this.popText(`BREACH! -${Math.round(loss)}`, '#ff2f45', x, 1.7, DEFENSE_LINE_Z - 0.6);
+  }
+
+  /** Calm cyan pulse that snaps to a thick crimson flare whenever the line is breached. */
+  private updateDefenseLine(dt: number): void {
+    this.breachFlash = Math.max(0, this.breachFlash - dt * 1.8);
+    const f = Math.min(1, this.breachFlash * 1.5);
+    const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 3.2);
+    const line = this.defenseLine;
+
+    this.tmpColor.copy(LINE_CYAN).lerp(LINE_CRIMSON, f);
+    line.coreMat.color.copy(this.tmpColor);
+    line.glowMat.color.copy(this.tmpColor);
+    line.capMat.color.copy(this.tmpColor);
+    line.coreMat.opacity = Math.min(1, 0.55 + 0.2 * pulse + 0.4 * f);
+    line.glowMat.opacity = Math.min(1, 0.2 + 0.1 * pulse + 0.7 * f);
+    line.core.scale.z = 1 + f * 2.2;
+    line.glow.scale.z = 1 + f * 1.4;
+  }
+
+  private killHorde(h: HordeEntity): void {
+    h.dead = true;
+    h.root.visible = false;
+    this.kills += h.maxCount;
+    const gold = h.coinReward + this.comboGold(h.coinReward);
+    this.runCoins += gold;
+    sound.playExplosion(false);
+    this.spawnBurst(h.x, 0.9, h.z, 0xff4030, 16, 7.5);
+    if (gold > 0) this.popText(`+${gold}G`, '#ffd84d', h.x, 2.0, h.z);
+  }
+
+  // -------------------------------------------------------------------------
+  // Projectiles & damage
+  // -------------------------------------------------------------------------
+
+  private spawnProjectile(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vz: number,
+    damage: number,
+    kind: Projectile['kind'],
+    aoeRadius: number
+  ): void {
+    for (let i = 0; i < MAX_PROJECTILES; i++) {
+      const p = this.projectiles[i];
+      if (!p.active) {
+        p.active = true;
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.vx = vx;
+        p.vz = vz;
+        p.damage = damage;
+        p.kind = kind;
+        p.life = 1.45;
+        p.aoeRadius = aoeRadius;
+        p.pierced.length = 0;
+        return;
+      }
+    }
+  }
+
+  private updateProjectiles(dt: number): void {
+    const boundX = this.layout.bridgeWidth / 2 + 1.4;
+
+    for (let i = 0; i < MAX_PROJECTILES; i++) {
+      const p = this.projectiles[i];
+      if (!p.active) {
+        this.dummy.position.set(0, -50, 0);
+        this.dummy.scale.setScalar(0.001);
+        this.dummy.updateMatrix();
+        this.projMesh.setMatrixAt(i, this.dummy.matrix);
+        continue;
+      }
+
+      const prevZ = p.z;
+      p.x += p.vx * dt;
+      p.z += p.vz * dt;
+      if (p.kind === 'rocket' && p.y > 1.1) {
+        p.y = Math.max(1.0, p.y - dt * 5.2);
+      } else if ((p.kind === 'drone' || p.kind === 'plasma') && p.y > 1.0) {
+        p.y = Math.max(1.0, p.y - dt * (p.kind === 'plasma' ? 6 : 3.2));
+      }
+      p.life -= dt;
+
+      if (p.life <= 0 || p.z < -74 || Math.abs(p.x) > boundX || this.resolveProjectileHits(p, prevZ)) {
+        p.active = false;
+        this.dummy.position.set(0, -50, 0);
+        this.dummy.scale.setScalar(0.001);
+        this.dummy.updateMatrix();
+        this.projMesh.setMatrixAt(i, this.dummy.matrix);
+        continue;
+      }
+
+      this.dummy.position.set(p.x, p.y, p.z);
+      this.dummy.rotation.set(0, Math.atan2(p.vx, p.vz), 0);
+      if (p.kind === 'rocket' || p.kind === 'shell') {
+        this.dummy.scale.set(2.0, 2.0, 1.7);
+        this.tmpColor.setHex(p.kind === 'rocket' ? 0xff7722 : 0xffee55);
+      } else if (p.kind === 'rail') {
+        // Long violet-gold railgun streak
+        this.dummy.scale.set(1.3, 1.3, 4.6);
+        this.tmpColor.setHex(Math.floor(this.animTime * 40) % 2 === 0 ? 0xb46bff : 0xffd447);
+      } else if (p.kind === 'plasma') {
+        // Mech plasma cannon: fat cyan-white bolts
+        this.dummy.scale.set(2.3, 2.3, 2.6);
+        this.tmpColor.setHex(Math.floor(this.animTime * 30) % 2 === 0 ? 0x6ff2ff : 0xe8feff);
+      } else if (p.kind === 'gold') {
+        const big = this.titanTime > 0 ? 1.7 : this.feverTime > 0 ? 1.25 : 1;
+        this.dummy.scale.set(1.25 * big, 1.25 * big, 1.45 * big);
+        this.tmpColor.setHex(0xffd94d);
+      } else if (p.kind === 'drone') {
+        this.dummy.scale.set(0.95, 0.95, 1.2);
+        this.tmpColor.setHex(0xffe88a);
+      } else {
+        this.dummy.scale.set(1.0, 1.0, 1.25);
+        this.tmpColor.setHex(0x63e8ff);
+      }
+      this.dummy.updateMatrix();
+      this.projMesh.setMatrixAt(i, this.dummy.matrix);
+      this.projMesh.setColorAt(i, this.tmpColor);
+    }
+
+    this.projMesh.instanceMatrix.needsUpdate = true;
+    if (this.projMesh.instanceColor) this.projMesh.instanceColor.needsUpdate = true;
+  }
+
+  /** Returns true when the projectile is spent. Railgun rounds keep flying until they pierce 3 targets. */
+  private resolveProjectileHits(p: Projectile, prevZ: number): boolean {
+    const piercing = p.kind === 'rail';
+    const explosive = p.aoeRadius > 0;
+    const source: DamageSource =
+      piercing || p.kind === 'plasma' ? 'pierce' : explosive ? 'explosive' : 'bullet';
+    const laneHalf = this.layout.laneCount === 3 ? 1.9 : 2.1;
+    // Swept test so fast rounds never tunnel through a target between frames
+    const crosses = (tz: number, r: number) => p.z <= tz + r && prevZ >= tz - r;
+
+    // 0. Lane blockers soak up standard fire (railgun rounds pass straight through)
+    if (!piercing) {
+      for (const o of this.obstacles) {
+        if (o.hit || !crosses(o.z, 0.8) || Math.abs(p.x - o.x) > o.width / 2) continue;
+        this.spawnBurst(p.x, 1.1, o.z + 0.8, 0xffb300, 2, 3.5);
+        if (explosive) this.applyAoeExplosion(p.x, o.z + 0.8, p.damage * 0.55, p.aoeRadius);
+        return true;
+      }
+    }
+
+    // 0b. Nuke kegs & hostile Tesla turrets
+    for (const kg of this.kegs) {
+      if (kg.exploded || kg.fuse >= 0) continue;
+      if (!crosses(kg.z, 0.8) || Math.abs(p.x - kg.x) > 1.15) continue;
+      if (piercing) {
+        if (p.pierced.includes(kg)) continue;
+        p.pierced.push(kg);
+        this.damageKeg(kg, p.damage, p.x);
+        if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
+        continue;
+      }
+      this.damageKeg(kg, p.damage, p.x);
+      return true;
+    }
+    for (const t of this.turrets) {
+      if (t.captured || t.gone) continue;
+      // Generous hit box: fire from the outer lane clips it, hugging the curb hits with every round
+      if (!crosses(t.z, 0.7) || Math.abs(p.x - t.x) > (this.layout.laneCount === 3 ? 1.95 : 1.8)) continue;
+      if (piercing) {
+        if (p.pierced.includes(t)) continue;
+        p.pierced.push(t);
+        this.damageTurret(t, p.damage, p.x);
+        if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
+        continue;
+      }
+      this.damageTurret(t, p.damage, p.x);
+      if (explosive) this.applyAoeExplosion(p.x, p.z, p.damage * 0.55, p.aoeRadius);
+      return true;
+    }
+
+    // 1. Knights, Shieldbearers, Chargers, Bombardiers & Bosses
+    for (const k of this.knights) {
+      if (k.dead) continue;
+      const radius =
+        (k.archetype === 'bombardier' || k.archetype === 'necromancer' ? 1.15 : 1.45) * k.scale;
+      if (!crosses(k.z, radius) || Math.abs(p.x - k.x) > radius + 0.35) continue;
+      if (piercing) {
+        if (p.pierced.includes(k)) continue;
+        p.pierced.push(k);
+        this.damageKnight(k, p.damage * RAIL_KNIGHT_BONUS, p.x, k.z, 'pierce');
+        this.spawnBurst(p.x, 1.5, k.z + 0.6, 0xc28bff, 5, 6);
+        if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
+        continue;
+      }
+      this.damageKnight(k, p.damage, p.x, p.z, source);
+      if (explosive) this.applyAoeExplosion(p.x, p.z, p.damage * 0.55, p.aoeRadius);
+      return true;
+    }
+
+    // 2. Barrel Barricades
+    for (const b of this.barrels) {
+      if (b.broken) continue;
+      if (!crosses(b.z, 1.0) || Math.abs(p.x - b.x) > laneHalf) continue;
+      if (piercing) {
+        if (p.pierced.includes(b)) continue;
+        p.pierced.push(b);
+        this.damageBarrel(b, p.damage, p.x);
+        if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
+        continue;
+      }
+      this.damageBarrel(b, p.damage, p.x);
+      if (explosive) this.applyAoeExplosion(p.x, p.z, p.damage * 0.55, p.aoeRadius);
+      return true;
+    }
+
+    // 3. Red Infantry Hordes
+    for (const h of this.hordes) {
+      if (h.dead) continue;
+      if (!crosses(h.z, 1.7) || Math.abs(p.x - h.x) > laneHalf) continue;
+      if (piercing) {
+        if (p.pierced.includes(h)) continue;
+        p.pierced.push(h);
+        this.damageHorde(h, p.damage, p.x, h.z);
+        if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
+        continue;
+      }
+      this.damageHorde(h, p.damage, p.x, p.z);
+      if (explosive) this.applyAoeExplosion(p.x, p.z, p.damage * 0.65, p.aoeRadius);
+      return true;
+    }
+
+    // 4. Capped Shootable Math Gates (railgun rounds fly straight through)
+    if (!piercing) {
+      for (const g of this.gates) {
+        if (g.triggered || !g.shootable) continue;
+        if (!crosses(g.z, 0.6) || Math.abs(p.x - g.x) > g.width * 0.5) continue;
+        this.chargeGate(g, p.damage, p.x);
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private damageKnight(k: KnightEntity, rawDmg: number, hitX: number, hitZ: number, source: DamageSource): void {
+    if (k.dead) return;
+    let dmg = rawDmg;
+    if (k.isBoss) {
+      if (k.z < BOSS_ANCHOR_Z) dmg *= BOSS_ENTRY_DAMAGE_SCALE;
+      else if (k.bossState === 'shielded') dmg *= 0.45;
+      else if (k.bossState === 'vulnerable') dmg *= 1.5;
+    }
+    // Shieldbearer: the tower shield halves standard bullets; piercing & explosive damage bypass it
+    const blocked = k.archetype === 'shieldbearer' && !k.isBoss && source === 'bullet';
+    if (blocked) dmg *= 0.5;
+
+    const dealt = Math.min(dmg, Math.max(0, k.hp));
+    k.hp -= dmg;
+    k.flashTimer = 0.08;
+    k.visual.hpBar.update(k.hp);
+    sound.playMetalHit();
+    const bossShielded = k.isBoss && (k.bossState === 'shielded' || k.z < BOSS_ANCHOR_Z);
+    const sparkColor = blocked ? 0xdfe6f5 : bossShielded ? 0xffaa33 : 0xffcc44;
+    this.spawnBurst(hitX, blocked ? 1.9 : 1.4, hitZ + (blocked ? 1.2 * k.scale : 0.4), sparkColor, 2, 4.5);
+
+    // Damage feeds the OVERDRIVE meter: chipping a giant counts, and hammering an anchored boss
+    // is worth most of a full charge over the whole fight
+    if (!k.isBoss) this.addOverdrive((dealt / k.maxHp) * 6);
+    else if (k.z >= BOSS_ANCHOR_Z) this.addOverdrive((dmg / k.maxHp) * 70);
+
+    if (k.hp <= 0) {
+      k.dead = true;
+      const gold = k.coinReward + this.comboGold(k.coinReward);
+      this.kills += k.isBoss ? 25 : 5;
+      this.runCoins += gold;
+      const bodyColor = (k.visual.flashMaterials[0]?.color.getHex() ?? 0xd91e18) as number;
+      this.spawnBurst(k.x, 1.8, k.z, bodyColor, 26, 9.5);
+      this.spawnBurst(k.x, 2.1, k.z, 0xffd242, 20, 8.5);
+
+      if (!k.isBoss) {
+        k.visual.root.visible = false;
+        sound.playExplosion(true);
+        this.shakeStrength = Math.max(this.shakeStrength, 0.25);
+        this.popText(`+${gold}G`, '#ffd84d', k.x, 3.0, k.z);
+        this.addCombo(5);
+        this.addOverdrive(k.archetype === 'sawblade' ? 12 : 8);
+        if (k.archetype === 'sawblade') this.shocks.ring(k.x, k.z, 5, 0xffb040, 0.5);
+        return;
+      }
+
+      // BOSS DOWN: cinematic slow-mo finisher. The model stays on screen while chained explosions
+      // rip across it, then the stage snaps into Victory (campaign) or the next biome (Endless).
+      this.addCombo(10);
+      this.startFinisher(k);
+      this.spawnBurst(k.x, 3.0, k.z, 0xff8822, 30, 12);
+      this.spawnBurst(k.x, 2.4, k.z, 0xffffff, 16, 10);
+
+      if (this.isEndless) {
+        const bonusTroops = 6;
+        this.squadCount += bonusTroops;
+        this.popText(`BOSS SLAIN! +${bonusTroops} · +${gold}G`, '#ffd84d', k.x, 3.0, k.z);
+        this.showBanner(`WAVE ${this.endlessCurrentWave} BOSS DEFEATED!`);
+      } else {
+        this.popText(`BOSS SLAIN! +${gold}G`, '#ffd84d', k.x, 3.0, k.z);
+        this.showBanner(`${k.bossTitle.toUpperCase()} DEFEATED!`);
+        // A wiped squad cannot claim the win, even if its last volley lands
+        if (this.squadCount > 0) this.victoryTimer = FINISHER_REAL * FINISHER_SCALE + 0.32;
+        for (const hz of this.hazards) {
+          if (hz.state !== 'done') {
+            hz.state = 'done';
+            if (hz.visual) hz.visual.root.visible = false;
+          }
+        }
+      }
+    }
+  }
+
+  private damageBarrel(b: BarrelEntity, dmg: number, hitX: number): void {
+    if (b.broken) return;
+    b.hp -= dmg;
+    b.flashTimer = 0.08;
+    b.shakeTimer = 0.09;
+    b.visual.hpSprite.update(b.hp);
+    sound.playMetalHit();
+    this.spawnBurst(hitX, 0.85, b.z + 0.35, 0xffaa33, 2, 4.5);
+
+    if (b.hp <= 0) {
+      this.breakBarrels(b, true);
+    }
+  }
+
+  private damageHorde(h: HordeEntity, dmg: number, hitX: number, hitZ: number): void {
+    if (h.dead) return;
+    const before = h.count;
+    let remaining = dmg;
+    while (remaining > 0 && h.count > 0) {
+      if (remaining >= h.currentFrontHp) {
+        remaining -= h.currentFrontHp;
+        h.count -= 1;
+        h.currentFrontHp = h.hpPerEnemy;
+      } else {
+        h.currentFrontHp -= remaining;
+        remaining = 0;
+      }
+    }
+    h.hpBar.update(h.count);
+    this.spawnBurst(hitX, 0.85, hitZ, 0xff5242, 2, 4.2);
+    const felled = before - h.count;
+    if (felled > 0) {
+      this.addCombo(felled);
+      this.addOverdrive(felled * 0.45);
+    }
+    if (h.count <= 0) {
+      this.killHorde(h);
+    }
+  }
+
+  private applyAoeExplosion(x: number, z: number, dmg: number, radius: number): void {
+    sound.playExplosion(false);
+    this.shakeStrength = Math.max(this.shakeStrength, 0.16);
+    this.spawnBurst(x, 1.1, z, 0xff8822, 14, 8.5);
+    this.spawnBurst(x, 1.2, z, 0xffee55, 8, 6.5);
+
+    for (const k of this.knights) {
+      if (!k.dead && Math.hypot(k.x - x, k.z - z) <= radius + 1.1) {
+        this.damageKnight(k, dmg, k.x, k.z, 'explosive');
+      }
+    }
+    for (const b of this.barrels) {
+      if (!b.broken && Math.hypot(b.x - x, b.z - z) <= radius + 1.1) {
+        this.damageBarrel(b, dmg, b.x);
+      }
+    }
+    for (const h of this.hordes) {
+      if (!h.dead && Math.hypot(h.x - x, h.z - z) <= radius + 1.3) {
+        this.damageHorde(h, dmg * 1.3, h.x, h.z);
+      }
+    }
+    for (const kg of this.kegs) {
+      if (!kg.exploded && Math.hypot(kg.x - x, kg.z - z) <= radius + 1.1) {
+        this.damageKeg(kg, dmg, kg.x);
+      }
+    }
+    for (const t of this.turrets) {
+      if (!t.captured && !t.gone && Math.hypot(t.x - x, t.z - z) <= radius + 1.3) {
+        this.damageTurret(t, dmg, t.x);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // CRAZY EXPANSION — shared helpers
+  // -------------------------------------------------------------------------
+
+  /** Squad damage per second before support weapons; every toy scales off this. */
+  private squadDps(): number {
+    return Math.max(12, this.squadCount) * getFireRate(this.save) * getBulletDamage(this.save) * this.damageBonus;
+  }
+
+  private announceOnce(key: string, banner: string): void {
+    if (this.announcedArchetypes.has(key)) return;
+    this.announcedArchetypes.add(key);
+    this.showBanner(banner);
+  }
+
+  // -------------------------------------------------------------------------
+  // Killstreak combo & FEVER MODE
+  // -------------------------------------------------------------------------
+
+  private comboTierFor(combo: number): number {
+    let tier = 0;
+    while (tier < COMBO_TIERS.length && combo >= COMBO_TIERS[tier]) tier++;
+    return tier;
+  }
+
+  private addCombo(n: number): void {
+    this.combo += n;
+    this.comboTimer = COMBO_WINDOW;
+    if (this.feverTime > 0) {
+      // Every kill during FEVER keeps the fire burning a little longer
+      this.feverTime = Math.min(FEVER_DURATION, this.feverTime + n * 0.08);
+      return;
+    }
+    const tier = this.comboTierFor(this.combo);
+    if (tier <= this.comboTier) return;
+    this.comboTier = tier;
+    if (tier >= 3) {
+      this.feverTime = FEVER_DURATION;
+      sound.playComboUp(true);
+      this.onFx('flash-gold');
+      this.shocks.ring(this.playerX, 0, 6.5, 0xffd447, 0.6);
+      this.spawnBurst(this.playerX, 1.6, 0, 0xffd447, 22, 9);
+      this.popText('FEVER MODE!', '#ffd447', this.playerX, 3.2, 0, 'combo');
+      this.showBanner('FEVER MODE! ×4 GOLD · +25% DAMAGE');
+    } else {
+      sound.playComboUp(false);
+      this.popText(`COMBO ×${COMBO_MULT[tier]}!`, '#ffd447', this.playerX, 3.2, 0, 'combo');
+    }
+  }
+
+  /** Any troop loss (slams, mortars, crashes, breaches, melee) ends the streak on the spot. */
+  private breakCombo(): void {
+    if (this.combo >= COMBO_TIERS[0]) {
+      this.popText('COMBO LOST', '#ff8a7a', this.playerX, 3.4, 0.8, 'combo');
+    }
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.comboTier = 0;
+    this.feverTime = 0;
+  }
+
+  private comboGold(base: number): number {
+    return Math.round(base * COMBO_GOLD_BONUS[this.comboTier]);
+  }
+
+  private updateCombo(dt: number): void {
+    // The OVERDRIVE meter also trickles up on its own, so even a battered squad gets its big moment
+    this.addOverdrive(dt * 1.6);
+
+    if (this.feverTime > 0) {
+      this.feverTime -= dt;
+      if (this.feverTime <= 0) {
+        // Fever burns out back down to a x3 streak
+        this.feverTime = 0;
+        this.combo = COMBO_TIERS[1];
+        this.comboTier = 2;
+        this.comboTimer = COMBO_WINDOW;
+      }
+      return;
+    }
+    if (this.combo <= 0) return;
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      return;
+    }
+    this.combo = Math.max(0, this.combo - dt * 12);
+    this.comboTier = Math.min(2, this.comboTierFor(this.combo));
+  }
+
+  // -------------------------------------------------------------------------
+  // OVERDRIVE meter & ultimates
+  // -------------------------------------------------------------------------
+
+  private ultimateBusy(): boolean {
+    return this.mechState !== 'idle' || this.ionState !== 'idle';
+  }
+
+  private addOverdrive(amount: number, raw = false): void {
+    if (this.overdrive >= 100 || this.ultimateBusy() || this.victoryTimer >= 0) return;
+    const gain = raw ? amount : amount * this.overdriveRate * COMBO_CHARGE_BONUS[this.comboTier];
+    this.overdrive = Math.min(100, this.overdrive + gain);
+    if (this.overdrive >= 100 && !this.overdriveAnnounced) {
+      this.overdriveAnnounced = true;
+      sound.playUltReady();
+      this.showBanner(
+        this.ultNext === 'mech' ? 'OVERDRIVE READY — TAP FOR TITANFALL!' : 'OVERDRIVE READY — TAP FOR ION CANNON!'
+      );
+    }
+  }
+
+  /** Fires the charged ultimate (alternates Titanfall mech <-> orbital ion cannon). */
+  triggerUltimate(): boolean {
+    if (
+      this.phase !== 'playing' ||
+      this.overdrive < 100 ||
+      this.victoryTimer >= 0 ||
+      this.squadCount <= 0 ||
+      this.ultimateBusy()
+    ) {
+      return false;
+    }
+    sound.unlock();
+    this.overdrive = 0;
+    this.overdriveAnnounced = false;
+    // Each ultimate in a run takes a little longer to recharge
+    this.overdriveRate = Math.max(0.5, this.overdriveRate * 0.84);
+    if (this.ultNext === 'mech') {
+      this.ultNext = 'ion';
+      this.startMechDrop();
+    } else {
+      this.ultNext = 'mech';
+      this.startIonStrike();
+    }
+    this.emitHud();
+    return true;
+  }
+
+  private updateUltimates(dt: number, scrollDz: number): void {
+    this.updateMech(dt, scrollDz);
+    this.updateIon(dt);
+  }
+
+  // --- TITANFALL WAR MECH ---
+
+  private startMechDrop(): void {
+    const limit = this.layout.bridgeWidth / 2 - 1.3;
+    this.mechSide = this.playerX > 0 ? -1 : 1;
+    this.mechX = THREE.MathUtils.clamp(this.playerX + this.mechSide * 2.6, -limit, limit);
+    this.mechZ = MECH_LAND_Z;
+    this.mechState = 'falling';
+    this.mechTimer = 0;
+    this.mechCannonTimer = 0;
+    const m = this.mech;
+    m.root.visible = true;
+    m.root.position.set(this.mechX, 46, this.mechZ);
+    m.root.rotation.set(0, 0, 0);
+    m.torso.rotation.set(0, 0, 0);
+    m.leftLeg.rotation.x = -0.35;
+    m.rightLeg.rotation.x = 0.25;
+    for (const t of m.thrusters) t.visible = true;
+    sound.playOrbitalDrop();
+    this.showBanner('TITANFALL — STAND BY FOR IMPACT!');
+    // Landing-zone marker closes in under the falling mech
+    this.shocks.ring(this.mechX, this.mechZ, 4.4, 0x6ff2ff, MECH_FALL_TIME);
+  }
+
+  /** The mech slams into the deck: bridge-wide shockwave, knockback, flipped turrets, swatted mortars. */
+  private mechImpact(): void {
+    const m = this.mech;
+    this.mechState = 'active';
+    this.mechTime = MECH_DURATION;
+    this.mechCannonTimer = 0.35;
+    this.mechRocketTimer = 0.55;
+    this.mechStepPhase = 0;
+    this.mechStepCount = 0;
+    m.root.position.y = 0;
+    m.leftLeg.rotation.x = 0;
+    m.rightLeg.rotation.x = 0;
+    for (const t of m.thrusters) t.visible = false;
+
+    const x = this.mechX;
+    const z = this.mechZ;
+    sound.playMechSlam();
+    this.shakeStrength = Math.max(this.shakeStrength, 0.95);
+    this.onFx('flash-white');
+    this.shocks.ring(x, z, 16, 0xffd27a, 0.8);
+    this.shocks.ring(x, z, 9.5, 0x6ff2ff, 0.5);
+    this.shocks.dome(x, z, 5.5, 0xffb050, 0.5);
+    this.spawnBurst(x, 0.6, z, 0xffd27a, 26, 13);
+    this.spawnBurst(x, 0.4, z, 0x8a8478, 22, 10);
+    this.spawnBurst(x, 1.0, z, 0xffffff, 14, 9);
+    for (const lx of this.layout.laneXs) this.spawnBurst(lx, 0.3, z - 3.5, 0x8a8478, 6, 7);
+
+    const dmg = Math.max(500, this.squadDps() * 5);
+    const farZ = z - 24;
+    for (const k of this.knights) {
+      if (k.dead || k.z < farZ || k.z > 4) continue;
+      this.damageKnight(k, dmg, k.x, k.z, 'explosive');
+      // Survivors are hurled back up the bridge
+      if (!k.dead && !k.isBoss && k.chargeState !== 'rush') k.z -= 7;
+    }
+    for (const h of this.hordes) {
+      if (h.dead || h.z < farZ || h.z > 4) continue;
+      this.damageHorde(h, dmg * 1.3, h.x, h.z);
+      if (!h.dead) h.z -= 7;
+    }
+    for (const b of this.barrels) {
+      if (!b.broken && b.z >= farZ && b.z <= 2) this.damageBarrel(b, dmg, b.x);
+    }
+    for (const o of this.obstacles) {
+      if (!o.hit && o.z >= farZ && o.z <= 2) this.shatterObstacle(o);
+    }
+    for (const kg of this.kegs) {
+      if (!kg.exploded && kg.z >= farZ && kg.z <= 2) this.lightKeg(kg, 0.1 + Math.abs(kg.z - z) * 0.02);
+    }
+    for (const t of this.turrets) {
+      if (!t.captured && !t.gone && t.z >= farZ && t.z <= 4) this.captureTurret(t);
+    }
+    // Incoming shells are swatted out of the air by the blast
+    for (const hz of this.hazards) {
+      if (hz.state === 'falling') {
+        hz.state = 'done';
+        if (hz.visual) hz.visual.root.visible = false;
+      }
+    }
+
+    this.popText('TITANFALL!', '#ffd447', x, 4.8, z);
+    this.showBanner('TITAN MECH ONLINE — ROCKETS + PLASMA CANNON!');
+  }
+
+  private updateMech(dt: number, _scrollDz: number): void {
+    if (this.mechState === 'idle') return;
+    const m = this.mech;
+
+    if (this.mechState === 'falling') {
+      this.mechTimer += dt;
+      const p = Math.min(1, this.mechTimer / MECH_FALL_TIME);
+      m.root.position.set(this.mechX, 46 * (1 - p * p), this.mechZ);
+      const flame = 1.8 + Math.sin(this.animTime * 70) * 0.5;
+      for (const t of m.thrusters) t.scale.set(1.2, flame, 1.2);
+      this.spawnBurst(this.mechX, m.root.position.y + 1.5, this.mechZ + 0.9, 0xffb040, 2, 4);
+      // Re-entry streak: a crackling drop beam marks the landing zone before the mech is in frame
+      this.mechCannonTimer -= dt;
+      if (this.mechCannonTimer <= 0) {
+        this.mechCannonTimer = 0.07;
+        this.lightning.strike(this.mechX, 34, this.mechZ - 2, this.mechX, 0.3, this.mechZ, 0xffc23a, 0.12, 1.8);
+      }
+      if (p >= 1) this.mechImpact();
+      return;
+    }
+
+    if (this.mechState === 'leaving') {
+      this.mechTimer += dt;
+      const p = Math.min(1, this.mechTimer / 0.75);
+      m.root.position.y = p * p * 44;
+      const flame = 2 + Math.sin(this.animTime * 70) * 0.5;
+      for (const t of m.thrusters) t.scale.set(1.2, flame, 1.2);
+      this.spawnBurst(this.mechX, Math.max(0.3, m.root.position.y - 0.5), this.mechZ + 0.9, 0xffb040, 2, 5);
+      if (p >= 1) {
+        this.mechState = 'idle';
+        m.root.visible = false;
+        for (const t of m.thrusters) t.visible = false;
+      }
+      return;
+    }
+
+    // --- Active: marches alongside the squad, plasma cannon + shoulder rockets ---
+    this.mechTime -= dt;
+    const limit = this.layout.bridgeWidth / 2 - 1.3;
+    let desiredX = this.playerX + this.mechSide * 2.6;
+    if (Math.abs(desiredX) > limit + 0.7) {
+      // No room on this flank: stride across to the other side of the squad
+      this.mechSide = -this.mechSide;
+      desiredX = this.playerX + this.mechSide * 2.6;
+    }
+    desiredX = THREE.MathUtils.clamp(desiredX, -limit, limit);
+    this.mechX = THREE.MathUtils.lerp(this.mechX, desiredX, Math.min(1, dt * 4.5));
+    this.mechZ = THREE.MathUtils.lerp(this.mechZ, MECH_WALK_Z, Math.min(1, dt * 1.6));
+
+    const moving = this.squadAdvancing || Math.abs(desiredX - this.mechX) > 0.25;
+    if (moving) this.mechStepPhase += dt * 7.5;
+    const swing = moving ? Math.sin(this.mechStepPhase) * 0.55 : 0;
+    const legEase = Math.min(1, dt * 14);
+    m.leftLeg.rotation.x = THREE.MathUtils.lerp(m.leftLeg.rotation.x, swing, legEase);
+    m.rightLeg.rotation.x = THREE.MathUtils.lerp(m.rightLeg.rotation.x, -swing, legEase);
+    const bob = moving ? Math.abs(Math.cos(this.mechStepPhase)) * 0.14 : Math.sin(this.animTime * 2.2) * 0.03;
+    m.root.position.set(this.mechX, bob, this.mechZ);
+    m.shieldArm.rotation.x = -swing * 0.4;
+
+    // Every footfall thumps the deck
+    const stepIndex = Math.floor(this.mechStepPhase / Math.PI);
+    if (stepIndex !== this.mechStepCount) {
+      this.mechStepCount = stepIndex;
+      sound.playMechStomp();
+      this.shakeStrength = Math.max(this.shakeStrength, 0.07);
+      this.spawnBurst(this.mechX + (stepIndex % 2 === 0 ? -0.62 : 0.62), 0.15, this.mechZ, 0x8a8478, 3, 3.5);
+    }
+
+    const dps = this.squadDps();
+    const muzzleX = this.mechX + m.cannonOffset.x;
+    const muzzleZ = this.mechZ + m.cannonOffset.z;
+    const aim = this.findPriorityTarget(this.mechX, 0.3);
+    let dirX = 0;
+    let dirZ = -1;
+    if (aim) {
+      const dx = aim.x - muzzleX;
+      const dz = Math.min(-3, aim.z + 1.9);
+      const len = Math.hypot(dx, dz);
+      dirX = dx / len;
+      dirZ = dz / len;
+    }
+    m.torso.rotation.y = THREE.MathUtils.lerp(
+      m.torso.rotation.y,
+      THREE.MathUtils.clamp(Math.atan2(-dirX, -dirZ), -0.6, 0.6),
+      Math.min(1, dt * 8)
+    );
+    m.cannonArm.rotation.x = THREE.MathUtils.lerp(m.cannonArm.rotation.x, 0, Math.min(1, dt * 12));
+    m.reactorMat.color.setHex(Math.sin(this.animTime * 18) > 0 ? 0x6ff2ff : 0xc8fbff);
+
+    this.mechCannonTimer -= dt;
+    if (this.mechCannonTimer <= 0 && aim) {
+      this.mechCannonTimer = 0.17;
+      this.spawnProjectile(
+        muzzleX,
+        m.cannonOffset.y,
+        muzzleZ,
+        dirX * 72,
+        dirZ * 72,
+        Math.max(10, dps * 0.085),
+        'plasma',
+        0
+      );
+      m.cannonArm.rotation.x = 0.18;
+      this.spawnBurst(muzzleX, m.cannonOffset.y, muzzleZ - 0.3, 0x9ff6ff, 1, 4);
+      sound.playLaserPulse();
+    }
+
+    this.mechRocketTimer -= dt;
+    if (this.mechRocketTimer <= 0 && aim) {
+      this.mechRocketTimer = 0.95;
+      const rocketDmg = Math.max(60, dps * 0.5);
+      for (const off of m.podOffsets) {
+        const px = this.mechX + off.x;
+        const vx = THREE.MathUtils.clamp((aim.x - px) * 2.2, -18, 18);
+        this.spawnProjectile(px, off.y, this.mechZ + off.z, vx, -44, rocketDmg, 'rocket', 2.6);
+        this.spawnBurst(px, off.y, this.mechZ + off.z, 0xffb040, 4, 5);
+      }
+      sound.playShot('heavy');
+    }
+
+    if (this.mechTime <= 0) {
+      this.mechState = 'leaving';
+      this.mechTimer = 0;
+      for (const t of m.thrusters) t.visible = true;
+      sound.playAirstrikeRoar();
+      this.popText('MECH EXTRACTING', '#9fe8ff', this.mechX, 4.8, this.mechZ);
+    }
+  }
+
+  // --- ORBITAL ION CANNON ---
+
+  private startIonStrike(): void {
+    this.ionState = 'charge';
+    this.ionTimer = 0;
+    this.ionZ = ION_NEAR_Z;
+    this.ionHit.clear();
+    this.ionDamage = Math.max(450, this.squadDps() * 4.2);
+    const v = this.ion;
+    v.root.visible = true;
+    v.root.position.set(0, 0, ION_NEAR_Z);
+    v.scorch.visible = false;
+    sound.playIonCannon(ION_PASS_OUT + ION_PASS_BACK);
+    this.showBanner('ORBITAL ION CANNON — FIRING!');
+    this.shocks.ring(0, ION_NEAR_Z, 5.5, 0x6ff2ff, ION_CHARGE);
+  }
+
+  private updateIon(dt: number): void {
+    if (this.ionState === 'idle') return;
+    const v = this.ion;
+    this.ionTimer += dt;
+    const flick = 1 + Math.sin(this.animTime * 62) * 0.13;
+
+    if (this.ionState === 'charge') {
+      // Thin targeting beam swells into the full column
+      const p = Math.min(1, this.ionTimer / ION_CHARGE);
+      const w = 0.1 + p * 0.3;
+      v.pillar.scale.set(w, 1, w);
+      v.halo.scale.set(w, 1, w);
+      v.core.scale.set(0.4 + p * 0.6, 1, 0.4 + p * 0.6);
+      v.flare.scale.set(0.3 + p * 0.5, 0.25 + p * 0.2, 0.3 + p * 0.5);
+      v.root.position.set(0, 0, ION_NEAR_Z);
+      if (p >= 1) {
+        this.ionState = 'out';
+        this.ionTimer = 0;
+        this.onFx('flash-cyan');
+        sound.playExplosion(true);
+        this.shakeStrength = Math.max(this.shakeStrength, 0.6);
+      }
+      return;
+    }
+
+    const out = this.ionState === 'out';
+    const p = Math.min(1, this.ionTimer / (out ? ION_PASS_OUT : ION_PASS_BACK));
+    const e = p * p * (3 - 2 * p);
+    const prevZ = this.ionZ;
+    this.ionZ = out
+      ? THREE.MathUtils.lerp(ION_NEAR_Z, ION_FAR_Z, e)
+      : THREE.MathUtils.lerp(ION_FAR_Z, ION_NEAR_Z, e);
+    // The column weaves across the lanes while a scorch line burns the full width of the deck
+    const beamX = Math.sin(this.animTime * 4.4) * this.layout.clampX * 0.75;
+    v.root.position.set(beamX, 0, this.ionZ);
+    v.scorch.visible = true;
+    v.scorch.position.x = -beamX;
+    v.scorch.scale.x = this.layout.bridgeWidth;
+    v.pillar.scale.set(flick, 1, flick);
+    v.halo.scale.set(flick * 1.05, 1, flick * 1.05);
+    v.core.scale.set(flick, 1, flick);
+    v.flare.scale.set(1.25 * flick, 0.6, 1.25 * flick);
+    v.scorchMat.opacity = 0.55 + Math.sin(this.animTime * 40) * 0.2;
+    this.shakeStrength = Math.max(this.shakeStrength, 0.3);
+
+    const half = this.layout.bridgeWidth / 2 - 0.6;
+    this.spawnBurst((Math.random() * 2 - 1) * half, 0.3, this.ionZ, 0x6ff2ff, 3, 7);
+    this.spawnBurst((Math.random() * 2 - 1) * half, 0.3, this.ionZ, 0xff8a2a, 3, 6);
+    this.spawnBurst(beamX, 0.6, this.ionZ, 0xffffff, 2, 9);
+    if (Math.random() < 0.2) this.shocks.ring(beamX, this.ionZ, 4.5, 0x6ff2ff, 0.4);
+
+    this.ionSweep(Math.min(prevZ, this.ionZ) - 2.4, Math.max(prevZ, this.ionZ) + 2.4);
+
+    if (p >= 1) {
+      if (out) {
+        this.ionState = 'back';
+        this.ionTimer = 0;
+        this.ionHit.clear();
+      } else {
+        this.ionState = 'idle';
+        v.root.visible = false;
+        this.shocks.ring(0, ION_NEAR_Z, 7, 0x6ff2ff, 0.5);
+      }
+    }
+  }
+
+  /** Everything the ion curtain passes over is hit once per pass, in every lane. */
+  private ionSweep(zMin: number, zMax: number): void {
+    const dmg = this.ionDamage;
+    const hit = this.ionHit;
+    for (const k of this.knights) {
+      if (k.dead || hit.has(k) || k.z < zMin - k.scale || k.z > zMax + k.scale) continue;
+      hit.add(k);
+      this.spawnBurst(k.x, 2.0, k.z, 0x9ff6ff, 8, 8);
+      this.damageKnight(k, dmg, k.x, k.z, 'pierce');
+    }
+    for (const h of this.hordes) {
+      if (h.dead || hit.has(h) || h.z < zMin - 1.5 || h.z > zMax + 1.5) continue;
+      hit.add(h);
+      this.damageHorde(h, dmg * 1.4, h.x, h.z);
+    }
+    for (const b of this.barrels) {
+      if (b.broken || hit.has(b) || b.z < zMin || b.z > zMax) continue;
+      hit.add(b);
+      this.damageBarrel(b, dmg * 0.6, b.x);
+    }
+    for (const kg of this.kegs) {
+      if (kg.exploded || kg.fuse >= 0 || kg.z < zMin || kg.z > zMax) continue;
+      this.lightKeg(kg, 0.02);
+    }
+    for (const t of this.turrets) {
+      if (t.captured || t.gone || t.z < zMin || t.z > zMax) continue;
+      this.captureTurret(t);
+    }
+    for (const o of this.obstacles) {
+      if (!o.hit && o.z >= zMin && o.z <= zMax) this.shatterObstacle(o);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Chain lightning (Tesla cannon + captured turrets)
+  // -------------------------------------------------------------------------
+
+  /** True when detonating this keg would actually catch an enemy. */
+  private kegHasVictims(kg: KegEntity): boolean {
+    const r = KEG_BLAST_RADIUS - 1;
+    for (const k of this.knights) {
+      if (!k.dead && Math.abs(k.z - kg.z) <= r) return true;
+    }
+    for (const h of this.hordes) {
+      if (!h.dead && Math.abs(h.z - kg.z) <= r) return true;
+    }
+    return false;
+  }
+
+  /** Nearest un-zapped target within `range` of (cx, cz). Result lives in the reusable chainPick. */
+  private findChainTarget(cx: number, cz: number, range: number, includeProps: boolean): ChainPick | null {
+    const pick = this.chainPick;
+    const visited = this.chainVisited;
+    pick.ref = null;
+    let best = range;
+
+    for (const k of this.knights) {
+      if (k.dead || k.z < -62 || k.z > 3 || visited.includes(k)) continue;
+      const d = Math.hypot(k.x - cx, k.z - cz);
+      if (d < best) {
+        best = d;
+        pick.ref = k;
+        pick.type = 0;
+        pick.x = k.x;
+        pick.y = 2.1 * k.scale;
+        pick.z = k.z;
+      }
+    }
+    for (const h of this.hordes) {
+      if (h.dead || h.z < -62 || h.z > 3 || visited.includes(h)) continue;
+      const d = Math.hypot(h.x - cx, h.z - cz);
+      if (d < best) {
+        best = d;
+        pick.ref = h;
+        pick.type = 1;
+        pick.x = h.x;
+        pick.y = 1.0;
+        pick.z = h.z + 0.4;
+      }
+    }
+    for (const kg of this.kegs) {
+      if (kg.exploded || kg.fuse >= 0 || kg.z < -62 || kg.z > 1 || visited.includes(kg)) continue;
+      const d = Math.hypot(kg.x - cx, kg.z - cz);
+      // Only worth a bolt when the blast would catch someone
+      if (d < best && this.kegHasVictims(kg)) {
+        best = d;
+        pick.ref = kg;
+        pick.type = 3;
+        pick.x = kg.x;
+        pick.y = 1.2;
+        pick.z = kg.z;
+      }
+    }
+    if (includeProps) {
+      for (const b of this.barrels) {
+        if (b.broken || b.z < -62 || b.z > 1 || visited.includes(b)) continue;
+        const d = Math.hypot(b.x - cx, b.z - cz);
+        if (d < best) {
+          best = d;
+          pick.ref = b;
+          pick.type = 2;
+          pick.x = b.x;
+          pick.y = 0.9;
+          pick.z = b.z;
+        }
+      }
+      for (const t of this.turrets) {
+        if (t.captured || t.gone || t.z < -62 || t.z > 3 || visited.includes(t)) continue;
+        const d = Math.hypot(t.x - cx, t.z - cz);
+        if (d < best) {
+          best = d;
+          pick.ref = t;
+          pick.type = 4;
+          pick.x = t.x;
+          pick.y = 2.6;
+          pick.z = t.z;
+        }
+      }
+    }
+    return pick.ref ? pick : null;
+  }
+
+  /**
+   * Jagged bolt that leaps target to target across ALL lanes. Each jump deals 85% of the previous one.
+   * Lightning pierces shields. Returns the number of targets struck.
+   */
+  private chainLightning(
+    ox: number,
+    oy: number,
+    oz: number,
+    maxTargets: number,
+    dmg: number,
+    firstRange: number,
+    jumpRange: number,
+    color: number,
+    includeProps: boolean
+  ): number {
+    this.chainVisited.length = 0;
+    let cx = ox;
+    let cy = oy;
+    let cz = oz;
+    let range = firstRange;
+    let d = dmg;
+    let hits = 0;
+
+    for (let i = 0; i < maxTargets; i++) {
+      const t = this.findChainTarget(cx, cz, range, includeProps);
+      if (!t || !t.ref) break;
+      const ref = t.ref;
+      const tx = t.x;
+      const ty = t.y;
+      const tz = t.z;
+      this.chainVisited.push(ref);
+      this.lightning.strike(cx, cy, cz, tx, ty, tz, color, 0.18, i === 0 ? 1.3 : 1);
+      this.spawnBurst(tx, ty, tz, color, 3, 5);
+
+      if (t.type === 0) this.damageKnight(ref as KnightEntity, d, tx, tz, 'pierce');
+      else if (t.type === 1) this.damageHorde(ref as HordeEntity, d * 1.25, tx, tz);
+      else if (t.type === 2) this.damageBarrel(ref as BarrelEntity, d, tx);
+      else if (t.type === 3) this.damageKeg(ref as KegEntity, d * 3, tx);
+      else this.damageTurret(ref as TurretEntity, d * 1.5, tx);
+
+      cx = tx;
+      cy = ty;
+      cz = tz;
+      range = jumpRange;
+      d *= 0.85;
+      hits++;
+    }
+    if (hits > 0) sound.playZap(false);
+    return hits;
+  }
+
+  private updateTesla(dt: number): void {
+    if (this.teslaOvercharge > 0) this.teslaOvercharge = Math.max(0, this.teslaOvercharge - dt);
+    if (this.teslaTime <= 0) return;
+    this.teslaTime = Math.max(0, this.teslaTime - dt);
+    this.teslaTimer -= dt;
+    if (this.teslaTimer > 0) return;
+
+    const over = this.teslaOvercharge > 0;
+    this.teslaTimer = over ? 0.22 : 0.4;
+    const px = this.playerX;
+    const hits = this.chainLightning(
+      px,
+      1.35,
+      -0.7,
+      TESLA_JUMPS,
+      Math.max(10, this.squadDps() * 0.3),
+      54,
+      TESLA_JUMP_RANGE,
+      over ? 0xb07bff : 0x2fc8ff,
+      true
+    );
+    if (hits === 0 && Math.random() < 0.6) {
+      // Nothing in range: the coils still spit idle arcs ahead of the squad
+      this.lightning.strike(
+        px,
+        1.35,
+        -0.7,
+        px + (Math.random() - 0.5) * 3.4,
+        0.3 + Math.random() * 1.6,
+        -2.6 - Math.random() * 2.4,
+        0x7fe4ff,
+        0.1,
+        0.6
+      );
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Nuke kegs
+  // -------------------------------------------------------------------------
+
+  private damageKeg(kg: KegEntity, dmg: number, hitX: number): void {
+    if (kg.exploded || kg.fuse >= 0) return;
+    kg.hp -= dmg;
+    kg.flashTimer = 0.1;
+    kg.visual.hpSprite.update(kg.hp);
+    sound.playMetalHit();
+    this.spawnBurst(hitX, 1.0, kg.z + 0.5, 0xff7a2a, 2, 4.5);
+    if (kg.hp <= 0) this.detonateKeg(kg);
+  }
+
+  /** Starts the short chain-reaction fuse on a keg caught in another blast. */
+  private lightKeg(kg: KegEntity, fuse: number): void {
+    if (kg.exploded || kg.fuse >= 0) return;
+    kg.fuse = Math.max(0.01, fuse);
+    kg.visual.hpSprite.sprite.visible = false;
+  }
+
+  /** Multi-lane shockwave: every enemy, cache, blocker, turret and keg within the radius gets hit. */
+  private detonateKeg(kg: KegEntity): void {
+    if (kg.exploded) return;
+    kg.exploded = true;
+    kg.fuse = -1;
+    kg.visual.root.visible = false;
+
+    const x = kg.x;
+    const z = kg.z;
+    const r = KEG_BLAST_RADIUS;
+    sound.playNuke();
+    this.shakeStrength = Math.max(this.shakeStrength, 0.7);
+    this.onFx('flash-gold');
+    this.shocks.ring(x, z, r + 1.5, 0xff8a2a, 0.7);
+    this.shocks.ring(x, z, r * 0.65, 0xfff0b0, 0.45);
+    this.shocks.dome(x, z, r * 0.62, 0xffa040, 0.5);
+    this.spawnBurst(x, 1.2, z, 0xff5a1a, 30, 14);
+    this.spawnBurst(x, 1.6, z, 0xffe455, 22, 11);
+    this.spawnBurst(x, 0.6, z, 0x2a2a2e, 14, 9);
+    for (const lx of this.layout.laneXs) this.spawnBurst(lx, 0.6, z, 0xff8a2a, 6, 9);
+
+    for (const k of this.knights) {
+      if (!k.dead && Math.abs(k.z - z) <= r + k.scale) this.damageKnight(k, kg.blast, k.x, k.z, 'explosive');
+    }
+    for (const h of this.hordes) {
+      if (!h.dead && Math.abs(h.z - z) <= r + 1.5) this.damageHorde(h, kg.blast * 1.25, h.x, h.z);
+    }
+    for (const b of this.barrels) {
+      if (!b.broken && Math.abs(b.z - z) <= r) this.damageBarrel(b, kg.blast * 0.5, b.x);
+    }
+    for (const o of this.obstacles) {
+      if (!o.hit && Math.abs(o.z - z) <= r) this.shatterObstacle(o);
+    }
+    // The EMP flips hostile turrets, and neighbouring kegs go up a beat later
+    for (const t of this.turrets) {
+      if (!t.captured && !t.gone && Math.abs(t.z - z) <= r) this.captureTurret(t);
+    }
+    for (const other of this.kegs) {
+      if (other === kg || other.exploded || other.fuse >= 0) continue;
+      const dz = Math.abs(other.z - z);
+      if (dz <= r + 2) this.lightKeg(other, KEG_CHAIN_FUSE + dz * 0.025);
+    }
+
+    this.runCoins += 8 + this.comboGold(8);
+    this.addCombo(3);
+    this.addOverdrive(7);
+    this.popText('KA-BOOM!', '#ffb347', x, 3.0, z);
+  }
+
+  private updateKegs(dt: number, scrollDz: number): void {
+    for (const kg of this.kegs) {
+      if (kg.exploded) continue;
+      kg.z += scrollDz;
+      kg.visual.root.position.z = kg.z;
+      kg.visual.root.scale.setScalar(this.stepAppear(kg, dt));
+      if (kg.z < -82) continue;
+      if (kg.z > -52) this.announceOnce('keg', 'NUKE KEG — SHOOT IT TO BLAST EVERY LANE!');
+
+      const lit = kg.fuse >= 0;
+      const pulse = 0.5 + 0.5 * Math.sin(this.animTime * (lit ? 44 : 6) + kg.x);
+      kg.flashTimer = Math.max(0, kg.flashTimer - dt);
+      kg.visual.shellMat.emissiveIntensity = 0.35 + pulse * 0.45 + kg.flashTimer * 9 + (lit ? 1.3 : 0);
+      kg.visual.coreMat.color.setHex(pulse > 0.5 ? 0xfff2a0 : 0xff8a2a);
+      kg.visual.body.scale.setScalar(lit ? 1.12 + pulse * 0.14 : 1 + pulse * 0.025);
+
+      if (lit) {
+        kg.fuse -= dt;
+        if (kg.fuse <= 0) {
+          this.detonateKeg(kg);
+          continue;
+        }
+      }
+
+      // Ramming a live keg sets it off right in the squad's face
+      if (kg.z >= -1.0 && kg.z <= 1.2 && Math.abs(this.playerX - kg.x) < 1.3) {
+        const loss = this.loseTroops(0.25, 6);
+        if (loss > 0) this.popText(`BLAST! -${loss}`, '#ff5c5c', this.playerX, 2.2, 0);
+        this.detonateKeg(kg);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Capturable Tesla turrets
+  // -------------------------------------------------------------------------
+
+  private damageTurret(t: TurretEntity, dmg: number, hitX: number): void {
+    if (t.captured || t.gone) return;
+    t.hp -= dmg;
+    t.flashTimer = 0.1;
+    t.visual.hpSprite.update(t.hp);
+    sound.playMetalHit();
+    this.spawnBurst(hitX, 1.8, t.z + 0.4, 0xff6a5a, 2, 4.5);
+    if (t.hp <= 0) this.captureTurret(t);
+  }
+
+  private captureTurret(t: TurretEntity): void {
+    if (t.captured || t.gone) return;
+    t.captured = true;
+    t.zapTimer = 0.15;
+    t.visual.setCaptured(true);
+    sound.playCapture();
+    this.shocks.ring(t.x, t.z, 6, 0x39d4ff, 0.55);
+    this.spawnBurst(t.x, t.visual.orbY, t.z, 0x39d4ff, 18, 8);
+    this.spawnBurst(t.x, 1.2, t.z, 0xffffff, 8, 6);
+    this.runCoins += 6 + this.comboGold(6);
+    this.addCombo(3);
+    this.addOverdrive(8);
+    this.popText('TURRET CAPTURED!', '#5ee6ff', t.x, 4.4, t.z);
+  }
+
+  private updateTurrets(dt: number, scrollDz: number): void {
+    for (const t of this.turrets) {
+      if (t.gone) continue;
+      t.z += scrollDz;
+      t.visual.root.position.z = t.z;
+      t.visual.root.scale.setScalar(this.stepAppear(t, dt));
+      if (t.z < -86) continue;
+      if (t.z > 11) {
+        t.gone = true;
+        t.visual.root.visible = false;
+        continue;
+      }
+      if (t.z > -44) this.announceOnce('turret', 'TESLA TURRET — SHOOT IT BLUE TO CAPTURE IT!');
+
+      t.flashTimer = Math.max(0, t.flashTimer - dt);
+      t.visual.coil.rotation.y += dt * (t.captured ? 9 : 2.2);
+      const pulse = 0.5 + 0.5 * Math.sin(this.animTime * (t.captured ? 14 : 5) + t.z);
+      t.visual.orb.scale.setScalar(0.85 + pulse * 0.4 + t.flashTimer * 4);
+      if (!t.captured) continue;
+
+      t.zapTimer -= dt;
+      if (t.zapTimer > 0 || t.z > 7) continue;
+      t.zapTimer = 0.42;
+      const hits = this.chainLightning(
+        t.x,
+        t.visual.orbY,
+        t.z,
+        3,
+        Math.max(10, this.squadDps() * 0.34),
+        TURRET_RANGE,
+        12,
+        0x2fc8ff,
+        false
+      );
+      if (hits === 0 && Math.random() < 0.4) {
+        this.lightning.strike(
+          t.x,
+          t.visual.orbY,
+          t.z,
+          t.x + (Math.random() - 0.5) * 2.4,
+          t.visual.orbY + 0.4 + Math.random() * 1.2,
+          t.z + (Math.random() - 0.5) * 2.4,
+          0x5ee6ff,
+          0.09,
+          0.55
+        );
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Mystery `?` roulette gates
+  // -------------------------------------------------------------------------
+
+  private rollMystery(gate: GateEntity): void {
+    const pool: MysteryEffect[] = ['titan', 'meteor', 'tesla', 'jackpot', 'ambush', 'overdrive'];
+    let effect = gate.mysteryForce ?? pool[Math.floor(Math.random() * pool.length)];
+    if (!gate.mysteryForce) {
+      // Never the same prize twice in a row
+      if (effect === this.lastMystery) {
+        effect = pool[(pool.indexOf(effect) + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length];
+      }
+      // No surprise hordes anywhere near a boss, and no wasted meter
+      if (effect === 'ambush' && this.isBossAlive()) effect = 'jackpot';
+      if (effect === 'overdrive' && (this.overdrive >= 100 || this.ultimateBusy())) effect = 'titan';
+    }
+    this.lastMystery = effect;
+    this.applyMystery(effect);
+  }
+
+  private applyMystery(effect: MysteryEffect): void {
+    const px = this.playerX;
+    sound.playRoulette();
+    this.onFx('flash-gold');
+    this.shocks.ring(px, 0, 6.5, 0xc48bff, 0.6);
+    this.spawnBurst(px, 1.6, 0, 0xc48bff, 18, 8);
+    this.spawnBurst(px, 1.6, 0, 0xffd447, 14, 7);
+    const pop = (text: string) => this.popText(text, '#e9c4ff', px, 2.7, 0, 'mystery');
+
+    switch (effect) {
+      case 'titan':
+        this.titanTime = TITAN_DURATION;
+        pop('TITAN SQUAD!');
+        this.showBanner('TITAN SQUAD — GOLDEN GIANTS, 2× DAMAGE!');
+        break;
+      case 'meteor':
+        this.meteorQueue = METEOR_COUNT;
+        this.meteorTimer = 0.3;
+        this.meteorDamage = Math.max(160, this.squadDps() * 1.6);
+        sound.playAirstrikeRoar();
+        pop('METEOR STRIKE!');
+        this.showBanner('ORBITAL METEOR STRIKE INBOUND!');
+        break;
+      case 'tesla':
+        this.teslaMaxTime = 8;
+        this.teslaTime = Math.min(14, this.teslaTime + 8);
+        this.teslaOvercharge = 8;
+        this.teslaTimer = 0;
+        sound.playZap(true);
+        pop('TESLA OVERCHARGE!');
+        this.showBanner('TESLA OVERCHARGE — DOUBLE-SPEED CHAIN LIGHTNING!');
+        break;
+      case 'jackpot':
+        this.runCoins += 150;
+        sound.playJackpot();
+        for (let i = 0; i < 4; i++) {
+          this.spawnBurst(px + (Math.random() - 0.5) * 3, 2.4 + Math.random(), -0.5, 0xffd447, 8, 7);
+        }
+        pop('JACKPOT +150G');
+        this.showBanner('JACKPOT! +150 GOLD');
+        break;
+      case 'ambush':
+        this.spawnAmbush();
+        sound.playGateNegative();
+        pop('AMBUSH SURGE!');
+        this.showBanner('AMBUSH SURGE — WIPE THEM OUT FOR BIG GOLD!');
+        break;
+      case 'overdrive':
+        this.addOverdrive(60, true);
+        pop('OVERDRIVE +60%');
+        if (this.overdrive < 100) this.showBanner('OVERDRIVE SURGE! +60% METER');
+        break;
+    }
+    this.emitHud();
+  }
+
+  /** AMBUSH SURGE: fast raider packs burst out of the smoke in every lane, each worth a fat bounty. */
+  private spawnAmbush(): void {
+    const lanes = this.layout.laneXs;
+    const tier = this.isEndless ? this.endlessCurrentWave : this.stage.id;
+    const count = 12 + Math.min(10, tier);
+    for (let i = 0; i < lanes.length; i++) {
+      const z = -48 - i * 6;
+      const horde = this.spawnHordeAt(lanes[i], z, count, this.refHordeHp, 4.6, 55, this.layout.laneCount);
+      horde.appear = 0;
+      this.shocks.ring(lanes[i], z, 3.6, 0xff4a3a, 0.6);
+      this.spawnBurst(lanes[i], 0.8, z, 0xff4a3a, 12, 7);
+    }
+  }
+
+  private pickMeteorTarget(): { x: number; z: number } {
+    const spots: Array<{ x: number; z: number }> = [];
+    for (const k of this.knights) {
+      if (!k.dead && k.z > -56 && k.z < -3) spots.push({ x: k.x, z: k.z });
+    }
+    for (const h of this.hordes) {
+      if (!h.dead && h.z > -56 && h.z < -3) spots.push({ x: h.x, z: h.z });
+    }
+    if (spots.length > 0) return spots[Math.floor(Math.random() * spots.length)];
+    const lanes = this.layout.laneXs;
+    return { x: lanes[Math.floor(Math.random() * lanes.length)], z: -10 - Math.random() * 34 };
+  }
+
+  private updateMysteryEffects(dt: number, scrollDz: number): void {
+    if (this.titanTime > 0) this.titanTime = Math.max(0, this.titanTime - dt);
+
+    // ORBITAL METEOR STRIKE: friendly fireballs streak in on live targets
+    if (this.meteorQueue > 0) {
+      this.meteorTimer -= dt;
+      if (this.meteorTimer <= 0) {
+        const m = this.meteors.find((mm) => !mm.active);
+        if (m) {
+          this.meteorTimer = 0.21;
+          this.meteorQueue -= 1;
+          const aim = this.pickMeteorTarget();
+          m.active = true;
+          m.t = 0;
+          m.tx = aim.x + (Math.random() - 0.5) * 1.2;
+          m.tz = aim.z;
+          m.sx = m.tx + (Math.random() - 0.5) * 12;
+          m.sy = 30;
+          m.sz = m.tz - 16;
+          m.mesh.visible = true;
+          // Flame trail (+Y) points back along the inbound path
+          this.tmpVec.set(m.sx - m.tx, m.sy, m.sz - m.tz).normalize();
+          m.mesh.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, this.tmpVec);
+        }
+      }
+    }
+
+    for (const m of this.meteors) {
+      if (!m.active) continue;
+      m.t += dt / 0.5;
+      m.tz += scrollDz;
+      m.sz += scrollDz;
+      const p = Math.min(1, m.t);
+      m.mesh.position.set(
+        THREE.MathUtils.lerp(m.sx, m.tx, p),
+        THREE.MathUtils.lerp(m.sy, 0.4, p),
+        THREE.MathUtils.lerp(m.sz, m.tz, p)
+      );
+      if (p < 1) continue;
+      m.active = false;
+      m.mesh.visible = false;
+      sound.playExplosion(true);
+      this.shakeStrength = Math.max(this.shakeStrength, 0.32);
+      this.shocks.ring(m.tx, m.tz, 4.6, 0xff8a2a, 0.45);
+      this.applyAoeExplosion(m.tx, m.tz, this.meteorDamage, 3.4);
+      for (const o of this.obstacles) {
+        if (!o.hit && Math.hypot(o.x - m.tx, o.z - m.tz) <= 3.4) this.shatterObstacle(o);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Cinematic slow-mo boss finisher
+  // -------------------------------------------------------------------------
+
+  private startFinisher(k: KnightEntity): void {
+    this.finisher = { k, real: FINISHER_REAL, burst: 0, booms: 0 };
+    k.visual.hpBar.sprite.visible = false;
+    k.visual.slamRing.visible = false;
+    k.visual.slamFill.visible = false;
+    k.visual.shieldAura.visible = false;
+    sound.playSlowBoom(true);
+    this.shakeStrength = Math.max(this.shakeStrength, 0.6);
+    this.onFx('flash-white');
+    this.shocks.ring(k.x, k.z, 9, 0xffd27a, 0.3);
+  }
+
+  /** Runs on REAL time while the simulation crawls at 0.28x: chained explosions erupt across the boss. */
+  private updateFinisher(realDt: number): void {
+    const f = this.finisher;
+    if (!f) return;
+    const k = f.k;
+    f.real -= realDt;
+    k.z += this.frameScroll;
+    const p = 1 - Math.max(0, f.real) / FINISHER_REAL;
+
+    // The boss staggers backwards, armor glowing white-hot
+    k.visual.root.position.set(k.x + (Math.random() - 0.5) * 0.24, 0, k.z);
+    k.visual.torso.rotation.x = -0.2 - p * 0.55;
+    k.visual.rightArm.rotation.x = -2.3;
+    for (const m of k.visual.flashMaterials) {
+      m.emissive.setHex(0xffd9a0);
+      m.emissiveIntensity = 0.5 + Math.abs(Math.sin(p * 26)) * 0.9;
+    }
+
+    f.burst -= realDt;
+    if (f.burst <= 0) {
+      f.burst = 0.085;
+      f.booms += 1;
+      const bx = k.x + (Math.random() - 0.5) * 3.2 * k.scale;
+      const by = 0.8 + Math.random() * 3.6 * k.scale;
+      const bz = k.z + (Math.random() - 0.5) * 1.6;
+      this.spawnBurst(bx, by, bz, f.booms % 2 === 0 ? 0xff8822 : 0xffe455, 10, 9);
+      this.spawnBurst(bx, by, bz, 0xffffff, 4, 7);
+      if (f.booms % 3 === 0) this.shocks.ring(bx, bz, 3.2, 0xffb050, 0.12);
+      if (f.booms % 2 === 0) sound.playSlowBoom(false);
+      this.shakeStrength = Math.max(this.shakeStrength, 0.24);
+    }
+
+    if (f.real > 0) return;
+
+    // Finale: the boss is vaporised and time snaps back to full speed
+    this.finisher = null;
+    k.visual.root.visible = false;
+    sound.playExplosion(true);
+    this.shakeStrength = Math.max(this.shakeStrength, 0.8);
+    this.onFx('flash-gold');
+    this.shocks.ring(k.x, k.z, 14, 0xffe07a, 0.7);
+    this.shocks.ring(k.x, k.z, 8, 0xffffff, 0.45);
+    this.shocks.dome(k.x, k.z, 6.5, 0xffb050, 0.55);
+    this.spawnBurst(k.x, 2.4, k.z, 0xff8822, 34, 14);
+    this.spawnBurst(k.x, 3.0, k.z, 0xffe455, 26, 12);
+    this.spawnBurst(k.x, 1.6, k.z, 0xffffff, 18, 10);
+    // Endless: the biome swap / bridge widening waits until the body is gone
+    if (this.isEndless) this.endlessEnvCheck = true;
+  }
+
+  // -------------------------------------------------------------------------
+  // New enemy archetypes: Sawblade Siege Roller & Necromancer
+  // -------------------------------------------------------------------------
+
+  /** Giant death-wheel: once it revs up it barrels straight down its lane. Melt it or get out of the way. */
+  private updateSawblade(k: KnightEntity, dt: number, scrollDz: number): void {
+    const prevZ = k.z;
+    k.z += scrollDz;
+    if (k.z <= ACTIVATION_Z) return;
+    k.z += k.speed * dt;
+
+    if (!k.sawRevved) {
+      k.sawRevved = true;
+      sound.playSawRev();
+      this.popText('SAWBLADE!', '#ff6a3c', k.x, 4.4 * k.scale, k.z);
+    }
+
+    // It chews straight through lane blockers and sets off any keg it touches
+    for (const o of this.obstacles) {
+      if (!o.hit && Math.abs(o.x - k.x) < 1.7 && Math.abs(o.z - k.z) < 1.4) this.shatterObstacle(o);
+    }
+    for (const kg of this.kegs) {
+      if (!kg.exploded && kg.fuse < 0 && Math.abs(kg.x - k.x) < 1.7 && Math.abs(kg.z - k.z) < 1.3) {
+        this.lightKeg(kg, 0.02);
+      }
+    }
+
+    if (prevZ < -0.6 && k.z >= -0.6) {
+      if (Math.abs(this.playerX - k.x) <= 1.85) {
+        const loss = this.loseTroops(k.slamPercent, 6);
+        sound.playExplosion(true);
+        this.shakeStrength = Math.max(this.shakeStrength, 0.45);
+        this.spawnBurst(this.playerX, 1.0, 0, 0xffb040, 22, 10);
+        this.spawnBurst(this.playerX, 1.0, 0, 0xff3b3b, 14, 8);
+        if (loss > 0) this.popText(`SHREDDED! -${loss}`, '#ff4d4d', this.playerX, 2.3, 0);
+        k.dead = true;
+        k.visual.root.visible = false;
+        return;
+      }
+      this.addCombo(4);
+      this.popText('DODGED!', '#7dffb0', this.playerX, 2.5, 0, 'dodge');
+    }
+
+    if (k.z > 9) {
+      k.dead = true;
+      k.visual.root.visible = false;
+    }
+  }
+
+  private animateSawblade(k: KnightEntity, dt: number): void {
+    const rolling = k.sawRevved;
+    k.visual.body.rotation.x += dt * (rolling ? 15 : 2.5);
+    if (rolling && Math.random() < 0.65) {
+      this.spawnBurst(
+        k.x + (Math.random() - 0.5) * 0.4,
+        0.15,
+        k.z + 0.5,
+        Math.random() < 0.5 ? 0xffb040 : 0xffe9a0,
+        1,
+        5.5
+      );
+    }
+    const arrow = k.visual.rushArrow;
+    if (!arrow) return;
+    const show = k.z > ACTIVATION_Z - 10 && k.z < -1.5;
+    arrow.mesh.visible = show;
+    if (!show) return;
+    // Red warning strip from the wheel all the way past the squad
+    const length = Math.max(2, -k.z + 3 - 1.4);
+    arrow.mesh.scale.set(1, length, 1);
+    arrow.texture.repeat.set(1, length / 3.2);
+    arrow.texture.offset.y = -(this.animTime * 4.2) % 1;
+    (arrow.mesh.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.abs(Math.sin(this.animTime * 14)) * 0.4;
+  }
+
+  /** Necromancer: hangs back and keeps raising packs of fallen raiders until someone snipes it. */
+  private updateNecromancer(k: KnightEntity, dt: number, scrollDz: number, bossAnchored: boolean): void {
+    k.z += scrollDz;
+    if (k.z > ACTIVATION_Z) k.z += k.speed * (bossAnchored ? 2.4 : 1) * dt;
+
+    const holdZ = -31;
+    if (!bossAnchored && k.summonsLeft > 0 && k.holdTimer > 0 && k.z > holdZ) {
+      k.z = holdZ;
+      k.holdTimer -= dt;
+    }
+    if (bossAnchored || k.summonsLeft <= 0 || k.z < -46 || k.z > -9) return;
+
+    k.castTimer -= dt;
+    if (k.castTimer > 0) return;
+    k.castTimer = 4.4;
+    k.castFlash = 0.4;
+    k.summonsLeft -= 1;
+
+    const tier = this.isEndless ? Math.min(9, this.endlessCurrentWave * 0.6) : this.stage.id - 1;
+    const sz = k.z + 6;
+    const horde = this.spawnHordeAt(k.x, sz, Math.round(8 + tier), this.refHordeHp, 3.2, 8, this.layout.laneCount);
+    horde.appear = 0;
+    this.lightning.strike(k.x + 0.9 * k.scale, 4.2 * k.scale, k.z, k.x, 0.3, sz, 0x8dff5a, 0.3, 1.3);
+    this.shocks.ring(k.x, sz, 3.4, 0x8dff5a, 0.6);
+    this.spawnBurst(k.x, 0.5, sz, 0x8dff5a, 16, 7);
+    sound.playSummon();
+    this.popText('RISE!', '#9dff6a', k.x, 4.6 * k.scale, k.z);
+  }
+
+  // -------------------------------------------------------------------------
+  // Squad visuals, particles, camera
+  // -------------------------------------------------------------------------
+
+  private updatePlayerSquadVisuals(dt: number): void {
+    this.playerRoot.position.x = this.playerX;
+    this.squadCounter.update(this.squadCount);
+
+    // TITAN SQUAD: troopers swell into 1.6x golden juggernauts (fewer are drawn so they never overlap)
+    this.titanBlend += ((this.titanTime > 0 ? 1 : 0) - this.titanBlend) * Math.min(1, dt * 7);
+    const tb = this.titanBlend < 0.002 ? 0 : this.titanBlend;
+    const size = 1 + TITAN_SCALE * tb;
+    const spread = 1 + 0.42 * tb;
+    const cap = tb > 0.04 ? 64 : MAX_VISIBLE_SOLDIERS;
+    this.squadCounter.sprite.position.y = 2.0 + 1.25 * tb;
+
+    const visible = Math.min(cap, Math.max(0, Math.floor(this.squadCount)));
+
+    // Run while the bridge scrolls; plant feet and hold the firing line at a boss, on the title and at results
+    const strideTarget = this.phase === 'playing' && this.squadAdvancing ? 1 : 0;
+    this.strideBlend += (strideTarget - this.strideBlend) * Math.min(1, dt * 9);
+    const stride = this.strideBlend;
+    const d = this.dummy;
+    d.scale.setScalar(size);
+    const legX = SOLDIER_LEG_X * size;
+
+    for (let i = 0; i < visible; i++) {
+      const o = this.soldierOffsets[i];
+      const ox = o.ox * spread;
+      const oz = o.oz * spread;
+      const w = this.animTime * 11.5 + o.phase;
+      const swing = Math.sin(w) * 0.78 * stride;
+      // Body rides highest as the legs pass each other; a slow breathing sway takes over at rest
+      const bob =
+        Math.abs(Math.cos(w)) * 0.055 * stride + Math.sin(this.animTime * 2.4 + o.phase * 4) * 0.012 * (1 - stride);
+      const y = (SOLDIER_HIP_Y + bob) * size;
+
+      // Upper body + rifle share one matrix: lean into the run, shoulders counter-rotate with the stride
+      d.position.set(ox, y, oz);
+      d.rotation.set(-0.14 * stride, swing * 0.09, 0);
+      d.updateMatrix();
+      this.soldierBodies.setMatrixAt(i, d.matrix);
+      this.soldierRifles.setMatrixAt(i, d.matrix);
+
+      // Legs swing from the hip in opposite phase
+      d.position.set(ox - legX, y, oz);
+      d.rotation.set(swing, 0, 0);
+      d.updateMatrix();
+      this.soldierLegs.setMatrixAt(i * 2, d.matrix);
+
+      d.position.set(ox + legX, y, oz);
+      d.rotation.set(-swing, 0, 0);
+      d.updateMatrix();
+      this.soldierLegs.setMatrixAt(i * 2 + 1, d.matrix);
+
+      d.position.set(ox, CONTACT_SHADOW_Y, oz + 0.03);
+      d.rotation.set(0, 0, 0);
+      d.updateMatrix();
+      this.soldierShadows.setMatrixAt(i, d.matrix);
+    }
+    d.rotation.set(0, 0, 0);
+    d.scale.setScalar(1);
+
+    // Titan armor burns gold
+    const glowPulse = tb * (0.82 + 0.18 * Math.sin(this.animTime * 9));
+    this.armorMat.color.setRGB(1, 1, 1).lerp(ARMOR_TITAN_TINT, glowPulse);
+    this.armorMat.emissive.copy(ARMOR_BASE_GLOW).lerp(ARMOR_TITAN_GLOW, tb);
+    this.armorMat.emissiveIntensity = 0.5 + 0.65 * tb;
+
+    // Only the living troopers are drawn
+    this.soldierBodies.count = visible;
+    this.soldierRifles.count = visible;
+    this.soldierLegs.count = visible * 2;
+    this.soldierShadows.count = visible;
+    this.soldierBodies.instanceMatrix.needsUpdate = true;
+    this.soldierRifles.instanceMatrix.needsUpdate = true;
+    this.soldierLegs.instanceMatrix.needsUpdate = true;
+    this.soldierShadows.instanceMatrix.needsUpdate = true;
+
+    this.updateRifleGlow();
+  }
+
+  /** Rifles heat up gold with the Minigun and crackle violet-gold with the Railgun. */
+  private updateRifleGlow(): void {
+    const m = this.rifleMat;
+    const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 7);
+    if (this.hasSniper) {
+      const gold = this.hasMinigun ? 0.35 + 0.45 * pulse : 0.12 + 0.38 * pulse;
+      m.color.setRGB(2.0, 1.25, 2.3).lerp(RIFLE_GOLD_TINT, gold);
+      m.emissive.setHex(0x8f4dff).lerp(RIFLE_GOLD_GLOW, gold);
+      m.emissiveIntensity = 0.85 + 0.35 * pulse;
+    } else if (this.hasMinigun || this.feverTime > 0 || this.titanTime > 0) {
+      m.color.copy(RIFLE_GOLD_TINT);
+      m.emissive.copy(RIFLE_GOLD_GLOW);
+      m.emissiveIntensity = 0.6 + 0.3 * pulse;
+    } else {
+      m.color.setRGB(1, 1, 1);
+      m.emissive.setHex(0x000000);
+      m.emissiveIntensity = 0;
+    }
+  }
+
+  private spawnBurst(x: number, y: number, z: number, color: number, count: number, speed: number): void {
+    let spawned = 0;
+    for (let i = 0; i < MAX_PARTICLES && spawned < count; i++) {
+      const pt = this.particles[i];
+      if (!pt.active) {
+        pt.active = true;
+        pt.x = x + (Math.random() - 0.5) * 0.4;
+        pt.y = y + (Math.random() - 0.5) * 0.3;
+        pt.z = z + (Math.random() - 0.5) * 0.4;
+        const angle = Math.random() * Math.PI * 2;
+        const spd = speed * (0.35 + Math.random() * 0.85);
+        pt.vx = Math.cos(angle) * spd;
+        pt.vy = speed * (0.4 + Math.random() * 0.75);
+        pt.vz = Math.sin(angle) * spd;
+        pt.scale = 0.65 + Math.random() * 0.9;
+        pt.color = color;
+        pt.maxLife = 0.28 + Math.random() * 0.34;
+        pt.life = pt.maxLife;
+        pt.gravity = 19;
+        spawned++;
+      }
+    }
+  }
+
+  private updateParticles(dt: number): void {
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const pt = this.particles[i];
+      if (!pt.active) {
+        this.dummy.position.set(0, -50, 0);
+        this.dummy.scale.setScalar(0.001);
+        this.dummy.updateMatrix();
+        this.particleMesh.setMatrixAt(i, this.dummy.matrix);
+        continue;
+      }
+
+      pt.life -= dt;
+      if (pt.life <= 0) {
+        pt.active = false;
+        continue;
+      }
+
+      pt.vy -= pt.gravity * dt;
+      pt.x += pt.vx * dt;
+      pt.y = Math.max(0.08, pt.y + pt.vy * dt);
+      pt.z += pt.vz * dt;
+
+      const s = pt.scale * (pt.life / pt.maxLife);
+      this.dummy.position.set(pt.x, pt.y, pt.z);
+      this.dummy.rotation.set(pt.life * 8, pt.life * 6, 0);
+      this.dummy.scale.setScalar(s);
+      this.dummy.updateMatrix();
+      this.particleMesh.setMatrixAt(i, this.dummy.matrix);
+      this.particleMesh.setColorAt(i, this.tmpColor.setHex(pt.color));
+    }
+
+    this.particleMesh.instanceMatrix.needsUpdate = true;
+    if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
+  }
+
+  private updateCamera(dt: number): void {
+    // Smoothly re-frame when the bridge switches between 2 and 3 lanes
+    const ease = Math.min(1, dt * 2.6);
+    this.camY = THREE.MathUtils.lerp(this.camY, this.camTargetY, ease);
+    this.camZ = THREE.MathUtils.lerp(this.camZ, this.camTargetZ, ease);
+    this.camFov = THREE.MathUtils.lerp(this.camFov, this.camTargetFov, ease);
+    // Slow-mo boss finisher: the camera punches in on the kill
+    this.camPunch = THREE.MathUtils.lerp(this.camPunch, this.finisher ? 1 : 0, Math.min(1, dt * (this.finisher ? 9 : 5)));
+    const fov = this.camFov - this.camPunch * 6.5;
+    if (Math.abs(this.camera.fov - fov) > 0.005) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    // Subtle lateral follow keeps every lane and both curbs completely visible in portrait mode
+    const camX = this.playerX * this.camFollow;
+    let sx = 0;
+    let sy = 0;
+    if (this.shakeStrength > 0.005) {
+      sx = (Math.random() - 0.5) * this.shakeStrength;
+      sy = (Math.random() - 0.5) * this.shakeStrength;
+      this.shakeStrength = Math.max(0, this.shakeStrength - dt * 1.65);
+    }
+
+    this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, camX, Math.min(1, dt * 6)) + sx;
+    this.camera.position.y = this.camY + sy;
+    this.camera.position.z = this.camZ;
+    this.camera.lookAt(camX * 0.35, CAM_LOOK_Y, CAM_LOOK_Z);
+  }
+
+  // -------------------------------------------------------------------------
+  // Results & HUD
+  // -------------------------------------------------------------------------
+
+  private handleVictory(): void {
+    this.victoryTimer = -1;
+    this.phase = 'victory';
+    this.dragging = false;
+    const totalEarned = this.runCoins + this.stage.clearBonusCoins + Math.min(200, Math.round(this.squadCount * 1.2));
+    this.runCoins = totalEarned;
+    this.save.gold += totalEarned;
+    if (!this.isEndless) {
+      const nextUnlock = Math.min(STAGES.length, this.stage.id + 1);
+      if (nextUnlock > this.save.unlockedStage) {
+        this.save.unlockedStage = nextUnlock;
+      }
+      this.save.selectedStage = this.stage.id < STAGES.length ? this.stage.id + 1 : 99;
+    }
+    writeSave(this.save);
+    sound.playVictory();
+    this.spawnBurst(this.playerX, 2.0, 0, 0xffe44d, 30, 10);
+    this.spawnBurst(this.playerX, 2.0, 0, 0x3ec8ff, 30, 10);
+    this.emitHud();
+  }
+
+  /** Endless pays 1 gold per 4 metres survived on top of kill bounties. */
+  private endlessDistancePay(): number {
+    return Math.round(this.distance * 0.25);
+  }
+
+  private handleDefeat(): void {
+    this.phase = 'defeat';
+    this.dragging = false;
+    if (this.isEndless) {
+      this.runCoins += this.endlessDistancePay();
+    } else {
+      // Field pay for ground gained, so a failed push still funds the next upgrade
+      const progress = THREE.MathUtils.clamp(this.distance / this.campaignGoal, 0, 1);
+      this.runCoins += Math.round(this.stage.clearBonusCoins * 0.35 * progress);
+    }
+    this.save.gold += this.runCoins;
+    if (this.isEndless) {
+      this.save.bestEndlessDistance = Math.max(this.save.bestEndlessDistance, Math.round(this.distance));
+    }
+    writeSave(this.save);
+    sound.playDefeat();
+    this.emitHud();
+  }
+
+  private getActiveBuffs(): ActiveWeaponBuff[] {
+    const buffs: ActiveWeaponBuff[] = [];
+    const timed = (kind: SuperWeaponKind, remaining: number, maxDuration: number) => {
+      if (remaining > 0) buffs.push({ kind, label: WEAPON_LABELS[kind], remaining, maxDuration });
+    };
+    const permanent = (kind: SuperWeaponKind, owned: boolean) => {
+      if (owned) buffs.push({ kind, label: WEAPON_LABELS[kind], remaining: -1, maxDuration: -1 });
+    };
+
+    timed('helicopter', this.chopperTime, this.chopperMaxTime);
+    timed('tank', this.tankTime, this.tankMaxTime);
+    timed('laser', this.laserTime, this.laserMaxTime);
+    const airstrikeRemaining =
+      (this.airstrikeActive ? Math.max(0, AIRSTRIKE_DURATION - this.airstrikeElapsed) : 0) +
+      this.airstrikeQueued * AIRSTRIKE_DURATION;
+    timed('airstrike', airstrikeRemaining, AIRSTRIKE_DURATION);
+    timed('drone', this.droneTime, this.droneMaxTime);
+    timed('tesla', this.teslaTime, this.teslaMaxTime);
+    if (this.mechState === 'active') {
+      buffs.push({ kind: 'mech', label: 'TITAN MECH', remaining: this.mechTime, maxDuration: MECH_DURATION });
+    }
+    if (this.titanTime > 0) {
+      buffs.push({ kind: 'titan', label: 'TITAN SQUAD 2×', remaining: this.titanTime, maxDuration: TITAN_DURATION });
+    }
+    permanent('minigun', this.hasMinigun);
+    permanent('spread', this.hasSpread);
+    permanent('sniper', this.hasSniper);
+    return buffs;
+  }
+
+  private emitHud(): void {
+    const boss = this.knights.find((k) => k.isBoss && !k.dead && k.z > -54);
+    const liveBest = this.isEndless
+      ? Math.max(this.save.bestEndlessDistance, Math.round(this.distance))
+      : this.save.bestEndlessDistance;
+
+    let progress: number;
+    if (this.isEndless) {
+      const chunk = this.currentEndlessChunk();
+      progress = chunk ? THREE.MathUtils.clamp((this.distance - chunk.startZ) / chunk.length, 0, 1) : 0;
+    } else {
+      progress = THREE.MathUtils.clamp(this.distance / this.campaignGoal, 0, 1);
+    }
+
+    this.onHud({
+      phase: this.phase,
+      stageId: this.stage.id,
+      stageName: this.stage.name,
+      biome: this.env.biome,
+      laneCount: this.env.laneCount,
+      isEndless: this.isEndless,
+      endlessWave: this.endlessCurrentWave,
+      distanceMeters: Math.round(this.distance),
+      bestEndlessDistance: liveBest,
+      squadCount: Math.max(0, Math.floor(this.squadCount)),
+      progress,
+      gold: this.save.gold,
+      runCoins: this.runCoins,
+      kills: this.kills,
+      buffs: this.getActiveBuffs(),
+      bannerText: this.bannerText,
+      bossHpRatio: boss ? Math.max(0, boss.hp / boss.maxHp) : null,
+      bossHpValue: boss ? Math.max(0, Math.ceil(boss.hp)) : null,
+      bossName: boss ? boss.bossTitle.toUpperCase() : null,
+      bossState: boss ? (boss.z < BOSS_ANCHOR_Z ? 'shielded' : boss.bossState) : null,
+      overdrive: this.overdrive / 100,
+      ultimateReady: this.overdrive >= 100 && !this.ultimateBusy() && this.victoryTimer < 0,
+      ultimateKind: this.ultNext,
+      ultimateActive: this.ultimateBusy(),
+      combo: Math.floor(this.combo),
+      comboMult: COMBO_MULT[this.comboTier],
+      comboRatio:
+        this.feverTime > 0
+          ? this.feverTime / FEVER_DURATION
+          : THREE.MathUtils.clamp(this.comboTimer / COMBO_WINDOW, 0, 1),
+      fever: this.feverTime > 0,
+    });
+  }
+
+  destroy(): void {
+    cancelAnimationFrame(this.rafId);
+    window.removeEventListener('resize', this.handleResize);
+    this.clearStage();
+    this.renderer.dispose();
+  }
+}

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#141210" />
+    <title>Bridge Assault — Crowd Shooter</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="game-shell">
+        <div id="canvas-host"></div>
+        <div id="popup-layer"></div>
+
+        <!-- FEVER MODE screen-edge glow + one-shot screen flashes (never intercept touches) -->
+        <div id="fever-vignette" class="fever-vignette hidden"></div>
+        <div id="screen-flash" class="screen-flash"></div>
+
+        <!-- Top Gameplay HUD -->
+        <header id="hud-top" class="hidden">
+          <div class="hud-row">
+            <div class="pill gold-pill">
+              <span class="coin-dot"></span>
+              <span id="hud-gold">0</span>
+            </div>
+
+            <div class="stage-progress-wrap">
+              <div class="stage-progress-label">
+                <span id="hud-stage-label">1 · CANYON BRIDGE</span>
+                <span id="hud-squad-inline">10 TROOPS</span>
+              </div>
+              <div class="progress-track">
+                <div id="hud-progress-fill" class="progress-fill"></div>
+              </div>
+            </div>
+
+            <div class="hud-actions">
+              <button id="btn-mute" class="icon-btn" aria-label="Toggle Sound" title="Sound">🔊</button>
+              <button id="btn-pause" class="icon-btn" aria-label="Pause" title="Pause">❚❚</button>
+            </div>
+          </div>
+
+          <div id="boss-bar" class="boss-bar hidden">
+            <div class="boss-bar-header">
+              <span id="boss-name">CRIMSON WARLORD</span>
+              <span id="boss-hp-text">5600</span>
+            </div>
+            <div class="boss-track">
+              <div id="boss-fill" class="boss-fill"></div>
+            </div>
+          </div>
+
+          <div id="buff-row" class="buff-row"></div>
+        </header>
+
+        <!-- Dynamic Event Banner -->
+        <div id="event-banner" class="event-banner hidden"></div>
+
+        <!-- Killstreak combo / FEVER meter -->
+        <div id="combo-hud" class="combo-hud hidden">
+          <span id="combo-mult" class="combo-mult">×2</span>
+          <span class="combo-body">
+            <span id="combo-label" class="combo-label">COMBO 12</span>
+            <span class="combo-track"><i id="combo-fill" class="combo-fill"></i></span>
+          </span>
+        </div>
+
+        <!-- OVERDRIVE meter / tap-to-trigger ULTIMATE (lower-right, thumb reach) -->
+        <button id="btn-ultimate" class="ult-btn hidden" aria-label="Ultimate: Overdrive" disabled>
+          <span class="ult-ring"></span>
+          <span class="ult-core">
+            <span id="ult-icon" class="ult-icon">⚡</span>
+            <span id="ult-label" class="ult-label">0%</span>
+          </span>
+          <span id="ult-name" class="ult-name">OVERDRIVE</span>
+        </button>
+
+        <!-- Subtle Touch Steering Hint -->
+        <div id="drag-hint" class="drag-hint hidden">
+          <span>◀</span>
+          <span>DRAG TO STEER</span>
+          <span>▶</span>
+        </div>
+
+        <!-- Title / Armory Overlay -->
+        <section id="overlay-title" class="overlay">
+          <div class="title-top-bar">
+            <div class="pill gold-pill large">
+              <span class="coin-dot"></span>
+              <span id="title-gold">100</span>
+            </div>
+            <div class="title-top-actions">
+              <button id="btn-new-game" class="reset-pill-btn" aria-label="New Game">NEW GAME</button>
+              <button id="btn-title-mute" class="icon-btn" aria-label="Toggle Sound">🔊</button>
+            </div>
+          </div>
+
+          <div class="title-hero">
+            <div class="badge-chip">BRIDGE ASSAULT</div>
+            <h1>CROWD SIEGE</h1>
+            <p class="hero-sub">10 stages · 5 biomes · 9 super-weapons · OVERDRIVE</p>
+          </div>
+
+          <div class="title-bottom">
+            <div class="stage-selector" id="stage-selector" role="group" aria-label="Stage select"></div>
+
+            <div class="armory-grid" id="armory-grid"></div>
+
+            <button id="btn-play" class="btn-primary pulse">
+              <span class="btn-play-title">DEPLOY SQUAD</span>
+              <span id="btn-play-sub" class="btn-play-sub">Stage 1 · Canyon Bridge</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Pause Overlay -->
+        <section id="overlay-pause" class="overlay modal hidden">
+          <div class="modal-card">
+            <h2>PAUSED</h2>
+            <p class="modal-sub">Your squad holds the bridge.</p>
+            <div class="modal-actions">
+              <button id="btn-resume" class="btn-primary">RESUME</button>
+              <button id="btn-restart-pause" class="btn-secondary">RESTART STAGE</button>
+              <button id="btn-quit-pause" class="btn-ghost">BACK TO CAMP</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Victory Overlay -->
+        <section id="overlay-victory" class="overlay modal hidden">
+          <div class="modal-card victory">
+            <div class="result-tag victory-tag">BRIDGE SECURED</div>
+            <h2>VICTORY!</h2>
+            <div class="stats-row">
+              <div class="stat-box">
+                <span class="stat-val" id="vic-squad">0</span>
+                <span class="stat-lbl">SURVIVORS</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-val" id="vic-kills">0</span>
+                <span class="stat-lbl">ELIMINATED</span>
+              </div>
+              <div class="stat-box gold">
+                <span class="stat-val" id="vic-coins">+0</span>
+                <span class="stat-lbl">GOLD EARNED</span>
+              </div>
+            </div>
+            <div class="modal-actions">
+              <button id="btn-next-stage" class="btn-primary">NEXT STAGE</button>
+              <button id="btn-victory-camp" class="btn-secondary">UPGRADE ARMORY</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Defeat Overlay -->
+        <section id="overlay-defeat" class="overlay modal hidden">
+          <div class="modal-card defeat">
+            <div class="result-tag defeat-tag">SQUAD OVERRUN</div>
+            <h2>DEFEATED</h2>
+            <p class="modal-sub">Keep moving, pop the red kegs, capture turrets and save your OVERDRIVE for the big waves!</p>
+            <div class="stats-row">
+              <div class="stat-box">
+                <span class="stat-val" id="def-progress">0%</span>
+                <span class="stat-lbl">BRIDGE</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-val" id="def-kills">0</span>
+                <span class="stat-lbl">ELIMINATED</span>
+              </div>
+              <div class="stat-box gold">
+                <span class="stat-val" id="def-coins">+0</span>
+                <span class="stat-lbl">GOLD KEPT</span>
+              </div>
+            </div>
+            <div class="modal-actions">
+              <button id="btn-retry" class="btn-primary">TRY AGAIN</button>
+              <button id="btn-defeat-camp" class="btn-secondary">UPGRADE ARMORY</button>
+            </div>
+          </div>
+        </section>
+        <!-- Reset Progress / New Game Modal -->
+        <section id="overlay-reset" class="overlay modal hidden">
+          <div class="modal-card defeat">
+            <div class="result-tag defeat-tag">RESET PROGRESS</div>
+            <h2>NEW GAME?</h2>
+            <p class="modal-sub">
+              This will reset all unlocked stages, gold, armory upgrades, and your Endless record back to Stage 1.
+            </p>
+            <div class="modal-actions">
+              <button id="btn-confirm-reset" class="btn-danger">START NEW GAME</button>
+              <button id="btn-cancel-reset" class="btn-secondary">CANCEL</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
