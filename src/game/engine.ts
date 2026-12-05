@@ -1054,7 +1054,7 @@ export class BridgeGameEngine {
 
     this.bindInputs();
     window.addEventListener('resize', this.handleResize);
-    document.addEventListener('visibilitychange', this.syncMusic);
+    document.addEventListener('visibilitychange', this.syncCombatAudio);
 
     this.lastFrameTime = performance.now();
     this.rafId = requestAnimationFrame(this.loop);
@@ -2650,6 +2650,7 @@ export class BridgeGameEngine {
         const cannonDmg = Math.max(8, squadBaseDps * 0.028) * this.weaponDamage('helicopter');
         this.spawnProjectile(cx - 0.65, 4.3, -2.2, vx, -56, cannonDmg, 'gold', 0);
         this.spawnProjectile(cx + 0.65, 4.3, -2.2, vx, -56, cannonDmg, 'gold', 0);
+        sound.playHelicopterCannon();
       }
 
       // Homing Explosive Rockets every 1.1s (~35% encounter DPS + splash)
@@ -3358,7 +3359,7 @@ export class BridgeGameEngine {
         this.teslaMaxTime = duration;
         this.teslaTime = Math.min(duration + 4, this.teslaTime + duration);
         this.teslaTimer = 0;
-        sound.playZap(true);
+        sound.playZap('surge');
         this.shocks.ring(px, 0, 5, 0x7fe4ff, 0.5);
         pop('TESLA CANNON!');
         break;
@@ -4442,7 +4443,7 @@ export class BridgeGameEngine {
     b.flashTimer = 0.08;
     b.shakeTimer = 0.09;
     b.visual.hpSprite.update(b.hp);
-    sound.playMetalHit();
+    sound.playBarrelHit();
     this.spawnBurst(hitX, 0.85, b.z + 0.35, 0xffaa33, 2, 4.5);
 
     if (b.hp <= 0) {
@@ -5157,7 +5158,7 @@ export class BridgeGameEngine {
       d *= 0.85;
       hits++;
     }
-    if (hits > 0) sound.playZap(false);
+    if (hits > 0) sound.playZap();
     return hits;
   }
 
@@ -5184,6 +5185,7 @@ export class BridgeGameEngine {
     );
     if (hits === 0 && Math.random() < 0.6) {
       // Nothing in range: the coils still spit idle arcs ahead of the squad
+      sound.playZap('idle');
       this.lightning.strike(
         px,
         1.35,
@@ -5207,7 +5209,7 @@ export class BridgeGameEngine {
     kg.hp -= dmg;
     kg.flashTimer = 0.1;
     kg.visual.hpSprite.update(kg.hp);
-    sound.playMetalHit();
+    sound.playBarrelHit();
     this.spawnBurst(hitX, 1.0, kg.z + 0.5, 0xff7a2a, 2, 4.5);
     if (kg.hp <= 0) this.detonateKeg(kg);
   }
@@ -5419,7 +5421,7 @@ export class BridgeGameEngine {
         this.teslaTime = Math.min(14, this.teslaTime + 8);
         this.teslaOvercharge = 8;
         this.teslaTimer = 0;
-        sound.playZap(true);
+        sound.playZap('surge');
         pop('TESLA OVERCHARGE!');
         this.showBanner('TESLA OVERCHARGE — DOUBLE-SPEED CHAIN LIGHTNING!');
         break;
@@ -6178,7 +6180,7 @@ export class BridgeGameEngine {
   }
 
   private emitHud(): void {
-    this.syncMusic();
+    this.syncCombatAudio();
     const boss = this.knights.find((k) => k.isBoss && !k.dead && k.z > -54);
     const liveBest = this.isEndless
       ? Math.max(this.save.bestEndlessDistance, Math.round(this.distance))
@@ -6285,9 +6287,11 @@ export class BridgeGameEngine {
    * on screen, the fever track during FEVER MODE and silence everywhere else. Doubles as the
    * `visibilitychange` handler so a hidden tab goes quiet at once.
    */
-  private syncMusic = (): void => {
+  private syncCombatAudio = (): void => {
+    const playing = this.phase === 'playing' && !document.hidden;
+    sound.setHelicopterActive(playing && !this.perkDraft && this.chopperTime > 0);
     let mode: MusicMode = 'off';
-    if (this.phase === 'playing' && !document.hidden) {
+    if (playing) {
       mode = 'march';
       if (this.feverTime > 0) {
         mode = 'fever';
@@ -7193,7 +7197,8 @@ export class BridgeGameEngine {
   destroy(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
-    document.removeEventListener('visibilitychange', this.syncMusic);
+    document.removeEventListener('visibilitychange', this.syncCombatAudio);
+    sound.setHelicopterActive(false);
     sound.setMusicMode('off');
     this.musicMode = 'off';
     this.clearStage();

@@ -6,7 +6,8 @@ const SILENT_WAV_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 const SFX_KEYS = [
-  'shot_1', 'shot_2', 'shot_heavy', 'shot_sniper', 'laser_pulse', 'airstrike',
+  'shot_1', 'shot_2', 'shot_3', 'barrel_1', 'barrel_2', 'rotor',
+  'arc_surge', 'shot_heavy', 'shot_sniper', 'laser_pulse', 'airstrike',
   'drum_low', 'drum_skin', 'drum_rim', 'brass',
   'metal_1', 'metal_2', 'mace_slam', 'explosion_small', 'explosion_big',
   'gate_pos', 'gate_big', 'gate_neg', 'powerup', 'victory', 'defeat',
@@ -15,6 +16,8 @@ const SFX_KEYS = [
   'close_call',
 ] as const;
 type SfxKey = (typeof SFX_KEYS)[number];
+const RIFLE_TAKES = ['shot_1', 'shot_2', 'shot_3'] as const;
+type ShotKind = 'normal' | 'heavy' | 'sniper';
 
 const BASE = import.meta.env.BASE_URL;
 const SAMPLE_LOAD_CONCURRENCY = 6;
@@ -65,7 +68,12 @@ class SoundEngine {
 
   private muted = false;
   private unlocked = false;
-  private lastShotAt = 0;
+  private lastShotAt: Record<ShotKind, number> = { normal: -1, heavy: -1, sniper: -1 };
+  private rifleTake = 0;
+  private lastBarrelAt = -1;
+  private nextBarrel: SfxKey = 'barrel_1';
+  private helicopterActive = false;
+  private rotor: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
   private lastHitAt = 0;
   private lastGateAt = 0;
   private lastLaserAt = 0;
@@ -103,6 +111,7 @@ class SoundEngine {
         this.activateIosPlaybackSession();
       }
     }
+    this.refreshRotor();
     this.refreshMusic(false);
   }
 
@@ -285,7 +294,9 @@ class SoundEngine {
         const key = SFX_KEYS[i];
         try {
           const res = await fetch(`${BASE}sfx/${key}.mp3`);
-          if (res.ok) this.buffers.set(key, await ctx.decodeAudioData(await res.arrayBuffer()));
+          if (!res.ok) continue;
+          this.buffers.set(key, await ctx.decodeAudioData(await res.arrayBuffer()));
+          if (key === 'rotor') this.refreshRotor();
         } catch {
           // One missing sample shouldn't prevent the rest from loading.
         }
@@ -417,26 +428,75 @@ class SoundEngine {
     this.playEffect(ctx, buffer, volume, buffer.duration / duration, false, delay);
   }
 
-  playShot(kind: 'normal' | 'heavy' | 'sniper' = 'normal'): void {
+  playShot(kind: ShotKind = 'normal'): void {
     const ctx = this.ready();
     if (!ctx) return;
     const now = ctx.currentTime;
     const cooldown = kind === 'sniper' ? 0.14 : kind === 'heavy' ? 0.085 : 0.072;
-    if (now - this.lastShotAt < cooldown) return;
-    this.lastShotAt = now;
+    if (now - this.lastShotAt[kind] < cooldown) return;
+    this.lastShotAt[kind] = now;
 
     if (kind === 'sniper') {
       if (this.playSample('shot_sniper', 0.52, 0.96 + Math.random() * 0.08, true)) return;
     } else if (kind === 'heavy') {
-      if (this.playSample('shot_heavy', 0.42, 0.95 + Math.random() * 0.12, true)) return;
+      if (this.playSample('shot_heavy', 0.55, 0.83 + Math.random() * 0.09, true)) return;
     } else {
-      const key = Math.random() > 0.5 ? 'shot_1' : 'shot_2';
-      if (this.playSample(key, 0.24, 0.94 + Math.random() * 0.14, true)) return;
+      this.rifleTake = (this.rifleTake + 1 + Math.floor(Math.random() * 2)) % RIFLE_TAKES.length;
+      if (this.playSample(RIFLE_TAKES[this.rifleTake], 0.49, 0.97 + Math.random() * 0.07, true)) return;
     }
 
     if (this.shotFallback) {
       this.playEffect(ctx, this.shotFallback, kind === 'normal' ? 0.18 : 0.30, kind === 'normal' ? 1.1 : 0.78, true);
     }
+  }
+
+  setHelicopterActive(active: boolean): void {
+    if (this.helicopterActive === active) return;
+    this.helicopterActive = active;
+    this.refreshRotor();
+  }
+
+  private refreshRotor(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.compressor) return;
+    const now = ctx.currentTime;
+    if (!this.helicopterActive || this.muted) {
+      if (this.rotor) {
+        const { source, gain } = this.rotor;
+        gain.gain.setTargetAtTime(0, now, 0.015);
+        source.stop(now + 0.08);
+        this.rotor = null;
+      }
+      return;
+    }
+    const buffer = this.buffers.get('rotor');
+    if (!buffer || this.rotor) return;
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.setTargetAtTime(0.32, now, 0.055);
+    source.connect(gain);
+    gain.connect(this.compressor);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start();
+    this.rotor = { source, gain };
+  }
+
+  playHelicopterCannon(): void {
+    this.playSample('shot_heavy', 0.23, 1.18 + Math.random() * 0.05, true);
+  }
+
+  playBarrelHit(): void {
+    const ctx = this.ready();
+    if (!ctx || ctx.currentTime - this.lastBarrelAt < 0.085) return;
+    this.lastBarrelAt = ctx.currentTime;
+    this.playSample(this.nextBarrel, 0.39, 0.94 + Math.random() * 0.13, true);
+    this.nextBarrel = this.nextBarrel === 'barrel_1' ? 'barrel_2' : 'barrel_1';
   }
 
   playLaserPulse(): void {
@@ -508,12 +568,13 @@ class SoundEngine {
     }
   }
 
-  /** Electrical discharge: crackling contacts backed by a short transformer thump. */
-  playZap(big = false): void {
+  playZap(kind: 'hit' | 'surge' | 'idle' = 'hit'): void {
     const ctx = this.ready();
+    const big = kind === 'surge';
     if (!ctx || (!big && ctx.currentTime - this.lastZapAt < 0.085)) return;
     this.lastZapAt = ctx.currentTime;
-    this.playSample('arc', big ? 0.62 : 0.34, (big ? 0.78 : 1.09) + Math.random() * 0.12, !big);
+    const level = big ? 0.61 : kind === 'idle' ? 0.14 : 0.42;
+    this.playSample(big ? 'arc_surge' : 'arc', level, (big ? 0.91 : 0.98) + Math.random() * 0.1, !big);
   }
 
   playNuke(): void {
