@@ -72,7 +72,18 @@ import {
   type TerrainZoneKind,
   type TerrainZoneVisual,
 } from './models';
-import { PERK_CATALOG, rollPerkChoices } from './progression';
+import {
+  getChronoCritMult,
+  getChronoDuration,
+  getCommanderLevel,
+  getPaladinDomeDuration,
+  getPaladinRegenSeconds,
+  getPyroDamageMult,
+  getVanguardFireRateMult,
+  getVanguardUltMult,
+  PERK_CATALOG,
+  rollPerkChoices,
+} from './progression';
 import {
   buildFormationSlots,
   createContactShadowMaterial,
@@ -544,20 +555,16 @@ const ARMOR_TITAN_GLOW = new THREE.Color(0xc27a00);
 // --- GRAND EXPANSION tuning: commanders, perks, biome zones, pylons, close calls ---
 /** The commander stands this much taller than a trooper. */
 const COMMANDER_SCALE = 1.42;
-const VANGUARD_FIRE_RATE = 1.1;
-const PALADIN_REGEN_SECONDS = 4.5;
 const CHRONO_CRIT_EVERY = 6;
 /** Pyromancer: every hit adds 25% of its damage as a burn paid out over 3 seconds. */
 const BURN_SECONDS = 3;
 const BURN_BONUS = 0.25;
 const DOT_TICK = 0.3;
-const DOME_DURATION = 8;
 const DOME_RADIUS = 3.4;
 const DOME_TROOPS = 6;
 const NAPALM_SWEEP_TIME = 2.1;
 const NAPALM_NEAR_Z = 0;
 const NAPALM_FAR_Z = -65;
-const CHRONO_DURATION = 6.5;
 const CHRONO_ENEMY_SCALE = 0.32;
 const CHRONO_FIRE_SCALE = 1.65;
 const ULT_READY_BANNERS: Record<UltimateKind, string> = {
@@ -835,7 +842,7 @@ export class BridgeGameEngine {
 
   // GRAND EXPANSION: commander (hero model + passive + ultimate)
   private commander: CommanderVisual | null = null;
-  private commanderId: CommanderId = 'vanguard';
+  private commanderId: CommanderId | null = null;
   private commanderZ = -1.2;
   /** Half-width of the formation block as drawn (dome and aegis ring are sized from it). */
   private formationRadius = 1;
@@ -2554,7 +2561,7 @@ export class BridgeGameEngine {
       this.fireRateBonus *
       (this.hasMinigun ? 1.4 : 1.0) *
       // Vanguard passive, and the squad's own clock races ahead during Bullet Time
-      (this.commanderId === 'vanguard' && !this.isTutorial ? VANGUARD_FIRE_RATE : 1) *
+      (this.commanderId === 'vanguard' && !this.isTutorial ? getVanguardFireRateMult(this.commanderLevel()) : 1) *
       (this.chronoTime > 0 ? CHRONO_FIRE_SCALE : 1);
     // TITAN SQUAD doubles damage; FEVER MODE adds another 25%
     const baseDmg =
@@ -2588,7 +2595,16 @@ export class BridgeGameEngine {
       const fireball = !crit && this.explosiveEvery > 0 && this.volleyCount % this.explosiveEvery === 0;
 
       if (crit) {
-        this.spawnProjectile(startX, 1.0, startZ, 0, -96, damagePerProjectile * 2, 'crit', 0);
+        this.spawnProjectile(
+          startX,
+          1.0,
+          startZ,
+          0,
+          -96,
+          damagePerProjectile * getChronoCritMult(this.commanderLevel()),
+          'crit',
+          0
+        );
         this.spawnBurst(startX, 1.0, startZ - 0.3, 0xb47aff, 2, 4);
       } else if (this.hasSpread) {
         const splitDmg = damagePerProjectile * 0.42 * this.weaponDamage('spread');
@@ -4704,7 +4720,8 @@ export class BridgeGameEngine {
   private mechImpact(): void {
     const m = this.mech;
     this.mechState = 'active';
-    this.mechTime = MECH_DURATION;
+    const ultMult = this.commanderId === 'vanguard' ? getVanguardUltMult(this.commanderLevel()) : 1;
+    this.mechTime = MECH_DURATION * ultMult;
     this.mechCannonTimer = 0.35;
     this.mechRocketTimer = 0.55;
     this.mechStepPhase = 0;
@@ -4903,7 +4920,8 @@ export class BridgeGameEngine {
     this.ionTimer = 0;
     this.ionZ = ION_NEAR_Z;
     this.ionHit.clear();
-    this.ionDamage = Math.max(450, this.squadDps() * 4.2);
+    const ultMult = this.commanderId === 'vanguard' ? getVanguardUltMult(this.commanderLevel()) : 1;
+    this.ionDamage = Math.max(450, this.squadDps() * 4.2) * ultMult;
     const v = this.ion;
     v.root.visible = true;
     v.root.position.set(0, 0, ION_NEAR_Z);
@@ -6152,10 +6170,20 @@ export class BridgeGameEngine {
       buffs.push({ kind: 'titan', label: 'TITAN SQUAD 2×', remaining: this.titanTime, maxDuration: TITAN_DURATION });
     }
     if (this.domeTime > 0) {
-      buffs.push({ kind: 'aegis', label: 'AEGIS DOME', remaining: this.domeTime, maxDuration: DOME_DURATION });
+      buffs.push({
+        kind: 'aegis',
+        label: 'AEGIS DOME',
+        remaining: this.domeTime,
+        maxDuration: getPaladinDomeDuration(this.commanderLevel()),
+      });
     }
     if (this.chronoTime > 0) {
-      buffs.push({ kind: 'chrono', label: 'BULLET TIME', remaining: this.chronoTime, maxDuration: CHRONO_DURATION });
+      buffs.push({
+        kind: 'chrono',
+        label: 'BULLET TIME',
+        remaining: this.chronoTime,
+        maxDuration: getChronoDuration(this.commanderLevel()),
+      });
     }
     permanent('minigun', this.hasMinigun);
     permanent('spread', this.hasSpread);
@@ -6295,24 +6323,32 @@ export class BridgeGameEngine {
   // GRAND EXPANSION — commanders
   // =========================================================================
 
-  /** Commander whose passive and ultimate are live (Boot Camp always trains under the Vanguard). */
-  private activeCommanderId(): CommanderId {
-    if (this.isTutorial) return 'vanguard';
+  /** Commander whose passive and ultimate are live (null when none is unlocked/equipped or in Boot Camp). */
+  private activeCommanderId(): CommanderId | null {
+    if (this.isTutorial) return null;
     const id = this.save.selectedCommander;
-    return id === 'paladin' || id === 'pyromancer' || id === 'chrono' ? id : 'vanguard';
+    if (!id || !this.save.unlockedCommanders.includes(id)) return null;
+    return id;
   }
 
-  /** (Re)builds the hero model when the commander changed. Returns true on a swap. */
+  private commanderLevel(): number {
+    return this.commanderId ? getCommanderLevel(this.save, this.commanderId) : 1;
+  }
+
+  /** (Re)builds or clears the hero model when the commander changed. Returns true on a swap. */
   private applyCommander(): boolean {
     const id = this.activeCommanderId();
-    if (this.commander && this.commander.id === id) return false;
+    if ((this.commander?.id ?? null) === id && this.commanderId === id) return false;
     if (this.commander) {
       this.playerRoot.remove(this.commander.root);
       disposeObject3D(this.commander.root);
+      this.commander = null;
     }
-    this.commander = buildCommanderModel(id);
     this.commanderId = id;
-    this.playerRoot.add(this.commander.root);
+    if (id) {
+      this.commander = buildCommanderModel(id);
+      this.playerRoot.add(this.commander.root);
+    }
     return true;
   }
 
@@ -6365,10 +6401,11 @@ export class BridgeGameEngine {
     if (this.victoryTimer >= 0 || this.squadCount <= 0) return;
     const c = this.commander;
     if (this.commanderId === 'paladin') {
-      // Rallying aura: +1 trooper every 4.5s while enemies are on the field
+      // Rallying aura: +1 trooper every N seconds while enemies are on the field (scales with level)
+      const regenSec = getPaladinRegenSeconds(this.commanderLevel());
       if (this.enemyEngaged()) this.paladinRegen += dt;
-      if (this.paladinRegen >= PALADIN_REGEN_SECONDS) {
-        this.paladinRegen -= PALADIN_REGEN_SECONDS;
+      if (this.paladinRegen >= regenSec) {
+        this.paladinRegen -= regenSec;
         this.squadCount += 1;
         this.popText('+1', '#ffe07a', this.playerX, 2.6, this.commanderZ, 'regen');
         this.spawnBurst(this.playerX, 1.4, this.commanderZ + 0.6, 0xffe07a, 4, 3.5);
@@ -6384,7 +6421,7 @@ export class BridgeGameEngine {
 
   private startAegisDome(): void {
     const px = this.playerX;
-    this.domeTime = DOME_DURATION;
+    this.domeTime = getPaladinDomeDuration(this.commanderLevel());
     this.domeFlash = 1;
     this.squadCount += DOME_TROOPS;
     sound.playAegisDome();
@@ -6446,7 +6483,8 @@ export class BridgeGameEngine {
     v.shell.visible = active;
     v.lattice.visible = active;
     if (active) {
-      const grow = Math.min(1, (DOME_DURATION - this.domeTime) * 4);
+      const domeMax = getPaladinDomeDuration(this.commanderLevel());
+      const grow = Math.min(1, (domeMax - this.domeTime) * 4);
       // Fades out over the last 0.6s, flickering as a warning for the final 1.5s
       const fade = Math.min(1, this.domeTime / 0.6) * (this.domeTime < 1.5 ? 0.7 + 0.3 * Math.sin(this.animTime * 26) : 1);
       const r = Math.max(DOME_RADIUS, this.formationRadius + 0.8) * (0.3 + 0.7 * grow * (2 - grow));
@@ -6471,7 +6509,7 @@ export class BridgeGameEngine {
     this.napalmTimer = 0;
     this.napalmZ = NAPALM_NEAR_Z;
     this.napalmHit.clear();
-    this.napalmDamage = Math.max(520, this.squadDps() * 6);
+    this.napalmDamage = Math.max(520, this.squadDps() * 6) * getPyroDamageMult(this.commanderLevel());
     this.firewall.root.visible = true;
     this.firewall.root.position.set(0, 0, NAPALM_NEAR_Z);
     sound.playNapalm(NAPALM_SWEEP_TIME);
@@ -6574,7 +6612,7 @@ export class BridgeGameEngine {
 
   private startBulletTime(): void {
     const px = this.playerX;
-    this.chronoTime = CHRONO_DURATION;
+    this.chronoTime = getChronoDuration(this.commanderLevel());
     this.chronoPulse = 0.5;
     sound.playTimeWarp(true);
     this.onFx('flash-cyan');
@@ -6694,7 +6732,7 @@ export class BridgeGameEngine {
     if (this.commanderId !== 'pyromancer') return;
     const k = p.kind;
     if (k !== 'bullet' && k !== 'gold' && k !== 'fireball' && k !== 'ricochet') return;
-    e.burnPool += p.damage * BURN_BONUS;
+    e.burnPool += p.damage * BURN_BONUS * getPyroDamageMult(this.commanderLevel());
     e.burnTimer = BURN_SECONDS;
     e.dotColor = 0xff7a1a;
   }

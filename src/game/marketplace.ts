@@ -152,6 +152,18 @@ export function getWeaponDurationBonus(
   return (lv - 1) * 1.5;
 }
 
+/** Human-readable preview of what the next upgrade level grants (or total at MAX). */
+export function getWeaponUpgradeSummary(item: WeaponCatalogItem, currentLevel: number): string {
+  const hasDuration = item.timed && item.kind !== 'airstrike';
+  if (currentLevel >= item.maxLevel) {
+    const totalDmg = (item.maxLevel - 1) * 22;
+    const totalDur = ((item.maxLevel - 1) * 1.5).toFixed(1).replace(/\.0$/, '');
+    return hasDuration ? `Total: +${totalDmg}% DMG · +${totalDur}s` : `Total: +${totalDmg}% DMG`;
+  }
+  const nextLv = currentLevel + 1;
+  return hasDuration ? `Lv.${nextLv}: +22% DMG · +1.5s` : `Lv.${nextLv}: +22% DMG`;
+}
+
 /**
  * Resolves a barrel cache's reward against the player's Marketplace unlocks.
  * If the stage asks for a locked weapon, picks deterministically from unlocked weapons

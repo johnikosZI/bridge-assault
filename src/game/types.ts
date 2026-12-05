@@ -200,10 +200,12 @@ export interface SaveData {
   unlockedWeapons: SuperWeaponKind[];
   /** Per-weapon upgrade levels (1..5) purchased in the Marketplace. */
   weaponLevels: Partial<Record<SuperWeaponKind, number>>;
-  /** Unlocked Commanders (defaults to ['vanguard']). */
+  /** Unlocked Commanders (starts empty; earn & unlock in Market). */
   unlockedCommanders: CommanderId[];
-  /** Currently active Commander leading the squad. */
-  selectedCommander: CommanderId;
+  /** Per-commander upgrade levels (1..5) purchased in the Market. */
+  commanderLevels: Partial<Record<CommanderId, number>>;
+  /** Currently active Commander leading the squad, or null if none equipped. */
+  selectedCommander: CommanderId | null;
   /** Best star rating (1..3) earned per campaign stage ID. */
   stageStars: Record<number, number>;
   /** Star milestone chest thresholds already claimed (e.g. 10, 25, 45, 70, 100). */

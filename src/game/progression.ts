@@ -8,6 +8,8 @@ export interface CommanderCatalogItem {
   passive: string;
   ultName: string;
   unlockCost: number;
+  baseUpgradeCost: number;
+  maxLevel: number;
 }
 
 export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
@@ -18,7 +20,9 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     accent: '#38b6ff',
     passive: '+10% fire rate',
     ultName: 'Mech / Ion',
-    unlockCost: 0,
+    unlockCost: 900,
+    baseUpgradeCost: 550,
+    maxLevel: 5,
   },
   {
     id: 'paladin',
@@ -28,6 +32,8 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     passive: '+1 troop / 4.5s',
     ultName: 'Aegis Dome',
     unlockCost: 1800,
+    baseUpgradeCost: 700,
+    maxLevel: 5,
   },
   {
     id: 'pyromancer',
@@ -37,6 +43,8 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     passive: 'Ignites enemies',
     ultName: 'Napalm Wall',
     unlockCost: 2800,
+    baseUpgradeCost: 850,
+    maxLevel: 5,
   },
   {
     id: 'chrono',
@@ -46,8 +54,89 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     passive: '6th shot 2× crit',
     ultName: 'Bullet Time',
     unlockCost: 4200,
+    baseUpgradeCost: 1000,
+    maxLevel: 5,
   },
 ];
+
+export function getCommanderLevel(
+  save: SaveData & { commanderLevels?: Partial<Record<CommanderId, number>> },
+  id: CommanderId
+): number {
+  return Math.max(1, save.commanderLevels?.[id] ?? 1);
+}
+
+export function getCommanderUpgradeCost(item: CommanderCatalogItem, currentLevel: number): number {
+  const raw = item.baseUpgradeCost * Math.pow(1.45, currentLevel - 1);
+  return Math.round(raw / 25) * 25;
+}
+
+export function getVanguardFireRateMult(level: number): number {
+  return 1.1 + (level - 1) * 0.04;
+}
+
+export function getVanguardUltMult(level: number): number {
+  return 1 + (level - 1) * 0.15;
+}
+
+export function getPaladinRegenSeconds(level: number): number {
+  return Math.max(2.5, 4.5 - (level - 1) * 0.5);
+}
+
+export function getPaladinDomeDuration(level: number): number {
+  return 8.0 + (level - 1) * 1.2;
+}
+
+export function getPyroDamageMult(level: number): number {
+  return 1 + (level - 1) * 0.25;
+}
+
+export function getChronoCritMult(level: number): number {
+  return 2.0 + (level - 1) * 0.35;
+}
+
+export function getChronoDuration(level: number): number {
+  return 6.5 + (level - 1) * 1.0;
+}
+
+export function getCommanderUpgradeSummary(id: CommanderId, currentLevel: number, maxLevel: number): string {
+  const lv = currentLevel >= maxLevel ? maxLevel : currentLevel + 1;
+  const prefix = currentLevel >= maxLevel ? 'Total:' : `Lv.${lv}:`;
+  switch (id) {
+    case 'vanguard': {
+      const ratePct = Math.round((getVanguardFireRateMult(lv) - 1) * 100);
+      const ultPct = Math.round((getVanguardUltMult(lv) - 1) * 100);
+      return `${prefix} +${ratePct}% rate · +${ultPct}% ult`;
+    }
+    case 'paladin': {
+      const sec = getPaladinRegenSeconds(lv).toFixed(1).replace(/\.0$/, '');
+      const dome = getPaladinDomeDuration(lv).toFixed(1).replace(/\.0$/, '');
+      return `${prefix} +1/${sec}s · ${dome}s dome`;
+    }
+    case 'pyromancer': {
+      const pct = Math.round((getPyroDamageMult(lv) - 1) * 100);
+      return `${prefix} +${pct}% burn & napalm`;
+    }
+    case 'chrono': {
+      const crit = getChronoCritMult(lv).toFixed(2).replace(/0$/, '');
+      const dur = getChronoDuration(lv).toFixed(1).replace(/\.0$/, '');
+      return `${prefix} ${crit}× crit · ${dur}s ult`;
+    }
+  }
+}
+
+export function hasAffordableCommanderItem(save: SaveData): boolean {
+  for (const cmd of COMMANDER_CATALOG) {
+    const owned = save.unlockedCommanders.includes(cmd.id);
+    if (!owned) {
+      if (save.gold >= cmd.unlockCost) return true;
+    } else {
+      const lv = getCommanderLevel(save, cmd.id);
+      if (lv < cmd.maxLevel && save.gold >= getCommanderUpgradeCost(cmd, lv)) return true;
+    }
+  }
+  return false;
+}
 
 export interface PerkDefinition {
   id: PerkId;

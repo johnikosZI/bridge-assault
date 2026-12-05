@@ -6,14 +6,19 @@ import {
   getUnlockedWeapons,
   getWeaponLevel,
   getWeaponUpgradeCost,
+  getWeaponUpgradeSummary,
   hasAffordableMarketItem,
   isWeaponUnlocked,
   WEAPON_CATALOG,
 } from './game/marketplace';
 import {
   COMMANDER_CATALOG,
+  getCommanderLevel,
+  getCommanderUpgradeCost,
+  getCommanderUpgradeSummary,
   getNextUnclaimedChest,
   getTotalStars,
+  hasAffordableCommanderItem,
 } from './game/progression';
 import {
   getBulletDamage,
@@ -358,6 +363,7 @@ function getStatUpgrades() {
       key: 'squadLevel' as const,
       title: 'SQUAD',
       value: `${getStartingSquad(save)}`,
+      gain: '+3 troops',
       level: save.squadLevel,
       cost: getUpgradeCost(save.squadLevel, 300),
     },
@@ -365,6 +371,7 @@ function getStatUpgrades() {
       key: 'damageLevel' as const,
       title: 'DAMAGE',
       value: `${Math.round(getBulletDamage(save) * 10)}`,
+      gain: '+18% DMG',
       level: save.damageLevel,
       cost: getUpgradeCost(save.damageLevel, 350),
     },
@@ -372,6 +379,7 @@ function getStatUpgrades() {
       key: 'fireRateLevel' as const,
       title: 'RATE',
       value: `${getFireRate(save).toFixed(1)}/s`,
+      gain: '+12% rate',
       level: save.fireRateLevel,
       cost: getUpgradeCost(save.fireRateLevel, 400),
     },
@@ -397,9 +405,7 @@ function setActiveMarketTab(sub: MarketSubTab): void {
 function renderMarketTab(): void {
   const stats = getStatUpgrades();
   const unlocked = getUnlockedWeapons(save);
-  const canAffordCommander = COMMANDER_CATALOG.some(
-    (c) => !save.unlockedCommanders.includes(c.id) && save.gold >= c.unlockCost
-  );
+  const canAffordCommander = hasAffordableCommanderItem(save);
   const canAffordSquad = stats.some((u) => save.gold >= u.cost);
   const canAffordWeapon = hasAffordableMarketItem(save, []);
   mdotCommanders.classList.toggle('hidden', !canAffordCommander);
@@ -418,16 +424,31 @@ function renderMarketTab(): void {
   commanderGrid.innerHTML = '';
   for (const cmd of COMMANDER_CATALOG) {
     const owned = save.unlockedCommanders.includes(cmd.id);
-    const equipped = save.selectedCommander === cmd.id;
-    const canBuy = !owned && save.gold >= cmd.unlockCost;
-    const card = document.createElement('button');
-    card.className = `commander-card${equipped ? ' equipped' : ''}${owned ? '' : ' locked'}${canBuy ? ' affordable' : ''}`;
-    card.style.setProperty('--cmd-accent', cmd.accent);
-    card.disabled = !owned && !canBuy;
+    const equipped = owned && save.selectedCommander === cmd.id;
+    const lv = getCommanderLevel(save, cmd.id);
+    const maxed = owned && lv >= cmd.maxLevel;
+    const cost = owned ? getCommanderUpgradeCost(cmd, lv) : cmd.unlockCost;
+    const canBuy = !maxed && save.gold >= cost;
 
-    const badgeText = equipped ? 'ACTIVE' : owned ? 'OWNED' : 'LOCKED';
-    const badgeClass = equipped ? ' active' : owned ? ' owned' : '';
-    const ctaText = equipped ? 'EQUIPPED' : owned ? 'EQUIP' : `UNLOCK · ${formatCost(cmd.unlockCost)}`;
+    const card = document.createElement('div');
+    card.className = `commander-card${equipped ? ' equipped' : ''}${owned ? '' : ' locked'}${maxed ? ' maxed' : ''}${canBuy ? ' affordable' : ''}`;
+    card.style.setProperty('--cmd-accent', cmd.accent);
+
+    const badgeText = !owned ? 'LOCKED' : maxed ? 'MAX' : `LV.${lv}`;
+    const badgeClass = !owned ? '' : maxed ? ' max' : equipped ? ' active' : ' owned';
+    const pipsHtml = owned
+      ? `<div class="wpn-pips">${Array.from({ length: cmd.maxLevel }, (_, i) => `<i class="wpn-pip${i < lv ? ' on' : ''}"></i>`).join('')}</div>`
+      : '';
+    const nextHtml = owned
+      ? `<div class="wpn-next">${getCommanderUpgradeSummary(cmd.id, lv, cmd.maxLevel)}</div>`
+      : '';
+
+    const actionsHtml = !owned
+      ? `<button class="cmd-btn cmd-buy${canBuy ? ' affordable' : ''}"${canBuy ? '' : ' disabled'}>UNLOCK · ${formatCost(cost)}</button>`
+      : `<div class="cmd-actions">
+          <button class="cmd-btn cmd-equip${equipped ? ' active' : ''}"${equipped ? ' disabled' : ''}>${equipped ? 'ACTIVE' : 'EQUIP'}</button>
+          <button class="cmd-btn cmd-upg${canBuy ? ' affordable' : ''}${maxed ? ' maxed' : ''}"${canBuy ? '' : ' disabled'}>${maxed ? 'MAX' : `UPG · ${formatCost(cost)}`}</button>
+        </div>`;
 
     card.innerHTML = `
       <div class="cmd-top">
@@ -437,29 +458,45 @@ function renderMarketTab(): void {
       <div class="cmd-name">${cmd.name}</div>
       <div class="cmd-passive">${cmd.passive}</div>
       <div class="cmd-ult">ULT · ${cmd.ultName}</div>
-      <div class="cmd-cta">${ctaText}</div>
+      ${pipsHtml}
+      ${nextHtml}
+      ${actionsHtml}
     `;
 
-    card.addEventListener('click', () => {
-      if (!owned) {
-        if (save.gold < cmd.unlockCost) return;
+    if (!owned) {
+      card.querySelector('.cmd-buy')?.addEventListener('click', () => {
+        if (save.gold < cost) return;
         sound.unlock();
-        save.gold -= cmd.unlockCost;
+        save.gold -= cost;
         save.unlockedCommanders = [...save.unlockedCommanders, cmd.id];
+        save.commanderLevels[cmd.id] = 1;
         save.selectedCommander = cmd.id;
         writeSave(save);
         sound.playPowerup();
         engine.setSave(save);
         renderHome();
-      } else if (!equipped) {
+      });
+    } else {
+      card.querySelector('.cmd-equip')?.addEventListener('click', () => {
+        if (save.selectedCommander === cmd.id) return;
         sound.unlock();
         save.selectedCommander = cmd.id;
         writeSave(save);
         sound.playPowerup();
         engine.setSave(save);
         renderHome();
-      }
-    });
+      });
+      card.querySelector('.cmd-upg')?.addEventListener('click', () => {
+        if (!canBuy) return;
+        sound.unlock();
+        save.gold -= cost;
+        save.commanderLevels[cmd.id] = lv + 1;
+        writeSave(save);
+        sound.playPowerup();
+        engine.setSave(save);
+        renderHome();
+      });
+    }
     commanderGrid.appendChild(card);
   }
 
@@ -473,6 +510,7 @@ function renderMarketTab(): void {
       <span class="upg-title">${u.title}</span>
       <span class="upg-val">${u.value}</span>
       <span class="upg-lvl">LV.${u.level}</span>
+      <span class="wpn-next">${u.gain}</span>
       <span class="upg-cost">${formatCost(u.cost)}</span>
     `;
     btn.addEventListener('click', () => {
@@ -503,6 +541,7 @@ function renderMarketTab(): void {
     const pipsHtml = owned
       ? `<div class="wpn-pips">${Array.from({ length: item.maxLevel }, (_, i) => `<i class="wpn-pip${i < lv ? ' on' : ''}"></i>`).join('')}</div>`
       : '';
+    const nextHtml = owned ? `<div class="wpn-next">${getWeaponUpgradeSummary(item, lv)}</div>` : '';
 
     const badgeText = !owned ? 'LOCKED' : maxed ? 'MAX' : `LV.${lv}`;
     const ctaText = !owned ? `UNLOCK · ${formatCost(cost)}` : maxed ? 'MAXED' : `UPGRADE · ${formatCost(cost)}`;
@@ -515,6 +554,7 @@ function renderMarketTab(): void {
       <div class="wpn-name">${item.name}</div>
       <div class="wpn-tag">${item.tag}</div>
       ${pipsHtml}
+      ${nextHtml}
       <div class="wpn-cta">${ctaText}</div>
     `;
 
@@ -613,9 +653,7 @@ function renderHome(): void {
 
   // Affordability gold dot on MARKET nav button
   const statCosts = getStatUpgrades().map((u) => u.cost);
-  const canAffordCommander = COMMANDER_CATALOG.some(
-    (c) => !save.unlockedCommanders.includes(c.id) && save.gold >= c.unlockCost
-  );
+  const canAffordCommander = hasAffordableCommanderItem(save);
   marketDot.classList.toggle('hidden', !(hasAffordableMarketItem(save, statCosts) || canAffordCommander));
 
   // iPhone install chip

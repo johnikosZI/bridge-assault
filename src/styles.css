@@ -1971,6 +1971,80 @@ body {
   color: #dce8ff;
 }
 
+.cmd-badge.max {
+  background: rgba(255, 212, 71, 0.22);
+  color: var(--gold);
+}
+
+.wpn-next {
+  font-size: 10px;
+  font-weight: 800;
+  color: #8ce4ff;
+  line-height: 1.2;
+}
+
+.cmd-actions {
+  margin-top: auto;
+  display: flex;
+  gap: 5px;
+}
+
+.cmd-btn {
+  border: none;
+  border-radius: 9px;
+  padding: 6px 5px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-align: center;
+  cursor: pointer;
+}
+
+.cmd-btn:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.cmd-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.cmd-buy {
+  margin-top: auto;
+  width: 100%;
+  background: rgba(255, 212, 71, 0.16);
+  color: var(--gold);
+}
+
+.cmd-equip {
+  flex: 0.9;
+  background: rgba(255, 255, 255, 0.1);
+  color: #dce8ff;
+}
+
+.cmd-equip.active {
+  background: rgba(56, 182, 255, 0.24);
+  color: #8ee5ff;
+  opacity: 1;
+}
+
+.cmd-upg {
+  flex: 1.3;
+  background: rgba(255, 212, 71, 0.16);
+  color: var(--gold);
+}
+
+.cmd-btn.affordable {
+  background: linear-gradient(180deg, #ffe066, #f5a800);
+  color: #261400;
+}
+
+.cmd-upg.maxed {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--muted);
+}
+
 .cmd-name {
   font-size: 14px;
   font-weight: 900;

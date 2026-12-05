@@ -3,7 +3,7 @@ import type { CommanderId, SaveData, SuperWeaponKind } from './types';
 const STORAGE_KEY = 'bridge_assault_save_v1';
 
 const DEFAULT_UNLOCKED_WEAPONS: SuperWeaponKind[] = ['helicopter', 'minigun'];
-const DEFAULT_UNLOCKED_COMMANDERS: CommanderId[] = ['vanguard'];
+const DEFAULT_UNLOCKED_COMMANDERS: CommanderId[] = [];
 
 const DEFAULT_SAVE: SaveData = {
   gold: 0,
@@ -19,7 +19,8 @@ const DEFAULT_SAVE: SaveData = {
   unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
   weaponLevels: {},
   unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
-  selectedCommander: 'vanguard',
+  commanderLevels: {},
+  selectedCommander: null,
   stageStars: {},
   claimedStarChests: [],
 };
@@ -36,6 +37,8 @@ export function loadSave(): SaveData {
         unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
         weaponLevels: {},
         unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
+        commanderLevels: {},
+        selectedCommander: null,
         stageStars: {},
         claimedStarChests: [],
       };
@@ -45,20 +48,18 @@ export function loadSave(): SaveData {
       Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
         ? parsed.unlockedWeapons
         : [...DEFAULT_UNLOCKED_WEAPONS];
-    const commanders =
-      Array.isArray(parsed.unlockedCommanders) && parsed.unlockedCommanders.length > 0
-        ? parsed.unlockedCommanders
-        : [...DEFAULT_UNLOCKED_COMMANDERS];
-    const selectedCommander: CommanderId =
+    const commanders = Array.isArray(parsed.unlockedCommanders) ? [...parsed.unlockedCommanders] : [];
+    const selectedCommander: CommanderId | null =
       parsed.selectedCommander && commanders.includes(parsed.selectedCommander)
         ? parsed.selectedCommander
-        : 'vanguard';
+        : null;
     return {
       ...DEFAULT_SAVE,
       ...parsed,
       unlockedWeapons: [...unlocked],
       weaponLevels: { ...(parsed.weaponLevels ?? {}) },
-      unlockedCommanders: [...commanders],
+      unlockedCommanders: commanders,
+      commanderLevels: { ...(parsed.commanderLevels ?? {}) },
       selectedCommander,
       stageStars: { ...(parsed.stageStars ?? {}) },
       claimedStarChests: Array.isArray(parsed.claimedStarChests) ? [...parsed.claimedStarChests] : [],
@@ -69,6 +70,8 @@ export function loadSave(): SaveData {
       unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
       weaponLevels: {},
       unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
+      commanderLevels: {},
+      selectedCommander: null,
       stageStars: {},
       claimedStarChests: [],
     };
@@ -90,6 +93,8 @@ export function resetSave(preserveMuted = false): SaveData {
     unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
     weaponLevels: {},
     unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
+    commanderLevels: {},
+    selectedCommander: null,
     stageStars: {},
     claimedStarChests: [],
   };
