@@ -1094,7 +1094,7 @@ export class BridgeGameEngine {
     this.targetX = this.playerX;
     this.idleAnchorX = this.playerX;
     this.idleTimer = 0;
-    this.squadCount = getStartingSquad(this.save);
+    this.squadCount = this.isTutorial ? 10 : getStartingSquad(this.save);
     this.runCoins = 0;
     this.kills = 0;
     this.fireRateBonus = 1;
@@ -2205,21 +2205,23 @@ export class BridgeGameEngine {
 
   /** Marketplace upgrade damage multiplier for a super-weapon (Lv.1 = 1.0x, Lv.5 = 1.88x). */
   private weaponDamage(kind: SuperWeaponKind): number {
-    return getWeaponDamageMultiplier(this.save, kind);
+    return this.isTutorial ? 1 : getWeaponDamageMultiplier(this.save, kind);
   }
 
   /** Cache duration plus the Marketplace upgrade bonus (+1.5s per level) for a timed super-weapon. */
   private weaponDuration(kind: SuperWeaponKind, base: number): number {
-    return base + getWeaponDurationBonus(this.save, kind);
+    return this.isTutorial ? base : base + getWeaponDurationBonus(this.save, kind);
   }
 
   private updateSquadFiring(dt: number): void {
     const titan = this.titanTime > 0;
     const fever = this.feverTime > 0;
-    const baseRate = getFireRate(this.save) * this.fireRateBonus * (this.hasMinigun ? 1.4 : 1.0);
+    const rawRate = this.isTutorial ? 2.6 : getFireRate(this.save);
+    const rawDmg = this.isTutorial ? 1.15 : getBulletDamage(this.save);
+    const baseRate = rawRate * this.fireRateBonus * (this.hasMinigun ? 1.4 : 1.0);
     // TITAN SQUAD doubles damage; FEVER MODE adds another 25%
     const baseDmg =
-      getBulletDamage(this.save) *
+      rawDmg *
       this.damageBonus *
       (this.hasMinigun ? 1.2 * this.weaponDamage('minigun') : 1.0) *
       (titan ? 2 : 1) *
@@ -3706,7 +3708,8 @@ export class BridgeGameEngine {
       }
       p.life -= dt;
 
-      if (p.life <= 0 || p.z < -74 || Math.abs(p.x) > boundX || this.resolveProjectileHits(p, prevZ)) {
+      const maxRangeZ = this.isTutorial ? -38 : -74;
+      if (p.life <= 0 || p.z < maxRangeZ || Math.abs(p.x) > boundX || this.resolveProjectileHits(p, prevZ)) {
         p.active = false;
         continue;
       }

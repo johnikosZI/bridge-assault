@@ -511,7 +511,7 @@ function renderCrazyHud(snap: HudSnapshot): void {
     ultName.textContent = ready ? (mech ? 'TITANFALL' : 'ION CANNON') : 'OVERDRIVE';
   }
 
-  const showCombo = live && (snap.fever || snap.combo >= 5);
+  const showCombo = live && !snap.isTutorial && (snap.fever || snap.combo >= 5);
   const comboSignature = `${showCombo}|${snap.fever}|${snap.comboMult}|${snap.combo}`;
   if (comboSignature !== lastComboSignature) {
     lastComboSignature = comboSignature;

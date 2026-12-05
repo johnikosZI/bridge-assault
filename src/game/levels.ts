@@ -1825,35 +1825,35 @@ export const TUTORIAL_STAGE: StageDefinition = new StageBuilder({
   .cascade(32, 'left', 6)
   // 2. Shootable charge gate (red -5 in the lane the squad just finished in) next to a plain +2
   .lesson(50, 118, 'HOLD LANE & SHOOT', 'Turn red gates blue and charge them up!', ['charge'])
-  .charge(120, 'left', -5, 4, 12)
+  .charge(120, 'left', -5, 4, 22)
   .plus(120, 'right', 2)
-  // 3. Giant Red Knight: its slam ring is telegraphed several times on the walk in
+  // 3. Giant Red Knight: tanky enough to clearly show its telegraphed red slam ring before dying
   .lesson(124, 186, 'DODGE THE RED RING', "Sidestep before the knight's mace slams!", ['knight'])
-  .knight(192, 'left', 640, 2.0)
-  // 4. Defense line: a small pack in the OTHER lane that slips past unless the squad steps across
+  .knight(192, 'left', 1550, 2.0)
+  // 4. Defense line: a pack in the OTHER lane that pushes toward the cyan line unless you cross over
   .lesson(192, 252, 'DEFEND THE CYAN LINE', 'Stop enemies before they slip past!', ['line'])
-  .horde(258, 'right', 12, 10)
+  .horde(258, 'right', 18, 26)
   // 5. Solid lane blocker
   .lesson(258, 304, 'SOLID BARRIER', "Steer around! Bullets can't break it.", ['obstacle'])
   .block(308, 'right')
-  // 6. Nuke keg parked 9m in front of a horde
+  // 6. Nuke keg parked 9m in front of a meaty horde so the blast visibly wipes them all
   .lesson(310, 382, 'SHOOT THE NUKE KEG', 'Detonate it to wipe the whole horde!', ['keg'])
-  .keg(384, 'left', 380, 1500)
-  .horde(393, 'left', 26, 12)
-  // 7. Weapon barrel cache
+  .keg(384, 'left', 540, 2200)
+  .horde(393, 'left', 28, 30)
+  // 7. Weapon barrel cache (6.5s chopper so it clears cleanly before the turret lesson)
   .lesson(394, 452, 'SHOOT BARRELS TO 0 HP', "Unlock Super-Weapons (don't ram them!)", ['barrel'])
-  .cache(456, 'right', 420, 'helicopter', 9, true)
+  .cache(456, 'right', 860, 'helicopter', 6.5, true)
   // 8. Curb Tesla turret (with a pack for it to zap once captured), then a full-deck `?` gate
   .lesson(460, 534, 'CAPTURE TURRETS & ? GATES', 'Shoot red turrets blue & spin mystery gates!', [
     'turret',
     'mystery',
   ])
-  .turret(502, 'left', 110)
-  .horde(514, 'right', 10, 10)
+  .turret(502, 'left', 260)
+  .horde(514, 'right', 16, 28)
   .mystery(532, 'center', 'titan')
-  // 9. OVERDRIVE: the meter auto-fills as the Training Warlord anchors in front of the squad
+  // 9. OVERDRIVE: tanky Training Warlord so you have time to tap OVERDRIVE and drop the War Mech!
   .lesson(548, Number.POSITIVE_INFINITY, 'OVERDRIVE READY', 'Tap bottom-right to call in the War Mech!', ['boss'])
-  .boss(2600, 'Training Warlord', 1.3)
+  .boss(6200, 'Training Warlord', 1.35)
   .build();
 
 /** All 35 campaign stages in order: Stage 1 is handcrafted, 2-35 are composed from their recipes. */
