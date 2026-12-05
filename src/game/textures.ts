@@ -728,25 +728,42 @@ export function drawGateCanvas(
   }
 }
 
-/** Icons the `?` roulette gate spins through (frame 0 is the resting `?`). */
+/** `?` gate cards: frame 0 is a bare `?`, frames 1-6 are the prizes in roulette order. */
 export const MYSTERY_REEL: Array<{ icon: string; word: string }> = [
   { icon: '?', word: 'MYSTERY' },
-  { icon: '\u{1F9BE}', word: 'TITANS' },
-  { icon: '\u2604\uFE0F', word: 'METEORS' },
-  { icon: '\u26A1', word: 'TESLA' },
-  { icon: '\u{1F4B0}', word: 'JACKPOT' },
-  { icon: '\u{1F480}', word: 'AMBUSH' },
-  { icon: '\u{1F680}', word: 'OVERDRIVE' },
+  { icon: '\u{1F9BE}', word: 'TITAN SQUAD' },
+  { icon: '\u2604\uFE0F', word: 'METEOR STRIKE' },
+  { icon: '\u26A1', word: 'TESLA STORM' },
+  { icon: '\u{1F4B0}', word: 'JACKPOT +150G' },
+  { icon: '\u{1F480}', word: 'AMBUSH SURGE' },
+  { icon: '\u{1F680}', word: 'OVERDRIVE +60%' },
 ];
 
-/** Purple & gold roulette card. `frame` picks the reel icon currently flashing past. */
+/**
+ * Add this to a frame number for the LOCKED look of the same prize: a gate that cannot be re-rolled
+ * (Boot Camp, full-deck freebies) and says so instead of inviting the squad to shoot it.
+ */
+export const MYSTERY_LOCKED_FRAME = 100;
+
+function splitMysteryFrame(frame: number): { index: number; locked: boolean } {
+  const rounded = Math.round(frame);
+  const locked = rounded >= MYSTERY_LOCKED_FRAME;
+  const raw = locked ? rounded - MYSTERY_LOCKED_FRAME : rounded;
+  return { index: ((raw % MYSTERY_REEL.length) + MYSTERY_REEL.length) % MYSTERY_REEL.length, locked };
+}
+
+/**
+ * Purple & gold `?` gate card showing the prize it currently pays, with "SHOOT TO ROLL" along the
+ * bottom (or "GUARANTEED" on a locked gate).
+ */
 export function drawMysteryCanvas(canvas: HTMLCanvasElement, frame: number, moving = false): void {
   const ctx = canvas.getContext('2d')!;
   const w = canvas.width;
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  const reel = MYSTERY_REEL[((Math.round(frame) % MYSTERY_REEL.length) + MYSTERY_REEL.length) % MYSTERY_REEL.length];
+  const { index, locked } = splitMysteryFrame(frame);
+  const reel = MYSTERY_REEL[index];
   const grad = ctx.createLinearGradient(0, 0, w, h);
   grad.addColorStop(0, '#7a2cff');
   grad.addColorStop(0.5, '#4a12b8');
@@ -754,13 +771,13 @@ export function drawMysteryCanvas(canvas: HTMLCanvasElement, frame: number, movi
   ctx.fillStyle = grad;
   ctx.fillRect(4, 4, w - 8, h - 8);
 
-  // Marquee bulbs chase around the frame
+  // Marquee bulbs: alternate ones light up from prize to prize, so every roll visibly ticks
   ctx.strokeStyle = '#ffd447';
   ctx.lineWidth = 7;
   ctx.strokeRect(8, 8, w - 16, h - 16);
   const bulbs = 14;
   for (let i = 0; i < bulbs; i++) {
-    const lit = (i + Math.round(frame)) % 2 === 0;
+    const lit = (i + index) % 2 === 0;
     ctx.fillStyle = lit ? '#fff6b0' : '#a8791a';
     const t = i / bulbs;
     const bx = 14 + t * (w - 28);
@@ -784,32 +801,88 @@ export function drawMysteryCanvas(canvas: HTMLCanvasElement, frame: number, movi
   ctx.lineJoin = 'round';
   const pad = moving ? 46 : 26;
 
-  // Big reel icon, flanked by gold question marks
-  const iconPx = Math.min(h * 0.5, 96);
+  // Big prize icon, flanked by gold question marks
+  const iconY = h * 0.34;
+  const iconPx = Math.min(h * 0.42, 82);
   ctx.font = `900 ${iconPx}px ${FONT_STACK}`;
   ctx.lineWidth = 12;
   ctx.strokeStyle = 'rgba(20, 4, 46, 0.9)';
-  ctx.strokeText(reel.icon, w / 2, h * 0.44);
+  ctx.strokeText(reel.icon, w / 2, iconY);
   ctx.fillStyle = '#ffe46b';
-  ctx.fillText(reel.icon, w / 2, h * 0.44);
+  ctx.fillText(reel.icon, w / 2, iconY);
 
   if (w > 250) {
     ctx.font = `900 ${Math.round(iconPx * 0.55)}px ${FONT_STACK}`;
     ctx.lineWidth = 8;
     for (const side of [-1, 1]) {
       const qx = w / 2 + side * (w / 2 - pad - 16);
-      ctx.strokeText('?', qx, h * 0.44);
+      ctx.strokeText('?', qx, iconY);
       ctx.fillStyle = '#ffd447';
-      ctx.fillText('?', qx, h * 0.44);
+      ctx.fillText('?', qx, iconY);
     }
   }
 
-  fitFont(ctx, reel.word, w - pad * 2, 30, 14);
+  // Prize name
+  fitFont(ctx, reel.word, w - pad * 2, 30, 13);
   ctx.lineWidth = 7;
   ctx.strokeStyle = 'rgba(20, 4, 46, 0.9)';
-  ctx.strokeText(reel.word, w / 2, h * 0.82);
+  ctx.strokeText(reel.word, w / 2, h * 0.66);
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(reel.word, w / 2, h * 0.82);
+  ctx.fillText(reel.word, w / 2, h * 0.66);
+
+  // Caption strip (the bare `?` frame has none)
+  if (index === 0) return;
+  const caption = locked ? '\u2605 GUARANTEED' : '\u25B2 SHOOT TO ROLL';
+  fitFont(ctx, caption, w - pad * 2, 21, 11);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(20, 4, 46, 0.9)';
+  ctx.strokeText(caption, w / 2, h * 0.855);
+  ctx.fillStyle = locked ? '#8dffb0' : '#ffe46b';
+  ctx.fillText(caption, w / 2, h * 0.855);
+}
+
+/**
+ * `?` gate prize cards, drawn ONCE per card size and shared by every mystery gate of that size. A roll
+ * never repaints a canvas (emoji glyphs and all) or uploads a texture: the gate just swaps which
+ * cached card its panel shows. Frames 1-6 are the prizes, +MYSTERY_LOCKED_FRAME their locked look.
+ */
+const mysteryFrameCache = new Map<string, Map<number, THREE.CanvasTexture>>();
+
+export function getMysteryFrameTexture(w: number, h: number, moving: boolean, frame: number): THREE.CanvasTexture {
+  const key = `${w}x${h}${moving ? 'm' : ''}`;
+  let frames = mysteryFrameCache.get(key);
+  if (!frames) {
+    frames = new Map<number, THREE.CanvasTexture>();
+    mysteryFrameCache.set(key, frames);
+  }
+  const { index, locked } = splitMysteryFrame(frame);
+  const slot = index + (locked ? MYSTERY_LOCKED_FRAME : 0);
+  let texture = frames.get(slot);
+  if (!texture) {
+    const [canvas] = makeCanvas(w, h);
+    drawMysteryCanvas(canvas, slot, moving);
+    texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    // Shared between gates: disposeObject3D must leave it alone (freed by disposeMysteryFrameTextures)
+    texture.userData.shared = true;
+    frames.set(slot, texture);
+  }
+  return texture;
+}
+
+/** Frees the cached reel frames (called between stages, once no gate references them any more). */
+export function disposeMysteryFrameTextures(): void {
+  for (const frames of mysteryFrameCache.values()) {
+    for (const texture of frames.values()) texture.dispose();
+  }
+  mysteryFrameCache.clear();
+}
+
+/** Canvas size for a gate card: the aspect matches the 3D card so text is never stretched or squeezed. */
+export function gateCanvasSize(compact: boolean, aspect?: number): { w: number; h: number } {
+  const h = compact ? 156 : 192;
+  const a = aspect ?? (compact ? 256 / 156 : 256 / 192);
+  return { w: Math.max(200, Math.min(420, Math.round(h * a))), h };
 }
 
 export function createGateTexture(
@@ -817,10 +890,11 @@ export function createGateTexture(
   value: number,
   opts: GateDrawOptions & { aspect?: number } = {}
 ): { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture } {
-  const h = opts.compact ? 156 : 192;
-  // Match the canvas aspect to the 3D card so text is never stretched or squeezed
-  const aspect = opts.aspect ?? (opts.compact ? 256 / 156 : 256 / 192);
-  const w = Math.max(200, Math.min(420, Math.round(h * aspect)));
+  const { w, h } = gateCanvasSize(Boolean(opts.compact), opts.aspect);
+  if (op === 'mystery') {
+    const shared = getMysteryFrameTexture(w, h, Boolean(opts.moving), value);
+    return { canvas: shared.image as HTMLCanvasElement, texture: shared };
+  }
   const [canvas] = makeCanvas(w, h);
   drawGateCanvas(canvas, op, value, opts);
   const texture = new THREE.CanvasTexture(canvas);
@@ -832,10 +906,61 @@ export function createGateTexture(
 // Sprites
 // ---------------------------------------------------------------------------
 
-export function createHpBarSprite(initialHp: number, maxHp: number): {
+/**
+ * Deferred HP-number redraws.
+ *
+ * Every bullet used to repaint its target's HP canvas (gradient + fitted, stroked text) and flag the
+ * texture for re-upload, i.e. up to ~90 canvas repaints and a texture upload EVERY frame per target
+ * under fire. Canvas -> WebGL texture uploads are one of the slowest things mobile Safari does, so HP
+ * sprites now only record the latest value; the engine calls flushSpriteRedraws() once per frame and
+ * each sprite repaints at most once per SPRITE_REDRAW_MS (still reads as a live counter).
+ */
+const SPRITE_REDRAW_MS = 85;
+
+interface RedrawJob {
+  notBefore: number;
+  run: (nowMs: number) => void;
+}
+
+const pendingRedraws = new Set<RedrawJob>();
+
+/** Repaints the HP sprites whose value changed, once per frame at most (call right before rendering). */
+export function flushSpriteRedraws(nowMs: number): void {
+  if (pendingRedraws.size === 0) return;
+  for (const job of pendingRedraws) {
+    if (nowMs < job.notBefore) continue;
+    pendingRedraws.delete(job);
+    job.run(nowMs);
+  }
+}
+
+/** Wraps an immediate `draw(value)` so repeated calls coalesce into throttled, per-frame repaints. */
+function deferredDraw(draw: (value: number) => void, initial: number): (value: number) => void {
+  let pending = initial;
+  let lastDrawAt = Number.NEGATIVE_INFINITY;
+  const job: RedrawJob = {
+    notBefore: 0,
+    run: (nowMs) => {
+      lastDrawAt = nowMs;
+      draw(pending);
+    },
+  };
+  return (value: number) => {
+    pending = value;
+    job.notBefore = lastDrawAt + SPRITE_REDRAW_MS;
+    pendingRedraws.add(job);
+  };
+}
+
+export interface HpBarSprite {
   sprite: THREE.Sprite;
   update: (hp: number) => void;
-} {
+  /** Re-arms a pooled bar for a brand new owner (repaints immediately). */
+  reset: (hp: number, maxHp: number) => void;
+}
+
+export function createHpBarSprite(initialHp: number, initialMaxHp: number): HpBarSprite {
+  let maxHp = initialMaxHp;
   const [canvas, ctx] = makeCanvas(256, 76);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -898,7 +1023,16 @@ export function createHpBarSprite(initialHp: number, maxHp: number): {
   sprite.scale.set(3.4, 1.0, 1);
   sprite.renderOrder = 20;
 
-  return { sprite, update: draw };
+  const update = deferredDraw(draw, initialHp);
+  const reset = (hp: number, nextMaxHp: number) => {
+    maxHp = nextMaxHp;
+    lastText = '';
+    draw(hp);
+    // Overwrite any value still queued by the previous owner so it can never repaint over this one
+    update(hp);
+  };
+
+  return { sprite, update, reset };
 }
 
 export function createBarrelHpSprite(initialHp: number): {
@@ -938,7 +1072,7 @@ export function createBarrelHpSprite(initialHp: number): {
   sprite.scale.set(2.3, 1.0, 1);
   sprite.renderOrder = 22;
 
-  return { sprite, update: draw };
+  return { sprite, update: deferredDraw(draw, initialHp) };
 }
 
 export function createSquadCounterSprite(): {

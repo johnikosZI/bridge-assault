@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BIOME_THEMES,
   createBarrelHpSprite,
@@ -11,8 +12,10 @@ import {
   createRewardIconSprite,
   createRockTexture,
   drawGateCanvas,
+  getMysteryFrameTexture,
   isGatePositive,
   type BiomeTheme,
+  type HpBarSprite,
 } from './textures';
 import type { BiomeId, EnemyArchetype, GateOp, Lane, SuperWeaponKind } from './types';
 
@@ -84,7 +87,7 @@ export interface KnightVisual {
   flashMaterials: THREE.MeshStandardMaterial[];
   baseEmissive: number;
   baseEmissiveIntensity: number;
-  hpBar: { sprite: THREE.Sprite; update: (hp: number) => void };
+  hpBar: HpBarSprite;
   towerShield: THREE.Group | null;
   rushArrow: { mesh: THREE.Mesh; texture: THREE.CanvasTexture } | null;
   castOrb: THREE.Mesh | null;
@@ -169,6 +172,36 @@ export interface BridgeEnvironment {
 
 const DECK_LENGTH = 220;
 const DECK_CENTER_Z = -75;
+
+/**
+ * Bakes every static mesh of a scenery chunk into ONE mesh per material. A chunk used to be 15-31
+ * separate draw calls (cliffs, spires, posts, lamps...) repeated across 7 chunks, i.e. 110-220 draw
+ * calls of pure backdrop every frame; merged it is 3-6 per chunk. Draw-call count is what mobile Safari's
+ * WebGL layer chokes on first, so this is the single biggest CPU-side saving for the renderer.
+ */
+function mergeStaticChunk(chunk: THREE.Group): void {
+  const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  for (const child of [...chunk.children]) {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || Array.isArray(mesh.material)) continue;
+    mesh.updateMatrix();
+    const source = mesh.geometry;
+    // mergeGeometries needs every part indexed or none: flatten them all
+    const baked = source.index ? source.toNonIndexed() : source.clone();
+    baked.applyMatrix4(mesh.matrix);
+    source.dispose();
+    chunk.remove(mesh);
+    const list = byMaterial.get(mesh.material);
+    if (list) list.push(baked);
+    else byMaterial.set(mesh.material, [baked]);
+  }
+  for (const [material, parts] of byMaterial) {
+    const merged = parts.length === 1 ? parts[0] : mergeGeometries(parts, false);
+    if (!merged) continue;
+    if (parts.length > 1) for (const part of parts) part.dispose();
+    chunk.add(new THREE.Mesh(merged, material));
+  }
+}
 
 export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): BridgeEnvironment {
   const root = new THREE.Group();
@@ -274,16 +307,19 @@ export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): Bridge
     roughness: 0.3,
     metalness: 0.8,
   });
+  // OPAQUE on purpose. These spires used to be `transparent` at 0.88 opacity, which pushed all 50 of
+  // them (tall, overlapping, hugging both screen edges) into the alpha-blended pass: depth-sorted every
+  // frame and blended layer over layer with a full PBR shader and no early-Z rejection. That overdraw was
+  // the frost biome's own GPU cost. The emissive glow carries the icy look without any blending.
   const crystalMat = new THREE.MeshStandardMaterial({
-    color: 0x6fd6ff,
+    color: 0x7fdcff,
     emissive: 0x1f86c9,
-    emissiveIntensity: 0.75,
+    emissiveIntensity: 0.82,
     roughness: 0.15,
     metalness: 0.2,
-    transparent: true,
-    opacity: 0.88,
     flatShading: true,
   });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2fbff, roughness: 0.7 });
   const obsidianMat = new THREE.MeshStandardMaterial({
     color: 0x17110f,
     emissive: 0xff4a10,
@@ -361,10 +397,7 @@ export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): Bridge
         const shelf = new THREE.Mesh(new THREE.BoxGeometry(3.6, 12, 4.4), pillarMat);
         shelf.position.set(side * (edge + 3.1), -7.4, -10);
         chunk.add(shelf);
-        const snow = new THREE.Mesh(
-          new THREE.BoxGeometry(3.9, 0.5, 4.7),
-          new THREE.MeshStandardMaterial({ color: 0xf2fbff, roughness: 0.7 })
-        );
+        const snow = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.5, 4.7), snowMat);
         snow.position.set(side * (edge + 3.1), -1.2, -10);
         chunk.add(snow);
 
@@ -465,8 +498,30 @@ export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): Bridge
     support.position.set(0, -2.0, -13);
     chunk.add(support);
 
+    mergeStaticChunk(chunk);
     root.add(chunk);
     propChunks.push(chunk);
+  }
+
+  // Materials this biome never used are not attached to any mesh: free them right away
+  const used = new Set<THREE.Material>();
+  root.traverse((child) => {
+    const material = (child as THREE.Mesh).material;
+    if (material && !Array.isArray(material)) used.add(material);
+  });
+  for (const material of [
+    rockMat,
+    pillarMat,
+    glowAMat,
+    glowBMat,
+    goldMat,
+    crystalMat,
+    snowMat,
+    obsidianMat,
+    ruinDoorMat,
+    bannerMat,
+  ]) {
+    if (!used.has(material)) material.dispose();
   }
 
   return {
@@ -656,7 +711,6 @@ function buildBombardierModel(initialHp: number, scale: number, necromancer = fa
   torso.add(mantle);
   const hood = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), robeMat);
   hood.position.set(0, 2.78, 0.02);
-  hood.castShadow = true;
   torso.add(hood);
   const hoodTip = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.8, 7), robeMat);
   hoodTip.position.set(0, 3.2, -0.22);
@@ -800,7 +854,6 @@ function buildSawbladeModel(initialHp: number, scale: number): KnightVisual {
   for (const side of [-1, 1]) {
     const strut = new THREE.Mesh(new THREE.BoxGeometry(0.24, radius + 0.1, 0.5), darkMat);
     strut.position.set(side * 1.3, (radius + 0.1) / 2, 0);
-    strut.castShadow = true;
     torso.add(strut);
     const skidGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.3, 10);
     skidGeo.rotateZ(Math.PI / 2);
@@ -922,7 +975,6 @@ export function buildEnemyModel(
     leg.position.set(x, 1.45, 0);
     const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.85, 8), darkArmor);
     thigh.position.y = -0.38;
-    thigh.castShadow = true;
     leg.add(thigh);
 
     const greave = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.85, 0.68), mainArmor);
@@ -960,7 +1012,6 @@ export function buildEnemyModel(
     const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.56, 10, 8), mainArmor);
     pauldron.scale.set(1.05, 0.88, 1.05);
     pauldron.position.set(side * 1.05, 1.48, 0);
-    pauldron.castShadow = true;
     torso.add(pauldron);
 
     if (archetype === 'charger' || isBoss) {
@@ -975,7 +1026,6 @@ export function buildEnemyModel(
   // Helmeted head with visor
   const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.72, 10), mainArmor);
   helm.position.set(0, 2.02, 0.08);
-  helm.castShadow = true;
   torso.add(helm);
 
   if (archetype === 'shieldbearer' && !isBoss) {
@@ -1081,7 +1131,6 @@ export function buildEnemyModel(
 
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 2.35, 8), woodMat);
     shaft.position.y = 0.85;
-    shaft.castShadow = true;
     mace.add(shaft);
 
     const head = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.32, 0.96, 8), darkIron);
@@ -1328,9 +1377,13 @@ export function buildGateModel(
   }
 
   const refresh = (nextOp: GateOp, nextVal: number, isMaxed = false) => {
+    if (nextOp === 'mystery') {
+      // Roulette reel: swap to the pre-rendered frame (no canvas repaint, no texture upload)
+      panelMat.map = getMysteryFrameTexture(canvas.width, canvas.height, moving, nextVal);
+      return;
+    }
     drawGateCanvas(canvas, nextOp, nextVal, { compact, shootable, isMaxed, moving });
     texture.needsUpdate = true;
-    if (nextOp === 'mystery') return;
     const isPos = isGatePositive(nextOp, nextVal);
     frameMat.color.setHex(isMaxed ? 0xffd447 : isPos ? 0x20a8ff : 0xff3b3b);
     frameMat.emissive.setHex(isMaxed ? 0x6b5200 : isPos ? 0x064c9e : 0x7a0808);
@@ -1400,15 +1453,14 @@ export function buildObstacleModel(biome: BiomeId, width: number): ObstacleVisua
       body.add(cap);
     }
   } else if (biome === 'frost') {
-    // Jagged ice pillar cluster
+    // Jagged ice pillar cluster (opaque: five overlapping alpha-blended, shadow-casting shards per
+    // blocker were pure overdraw on phones, and Frostbite Viaduct has more blockers than any earlier stage)
     const ice = new THREE.MeshStandardMaterial({
-      color: 0x8fe0ff,
+      color: 0x9be6ff,
       emissive: 0x1f86c9,
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.62,
       roughness: 0.12,
       metalness: 0.2,
-      transparent: true,
-      opacity: 0.9,
       flatShading: true,
     });
     const specs = [
@@ -1422,7 +1474,8 @@ export function buildObstacleModel(biome: BiomeId, width: number): ObstacleVisua
       const shard = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), ice);
       shard.position.set(x, h / 2, tilt * 0.5);
       shard.rotation.z = tilt;
-      shard.castShadow = true;
+      // Only the three tall shards throw a shadow; the two small front ones sit inside it anyway
+      shard.castShadow = h > 2;
       body.add(shard);
     }
     const base = new THREE.Mesh(
@@ -1894,41 +1947,68 @@ export function buildCastleFinish(bridgeWidth = BRIDGE_WIDTH, biome: BiomeId = '
   return root;
 }
 
-export function buildMortarHazardModel(plasma = false): HazardVisual {
-  const root = new THREE.Group();
+interface MortarParts {
+  ringGeo: THREE.BufferGeometry;
+  fillGeo: THREE.BufferGeometry;
+  orbGeo: THREE.BufferGeometry;
+  ringMat: THREE.MeshBasicMaterial;
+  fillMat: THREE.MeshBasicMaterial;
+  orbMat: THREE.MeshBasicMaterial;
+}
 
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(1.65, 2.0, 26),
-    new THREE.MeshBasicMaterial({
-      color: plasma ? 0xff2a4a : 0xff4c24,
+const mortarPartsCache: { shell: MortarParts | null; plasma: MortarParts | null } = { shell: null, plasma: null };
+
+/**
+ * Geometry + materials shared by every mortar / plasma marker. Bombardiers, bosses and the idle
+ * artillery fire one of these every second or two; building (and later freeing) three geometries and
+ * three materials per shot meant constant GPU buffer churn and garbage in the middle of combat.
+ */
+function getMortarParts(plasma: boolean): MortarParts {
+  const cached = plasma ? mortarPartsCache.plasma : mortarPartsCache.shell;
+  if (cached) return cached;
+
+  const flat = (opacity: number, color: number) => {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
       transparent: true,
-      opacity: 0.92,
+      opacity,
       side: THREE.DoubleSide,
       depthWrite: false,
-    })
-  );
+    });
+    mat.userData.shared = true;
+    return mat;
+  };
+  const parts: MortarParts = {
+    ringGeo: new THREE.RingGeometry(1.65, 2.0, 26),
+    fillGeo: new THREE.CircleGeometry(1.65, 22),
+    orbGeo: new THREE.SphereGeometry(plasma ? 0.46 : 0.52, 10, 8),
+    ringMat: flat(0.92, plasma ? 0xff2a4a : 0xff4c24),
+    fillMat: flat(0.28, plasma ? 0xff1a3a : 0xff3311),
+    orbMat: new THREE.MeshBasicMaterial({ color: plasma ? 0xff5a6e : 0xff9b26 }),
+  };
+  parts.orbMat.userData.shared = true;
+  for (const geo of [parts.ringGeo, parts.fillGeo, parts.orbGeo]) geo.userData.shared = true;
+
+  if (plasma) mortarPartsCache.plasma = parts;
+  else mortarPartsCache.shell = parts;
+  return parts;
+}
+
+export function buildMortarHazardModel(plasma = false): HazardVisual {
+  const root = new THREE.Group();
+  const parts = getMortarParts(plasma);
+
+  const ring = new THREE.Mesh(parts.ringGeo, parts.ringMat);
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.08;
   root.add(ring);
 
-  const fill = new THREE.Mesh(
-    new THREE.CircleGeometry(1.65, 22),
-    new THREE.MeshBasicMaterial({
-      color: plasma ? 0xff1a3a : 0xff3311,
-      transparent: true,
-      opacity: 0.28,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-  );
+  const fill = new THREE.Mesh(parts.fillGeo, parts.fillMat);
   fill.rotation.x = -Math.PI / 2;
   fill.position.y = 0.07;
   root.add(fill);
 
-  const orb = new THREE.Mesh(
-    new THREE.SphereGeometry(plasma ? 0.46 : 0.52, 10, 8),
-    new THREE.MeshBasicMaterial({ color: plasma ? 0xff5a6e : 0xff9b26 })
-  );
+  const orb = new THREE.Mesh(parts.orbGeo, parts.orbMat);
   orb.position.set(0, 14, 0);
   root.add(orb);
 
@@ -2026,11 +2106,69 @@ export function buildDefenseLine(): DefenseLineVisual {
   return { root, core, glow, coreMat, glowMat, capMat, setWidth };
 }
 
+// ---------------------------------------------------------------------------
+// Boot Camp spotlight: glowing ground ring + bobbing arrow over the object a lesson is about
+// ---------------------------------------------------------------------------
+
+export interface CoachMarkerVisual {
+  root: THREE.Group;
+  /** Unit-radius ring + soft disc lying on the deck: scale X/Z to the target's footprint. */
+  ring: THREE.Mesh;
+  disc: THREE.Mesh;
+  /** Downward-pointing arrow hovering above the target. */
+  arrow: THREE.Mesh;
+  ringMat: THREE.MeshBasicMaterial;
+  discMat: THREE.MeshBasicMaterial;
+}
+
+export function buildCoachMarker(): CoachMarkerVisual {
+  const root = new THREE.Group();
+  const glow = (opacity: number) =>
+    new THREE.MeshBasicMaterial({
+      color: 0xffe66b,
+      transparent: true,
+      opacity,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+
+  const ringMat = glow(0.95);
+  const ringGeo = new THREE.RingGeometry(0.92, 1.0, 44);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.position.y = 0.11;
+  ring.renderOrder = 5;
+  root.add(ring);
+
+  const discMat = glow(0.16);
+  const discGeo = new THREE.CircleGeometry(0.92, 36);
+  discGeo.rotateX(-Math.PI / 2);
+  const disc = new THREE.Mesh(discGeo, discMat);
+  disc.position.y = 0.1;
+  disc.renderOrder = 5;
+  root.add(disc);
+
+  const arrowGeo = new THREE.ConeGeometry(0.42, 0.9, 4);
+  arrowGeo.rotateX(Math.PI);
+  const arrow = new THREE.Mesh(
+    arrowGeo,
+    new THREE.MeshBasicMaterial({ color: 0xffe66b, toneMapped: false, depthTest: false, transparent: true })
+  );
+  arrow.renderOrder = 24;
+  root.add(arrow);
+
+  root.visible = false;
+  return { root, ring, disc, arrow, ringMat, discMat };
+}
+
 export function disposeObject3D(obj: THREE.Object3D): void {
   obj.traverse((child) => {
     const mesh = child as THREE.Mesh;
-    // Soldier geometry & horde materials are shared between armies: never free those here
-    if (mesh.geometry && !mesh.geometry.userData.shared) {
+    // Soldier geometry & horde materials are shared between armies: never free those here.
+    // (Every THREE.Sprite shares one built-in quad: freeing it just forces a re-upload next frame.)
+    if (mesh.geometry && !mesh.geometry.userData.shared && !(child as THREE.Sprite).isSprite) {
       mesh.geometry.dispose();
     }
     const mat = (mesh as { material?: THREE.Material | THREE.Material[] }).material;
@@ -2039,7 +2177,8 @@ export function disposeObject3D(obj: THREE.Object3D): void {
       for (const m of mats) {
         if (m.userData.shared) continue;
         const map = (m as { map?: THREE.Texture | null }).map;
-        if (map) map.dispose();
+        // Mystery-gate reel frames are shared between gates (freed by disposeMysteryFrameTextures)
+        if (map && !map.userData.shared) map.dispose();
         m.dispose();
       }
     }

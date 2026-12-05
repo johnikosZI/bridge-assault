@@ -54,6 +54,8 @@ export interface KnightSpec {
   archetype?: EnemyArchetype;
   scale?: number;
   isBoss?: boolean;
+  /** Anchored mid-stage mini-boss: pauses scrolling until defeated, pays bonus gold/troops, then resumes stage. */
+  isMidBoss?: boolean;
   bossTitle?: string;
   speed?: number;
   slamPercent?: number;
@@ -107,8 +109,50 @@ export interface TurretSpec {
   hp: number;
 }
 
+/** What a Boot Camp lesson spotlights with the glowing 3D ground ring. */
+export type TutorialFocus =
+  | 'cascade'
+  | 'charge'
+  | 'knight'
+  | 'horde'
+  | 'line'
+  | 'obstacle'
+  | 'keg'
+  | 'barrel'
+  | 'turret'
+  | 'mystery'
+  | 'boss';
+
+/** One Boot Camp lesson: a coaching card shown while the squad is between `from` and `to` metres. */
+export interface TutorialLesson {
+  from: number;
+  to: number;
+  title: string;
+  text: string;
+  /** Spotlight candidates in priority order: the first one with a live target ahead wins. */
+  focus: TutorialFocus[];
+}
+
+/** Coaching card content pushed to the DOM HUD during Boot Camp. */
+export interface CoachCard {
+  step: number;
+  total: number;
+  title: string;
+  text: string;
+  /** True while the card is pointing at the bottom-right OVERDRIVE button. */
+  spotUltimate: boolean;
+}
+
+export interface WorldDefinition {
+  id: number;
+  name: string;
+  biome: BiomeId;
+  stageIds: number[];
+}
+
 export interface StageDefinition {
   id: number;
+  worldId?: number;
   name: string;
   biome: BiomeId;
   laneCount: 2 | 3;
@@ -124,6 +168,8 @@ export interface StageDefinition {
   kegs: KegSpec[];
   turrets: TurretSpec[];
   clearBonusCoins: number;
+  /** Boot Camp only: scripted lessons that turn the stage into a guided, defeat-proof tutorial. */
+  tutorial?: TutorialLesson[];
 }
 
 export interface SaveData {
@@ -135,6 +181,12 @@ export interface SaveData {
   fireRateLevel: number;
   muted: boolean;
   bestEndlessDistance: number;
+  /** Set once Boot Camp has been cleared (older saves simply lack the field). */
+  tutorialCompleted?: boolean;
+  /** Super-weapons unlocked in the Marketplace (defaults to helicopter + minigun). */
+  unlockedWeapons: SuperWeaponKind[];
+  /** Per-weapon upgrade levels (1..5) purchased in the Marketplace. */
+  weaponLevels: Partial<Record<SuperWeaponKind, number>>;
 }
 
 export interface ActiveWeaponBuff {
@@ -151,6 +203,12 @@ export interface HudSnapshot {
   biome: BiomeId;
   laneCount: 2 | 3;
   isEndless: boolean;
+  /** Boot Camp (stage id 0). */
+  isTutorial: boolean;
+  /** Current Boot Camp coaching card, or null between lessons / outside the tutorial. */
+  coach: CoachCard | null;
+  /** One-time graduation gold included in `runCoins` on the Boot Camp victory screen (0 on replays). */
+  graduationBonus: number;
   endlessWave: number;
   distanceMeters: number;
   bestEndlessDistance: number;
@@ -165,6 +223,7 @@ export interface HudSnapshot {
   bossHpValue: number | null;
   bossName: string | null;
   bossState: 'normal' | 'vulnerable' | 'shielded' | null;
+  bossIsMidBoss?: boolean;
   /** OVERDRIVE meter, 0..1. */
   overdrive: number;
   ultimateReady: boolean;

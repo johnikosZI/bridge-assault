@@ -1,6 +1,8 @@
-import type { SaveData } from './types';
+import type { SaveData, SuperWeaponKind } from './types';
 
 const STORAGE_KEY = 'bridge_assault_save_v1';
+
+const DEFAULT_UNLOCKED_WEAPONS: SuperWeaponKind[] = ['helicopter', 'minigun'];
 
 const DEFAULT_SAVE: SaveData = {
   gold: 0,
@@ -11,19 +13,30 @@ const DEFAULT_SAVE: SaveData = {
   fireRateLevel: 1,
   muted: false,
   bestEndlessDistance: 0,
+  tutorialCompleted: false,
+  unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
+  weaponLevels: {},
 };
+
+/** One-time gold reward for graduating from Boot Camp. */
+export const TUTORIAL_GRADUATION_BONUS = 250;
 
 export function loadSave(): SaveData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SAVE };
+    if (!raw) return { ...DEFAULT_SAVE, unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS], weaponLevels: {} };
     const parsed = JSON.parse(raw) as Partial<SaveData>;
+    const unlocked = Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
+      ? parsed.unlockedWeapons
+      : [...DEFAULT_UNLOCKED_WEAPONS];
     return {
       ...DEFAULT_SAVE,
       ...parsed,
+      unlockedWeapons: [...unlocked],
+      weaponLevels: { ...(parsed.weaponLevels ?? {}) },
     };
   } catch {
-    return { ...DEFAULT_SAVE };
+    return { ...DEFAULT_SAVE, unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS], weaponLevels: {} };
   }
 }
 
@@ -39,6 +52,8 @@ export function resetSave(preserveMuted = false): SaveData {
   const fresh: SaveData = {
     ...DEFAULT_SAVE,
     muted: preserveMuted,
+    unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
+    weaponLevels: {},
   };
   try {
     localStorage.removeItem(STORAGE_KEY);

@@ -67,6 +67,8 @@ class SoundEngine {
   private lastStreakTime = 0;
   private lastZapAt = 0;
   private lastSawAt = 0;
+  private lastBreachAt = -10;
+  private lastBreachImpactAt = -10;
   private noiseBuffer: AudioBuffer | null = null;
 
   setMuted(muted: boolean): void {
@@ -565,6 +567,89 @@ class SoundEngine {
     this.tone(audio, 'sine', 140, 420, 0.5, 0.16);
     this.tone(audio, 'triangle', 211, 633, 0.5, 0.08);
     this.noiseBurst(audio, 'bandpass', 700, 2400, 0.45, 0.07, 2);
+  }
+
+  /**
+   * One klaxon pulse: a square wave (plus a quieter detuned saw for bite) squeezed through a bandpass
+   * centred on the 1-3 kHz band phone speakers reproduce loudest, with a hard gated envelope.
+   */
+  private alarmPulse(
+    audio: { ctx: AudioContext; out: AudioNode },
+    freq: number,
+    delay: number,
+    duration: number,
+    volume: number
+  ): void {
+    const { ctx, out } = audio;
+    const t0 = ctx.currentTime + delay;
+    const t1 = t0 + duration;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(freq * 1.5, t0);
+    filter.Q.value = 1.1;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.008);
+    gain.gain.setValueAtTime(volume, t1 - 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t1);
+
+    filter.connect(gain);
+    gain.connect(out);
+
+    const square = ctx.createOscillator();
+    square.type = 'square';
+    square.frequency.setValueAtTime(freq, t0);
+    // Tiny downward bend gives each pulse the "whoop" of a real klaxon
+    square.frequency.exponentialRampToValueAtTime(freq * 0.94, t1);
+    square.connect(filter);
+    square.start(t0);
+    square.stop(t1 + 0.02);
+
+    const saw = ctx.createOscillator();
+    const sawGain = ctx.createGain();
+    saw.type = 'sawtooth';
+    saw.frequency.setValueAtTime(freq * 2.005, t0);
+    sawGain.gain.value = 0.35;
+    saw.connect(sawGain);
+    sawGain.connect(filter);
+    saw.start(t0);
+    saw.stop(t1 + 0.02);
+  }
+
+  /**
+   * DEFENSE LINE BREACHED. Deliberately unlike every other combat sound: a slowed, heavy impact with a
+   * sub-bass drop, then an urgent two-tone HI-LO-HI-LO klaxon. Everything runs through the shared
+   * compressor -> master chain, so it obeys mute and the iOS `playback` session exactly like the HD samples.
+   */
+  playBreach(): void {
+    const audio = this.ready();
+    if (!audio) return;
+    const now = audio.ctx.currentTime;
+    // Several enemies crossing in the same instant share ONE impact + alarm (no stacked, clipping klaxons)
+    if (now - this.lastBreachImpactAt < 0.12) return;
+    this.lastBreachImpactAt = now;
+    const sinceLast = now - this.lastBreachAt;
+
+    // Punchy low end: slowed mace slam + small explosion + a sine drop the samples cannot give
+    this.lastExplosionAt = now;
+    this.playSample('mace_slam', 0.95, 0.7);
+    this.playSample('explosion_small', 0.6, 0.72);
+    this.tone(audio, 'sine', 150, 38, 0.34, 0.6);
+    this.noiseBurst(audio, 'lowpass', 1500, 160, 0.22, 0.2, 0.8);
+
+    // A breach landing while the previous alarm is still sounding only adds the impact
+    if (sinceLast < 0.62) return;
+    this.lastBreachAt = now;
+
+    // Two-tone alarm: 1245 Hz / 932 Hz (a falling fourth, the classic HI-LO siren interval)
+    const pulse = 0.105;
+    const gap = 0.028;
+    const tones = [1245, 932, 1245, 932];
+    for (let i = 0; i < tones.length; i++) {
+      this.alarmPulse(audio, tones[i], 0.05 + i * (pulse + gap), pulse, i < 2 ? 0.34 : 0.26);
+    }
   }
 
   /** Slow-motion boss finisher: deep, stretched detonations. */

@@ -1,7 +1,15 @@
 import './styles.css';
 import { sound } from './game/audio';
 import { BridgeGameEngine, type FxKind } from './game/engine';
-import { STAGES } from './game/levels';
+import { STAGES, TUTORIAL_STAGE_ID, WORLDS } from './game/levels';
+import {
+  getUnlockedWeapons,
+  getWeaponLevel,
+  getWeaponUpgradeCost,
+  hasAffordableMarketItem,
+  isWeaponUnlocked,
+  WEAPON_CATALOG,
+} from './game/marketplace';
 import {
   getBulletDamage,
   getFireRate,
@@ -9,10 +17,18 @@ import {
   getUpgradeCost,
   loadSave,
   resetSave,
+  TUTORIAL_GRADUATION_BONUS,
   writeSave,
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
 import type { BuffKind, HudSnapshot } from './game/types';
+import { SVG } from './ui/icons';
+import {
+  buildInstallGuideMarkup,
+  dismissInstallChip,
+  shouldShowInstallChip,
+  triggerInstallOrShowGuide,
+} from './ui/installGuide';
 
 const canvasHost = document.getElementById('canvas-host')!;
 const popupLayer = document.getElementById('popup-layer')!;
@@ -39,29 +55,79 @@ const btnUltimate = document.getElementById('btn-ultimate') as HTMLButtonElement
 const ultIcon = document.getElementById('ult-icon')!;
 const ultLabel = document.getElementById('ult-label')!;
 const ultName = document.getElementById('ult-name')!;
+const coachCard = document.getElementById('coach-card')!;
+const coachStep = document.getElementById('coach-step')!;
+const coachTitle = document.getElementById('coach-title')!;
+const coachText = document.getElementById('coach-text')!;
 
+// Home & Modals
 const overlayTitle = document.getElementById('overlay-title')!;
+const overlaySettings = document.getElementById('overlay-settings')!;
+const overlayInstall = document.getElementById('overlay-install')!;
 const overlayPause = document.getElementById('overlay-pause')!;
 const overlayVictory = document.getElementById('overlay-victory')!;
 const overlayDefeat = document.getElementById('overlay-defeat')!;
 const overlayReset = document.getElementById('overlay-reset')!;
 
 const titleGold = document.getElementById('title-gold')!;
-const stageSelector = document.getElementById('stage-selector')!;
-const armoryGrid = document.getElementById('armory-grid')!;
+const homeWorldPill = document.getElementById('home-world-pill')!;
+const tabPlay = document.getElementById('tab-play')!;
+const tabMarket = document.getElementById('tab-market')!;
+const tabWorlds = document.getElementById('tab-worlds')!;
+
+const installChip = document.getElementById('install-chip')!;
+const btnInstallOpen = document.getElementById('btn-install-open')!;
+const btnInstallDismiss = document.getElementById('btn-install-dismiss')!;
+const installGuideBody = document.getElementById('install-guide-body')!;
+const btnCloseInstall = document.getElementById('btn-close-install')!;
+
+const btnTutorialQuick = document.getElementById('btn-tutorial-quick')!;
+const btnStagePrev = document.getElementById('btn-stage-prev') as HTMLButtonElement;
+const btnStageNext = document.getElementById('btn-stage-next') as HTMLButtonElement;
+const btnStageOpenWorlds = document.getElementById('btn-stage-open-worlds')!;
+const spNum = document.getElementById('sp-num')!;
+const spLanes = document.getElementById('sp-lanes')!;
+const spName = document.getElementById('sp-name')!;
+
 const btnPlay = document.getElementById('btn-play')!;
-const btnPlaySub = document.getElementById('btn-play-sub')!;
+const btnPlayLabel = document.getElementById('btn-play-label')!;
+const btnEndlessQuick = document.getElementById('btn-endless-quick')!;
+
+const armoryGrid = document.getElementById('armory-grid')!;
+const weaponGrid = document.getElementById('weapon-grid')!;
+const marketUnlockedCount = document.getElementById('market-unlocked-count')!;
+const marketDot = document.getElementById('market-dot')!;
+
+const worldTabs = document.getElementById('world-tabs')!;
+const worldStagesGrid = document.getElementById('world-stages-grid')!;
+const worldsProgressMeta = document.getElementById('worlds-progress-meta')!;
+const btnWorldsEndless = document.getElementById('btn-worlds-endless')!;
+const btnWorldsTutorial = document.getElementById('btn-worlds-tutorial')!;
+const worldsEndlessBest = document.getElementById('worlds-endless-best')!;
+const worldsTutorialMeta = document.getElementById('worlds-tutorial-meta')!;
+
+const navPlay = document.getElementById('nav-play')!;
+const navMarket = document.getElementById('nav-market')!;
+const navWorlds = document.getElementById('nav-worlds')!;
+
 const btnMute = document.getElementById('btn-mute')!;
 const btnTitleMute = document.getElementById('btn-title-mute')!;
+const btnPause = document.getElementById('btn-pause')!;
+const btnSettings = document.getElementById('btn-settings')!;
+const btnCloseSettings = document.getElementById('btn-close-settings')!;
+const btnSettingsTutorial = document.getElementById('btn-settings-tutorial')!;
+const btnSettingsInstall = document.getElementById('btn-settings-install')!;
 const btnNewGame = document.getElementById('btn-new-game')!;
 const btnConfirmReset = document.getElementById('btn-confirm-reset')!;
 const btnCancelReset = document.getElementById('btn-cancel-reset')!;
-const btnPause = document.getElementById('btn-pause')!;
 
 const btnResume = document.getElementById('btn-resume')!;
 const btnRestartPause = document.getElementById('btn-restart-pause')!;
 const btnQuitPause = document.getElementById('btn-quit-pause')!;
 
+const vicTag = document.getElementById('vic-tag')!;
+const vicTitle = document.getElementById('vic-title')!;
+const vicNote = document.getElementById('vic-note')!;
 const vicSquad = document.getElementById('vic-squad')!;
 const vicKills = document.getElementById('vic-kills')!;
 const vicCoins = document.getElementById('vic-coins')!;
@@ -74,17 +140,30 @@ const defCoins = document.getElementById('def-coins')!;
 const btnRetry = document.getElementById('btn-retry')!;
 const btnDefeatCamp = document.getElementById('btn-defeat-camp')!;
 
+// Populate crisp inline SVG icons once
+btnPause.innerHTML = SVG.pause;
+btnSettings.innerHTML = SVG.settings;
+btnCloseSettings.innerHTML = SVG.close;
+btnInstallDismiss.innerHTML = SVG.close;
+btnStagePrev.innerHTML = SVG.chevronLeft;
+btnStageNext.innerHTML = SVG.chevronRight;
+document.getElementById('play-icon-slot')!.innerHTML = SVG.play;
+document.getElementById('endless-icon-slot')!.innerHTML = SVG.infinity;
+document.getElementById('nav-icon-play')!.innerHTML = SVG.play;
+document.getElementById('nav-icon-market')!.innerHTML = SVG.market;
+document.getElementById('nav-icon-worlds')!.innerHTML = SVG.worlds;
+document.getElementById('mode-endless-icon')!.innerHTML = SVG.infinity;
+document.getElementById('mode-tutorial-icon')!.innerHTML = SVG.bootCamp;
+installGuideBody.innerHTML = buildInstallGuideMarkup();
+
 const save = loadSave();
+// Clamp legacy saves nicely if selectedStage is out of range
+if (save.selectedStage !== 99 && (save.selectedStage < 1 || save.selectedStage > STAGES.length)) {
+  save.selectedStage = Math.min(save.unlockedStage, STAGES.length);
+}
 sound.setMuted(save.muted);
 
-// ---------------------------------------------------------------------------
-// Mobile audio unlock
-// ---------------------------------------------------------------------------
-// iOS Safari & Android Chrome only start WebAudio from inside a real user gesture. Binding the unlock to
-// every gesture type in the CAPTURE phase guarantees it runs on the very first tap anywhere on screen —
-// DEPLOY SQUAD, an armory card, or a drag on the canvas — even if a child handler stops propagation.
-// The listeners stay attached because iOS can re-suspend ('interrupted') the context after a phone
-// call, lock screen or tab switch; sound.unlock() is cheap and idempotent.
+// Mobile audio unlock on all gestures
 const unlockAudio = (): void => {
   sound.unlock();
 };
@@ -98,9 +177,16 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') sound.unlock();
 });
 
+type HomeTab = 'play' | 'market' | 'worlds';
+let activeTab: HomeTab = 'play';
+let selectedWorldId = 1;
+
 let hintTimeout = 0;
 let lastSnap: HudSnapshot | null = null;
 let lastBuffSignature = '';
+let lastUltSignature = '';
+let lastComboSignature = '';
+let lastCoachSignature = '';
 const slottedPopups = new Map<string, { el: HTMLDivElement; timer: number }>();
 
 const BUFF_ICONS: Record<BuffKind, string> = {
@@ -117,22 +203,298 @@ const BUFF_ICONS: Record<BuffKind, string> = {
   titan: '🦾',
 };
 
-let lastUltSignature = '';
-let lastComboSignature = '';
+const textCache = new WeakMap<HTMLElement, string>();
+function setText(el: HTMLElement, text: string): void {
+  if (textCache.get(el) === text) return;
+  textCache.set(el, text);
+  el.textContent = text;
+}
 
-/** One-shot screen flash for nukes, Titanfall, ion strikes, jackpots and the boss finisher. */
+const styleCache = new WeakMap<HTMLElement, Map<string, string>>();
+function setStyle(el: HTMLElement, prop: string, value: string): void {
+  let props = styleCache.get(el);
+  if (!props) {
+    props = new Map();
+    styleCache.set(el, props);
+  }
+  if (props.get(prop) === value) return;
+  props.set(prop, value);
+  el.style.setProperty(prop, value);
+}
+
+function formatCost(n: number): string {
+  if (n >= 10000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K G`;
+  return `${n.toLocaleString()} G`;
+}
+
+function updateMuteIcons(): void {
+  const icon = save.muted ? SVG.soundOff : SVG.soundOn;
+  btnMute.innerHTML = icon;
+  btnTitleMute.innerHTML = icon;
+}
+
+function toggleMute(): void {
+  sound.unlock();
+  save.muted = !save.muted;
+  sound.setMuted(save.muted);
+  writeSave(save);
+  updateMuteIcons();
+}
+
+function setActiveTab(tab: HomeTab): void {
+  activeTab = tab;
+  tabPlay.classList.toggle('hidden', tab !== 'play');
+  tabMarket.classList.toggle('hidden', tab !== 'market');
+  tabWorlds.classList.toggle('hidden', tab !== 'worlds');
+  overlayTitle.classList.toggle('sheet-open', tab !== 'play');
+
+  navPlay.classList.toggle('active', tab === 'play');
+  navMarket.classList.toggle('active', tab === 'market');
+  navWorlds.classList.toggle('active', tab === 'worlds');
+
+  if (tab === 'worlds') {
+    const currentStage = STAGES.find((s) => s.id === save.selectedStage);
+    if (currentStage?.worldId) selectedWorldId = currentStage.worldId;
+    renderWorldsTab();
+  } else if (tab === 'market') {
+    renderMarketTab();
+  }
+}
+
+function selectStage(stageId: number, switchToPlay = false): void {
+  sound.unlock();
+  save.selectedStage = stageId;
+  writeSave(save);
+  engine.loadStage(stageId, false);
+  if (switchToPlay) setActiveTab('play');
+  renderHome();
+}
+
+function getStatUpgrades() {
+  return [
+    {
+      key: 'squadLevel' as const,
+      title: 'SQUAD',
+      value: `${getStartingSquad(save)}`,
+      level: save.squadLevel,
+      cost: getUpgradeCost(save.squadLevel, 300),
+    },
+    {
+      key: 'damageLevel' as const,
+      title: 'DAMAGE',
+      value: `${Math.round(getBulletDamage(save) * 10)}`,
+      level: save.damageLevel,
+      cost: getUpgradeCost(save.damageLevel, 350),
+    },
+    {
+      key: 'fireRateLevel' as const,
+      title: 'RATE',
+      value: `${getFireRate(save).toFixed(1)}/s`,
+      level: save.fireRateLevel,
+      cost: getUpgradeCost(save.fireRateLevel, 400),
+    },
+  ];
+}
+
+function renderMarketTab(): void {
+  const stats = getStatUpgrades();
+  const unlocked = getUnlockedWeapons(save);
+  marketUnlockedCount.textContent = `${unlocked.length} / ${WEAPON_CATALOG.length} WEAPONS`;
+
+  armoryGrid.innerHTML = '';
+  for (const u of stats) {
+    const canBuy = save.gold >= u.cost;
+    const btn = document.createElement('button');
+    btn.className = `upgrade-card${canBuy ? ' affordable' : ''}`;
+    btn.disabled = !canBuy;
+    btn.innerHTML = `
+      <span class="upg-title">${u.title}</span>
+      <span class="upg-val">${u.value}</span>
+      <span class="upg-lvl">LV.${u.level}</span>
+      <span class="upg-cost">${formatCost(u.cost)}</span>
+    `;
+    btn.addEventListener('click', () => {
+      if (save.gold < u.cost) return;
+      sound.unlock();
+      save.gold -= u.cost;
+      save[u.key] += 1;
+      writeSave(save);
+      sound.playPowerup();
+      engine.setSave(save);
+      renderHome();
+    });
+    armoryGrid.appendChild(btn);
+  }
+
+  weaponGrid.innerHTML = '';
+  for (const item of WEAPON_CATALOG) {
+    const owned = isWeaponUnlocked(save, item.kind);
+    const lv = getWeaponLevel(save, item.kind);
+    const maxed = owned && lv >= item.maxLevel;
+    const cost = owned ? getWeaponUpgradeCost(item, lv) : item.unlockCost;
+    const canBuy = !maxed && save.gold >= cost;
+
+    const card = document.createElement('button');
+    card.className = `weapon-card${owned ? '' : ' locked'}${maxed ? ' maxed' : ''}${canBuy ? ' affordable' : ''}`;
+    card.disabled = !canBuy;
+
+    const pipsHtml = owned
+      ? `<div class="wpn-pips">${Array.from({ length: item.maxLevel }, (_, i) => `<i class="wpn-pip${i < lv ? ' on' : ''}"></i>`).join('')}</div>`
+      : '';
+
+    const badgeText = !owned ? 'LOCKED' : maxed ? 'MAX' : `LV.${lv}`;
+    const ctaText = !owned ? `UNLOCK · ${formatCost(cost)}` : maxed ? 'MAXED' : `UPGRADE · ${formatCost(cost)}`;
+
+    card.innerHTML = `
+      <div class="wpn-top">
+        <span class="wpn-icon">${item.icon}</span>
+        <span class="wpn-badge${!owned ? ' locked' : maxed ? ' max' : ''}">${badgeText}</span>
+      </div>
+      <div class="wpn-name">${item.name}</div>
+      <div class="wpn-tag">${item.tag}</div>
+      ${pipsHtml}
+      <div class="wpn-cta">${ctaText}</div>
+    `;
+
+    card.addEventListener('click', () => {
+      if (!canBuy) return;
+      sound.unlock();
+      save.gold -= cost;
+      if (!owned) {
+        save.unlockedWeapons = [...getUnlockedWeapons(save), item.kind];
+        save.weaponLevels[item.kind] = 1;
+      } else {
+        save.weaponLevels[item.kind] = lv + 1;
+      }
+      writeSave(save);
+      sound.playPowerup();
+      engine.setSave(save);
+      renderHome();
+    });
+    weaponGrid.appendChild(card);
+  }
+}
+
+function renderWorldsTab(): void {
+  const clearedCount = Math.min(save.unlockedStage, STAGES.length);
+  worldsProgressMeta.textContent = `${clearedCount} / ${STAGES.length}`;
+  worldsEndlessBest.textContent = `Best ${save.bestEndlessDistance}m`;
+  worldsTutorialMeta.textContent = save.tutorialCompleted ? 'Replay' : `+${TUTORIAL_GRADUATION_BONUS} G`;
+
+  worldTabs.innerHTML = '';
+  for (const w of WORLDS) {
+    const theme = BIOME_THEMES[w.biome];
+    const btn = document.createElement('button');
+    btn.className = `world-tab${selectedWorldId === w.id ? ' active' : ''}`;
+    btn.style.setProperty('--biome', theme.accentCss);
+    btn.innerHTML = `<i class="world-tab-dot"></i><span>W${w.id} · ${w.name}</span>`;
+    btn.addEventListener('click', () => {
+      selectedWorldId = w.id;
+      renderWorldsTab();
+    });
+    worldTabs.appendChild(btn);
+  }
+
+  const world = WORLDS.find((w) => w.id === selectedWorldId) ?? WORLDS[0];
+  const worldStages = STAGES.filter((s) => world.stageIds.includes(s.id));
+
+  worldStagesGrid.innerHTML = '';
+  for (const s of worldStages) {
+    const locked = s.id > save.unlockedStage;
+    const theme = BIOME_THEMES[s.biome];
+    const card = document.createElement('button');
+    card.className = `world-stage-card${save.selectedStage === s.id ? ' active' : ''}${locked ? ' locked' : ''}`;
+    card.style.setProperty('--biome', theme.accentCss);
+    card.disabled = locked;
+    card.innerHTML = `
+      <div class="wsc-top">
+        <span>STAGE ${s.id}</span>
+        ${locked ? SVG.lock : `<span class="sp-lanes${s.laneCount === 3 ? ' lanes-3' : ''}">${s.laneCount}L</span>`}
+      </div>
+      <div class="wsc-name">${s.name}</div>
+    `;
+    card.addEventListener('click', () => {
+      if (locked) return;
+      selectStage(s.id, true);
+    });
+    worldStagesGrid.appendChild(card);
+  }
+}
+
+function renderHome(): void {
+  titleGold.textContent = save.gold.toLocaleString();
+  updateMuteIcons();
+
+  // Affordability gold dot on MARKET nav button
+  const statCosts = getStatUpgrades().map((u) => u.cost);
+  marketDot.classList.toggle('hidden', !hasAffordableMarketItem(save, statCosts));
+
+  // iPhone install chip
+  installChip.classList.toggle('hidden', !shouldShowInstallChip());
+
+  // Show compact Boot Camp chip ONLY for brand-new recruits who haven't cleared Tutorial or Stage 1
+  const showQuickBootCamp = !save.tutorialCompleted && save.unlockedStage <= 1;
+  btnTutorialQuick.classList.toggle('hidden', !showQuickBootCamp);
+
+  // Selected stage card
+  const isEndlessSelected = save.selectedStage === 99;
+  const chosen = STAGES.find((s) => s.id === save.selectedStage) ?? STAGES[0];
+  const theme = BIOME_THEMES[chosen.biome];
+  overlayTitle.style.setProperty('--biome', isEndlessSelected ? '#c58bff' : theme.accentCss);
+
+  if (isEndlessSelected) {
+    homeWorldPill.textContent = `ENDLESS · BEST ${save.bestEndlessDistance}m`;
+    spNum.textContent = 'ENDLESS';
+    spLanes.textContent = '∞';
+    spLanes.className = 'sp-lanes';
+    spName.textContent = 'Endless Bridge';
+    btnPlayLabel.textContent = 'PLAY ENDLESS';
+    btnStagePrev.disabled = false;
+    btnStageNext.disabled = true;
+  } else {
+    const world = WORLDS.find((w) => w.stageIds.includes(chosen.id));
+    homeWorldPill.textContent = world
+      ? `WORLD ${world.id} · ${world.name.toUpperCase()}`
+      : theme.label.toUpperCase();
+    spNum.textContent = `STAGE ${chosen.id}`;
+    spLanes.textContent = `${chosen.laneCount}L`;
+    spLanes.className = `sp-lanes${chosen.laneCount === 3 ? ' lanes-3' : ''}`;
+    spName.textContent = chosen.name;
+    btnPlayLabel.textContent = 'PLAY';
+    btnStagePrev.disabled = chosen.id <= 1;
+    btnStageNext.disabled = chosen.id >= Math.min(save.unlockedStage, STAGES.length);
+  }
+
+  if (activeTab === 'market') renderMarketTab();
+  if (activeTab === 'worlds') renderWorldsTab();
+}
+
+function renderCoach(snap: HudSnapshot): void {
+  const coach = snap.phase === 'playing' ? snap.coach : null;
+  const signature = coach ? `${coach.step}|${coach.title}|${coach.text}` : '';
+  if (signature !== lastCoachSignature) {
+    lastCoachSignature = signature;
+    coachCard.classList.toggle('hidden', !coach);
+    if (coach) {
+      coachStep.textContent = `LESSON ${coach.step} / ${coach.total}`;
+      coachTitle.textContent = coach.title;
+      coachText.textContent = coach.text;
+      coachCard.classList.remove('pop');
+      void coachCard.offsetWidth;
+      coachCard.classList.add('pop');
+    }
+  }
+  btnUltimate.classList.toggle('coach-spot', Boolean(coach?.spotUltimate) && snap.ultimateReady);
+}
+
 function playFx(fx: FxKind): void {
   screenFlash.className = 'screen-flash';
-  // Restart the CSS animation even when the same flash fires twice in a row
   void screenFlash.offsetWidth;
   screenFlash.classList.add(fx, 'go');
 }
 
 function renderCrazyHud(snap: HudSnapshot): void {
   const live = snap.phase === 'playing';
-
-  // OVERDRIVE button: a passive meter while charging (touches fall through to steering),
-  // a pulsing thumb button the moment it is full
   const pct = Math.round(snap.overdrive * 100);
   const ready = live && snap.ultimateReady;
   const ultSignature = `${live}|${ready}|${snap.ultimateActive}|${snap.ultimateKind}|${pct}`;
@@ -149,7 +511,6 @@ function renderCrazyHud(snap: HudSnapshot): void {
     ultName.textContent = ready ? (mech ? 'TITANFALL' : 'ION CANNON') : 'OVERDRIVE';
   }
 
-  // Combo / FEVER
   const showCombo = live && (snap.fever || snap.combo >= 5);
   const comboSignature = `${showCombo}|${snap.fever}|${snap.comboMult}|${snap.combo}`;
   if (comboSignature !== lastComboSignature) {
@@ -158,12 +519,11 @@ function renderCrazyHud(snap: HudSnapshot): void {
     comboHud.classList.toggle('fever', snap.fever);
     comboHud.classList.toggle('hot', snap.comboMult >= 2);
     comboMult.textContent = `×${snap.comboMult}`;
-    comboLabel.textContent = snap.fever ? `FEVER MODE! · ${snap.combo}` : `COMBO ${snap.combo}`;
+    comboLabel.textContent = snap.fever ? `FEVER · ${snap.combo}` : `COMBO ${snap.combo}`;
   }
   if (showCombo) comboFill.style.width = `${Math.round(snap.comboRatio * 100)}%`;
 
-  const fever = live && snap.fever;
-  feverVignette.classList.toggle('hidden', !fever);
+  feverVignette.classList.toggle('hidden', !(live && snap.fever));
 }
 
 function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey?: string): void {
@@ -196,126 +556,6 @@ function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey
   }
 }
 
-function updateMuteIcons(): void {
-  const icon = save.muted ? '🔇' : '🔊';
-  btnMute.textContent = icon;
-  btnTitleMute.textContent = icon;
-}
-
-function toggleMute(): void {
-  sound.unlock();
-  save.muted = !save.muted;
-  sound.setMuted(save.muted);
-  writeSave(save);
-  updateMuteIcons();
-}
-
-function selectStage(stageId: number): void {
-  sound.unlock();
-  save.selectedStage = stageId;
-  writeSave(save);
-  engine.loadStage(stageId, false);
-  renderTitleControls();
-}
-
-function formatCost(n: number): string {
-  if (n >= 10000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K G`;
-  return `${n.toLocaleString()} G`;
-}
-
-function renderTitleControls(): void {
-  titleGold.textContent = save.gold.toLocaleString();
-  updateMuteIcons();
-
-  // Stage selector: row 1 = Stages 1-5 (2 lanes), row 2 = Stages 6-10 (3 lanes), tall Endless tile on the right
-  stageSelector.innerHTML = '';
-  for (const s of STAGES) {
-    const locked = s.id > save.unlockedStage;
-    const theme = BIOME_THEMES[s.biome];
-    const btn = document.createElement('button');
-    btn.className = `stage-btn lanes-${s.laneCount}${save.selectedStage === s.id ? ' active' : ''}${locked ? ' locked' : ''}`;
-    btn.style.setProperty('--biome', theme.accentCss);
-    btn.disabled = locked;
-    btn.title = `${s.name} · ${theme.label} · ${s.laneCount} lanes`;
-    btn.setAttribute('aria-label', `Stage ${s.id}: ${s.name}, ${s.laneCount} lanes${locked ? ', locked' : ''}`);
-    btn.innerHTML = `
-      <span class="stage-num">${locked ? '🔒' : s.id}</span>
-      <span class="stage-meta"><i class="biome-dot"></i><b class="lane-badge">${s.laneCount}L</b></span>
-    `;
-    btn.addEventListener('click', () => {
-      if (locked) return;
-      selectStage(s.id);
-    });
-    stageSelector.appendChild(btn);
-  }
-
-  const endlessBtn = document.createElement('button');
-  endlessBtn.className = `stage-btn endless${save.selectedStage === 99 ? ' active' : ''}`;
-  endlessBtn.title = 'Endless Bridge';
-  endlessBtn.setAttribute('aria-label', 'Endless mode');
-  endlessBtn.innerHTML = `
-    <span class="stage-num">∞</span>
-    <span class="stage-meta"><b class="lane-badge">ENDLESS</b></span>
-  `;
-  endlessBtn.addEventListener('click', () => selectStage(99));
-  stageSelector.appendChild(endlessBtn);
-
-  const chosen = STAGES.find((s) => s.id === save.selectedStage);
-  btnPlaySub.textContent = chosen
-    ? `Stage ${chosen.id} · ${chosen.name} · ${chosen.laneCount} Lanes`
-    : `Endless Bridge · Best ${save.bestEndlessDistance}m`;
-
-  // Armory upgrades (paced so ~1,100 G from a full Stage 1 run buys ~2–3 meaningful upgrades)
-  const upgrades = [
-    {
-      key: 'squadLevel' as const,
-      title: 'SQUAD',
-      value: `${getStartingSquad(save)}`,
-      level: save.squadLevel,
-      cost: getUpgradeCost(save.squadLevel, 300),
-    },
-    {
-      key: 'damageLevel' as const,
-      title: 'DAMAGE',
-      value: `${Math.round(getBulletDamage(save) * 10)}`,
-      level: save.damageLevel,
-      cost: getUpgradeCost(save.damageLevel, 350),
-    },
-    {
-      key: 'fireRateLevel' as const,
-      title: 'FIRE RATE',
-      value: `${getFireRate(save).toFixed(1)}/s`,
-      level: save.fireRateLevel,
-      cost: getUpgradeCost(save.fireRateLevel, 400),
-    },
-  ];
-
-  armoryGrid.innerHTML = '';
-  for (const u of upgrades) {
-    const canBuy = save.gold >= u.cost;
-    const btn = document.createElement('button');
-    btn.className = `upgrade-card${canBuy ? ' affordable' : ''}`;
-    btn.disabled = !canBuy;
-    btn.innerHTML = `
-      <span class="upg-title">${u.title}</span>
-      <span class="upg-val">${u.value}</span>
-      <span class="upg-lvl">LV.${u.level}</span>
-      <span class="upg-cost">${formatCost(u.cost)}</span>
-    `;
-    btn.addEventListener('click', () => {
-      if (save.gold < u.cost) return;
-      sound.unlock();
-      save.gold -= u.cost;
-      save[u.key] += 1;
-      writeSave(save);
-      sound.playPowerup();
-      engine.setSave(save);
-      renderTitleControls();
-    });
-    armoryGrid.appendChild(btn);
-  }
-}
-
 function handleHud(snap: HudSnapshot): void {
   const wasTitle = lastSnap?.phase === 'title';
   lastSnap = snap;
@@ -329,53 +569,59 @@ function handleHud(snap: HudSnapshot): void {
   overlayDefeat.classList.toggle('hidden', snap.phase !== 'defeat');
 
   renderCrazyHud(snap);
+  renderCoach(snap);
 
   if (isTitle) {
-    // Rebuild the title controls when entering the title screen (not on every idle HUD tick)
-    if (!wasTitle) renderTitleControls();
+    if (!wasTitle) {
+      setActiveTab('play');
+      renderHome();
+    }
     return;
   }
 
-  // Prevent double-counting gold: on victory/defeat, snap.gold already includes snap.runCoins!
   const displayedGold =
     snap.phase === 'victory' || snap.phase === 'defeat' ? snap.gold : snap.gold + snap.runCoins;
-  hudGold.textContent = String(displayedGold);
+  setText(hudGold, displayedGold.toLocaleString());
 
   if (snap.isEndless) {
-    const distToBest = snap.bestEndlessDistance - snap.distanceMeters;
     const bestLabel =
-      snap.distanceMeters > 0 && distToBest <= 0
-        ? `NEW BEST ${snap.distanceMeters}m`
+      snap.distanceMeters > 0 && snap.distanceMeters >= snap.bestEndlessDistance
+        ? `NEW ${snap.distanceMeters}m`
         : `BEST ${snap.bestEndlessDistance}m`;
-    hudStageLabel.textContent = `WAVE ${snap.endlessWave} · ${snap.distanceMeters}m`;
-    hudSquadInline.textContent = bestLabel;
+    setText(hudStageLabel, `WAVE ${snap.endlessWave} · ${snap.distanceMeters}m`);
+    setText(hudSquadInline, bestLabel);
   } else {
-    hudStageLabel.textContent = `${snap.stageId} · ${snap.stageName.toUpperCase()}`;
-    hudSquadInline.textContent = `${snap.squadCount} TROOPS`;
+    setText(
+      hudStageLabel,
+      snap.isTutorial ? 'BOOT CAMP' : `${snap.stageId} · ${snap.stageName.toUpperCase()}`
+    );
+    setText(hudSquadInline, `${snap.squadCount}`);
   }
-  hudProgressFill.style.width = `${Math.round(snap.progress * 100)}%`;
-  hudTop.style.setProperty('--biome', BIOME_THEMES[snap.biome].accentCss);
+  setStyle(hudProgressFill, 'width', `${Math.round(snap.progress * 100)}%`);
+  setStyle(hudTop, '--biome', BIOME_THEMES[snap.biome].accentCss);
 
-  btnQuitPause.textContent = snap.isEndless ? 'END RUN & SAVE RECORD' : 'BACK TO CAMP';
+  setText(btnQuitPause, snap.isEndless ? 'SAVE & HOME' : 'HOME');
+  setText(btnRestartPause, 'RESTART');
 
   if (snap.bossHpRatio !== null && snap.bossHpValue !== null) {
-    bossBar.classList.remove('hidden', 'shielded', 'vulnerable');
+    bossBar.classList.remove('hidden', 'shielded', 'vulnerable', 'midboss');
+    if (snap.bossIsMidBoss) bossBar.classList.add('midboss');
+    const prefix = snap.bossIsMidBoss ? 'MID-BOSS · ' : '';
     if (snap.bossState === 'shielded') {
       bossBar.classList.add('shielded');
-      bossName.textContent = `${snap.bossName ?? 'BOSS'} · SHIELDED`;
+      setText(bossName, `${prefix}${snap.bossName ?? 'BOSS'} · SHIELDED`);
     } else if (snap.bossState === 'vulnerable') {
       bossBar.classList.add('vulnerable');
-      bossName.textContent = `${snap.bossName ?? 'BOSS'} · EXPOSED 1.5×`;
+      setText(bossName, `${prefix}${snap.bossName ?? 'BOSS'} · EXPOSED 1.5×`);
     } else {
-      bossName.textContent = snap.bossName ?? 'BOSS';
+      setText(bossName, `${prefix}${snap.bossName ?? 'BOSS'}`);
     }
-    bossHpText.textContent = String(snap.bossHpValue);
-    bossFill.style.width = `${Math.round(snap.bossHpRatio * 100)}%`;
+    setText(bossHpText, String(snap.bossHpValue));
+    setStyle(bossFill, 'width', `${Math.round(snap.bossHpRatio * 100)}%`);
   } else {
     bossBar.classList.add('hidden');
   }
 
-  // Active super-weapon pills (rebuilt only when their text actually changes)
   const buffTexts = snap.buffs.map((b) => {
     const timeText = b.remaining > 0 ? ` ${Math.ceil(b.remaining)}s` : '';
     return `${BUFF_ICONS[b.kind]} ${b.label}${timeText}`;
@@ -392,8 +638,8 @@ function handleHud(snap: HudSnapshot): void {
     }
   }
 
-  if (snap.bannerText && isPlaying) {
-    eventBanner.textContent = snap.bannerText;
+  if (snap.bannerText && isPlaying && !snap.coach) {
+    setText(eventBanner, snap.bannerText);
     eventBanner.classList.remove('hidden');
   } else {
     eventBanner.classList.add('hidden');
@@ -403,11 +649,19 @@ function handleHud(snap: HudSnapshot): void {
     vicSquad.textContent = String(snap.squadCount);
     vicKills.textContent = String(snap.kills);
     vicCoins.textContent = `+${snap.runCoins}`;
-    btnNextStage.textContent = snap.isEndless
-      ? 'PLAY ENDLESS AGAIN'
-      : snap.stageId < STAGES.length
-        ? `PLAY STAGE ${snap.stageId + 1}`
-        : 'PLAY ENDLESS MODE';
+    vicTag.textContent = snap.isTutorial ? 'BOOT CAMP' : 'STAGE CLEAR';
+    vicTitle.textContent = snap.isTutorial ? 'GRADUATED!' : 'VICTORY';
+    vicNote.classList.toggle('hidden', !(snap.isTutorial && snap.graduationBonus > 0));
+    if (snap.isTutorial && snap.graduationBonus > 0) {
+      vicNote.textContent = `+${snap.graduationBonus} G graduation bonus banked`;
+    }
+    btnNextStage.textContent = snap.isTutorial
+      ? 'PLAY STAGE 1'
+      : snap.isEndless
+        ? 'PLAY AGAIN'
+        : snap.stageId < STAGES.length
+          ? `STAGE ${snap.stageId + 1}`
+          : 'ENDLESS';
   }
 
   if (snap.phase === 'defeat') {
@@ -420,39 +674,108 @@ function handleHud(snap: HudSnapshot): void {
 }
 
 const engine = new BridgeGameEngine(canvasHost, save, handleHud, spawnPopup, playFx);
-renderTitleControls();
-
-// ULTIMATE: fires on pointerdown so it is instant under a thumb, and never starts a steering drag
-btnUltimate.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  sound.unlock();
-  engine.triggerUltimate();
-});
-btnUltimate.addEventListener('click', (e) => {
-  // Keyboard / assistive activation (pointer taps were already handled on pointerdown)
-  if (e.detail === 0) engine.triggerUltimate();
-});
+renderHome();
 
 function showDragHintBriefly(): void {
   dragHint.classList.remove('hidden');
   window.clearTimeout(hintTimeout);
   hintTimeout = window.setTimeout(() => {
     dragHint.classList.add('hidden');
-  }, 2600);
+  }, 2400);
 }
 
+// Bottom Navigation
+navPlay.addEventListener('click', () => setActiveTab('play'));
+navMarket.addEventListener('click', () => setActiveTab('market'));
+navWorlds.addEventListener('click', () => setActiveTab('worlds'));
+
+// Home Stage Stepper
+btnStagePrev.addEventListener('click', () => {
+  if (save.selectedStage === 99) {
+    selectStage(Math.min(save.unlockedStage, STAGES.length));
+  } else if (save.selectedStage > 1) {
+    selectStage(save.selectedStage - 1);
+  }
+});
+
+btnStageNext.addEventListener('click', () => {
+  const maxUnlocked = Math.min(save.unlockedStage, STAGES.length);
+  if (save.selectedStage < maxUnlocked) {
+    selectStage(save.selectedStage + 1);
+  }
+});
+
+btnStageOpenWorlds.addEventListener('click', () => setActiveTab('worlds'));
+
+// Launchers
 btnPlay.addEventListener('click', () => {
   sound.unlock();
   engine.startGame(save.selectedStage);
   showDragHintBriefly();
 });
 
+btnEndlessQuick.addEventListener('click', () => {
+  sound.unlock();
+  engine.startGame(99);
+  showDragHintBriefly();
+});
+
+btnWorldsEndless.addEventListener('click', () => {
+  sound.unlock();
+  engine.startGame(99);
+  showDragHintBriefly();
+});
+
+const startTutorial = () => {
+  sound.unlock();
+  overlaySettings.classList.add('hidden');
+  engine.startGame(TUTORIAL_STAGE_ID);
+  showDragHintBriefly();
+};
+
+btnTutorialQuick.addEventListener('click', startTutorial);
+btnWorldsTutorial.addEventListener('click', startTutorial);
+btnSettingsTutorial.addEventListener('click', startTutorial);
+
+// Install Guide & Settings
+const openInstallModal = () => {
+  overlaySettings.classList.add('hidden');
+  overlayInstall.classList.remove('hidden');
+};
+
+btnInstallOpen.addEventListener('click', () => {
+  void triggerInstallOrShowGuide(openInstallModal);
+});
+
+btnInstallDismiss.addEventListener('click', () => {
+  dismissInstallChip();
+  installChip.classList.add('hidden');
+});
+
+btnSettingsInstall.addEventListener('click', () => {
+  void triggerInstallOrShowGuide(openInstallModal);
+});
+
+btnCloseInstall.addEventListener('click', () => {
+  overlayInstall.classList.add('hidden');
+});
+
+btnSettings.addEventListener('click', () => {
+  sound.unlock();
+  overlaySettings.classList.remove('hidden');
+});
+
+btnCloseSettings.addEventListener('click', () => {
+  overlaySettings.classList.add('hidden');
+});
+
+// Sound & Reset
 btnMute.addEventListener('click', toggleMute);
 btnTitleMute.addEventListener('click', toggleMute);
 
 btnNewGame.addEventListener('click', () => {
   sound.unlock();
+  overlaySettings.classList.add('hidden');
   overlayReset.classList.remove('hidden');
 });
 
@@ -465,21 +788,29 @@ btnConfirmReset.addEventListener('click', () => {
   const fresh = resetSave(save.muted);
   Object.assign(save, fresh);
   overlayReset.classList.add('hidden');
+  selectedWorldId = 1;
   engine.setSave(save);
   engine.loadStage(1, false);
-  renderTitleControls();
+  setActiveTab('play');
+  renderHome();
 });
 
-btnPause.addEventListener('click', () => {
-  engine.setPaused(true);
+// In-Game Controls
+btnUltimate.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  sound.unlock();
+  engine.triggerUltimate();
+});
+btnUltimate.addEventListener('click', (e) => {
+  if (e.detail === 0) engine.triggerUltimate();
 });
 
-btnResume.addEventListener('click', () => {
-  engine.setPaused(false);
-});
+btnPause.addEventListener('click', () => engine.setPaused(true));
+btnResume.addEventListener('click', () => engine.setPaused(false));
 
 btnRestartPause.addEventListener('click', () => {
-  engine.startGame(save.selectedStage);
+  engine.restartStage();
   showDragHintBriefly();
 });
 
@@ -492,8 +823,9 @@ btnQuitPause.addEventListener('click', () => {
 });
 
 btnNextStage.addEventListener('click', () => {
-  const nextId =
-    lastSnap && !lastSnap.isEndless && lastSnap.stageId < STAGES.length
+  const nextId = lastSnap?.isTutorial
+    ? 1
+    : lastSnap && !lastSnap.isEndless && lastSnap.stageId < STAGES.length
       ? lastSnap.stageId + 1
       : 99;
   save.selectedStage = nextId;
@@ -502,15 +834,10 @@ btnNextStage.addEventListener('click', () => {
   showDragHintBriefly();
 });
 
-btnVictoryCamp.addEventListener('click', () => {
-  engine.returnToTitle();
-});
+btnVictoryCamp.addEventListener('click', () => engine.returnToTitle());
+btnDefeatCamp.addEventListener('click', () => engine.returnToTitle());
 
 btnRetry.addEventListener('click', () => {
-  engine.startGame(save.selectedStage);
+  engine.restartStage();
   showDragHintBriefly();
-});
-
-btnDefeatCamp.addEventListener('click', () => {
-  engine.returnToTitle();
 });

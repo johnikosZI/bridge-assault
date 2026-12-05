@@ -19,12 +19,21 @@ import {
   getEndlessBiome,
   getEndlessLaneCount,
   STAGES,
+  TUTORIAL_STAGE,
+  TUTORIAL_STAGE_ID,
 } from './levels';
+import {
+  getUnlockedWeapons,
+  getWeaponDamageMultiplier,
+  getWeaponDurationBonus,
+  resolveUnlockedCacheReward,
+} from './marketplace';
 import {
   buildBarrelBarricade,
   buildBombModel,
   buildBridgeEnvironment,
   buildCastleFinish,
+  buildCoachMarker,
   buildDefenseLine,
   buildDroneModel,
   buildEnemyModel,
@@ -64,18 +73,29 @@ import {
   SOLDIER_LEG_X,
   type FormationSlot,
 } from './soldiers';
-import { getBulletDamage, getFireRate, getStartingSquad, writeSave } from './storage';
+import {
+  getBulletDamage,
+  getFireRate,
+  getStartingSquad,
+  TUTORIAL_GRADUATION_BONUS,
+  writeSave,
+} from './storage';
 import {
   createHpBarSprite,
   createSquadCounterSprite,
+  disposeMysteryFrameTextures,
+  flushSpriteRedraws,
   formatGateLabel,
   isGatePositive,
+  MYSTERY_LOCKED_FRAME,
   WEAPON_LABELS,
+  type HpBarSprite,
 } from './textures';
 import type {
   ActiveWeaponBuff,
   BarrelCacheSpec,
   BiomeId,
+  CoachCard,
   EnemyArchetype,
   GateOp,
   GateSpec,
@@ -91,13 +111,14 @@ import type {
   StageDefinition,
   SuperWeaponKind,
   TurretSpec,
+  TutorialFocus,
   UltimateKind,
 } from './types';
 
 type DamageSource = 'bullet' | 'pierce' | 'explosive';
 
 /** One-shot screen effects the DOM layer plays on top of the canvas. */
-export type FxKind = 'flash-white' | 'flash-gold' | 'flash-cyan';
+export type FxKind = 'flash-white' | 'flash-gold' | 'flash-cyan' | 'flash-red';
 
 interface GateEntity {
   z: number;
@@ -120,8 +141,14 @@ interface GateEntity {
   appear: number;
   /** `?` roulette gates: forced result (or null = random) and the reel animation state. */
   mysteryForce: MysteryEffect | null;
-  mysteryTimer: number;
-  mysteryFrame: number;
+  /** Index into MYSTERY_PRIZES of the prize the card shows right now (and pays when walked through). */
+  mysteryPrize: number;
+  /** Locked `?` gates show one guaranteed prize and ignore bullets (Boot Camp, full-deck freebies). */
+  mysteryLocked: boolean;
+  /** Bullet damage banked toward the next roll, and the minimum pause before it may happen. */
+  rollAccum: number;
+  rollCooldown: number;
+  rollFlash: number;
   visual: GateVisual;
 }
 
@@ -133,6 +160,10 @@ interface KnightEntity {
   scale: number;
   archetype: EnemyArchetype;
   isBoss: boolean;
+  /** Mid-way mini-boss: anchors like a boss, but its death resumes the stage instead of ending it. */
+  isMidBoss: boolean;
+  /** Set once the boss has anchored in front of the squad (arrival banner fires once). */
+  bossArrived: boolean;
   bossTitle: string;
   speed: number;
   slamPercent: number;
@@ -240,12 +271,24 @@ interface HordeEntity {
   contactTimer: number;
   appear: number;
   dead: boolean;
+  /** Raider instance matrices need rebuilding (head-count changed, or the pack just stopped marching). */
+  layoutDirty: boolean;
+  marching: boolean;
   root: THREE.Group;
   bodyInst: THREE.InstancedMesh;
   legInst: THREE.InstancedMesh;
   shadowInst: THREE.InstancedMesh;
   offsets: FormationSlot[];
-  hpBar: { sprite: THREE.Sprite; update: (hp: number) => void };
+  hpBar: HpBarSprite;
+}
+
+/** The GPU side of a horde. Recycled through a pool so summons / ambushes never allocate mid-fight. */
+interface HordeVisualSet {
+  root: THREE.Group;
+  bodyInst: THREE.InstancedMesh;
+  legInst: THREE.InstancedMesh;
+  shadowInst: THREE.InstancedMesh;
+  hpBar: HpBarSprite;
 }
 
 interface ObstacleEntity {
@@ -323,6 +366,29 @@ const MAX_PARTICLES = 440;
 const ACTIVATION_Z = -62;
 /** Campaign entities stream in this far ahead of the squad. */
 const SPAWN_AHEAD = 150;
+/**
+ * Nothing further ahead than this is drawn. Past ~100m the fog has already swallowed 77-85% of an
+ * object and it is a few pixels tall under the top HUD, yet a single knight is ~35 draw calls: the
+ * 50m of invisible bridge beyond this line used to cost 100-250 draw calls per frame. Entities scale
+ * in with their normal pop-in animation as they cross it. (Everything still SIMULATES out to SPAWN_AHEAD.)
+ */
+const DRAW_DISTANCE = 100;
+/** Raiders drawn per horde, and how many retired horde visuals are kept for reuse. */
+const HORDE_VIS_CAP = 50;
+const HORDE_POOL_MAX = 8;
+/**
+ * Adaptive resolution: if a phone cannot hold ~50 fps the canvas steps down from 2x to no less than
+ * 1.5x device pixels (0.25 per step). It never steps back up mid-session, so there is no oscillation.
+ */
+const MIN_PIXEL_RATIO = 1.5;
+/** Phones already start at 1.5x, so their safety net reaches one notch lower. */
+const MIN_PIXEL_RATIO_COARSE = 1.25;
+const PIXEL_RATIO_STEP = 0.25;
+const SLOW_FRAME_SECONDS = 1 / 50;
+const PERF_WINDOW_FRAMES = 90;
+/** Boot Camp: the squad can never drop below this, and the meter waits for the final lesson. */
+const TUTORIAL_MIN_SQUAD = 5;
+const TUTORIAL_OVERDRIVE_CAP = 85;
 const CAM_LOOK_Y = 0.3;
 const CAM_LOOK_Z = -15.5;
 /** Bosses anchor this far ahead of the squad; until then an entry shield soaks most damage. */
@@ -379,6 +445,24 @@ const TITAN_SCALE = 0.6;
 const METEOR_COUNT = 10;
 const MAX_METEORS = 6;
 /** Cinematic boss kill: real seconds spent at FINISHER_SCALE game speed. */
+/** `?` gate roulette order. Index + 1 is the matching MYSTERY_REEL frame in textures.ts. */
+const MYSTERY_PRIZES: MysteryEffect[] = ['titan', 'meteor', 'tesla', 'jackpot', 'ambush', 'overdrive'];
+/** Prizes a `?` gate may start on (never AMBUSH: an untouched gate should not be a trap). */
+const MYSTERY_START_PRIZES: MysteryEffect[] = ['titan', 'jackpot', 'meteor', 'overdrive', 'tesla'];
+/** Seconds of squad fire that bank one roll, and the pause between rolls (~3 rolls a second). */
+const MYSTERY_ROLL_FIRE_SECONDS = 0.2;
+const MYSTERY_ROLL_COOLDOWN = 0.28;
+const MYSTERY_FLASH_GOLD = new THREE.Color(0xffd447);
+const MID_BOSS_TROOPS = 8;
+/** Base duration of each timed super-weapon when a cache has to swap its reward for an unlocked one. */
+const CACHE_DURATIONS: Partial<Record<SuperWeaponKind, number>> = {
+  helicopter: 9,
+  tank: 10,
+  laser: 9,
+  airstrike: 6,
+  drone: 13,
+  tesla: 10,
+};
 const FINISHER_REAL = 0.75;
 const FINISHER_SCALE = 0.28;
 const ARMOR_BASE_GLOW = new THREE.Color(0x1d3f66);
@@ -452,6 +536,18 @@ export class BridgeGameEngine {
   private particleMesh!: THREE.InstancedMesh;
   private particles: Particle[] = [];
 
+  /** Rotating search cursors so spawning never rescans the pools from slot 0. */
+  private projCursor = 0;
+  private particleCursor = 0;
+  private hordePool: HordeVisualSet[] = [];
+
+  // Adaptive resolution governor
+  private pixelRatio = 1;
+  private minPixelRatio = MIN_PIXEL_RATIO;
+  private perfFrames = 0;
+  private perfTime = 0;
+  private perfSlowWindows = 0;
+
   private dummy = new THREE.Object3D();
   private tmpColor = new THREE.Color();
   private tmpVec = new THREE.Vector3();
@@ -459,6 +555,17 @@ export class BridgeGameEngine {
   // Active stage entities
   private stage: StageDefinition = STAGES[0];
   private isEndless = false;
+
+  // Boot Camp (tutorial) state
+  private isTutorial = false;
+  private coachMarker = buildCoachMarker();
+  private coachLesson = -1;
+  private coachCard: CoachCard | null = null;
+  private coachTarget = { x: 0, z: 0, rx: 1, rz: 1, arrowY: 0 };
+  private tutorialUltGranted = false;
+  private tutorialUltUsed = false;
+  private tutorialFloorCooldown = 0;
+  private graduationBonus = 0;
   private endlessNextWave = 1;
   private endlessSpawnedZ = 0;
   private endlessCurrentWave = 1;
@@ -564,7 +671,15 @@ export class BridgeGameEngine {
   private meteorQueue = 0;
   private meteorTimer = 0;
   private meteorDamage = 0;
-  private lastMystery: MysteryEffect | null = null;
+  /** Shoot-to-roll `?` gates within bullet range this frame (rebuilt by updateGates). */
+  private rollableGates: GateEntity[] = [];
+  /** Counts `?` gates and weapon caches spawned this run (varies start prizes / fallback rewards). */
+  private mysterySpawned = 0;
+  private cachesSpawned = 0;
+  /** Airstrike upgrade time banked toward a bonus bombing run. */
+  private airstrikeBank = 0;
+  /** Unlocked-weapon signature of the save the title preview was built with. */
+  private previewUnlocks = '';
   /** Typical raider HP on the current stage / wave (necromancer summons, ambush hordes). */
   private refHordeHp = 20;
 
@@ -607,10 +722,15 @@ export class BridgeGameEngine {
     this.onFx = onFx;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Phones and tablets (coarse pointer) start at 1.5x device pixels and a 512px shadow map: on a
+    // 3x iPhone screen that is 44% fewer pixels to shade than 2x, from the very first frame
+    const coarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, coarsePointer ? 1.5 : 2);
+    this.minPixelRatio = coarsePointer ? MIN_PIXEL_RATIO_COARSE : MIN_PIXEL_RATIO;
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(container.clientWidth || 393, container.clientHeight || 852);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     container.appendChild(this.renderer.domElement);
@@ -631,8 +751,9 @@ export class BridgeGameEngine {
     this.sun = new THREE.DirectionalLight(0xffe9c2, 1.55);
     this.sun.position.set(14, 28, 16);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.width = 1024;
-    this.sun.shadow.mapSize.height = 1024;
+    const shadowMapSize = coarsePointer ? 512 : 1024;
+    this.sun.shadow.mapSize.width = shadowMapSize;
+    this.sun.shadow.mapSize.height = shadowMapSize;
     this.sun.shadow.camera.near = 4;
     this.sun.shadow.camera.far = 90;
     this.sun.shadow.camera.left = -22;
@@ -652,6 +773,7 @@ export class BridgeGameEngine {
 
     this.defenseLine.root.position.set(0, 0, DEFENSE_LINE_Z);
     this.scene.add(this.defenseLine.root);
+    this.scene.add(this.coachMarker.root);
 
     this.chopperVisual = buildHelicopterModel();
     this.chopperVisual.root.visible = false;
@@ -734,8 +856,9 @@ export class BridgeGameEngine {
     const armorMat = createTrooperMaterial();
     this.armorMat = armorMat;
     this.rifleMat = createRifleMaterial();
+    // No real-time shadow for the squad: every trooper already draws a baked contact-shadow blob, and
+    // casting would push up to 150 extra instanced bodies through the shadow pass every frame
     this.soldierBodies = make(geo.body, armorMat, MAX_VISIBLE_SOLDIERS);
-    this.soldierBodies.castShadow = true;
     this.soldierLegs = make(geo.leg, armorMat, MAX_VISIBLE_SOLDIERS * 2);
     this.soldierRifles = make(geo.rifle, this.rifleMat, MAX_VISIBLE_SOLDIERS);
     this.soldierShadows = make(getContactShadowGeometry(), createContactShadowMaterial(), MAX_VISIBLE_SOLDIERS);
@@ -774,6 +897,8 @@ export class BridgeGameEngine {
       this.projMesh.setMatrixAt(i, this.dummy.matrix);
       this.projMesh.setColorAt(i, this.tmpColor.setHex(0x66e0ff));
     }
+    // Live rounds are packed into the first `count` instances every frame (see updateProjectiles)
+    this.projMesh.count = 0;
     this.scene.add(this.projMesh);
   }
 
@@ -805,6 +930,7 @@ export class BridgeGameEngine {
       this.particleMesh.setMatrixAt(i, this.dummy.matrix);
       this.particleMesh.setColorAt(i, this.tmpColor.setHex(0xffffff));
     }
+    this.particleMesh.count = 0;
     this.scene.add(this.particleMesh);
   }
 
@@ -925,13 +1051,23 @@ export class BridgeGameEngine {
     return true;
   }
 
+  private unlockSignature(): string {
+    return [...getUnlockedWeapons(this.save)].sort().join(',');
+  }
+
+  /** Called by the UI after any purchase / reset so upgrades and Marketplace unlocks apply at once. */
   setSave(save: SaveData): void {
     this.save = save;
-    if (this.phase === 'title') {
-      this.squadCount = getStartingSquad(save);
-      this.updatePlayerSquadVisuals(0);
-      this.emitHud();
+    if (this.phase !== 'title') return;
+    if (this.unlockSignature() !== this.previewUnlocks) {
+      // A weapon was unlocked (or the save was reset): rebuild the title preview so its barrel
+      // caches show the rewards they will really drop
+      this.loadStage(this.isEndless ? 99 : this.stage.id, false);
+      return;
     }
+    this.squadCount = getStartingSquad(save);
+    this.updatePlayerSquadVisuals(0);
+    this.emitHud();
   }
 
   // -------------------------------------------------------------------------
@@ -941,9 +1077,12 @@ export class BridgeGameEngine {
   loadStage(stageId: number, startPlaying: boolean): void {
     this.clearStage();
     this.isEndless = stageId === 99;
+    this.isTutorial = stageId === TUTORIAL_STAGE_ID;
     this.stage = this.isEndless
       ? createEndlessBaseStage()
-      : STAGES.find((s) => s.id === stageId) || STAGES[0];
+      : this.isTutorial
+        ? TUTORIAL_STAGE
+        : STAGES.find((s) => s.id === stageId) || STAGES[0];
 
     const biome = this.isEndless ? getEndlessBiome(1) : this.stage.biome;
     const laneCount = this.isEndless ? getEndlessLaneCount(1) : this.stage.laneCount;
@@ -993,8 +1132,18 @@ export class BridgeGameEngine {
     this.cascadeStreakTotal = 0;
     this.cascadeStreakTimer = 0;
 
-    // CRAZY EXPANSION state (every run starts with 40% of the OVERDRIVE meter already banked)
-    this.overdrive = 40;
+    // Boot Camp state
+    this.coachLesson = -1;
+    this.coachCard = null;
+    this.coachMarker.root.visible = false;
+    this.tutorialUltGranted = false;
+    this.tutorialUltUsed = false;
+    this.tutorialFloorCooldown = 0;
+    this.graduationBonus = 0;
+
+    // CRAZY EXPANSION state (every run starts with 40% of the OVERDRIVE meter already banked;
+    // Boot Camp starts empty and hands over a full meter in its final lesson)
+    this.overdrive = this.isTutorial ? 0 : 40;
     this.overdriveRate = 1;
     this.overdriveAnnounced = false;
     this.ultNext = 'mech';
@@ -1012,7 +1161,10 @@ export class BridgeGameEngine {
     this.titanBlend = 0;
     this.meteorQueue = 0;
     this.meteorTimer = 0;
-    this.lastMystery = null;
+    this.mysterySpawned = 0;
+    this.cachesSpawned = 0;
+    this.airstrikeBank = 0;
+    this.previewUnlocks = this.unlockSignature();
     for (const m of this.meteors) {
       m.active = false;
       m.mesh.visible = false;
@@ -1046,24 +1198,11 @@ export class BridgeGameEngine {
     this.cursorHordes = 0;
     this.cursorObstacles = 0;
 
-    // Reset pools & hide stale instances immediately
-    for (let i = 0; i < MAX_PROJECTILES; i++) {
-      this.projectiles[i].active = false;
-      this.dummy.position.set(0, -50, 0);
-      this.dummy.scale.setScalar(0.001);
-      this.dummy.updateMatrix();
-      this.projMesh.setMatrixAt(i, this.dummy.matrix);
-    }
-    this.projMesh.instanceMatrix.needsUpdate = true;
-
-    for (let i = 0; i < MAX_PARTICLES; i++) {
-      this.particles[i].active = false;
-      this.dummy.position.set(0, -50, 0);
-      this.dummy.scale.setScalar(0.001);
-      this.dummy.updateMatrix();
-      this.particleMesh.setMatrixAt(i, this.dummy.matrix);
-    }
-    this.particleMesh.instanceMatrix.needsUpdate = true;
+    // Reset pools & hide stale instances immediately (nothing is drawn while `count` is 0)
+    for (let i = 0; i < MAX_PROJECTILES; i++) this.projectiles[i].active = false;
+    this.projMesh.count = 0;
+    for (let i = 0; i < MAX_PARTICLES; i++) this.particles[i].active = false;
+    this.particleMesh.count = 0;
 
     this.spawnInstant = true;
     if (this.isEndless) {
@@ -1071,7 +1210,8 @@ export class BridgeGameEngine {
       this.campaignGoal = 1;
       this.streamEndlessChunks();
     } else {
-      const bossSpec = this.stage.knights.find((k) => k.isBoss);
+      // The FINAL boss (mid-bosses are waypoints, not the goal)
+      const bossSpec = this.stage.knights.find((k) => k.isBoss && !k.isMidBoss);
       // The boss anchors 14m ahead of the squad: that is where the run's progress bar tops out
       this.campaignGoal = bossSpec ? Math.max(1, bossSpec.z - 14) : this.stage.length;
       for (const hz of this.stage.hazards) this.queueHazard(hz);
@@ -1084,6 +1224,7 @@ export class BridgeGameEngine {
     this.spawnInstant = false;
 
     this.phase = startPlaying ? 'playing' : 'title';
+    this.cullDistantEntities();
     this.updatePlayerSquadVisuals(0);
     this.emitHud();
   }
@@ -1237,18 +1378,49 @@ export class BridgeGameEngine {
       movePhase,
       appear: this.spawnInstant ? 1 : 0,
       mysteryForce: spec.mystery ?? null,
-      mysteryTimer: 0,
-      mysteryFrame: 0,
+      mysteryPrize: 0,
+      mysteryLocked: false,
+      rollAccum: 0,
+      rollCooldown: 0,
+      rollFlash: 0,
       visual,
     };
+    if (spec.op === 'mystery') this.initMysteryGate(gate);
     this.positionMovingGate(gate);
     this.gates.push(gate);
+  }
+
+  /**
+   * `?` gates always show a real prize. A gate with a forced prize is LOCKED on it (Boot Camp, the
+   * full-deck freebies of Stage 1 and Endless Wave 1); every other gate starts on a rotating prize
+   * and rolls to the next one when the squad shoots it.
+   */
+  private initMysteryGate(gate: GateEntity): void {
+    if (gate.mysteryForce) {
+      gate.mysteryLocked = true;
+      gate.mysteryPrize = MYSTERY_PRIZES.indexOf(gate.mysteryForce);
+    } else {
+      const start = MYSTERY_START_PRIZES[(this.mysterySpawned + this.stage.id) % MYSTERY_START_PRIZES.length];
+      gate.mysteryPrize = MYSTERY_PRIZES.indexOf(start);
+    }
+    this.mysterySpawned += 1;
+    this.showMysteryPrize(gate);
+  }
+
+  /** Swaps the card to the cached, pre-rendered frame of its current prize (no canvas repaint). */
+  private showMysteryPrize(gate: GateEntity): void {
+    gate.visual.refresh('mystery', gate.mysteryPrize + 1 + (gate.mysteryLocked ? MYSTERY_LOCKED_FRAME : 0));
   }
 
   private positionMovingGate(gate: GateEntity): void {
     if (!gate.moving) return;
     gate.x = gate.baseX + Math.sin(this.animTime * gate.moveSpeed + gate.movePhase) * gate.moveAmp;
     gate.visual.root.position.x = gate.x;
+  }
+
+  /** 0..9 difficulty tier of the loaded campaign stage (Stage 1 = 0, the last stage = 9). */
+  private campaignTier(): number {
+    return THREE.MathUtils.clamp(((this.stage.id - 1) * 9) / Math.max(1, STAGES.length - 1), 0, 9);
   }
 
   private spawnKnightEntity(spec: KnightSpec, currentDistance: number): void {
@@ -1262,9 +1434,7 @@ export class BridgeGameEngine {
     this.stageRoot.add(visual.root);
 
     // Slam telegraphs tighten from 0.68s on Stage 1 down to 0.60s on Stage 10
-    const tier = this.isEndless
-      ? Math.min(9, (this.endlessNextWave - 1) * 0.75)
-      : Math.min(9, Math.max(0, this.stage.id - 1));
+    const tier = this.isEndless ? Math.min(9, (this.endlessNextWave - 1) * 0.75) : this.campaignTier();
     const knightWindup = 0.68 - tier * (0.08 / 9);
     const slamWindupTotal = isBoss ? Math.min(0.68, knightWindup + 0.04) : knightWindup;
 
@@ -1276,6 +1446,8 @@ export class BridgeGameEngine {
       scale,
       archetype,
       isBoss,
+      isMidBoss: isBoss && Boolean(spec.isMidBoss),
+      bossArrived: false,
       bossTitle: spec.bossTitle ?? 'Crimson Warlord',
       speed: spec.speed ?? (archetype === 'sawblade' ? 8.5 : 2.2),
       slamPercent: spec.slamPercent ?? 0.24,
@@ -1306,7 +1478,14 @@ export class BridgeGameEngine {
   }
 
   private spawnBarrelEntity(spec: BarrelCacheSpec, currentDistance: number): void {
-    const visual = buildBarrelBarricade(spec.hp, spec.reward);
+    // Caches only ever drop super-weapons unlocked in the Marketplace. A stage that asks for a locked
+    // one falls back to an unlocked weapon instead (Boot Camp keeps its scripted Chopper).
+    const reward = this.isTutorial
+      ? spec.reward
+      : resolveUnlockedCacheReward(this.save, spec.reward, this.cachesSpawned);
+    this.cachesSpawned += 1;
+    const defaultDuration = reward === spec.reward ? spec.rewardDuration : CACHE_DURATIONS[reward];
+    const visual = buildBarrelBarricade(spec.hp, reward);
     const x = laneToX(spec.lane, this.spawnLaneCount);
     const z = -(spec.z - currentDistance);
     visual.root.position.set(x, 0, z);
@@ -1317,8 +1496,8 @@ export class BridgeGameEngine {
       x,
       hp: spec.hp,
       maxHp: spec.hp,
-      reward: spec.reward,
-      rewardDuration: spec.rewardDuration ?? 9,
+      reward,
+      rewardDuration: defaultDuration ?? 9,
       coinReward: spec.coinReward ?? 60,
       broken: false,
       destroyedByCrash: false,
@@ -1353,40 +1532,30 @@ export class BridgeGameEngine {
     coinReward: number,
     laneCount: 2 | 3
   ): HordeEntity {
-    const root = new THREE.Group();
+    // 3 draw calls per horde, all sharing one raider geometry + material set. The meshes themselves
+    // come from a pool: necromancer summons and AMBUSH packs appear mid-fight, and allocating three
+    // instanced meshes plus an HP canvas each time was a guaranteed frame hitch on phones.
+    const visCount = Math.min(count, HORDE_VIS_CAP);
+    const { root, bodyInst, legInst, shadowInst, hpBar } = this.acquireHordeVisual();
     root.position.set(x, 0, z);
-
-    // 3 draw calls per horde, all sharing one raider geometry + material set
-    const visCount = Math.min(count, 50);
-    const geo = getRaiderGeometry();
-    const mats = getRaiderMaterials();
-    const bodyInst = new THREE.InstancedMesh(geo.body, mats.body, visCount);
-    const legInst = new THREE.InstancedMesh(geo.leg, mats.body, visCount * 2);
-    const shadowInst = new THREE.InstancedMesh(getContactShadowGeometry(), mats.shadow, visCount);
-    shadowInst.renderOrder = 1;
-    for (const inst of [bodyInst, legInst, shadowInst]) {
-      inst.frustumCulled = false;
-      root.add(inst);
-    }
-    bodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    legInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    root.scale.setScalar(1);
+    root.visible = true;
 
     // Tighter ranks on 3-lane bridges so a horde never spills into the neighbouring lane
     const three = laneCount === 3;
     const offsets = buildFormationSlots(visCount, three ? 0.47 : 0.52, three ? 0.38 : 0.42, 1.2);
+    this.dummy.rotation.set(0, 0, 0);
+    this.dummy.scale.setScalar(1.08);
     for (let i = 0; i < visCount; i++) {
       this.dummy.position.set(offsets[i].ox, CONTACT_SHADOW_Y, offsets[i].oz);
-      this.dummy.rotation.set(0, 0, 0);
-      this.dummy.scale.setScalar(1.08);
       this.dummy.updateMatrix();
       shadowInst.setMatrixAt(i, this.dummy.matrix);
     }
+    this.dummy.scale.setScalar(1);
     shadowInst.instanceMatrix.needsUpdate = true;
 
-    const hpBar = createHpBarSprite(count, count);
-    hpBar.sprite.position.set(0, 2.55, 0);
-    hpBar.sprite.scale.set(2.4, 0.72, 1);
-    root.add(hpBar.sprite);
+    hpBar.reset(count, count);
+    hpBar.sprite.visible = true;
 
     this.stageRoot.add(root);
 
@@ -1402,6 +1571,8 @@ export class BridgeGameEngine {
       contactTimer: 0,
       appear: this.spawnInstant ? 1 : 0,
       dead: false,
+      layoutDirty: false,
+      marching: false,
       root,
       bodyInst,
       legInst,
@@ -1412,6 +1583,49 @@ export class BridgeGameEngine {
     this.layoutHordeInstances(horde);
     this.hordes.push(horde);
     return horde;
+  }
+
+  /** Takes a horde's meshes from the pool, or builds a fresh set the first few times. */
+  private acquireHordeVisual(): HordeVisualSet {
+    const pooled = this.hordePool.pop();
+    if (pooled) return pooled;
+
+    const root = new THREE.Group();
+    const geo = getRaiderGeometry();
+    const mats = getRaiderMaterials();
+    const bodyInst = new THREE.InstancedMesh(geo.body, mats.body, HORDE_VIS_CAP);
+    const legInst = new THREE.InstancedMesh(geo.leg, mats.body, HORDE_VIS_CAP * 2);
+    const shadowInst = new THREE.InstancedMesh(getContactShadowGeometry(), mats.shadow, HORDE_VIS_CAP);
+    shadowInst.renderOrder = 1;
+    for (const inst of [bodyInst, legInst, shadowInst]) {
+      inst.frustumCulled = false;
+      inst.count = 0;
+      root.add(inst);
+    }
+    bodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    legInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+    const hpBar = createHpBarSprite(1, 1);
+    hpBar.sprite.position.set(0, 2.55, 0);
+    hpBar.sprite.scale.set(2.4, 0.72, 1);
+    root.add(hpBar.sprite);
+    return { root, bodyInst, legInst, shadowInst, hpBar };
+  }
+
+  /** Returns a retired horde's meshes to the pool (or frees them once the pool is full). */
+  private releaseHordeVisual(h: HordeEntity): void {
+    this.stageRoot.remove(h.root);
+    if (this.hordePool.length < HORDE_POOL_MAX) {
+      this.hordePool.push({
+        root: h.root,
+        bodyInst: h.bodyInst,
+        legInst: h.legInst,
+        shadowInst: h.shadowInst,
+        hpBar: h.hpBar,
+      });
+    } else {
+      disposeObject3D(h.root);
+    }
   }
 
   private spawnKegEntity(spec: KegSpec, currentDistance: number): void {
@@ -1529,12 +1743,15 @@ export class BridgeGameEngine {
   }
 
   private clearStage(): void {
+    // Horde meshes go back to the pool instead of being freed with the rest of the stage
+    for (const h of this.hordes) this.releaseHordeVisual(h);
     while (this.stageRoot.children.length > 0) {
       const child = this.stageRoot.children[0];
       this.stageRoot.remove(child);
       disposeObject3D(child);
     }
     this.gates = [];
+    this.rollableGates.length = 0;
     this.knights = [];
     this.barrels = [];
     this.hordes = [];
@@ -1544,6 +1761,8 @@ export class BridgeGameEngine {
     this.turrets = [];
     this.finisher = null;
     this.finishLineGroup = null;
+    // Every `?` gate is gone, so the cached reel frames can be released (rebuilt lazily per stage)
+    disposeMysteryFrameTextures();
   }
 
   private retireExpiredEntities(): void {
@@ -1596,8 +1815,7 @@ export class BridgeGameEngine {
 
     this.hordes = this.hordes.filter((h) => {
       if (h.dead || h.z > 10) {
-        this.stageRoot.remove(h.root);
-        disposeObject3D(h.root);
+        this.releaseHordeVisual(h);
         return false;
       }
       return true;
@@ -1635,8 +1853,15 @@ export class BridgeGameEngine {
     this.showBanner(
       this.isEndless
         ? 'ENDLESS BRIDGE — SURVIVE!'
-        : `STAGE ${this.stage.id}: ${this.stage.name.toUpperCase()}`
+        : this.isTutorial
+          ? 'BOOT CAMP — TRAINING BRIDGE'
+          : `STAGE ${this.stage.id}: ${this.stage.name.toUpperCase()}`
     );
+  }
+
+  /** Restarts whatever is loaded right now (campaign stage, Endless or Boot Camp). */
+  restartStage(): void {
+    this.startGame(this.isEndless ? 99 : this.stage.id);
   }
 
   setPaused(paused: boolean): void {
@@ -1725,13 +1950,67 @@ export class BridgeGameEngine {
       this.updateTitleIdle(dt);
     }
 
+    if (this.phase !== 'playing') this.coachMarker.root.visible = false;
+
     this.updateDefenseLine(dt);
     this.updateParticles(dt);
     this.lightning.update(dt);
     this.shocks.update(dt, this.frameScroll);
     this.updateCamera(realDt);
+    this.cullDistantEntities();
+    // HP numbers repaint here, at most once per sprite per frame (and never more than ~12x a second)
+    flushSpriteRedraws(now);
     this.renderer.render(this.scene, this.camera);
+    this.updateResolutionGovernor(rawDt);
   };
+
+  /**
+   * Hides every entity beyond DRAW_DISTANCE (see the constant) and lets it scale in when it crosses
+   * the line. Purely visual: positions, activation and combat are unaffected.
+   */
+  private cullDistantEntities(): void {
+    const far = -DRAW_DISTANCE;
+    for (const g of this.gates) if (!g.triggered) this.setDrawn(g, g.visual.root, g.z > far);
+    for (const k of this.knights) if (!k.dead) this.setDrawn(k, k.visual.root, k.z > far);
+    for (const b of this.barrels) if (!b.collected) this.setDrawn(b, b.visual.root, b.z > far);
+    for (const h of this.hordes) if (!h.dead) this.setDrawn(h, h.root, h.z > far);
+    for (const o of this.obstacles) if (!o.hit) this.setDrawn(o, o.visual.root, o.z > far);
+    for (const kg of this.kegs) if (!kg.exploded) this.setDrawn(kg, kg.visual.root, kg.z > far);
+    for (const t of this.turrets) if (!t.gone) this.setDrawn(t, t.visual.root, t.z > far);
+  }
+
+  private setDrawn(entity: { appear: number }, root: THREE.Object3D, drawn: boolean): void {
+    if (root.visible === drawn) return;
+    root.visible = drawn;
+    if (drawn && this.phase === 'playing') {
+      // Replay the pop-in from zero so it grows out of the fog instead of blinking on
+      entity.appear = 0;
+      root.scale.setScalar(0.001);
+    }
+  }
+
+  /**
+   * Safety net for weaker phones: two consecutive ~1.5s windows averaging under 50 fps step the canvas
+   * resolution down a notch (2x -> 1.75x -> 1.5x device pixels). Fill rate is the one cost that scales
+   * with every pixel on screen, so this buys back the most GPU time for the least visible change.
+   */
+  private updateResolutionGovernor(rawDt: number): void {
+    // Only judge real gameplay frames, and ignore tab switches / lock-screen stalls
+    if (this.phase !== 'playing' || rawDt > 0.25) return;
+    this.perfFrames += 1;
+    this.perfTime += rawDt;
+    if (this.perfFrames < PERF_WINDOW_FRAMES) return;
+
+    const average = this.perfTime / this.perfFrames;
+    this.perfFrames = 0;
+    this.perfTime = 0;
+    this.perfSlowWindows = average > SLOW_FRAME_SECONDS ? this.perfSlowWindows + 1 : 0;
+    if (this.perfSlowWindows < 2 || this.pixelRatio <= this.minPixelRatio) return;
+
+    this.perfSlowWindows = 0;
+    this.pixelRatio = Math.max(this.minPixelRatio, this.pixelRatio - PIXEL_RATIO_STEP);
+    this.renderer.setPixelRatio(this.pixelRatio);
+  }
 
   private updateTitleIdle(dt: number): void {
     this.updatePlayerSquadVisuals(dt);
@@ -1744,10 +2023,7 @@ export class BridgeGameEngine {
     for (const b of this.barrels) {
       b.visual.rewardSprite.position.y = 2.45 + Math.sin(this.animTime * 3.5) * 0.2;
     }
-    for (const g of this.gates) {
-      this.positionMovingGate(g);
-      this.spinMysteryGate(g, dt);
-    }
+    for (const g of this.gates) this.positionMovingGate(g);
     for (const o of this.obstacles) this.animateObstacle(o);
   }
 
@@ -1856,6 +2132,7 @@ export class BridgeGameEngine {
     this.updateMysteryEffects(dt, scrollDz);
     this.updateCombo(dt);
     this.updateProjectiles(dt);
+    this.updateTutorial(dt);
     this.updatePlayerSquadVisuals(dt);
 
     // Periodic memory cleanup for retired entities (crucial for long stages & infinite Endless runs!)
@@ -1894,8 +2171,9 @@ export class BridgeGameEngine {
       this.idleTimer = 0;
       return;
     }
-    // Grace period on the opening cascade and during the victory beat
-    if (this.distance < 45 || this.victoryTimer >= 0) return;
+    // Grace period on the opening cascade and during the victory beat (and Boot Camp teaches
+    // "hold your lane and shoot", so recruits are never shelled for standing still)
+    if (this.distance < 45 || this.victoryTimer >= 0 || this.isTutorial) return;
 
     this.idleTimer += dt;
     if (this.idleTimer >= IDLE_LIMIT) {
@@ -1925,6 +2203,16 @@ export class BridgeGameEngine {
   // Player fire & super-weapons
   // -------------------------------------------------------------------------
 
+  /** Marketplace upgrade damage multiplier for a super-weapon (Lv.1 = 1.0x, Lv.5 = 1.88x). */
+  private weaponDamage(kind: SuperWeaponKind): number {
+    return getWeaponDamageMultiplier(this.save, kind);
+  }
+
+  /** Cache duration plus the Marketplace upgrade bonus (+1.5s per level) for a timed super-weapon. */
+  private weaponDuration(kind: SuperWeaponKind, base: number): number {
+    return base + getWeaponDurationBonus(this.save, kind);
+  }
+
   private updateSquadFiring(dt: number): void {
     const titan = this.titanTime > 0;
     const fever = this.feverTime > 0;
@@ -1933,7 +2221,7 @@ export class BridgeGameEngine {
     const baseDmg =
       getBulletDamage(this.save) *
       this.damageBonus *
-      (this.hasMinigun ? 1.2 : 1.0) *
+      (this.hasMinigun ? 1.2 * this.weaponDamage('minigun') : 1.0) *
       (titan ? 2 : 1) *
       (fever ? 1.25 : 1);
 
@@ -1956,7 +2244,7 @@ export class BridgeGameEngine {
       const bulletKind = this.hasMinigun || titan || fever ? 'gold' : 'bullet';
 
       if (this.hasSpread) {
-        const splitDmg = damagePerProjectile * 0.42;
+        const splitDmg = damagePerProjectile * 0.42 * this.weaponDamage('spread');
         this.spawnProjectile(startX, 0.9, startZ, 0, -48, splitDmg, bulletKind, 0);
         this.spawnProjectile(startX, 0.9, startZ, -6.2, -47, splitDmg, bulletKind, 0);
         this.spawnProjectile(startX, 0.9, startZ, 6.2, -47, splitDmg, bulletKind, 0);
@@ -2001,7 +2289,7 @@ export class BridgeGameEngine {
         const cx = this.chopperVisual.root.position.x;
         const aim = this.findPriorityTarget(cx, 0.45);
         const vx = aim ? THREE.MathUtils.clamp((aim.x - cx) * 2.2, -16, 16) : 0;
-        const cannonDmg = Math.max(8, squadBaseDps * 0.028);
+        const cannonDmg = Math.max(8, squadBaseDps * 0.028) * this.weaponDamage('helicopter');
         this.spawnProjectile(cx - 0.65, 4.3, -2.2, vx, -56, cannonDmg, 'gold', 0);
         this.spawnProjectile(cx + 0.65, 4.3, -2.2, vx, -56, cannonDmg, 'gold', 0);
       }
@@ -2013,7 +2301,7 @@ export class BridgeGameEngine {
         const cx = this.chopperVisual.root.position.x;
         const aim = this.findPriorityTarget(cx, 0.45);
         const vx = aim ? THREE.MathUtils.clamp((aim.x - cx) * 2.4, -18, 18) : 0;
-        const rocketDmg = Math.max(45, squadBaseDps * 0.38);
+        const rocketDmg = Math.max(45, squadBaseDps * 0.38) * this.weaponDamage('helicopter');
         this.spawnProjectile(cx, 4.0, -2.4, vx, -44, rocketDmg, 'rocket', 2.4);
         sound.playShot('heavy');
       }
@@ -2042,7 +2330,7 @@ export class BridgeGameEngine {
         const aim = this.findPriorityTarget(tankX, 0.45);
         const vx = aim ? THREE.MathUtils.clamp((aim.x - tankX) * 1.9, -15, 15) : 0;
         this.tankVisual.turret.rotation.y = -vx * 0.03;
-        const shellDmg = Math.max(58, squadBaseDps * 0.62);
+        const shellDmg = Math.max(58, squadBaseDps * 0.62) * this.weaponDamage('tank');
         this.spawnProjectile(tankX, 1.05, 0.1, vx, -46, shellDmg, 'shell', 2.9);
         this.spawnBurst(tankX, 1.05, -0.3, 0xffcc44, 6, 4);
         sound.playShot('heavy');
@@ -2068,7 +2356,7 @@ export class BridgeGameEngine {
       this.laserTick -= dt;
       if (this.laserTick <= 0) {
         this.laserTick = 0.1;
-        this.applyLaserTick(Math.max(4, squadBaseDps * 0.85 * 0.1));
+        this.applyLaserTick(Math.max(4, squadBaseDps * 0.85 * 0.1) * this.weaponDamage('laser'));
         sound.playLaserPulse();
       }
 
@@ -2095,7 +2383,7 @@ export class BridgeGameEngine {
           dirX = dx / len;
           dirZ = dz / len;
         }
-        const railDmg = Math.max(26, squadBaseDps * 0.22);
+        const railDmg = Math.max(26, squadBaseDps * 0.22) * this.weaponDamage('sniper');
         this.spawnProjectile(this.playerX, 1.15, -0.8, dirX * 118, dirZ * 118, railDmg, 'rail', 0);
         this.spawnBurst(this.playerX, 1.15, -1.0, 0xc28bff, 5, 4.5);
         this.spawnBurst(this.playerX, 1.15, -1.0, 0xffd447, 3, 3.5);
@@ -2142,7 +2430,7 @@ export class BridgeGameEngine {
         if (this.droneFireTimers[i] >= 0.15) {
           this.droneFireTimers[i] = 0;
           if (aim) {
-            const droneDmg = Math.max(5, squadBaseDps * 0.045);
+            const droneDmg = Math.max(5, squadBaseDps * 0.045) * this.weaponDamage('drone');
             this.spawnProjectile(dronePosX, 2.3, -0.9, dirX * 62, dirZ * 62, droneDmg, 'drone', 0);
           }
         }
@@ -2179,10 +2467,10 @@ export class BridgeGameEngine {
       }
     }
     for (const g of this.gates) {
-      if (g.triggered || !g.shootable || g.z > 0 || g.z < -LASER_REACH) continue;
-      if (Math.abs(g.x - px) <= g.width * 0.5) {
-        this.chargeGate(g, dmg, px);
-      }
+      if (g.triggered || g.z > 0 || g.z < -LASER_REACH) continue;
+      if (Math.abs(g.x - px) > g.width * 0.5) continue;
+      if (g.op === 'mystery') this.rollMysteryGate(g, dmg, px);
+      else if (g.shootable) this.chargeGate(g, dmg, px);
     }
     for (const kg of this.kegs) {
       if (kg.exploded || kg.z > 1 || kg.z < -LASER_REACH) continue;
@@ -2249,7 +2537,7 @@ export class BridgeGameEngine {
         bomb.sz = jet.root.position.z;
         bomb.tx = lanes[(idx + dropPass) % lanes.length];
         bomb.tz = -(9 + slot * 9.5);
-        bomb.damage = Math.max(140, squadBaseDps * 1.5);
+        bomb.damage = Math.max(140, squadBaseDps * 1.5) * this.weaponDamage('airstrike');
         bomb.mesh.visible = true;
         this.airstrikeDropped += 1;
       }
@@ -2345,12 +2633,22 @@ export class BridgeGameEngine {
   // -------------------------------------------------------------------------
 
   private updateGates(dt: number, scrollDz: number): void {
+    this.rollableGates.length = 0;
     for (const gate of this.gates) {
       if (gate.triggered) continue;
+      if (gate.op === 'mystery' && !gate.mysteryLocked && gate.z > -76) this.rollableGates.push(gate);
       gate.z += scrollDz;
       gate.visual.root.position.z = gate.z;
       this.positionMovingGate(gate);
-      this.spinMysteryGate(gate, dt);
+      if (gate.rollCooldown > 0) gate.rollCooldown -= dt;
+      if (gate.rollFlash > 0) {
+        // Gold flash on the frame after a roll, fading back to the purple marquee glow
+        gate.rollFlash = Math.max(0, gate.rollFlash - dt);
+        const f = gate.rollFlash / 0.2;
+        this.tmpColor.setHex(0x8a3cff).lerp(MYSTERY_FLASH_GOLD, f);
+        gate.visual.frameMat.emissive.copy(this.tmpColor);
+        gate.visual.frameMat.emissiveIntensity = 0.9 + f * 1.6;
+      }
 
       const appear = this.stepAppear(gate, dt);
       if (gate.flashTimer > 0) {
@@ -2390,14 +2688,38 @@ export class BridgeGameEngine {
     return best;
   }
 
-  /** Roulette reel on `?` gates: the card flicks through the possible prizes while it approaches. */
-  private spinMysteryGate(gate: GateEntity, dt: number): void {
-    if (gate.op !== 'mystery' || gate.triggered || gate.z < -72) return;
-    gate.mysteryTimer -= dt;
-    if (gate.mysteryTimer > 0) return;
-    gate.mysteryTimer = 0.13;
-    gate.mysteryFrame = (gate.mysteryFrame + 1) % 7;
-    gate.visual.refresh('mystery', gate.mysteryFrame);
+  /**
+   * Shoot-to-roll: bullets bank damage on a `?` gate, and every ~0.2s of squad fire (never faster
+   * than once per 0.28s) advances the card to the next prize in the roulette. Stop shooting, or step
+   * out of the lane, and the card stays put: walking through pays whatever it shows.
+   */
+  private rollMysteryGate(gate: GateEntity, dmg: number, hitX: number): void {
+    if (gate.triggered || gate.mysteryLocked || this.phase !== 'playing') return;
+    const threshold = Math.max(6, this.squadDps() * MYSTERY_ROLL_FIRE_SECONDS);
+    // Banked damage is capped at one roll, so the reel stops the moment the shooting does
+    gate.rollAccum = Math.min(threshold, gate.rollAccum + dmg);
+    if (Math.random() < 0.35) this.spawnBurst(hitX, 1.3, gate.z + 0.2, 0xffd447, 1, 3.5);
+    if (gate.rollAccum < threshold || gate.rollCooldown > 0) return;
+
+    gate.rollAccum = 0;
+    gate.rollCooldown = MYSTERY_ROLL_COOLDOWN;
+    // Next prize in the list, skipping ones that would be wasted right now
+    for (let step = 0; step < MYSTERY_PRIZES.length; step++) {
+      gate.mysteryPrize = (gate.mysteryPrize + 1) % MYSTERY_PRIZES.length;
+      if (this.mysteryPrizeUsable(MYSTERY_PRIZES[gate.mysteryPrize])) break;
+    }
+    this.showMysteryPrize(gate);
+    gate.rollFlash = 0.2;
+    gate.flashTimer = 0.12;
+    sound.playMetalHit();
+    this.spawnBurst(gate.x, 1.5, gate.z, 0xffd447, 6, 5.5);
+  }
+
+  /** No surprise hordes while a boss is on the bridge, and no OVERDRIVE refill on a full meter. */
+  private mysteryPrizeUsable(effect: MysteryEffect): boolean {
+    if (effect === 'ambush') return !this.isBossAlive();
+    if (effect === 'overdrive') return this.overdrive < 100 && !this.ultimateBusy();
+    return true;
   }
 
   private triggerGate(gate: GateEntity): void {
@@ -2405,7 +2727,7 @@ export class BridgeGameEngine {
     gate.visual.root.visible = false;
 
     if (gate.op === 'mystery') {
-      this.rollMystery(gate);
+      this.claimMystery(gate);
       for (const other of this.gates) {
         if (!other.triggered && !other.compact && Math.abs(other.z - gate.z) < 0.5) {
           other.triggered = true;
@@ -2578,18 +2900,20 @@ export class BridgeGameEngine {
     this.spawnBurst(this.playerX, 1.6, 0, 0xffe44d, 22, 8);
     const px = this.playerX;
     const pop = (text: string) => this.popText(text, '#ffeb6b', px, 2.3, 0);
+    // Timed weapons run longer with every Marketplace upgrade level (+1.5s each)
+    const duration = this.weaponDuration(b.reward, b.rewardDuration);
 
     switch (b.reward) {
       case 'helicopter':
-        this.chopperMaxTime = b.rewardDuration;
-        this.chopperTime = Math.min(b.rewardDuration + 3, this.chopperTime + b.rewardDuration);
+        this.chopperMaxTime = duration;
+        this.chopperTime = Math.min(duration + 3, this.chopperTime + duration);
         this.chopperVisual.root.position.set(px * 0.7, 9.0, 2);
         pop('CHOPPER DEPLOYED!');
         this.showBanner('ATTACK HELICOPTER INBOUND!');
         break;
       case 'tank':
-        this.tankMaxTime = b.rewardDuration;
-        this.tankTime = Math.min(b.rewardDuration + 3, this.tankTime + b.rewardDuration);
+        this.tankMaxTime = duration;
+        this.tankTime = Math.min(duration + 3, this.tankTime + duration);
         this.tankVisual.root.position.set(px, 0, 1.4);
         pop('ARMORED TANK!');
         this.showBanner('ARMORED TANK DEPLOYED!');
@@ -2617,14 +2941,21 @@ export class BridgeGameEngine {
         }
         break;
       case 'laser':
-        this.laserMaxTime = b.rewardDuration;
-        this.laserTime = Math.min(b.rewardDuration + 3, this.laserTime + b.rewardDuration);
+        this.laserMaxTime = duration;
+        this.laserTime = Math.min(duration + 3, this.laserTime + duration);
         this.laserTick = 0;
         pop('PLASMA LASER!');
         this.showBanner('PLASMA LASER — PIERCES EVERYTHING!');
         break;
       case 'airstrike':
         this.airstrikeQueued += 1;
+        // A bombing run is a fixed 6s, so upgrade time is banked: every 6s of it buys a bonus run
+        // (Lv.5 = +6s = two runs per cache)
+        this.airstrikeBank += getWeaponDurationBonus(this.save, 'airstrike');
+        while (this.airstrikeBank >= AIRSTRIKE_DURATION) {
+          this.airstrikeBank -= AIRSTRIKE_DURATION;
+          this.airstrikeQueued += 1;
+        }
         pop('AIRSTRIKE CALLED!');
         this.showBanner('CARPET BOMBER INBOUND!');
         break;
@@ -2641,8 +2972,8 @@ export class BridgeGameEngine {
         }
         break;
       case 'drone':
-        this.droneMaxTime = b.rewardDuration;
-        this.droneTime = Math.min(b.rewardDuration + 4, this.droneTime + b.rewardDuration);
+        this.droneMaxTime = duration;
+        this.droneTime = Math.min(duration + 4, this.droneTime + duration);
         this.droneVisuals.forEach((d, i) => {
           if (!d.root.visible) d.root.position.set(px + (i === 0 ? -2.2 : 2.2), 7, 1.5);
         });
@@ -2650,8 +2981,8 @@ export class BridgeGameEngine {
         this.showBanner('COMBAT DRONES DEPLOYED!');
         break;
       case 'tesla':
-        this.teslaMaxTime = b.rewardDuration;
-        this.teslaTime = Math.min(b.rewardDuration + 4, this.teslaTime + b.rewardDuration);
+        this.teslaMaxTime = duration;
+        this.teslaTime = Math.min(duration + 4, this.teslaTime + duration);
         this.teslaTimer = 0;
         sound.playZap(true);
         this.shocks.ring(px, 0, 5, 0x7fe4ff, 0.5);
@@ -2723,16 +3054,39 @@ export class BridgeGameEngine {
   }
 
   private updateKnights(dt: number, scrollDz: number): void {
-    const bossAnchored = this.getAnchoredBoss() !== null;
+    const anchoredBoss = this.getAnchoredBoss();
+    const bossAnchored = anchoredBoss !== null;
+    const holdZ = this.actHoldZ(anchoredBoss);
 
     for (const k of this.knights) {
       if (k.dead) continue;
 
+      // The next act waits its turn: nothing behind an anchored mid-boss moves, casts or attacks
+      if (!k.isBoss && k.z < holdZ) {
+        k.visual.root.position.set(k.x, 0, k.z);
+        k.visual.root.scale.setScalar(this.stepAppear(k, dt));
+        continue;
+      }
+
       const anchored = k.isBoss && k.z >= BOSS_ANCHOR_Z;
       if (anchored) {
+        if (!k.bossArrived) {
+          k.bossArrived = true;
+          if (k.isMidBoss) {
+            this.showBanner(`MID-BOSS! ${k.bossTitle.toUpperCase()}`);
+            this.onFx('flash-red');
+            this.shakeStrength = Math.max(this.shakeStrength, 0.4);
+            this.shocks.ring(k.x, k.z, 7, 0xff5a3a, 0.5);
+            sound.playMaceSlam();
+          }
+        }
         // ANCHORED BOSS SHOWDOWN: stays pinned in front of squad, never walks behind!
         k.z = THREE.MathUtils.lerp(k.z, -11.4, Math.min(1, dt * 3));
         this.updateBossPhases(k, dt);
+      } else if (k.isBoss) {
+        // Walking in: a boss never uses its archetype's AI
+        k.z += scrollDz;
+        if (k.z > ACTIVATION_Z) k.z += k.speed * dt;
       } else if (k.archetype === 'charger') {
         this.updateCharger(k, dt, scrollDz);
       } else if (k.archetype === 'bombardier') {
@@ -2836,6 +3190,15 @@ export class BridgeGameEngine {
         k.visual.root.visible = false;
       }
     }
+  }
+
+  /**
+   * While a mid-boss is anchored the bridge is stopped, so enemies of the next act would otherwise
+   * walk into the fight on their own. Everything further up the bridge than this z holds its ground
+   * until the mid-boss falls. (-Infinity = no hold. The final boss has nothing behind it.)
+   */
+  private actHoldZ(anchoredBoss: KnightEntity | null): number {
+    return anchoredBoss && anchoredBoss.isMidBoss ? anchoredBoss.z - 6 : Number.NEGATIVE_INFINITY;
   }
 
   /** Telegraphed mace slam cycle for Knights, Shieldbearers and Bosses (0.60-0.68s windup). */
@@ -3167,25 +3530,27 @@ export class BridgeGameEngine {
     d.rotation.set(0, 0, 0);
 
     // Fallen raiders simply drop out of the draw range (contact shadows are static per slot)
-    h.bodyInst.count = vis;
-    h.legInst.count = vis * 2;
+    this.commitInstances(h.bodyInst, vis);
+    this.commitInstances(h.legInst, vis * 2);
     h.shadowInst.count = vis;
-    h.bodyInst.instanceMatrix.needsUpdate = true;
-    h.legInst.instanceMatrix.needsUpdate = true;
+    h.layoutDirty = false;
+    h.marching = marching;
   }
 
   private updateHordes(dt: number, scrollDz: number): void {
     const contactHalf = this.layout.laneCount === 3 ? 1.9 : 2.3;
+    const holdZ = this.actHoldZ(this.getAnchoredBoss());
 
     for (const h of this.hordes) {
       if (h.dead) continue;
       h.z += scrollDz;
-      if (h.z > ACTIVATION_Z) h.z += h.speed * dt;
+      if (h.z > ACTIVATION_Z && h.z >= holdZ) h.z += h.speed * dt;
       h.root.position.set(h.x, 0, h.z);
       h.root.scale.setScalar(this.stepAppear(h, dt));
 
-      // Skip per-soldier animation while the horde is still far up the bridge
-      if (h.z > -85) this.layoutHordeInstances(h);
+      // Only a pack that is actually running needs its raiders re-posed every frame. One standing
+      // up the bridge (or thrown back out of range) is rebuilt just when its head-count changes.
+      if (h.z > ACTIVATION_Z || h.marching || h.layoutDirty) this.layoutHordeInstances(h);
 
       if (h.z >= -1.8 && h.z <= 1.8 && Math.abs(this.playerX - h.x) <= contactHalf) {
         h.contactTimer -= dt;
@@ -3195,6 +3560,7 @@ export class BridgeGameEngine {
           if (clash > 0) this.breakCombo();
           this.squadCount = Math.max(0, this.squadCount - clash);
           h.count = Math.max(0, h.count - clash);
+          h.layoutDirty = true;
           h.hpBar.update(h.count);
           this.spawnBurst((this.playerX + h.x) * 0.5, 0.8, 0, 0xff4444, 7, 6);
           if (h.count <= 0) {
@@ -3223,9 +3589,13 @@ export class BridgeGameEngine {
     this.breachFlash = 1;
     this.breakCombo();
 
-    sound.playGateNegative();
-    sound.playMaceSlam();
-    this.shakeStrength = Math.max(this.shakeStrength, 0.38);
+    // Unmistakable on a phone speaker and in peripheral vision: dedicated impact + two-tone klaxon,
+    // a crimson edge-vignette flash, a hard shake and a red shockwave tearing out of the breach point
+    sound.playBreach();
+    this.onFx('flash-red');
+    this.shakeStrength = Math.max(this.shakeStrength, 0.55);
+    this.shocks.ring(x, DEFENSE_LINE_Z, 5.4, 0xff2338, 0.5);
+    this.shocks.ring(x, DEFENSE_LINE_Z, 2.6, 0xffb3a8, 0.32);
 
     // Red sparks rip along the line around the breach point
     const half = this.layout.bridgeWidth / 2 - 0.5;
@@ -3238,7 +3608,7 @@ export class BridgeGameEngine {
 
   /** Calm cyan pulse that snaps to a thick crimson flare whenever the line is breached. */
   private updateDefenseLine(dt: number): void {
-    this.breachFlash = Math.max(0, this.breachFlash - dt * 1.8);
+    this.breachFlash = Math.max(0, this.breachFlash - dt * 1.5);
     const f = Math.min(1, this.breachFlash * 1.5);
     const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 3.2);
     const line = this.defenseLine;
@@ -3249,8 +3619,8 @@ export class BridgeGameEngine {
     line.capMat.color.copy(this.tmpColor);
     line.coreMat.opacity = Math.min(1, 0.55 + 0.2 * pulse + 0.4 * f);
     line.glowMat.opacity = Math.min(1, 0.2 + 0.1 * pulse + 0.7 * f);
-    line.core.scale.z = 1 + f * 2.2;
-    line.glow.scale.z = 1 + f * 1.4;
+    line.core.scale.z = 1 + f * 3.4;
+    line.glow.scale.z = 1 + f * 2.2;
   }
 
   private killHorde(h: HordeEntity): void {
@@ -3278,9 +3648,11 @@ export class BridgeGameEngine {
     kind: Projectile['kind'],
     aoeRadius: number
   ): void {
-    for (let i = 0; i < MAX_PROJECTILES; i++) {
+    for (let n = 0; n < MAX_PROJECTILES; n++) {
+      const i = (this.projCursor + n) % MAX_PROJECTILES;
       const p = this.projectiles[i];
       if (!p.active) {
+        this.projCursor = (i + 1) % MAX_PROJECTILES;
         p.active = true;
         p.x = x;
         p.y = y;
@@ -3297,18 +3669,32 @@ export class BridgeGameEngine {
     }
   }
 
+  /**
+   * Uploads only the first `count` instances of an InstancedMesh and draws exactly that many.
+   * The projectile / particle pools used to rewrite and re-upload all 320 + 440 instance matrices and
+   * colours every frame, live or not, and the squad re-uploaded all 150 trooper slots at any head-count.
+   */
+  private commitInstances(mesh: THREE.InstancedMesh, count: number): void {
+    mesh.count = count;
+    if (count === 0) return;
+    mesh.instanceMatrix.clearUpdateRanges();
+    mesh.instanceMatrix.addUpdateRange(0, count * 16);
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) {
+      mesh.instanceColor.clearUpdateRanges();
+      mesh.instanceColor.addUpdateRange(0, count * 3);
+      mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
   private updateProjectiles(dt: number): void {
     const boundX = this.layout.bridgeWidth / 2 + 1.4;
+    // Live rounds are packed into instances [0, drawn): idle slots cost nothing at all
+    let drawn = 0;
 
     for (let i = 0; i < MAX_PROJECTILES; i++) {
       const p = this.projectiles[i];
-      if (!p.active) {
-        this.dummy.position.set(0, -50, 0);
-        this.dummy.scale.setScalar(0.001);
-        this.dummy.updateMatrix();
-        this.projMesh.setMatrixAt(i, this.dummy.matrix);
-        continue;
-      }
+      if (!p.active) continue;
 
       const prevZ = p.z;
       p.x += p.vx * dt;
@@ -3322,10 +3708,6 @@ export class BridgeGameEngine {
 
       if (p.life <= 0 || p.z < -74 || Math.abs(p.x) > boundX || this.resolveProjectileHits(p, prevZ)) {
         p.active = false;
-        this.dummy.position.set(0, -50, 0);
-        this.dummy.scale.setScalar(0.001);
-        this.dummy.updateMatrix();
-        this.projMesh.setMatrixAt(i, this.dummy.matrix);
         continue;
       }
 
@@ -3354,12 +3736,13 @@ export class BridgeGameEngine {
         this.tmpColor.setHex(0x63e8ff);
       }
       this.dummy.updateMatrix();
-      this.projMesh.setMatrixAt(i, this.dummy.matrix);
-      this.projMesh.setColorAt(i, this.tmpColor);
+      this.projMesh.setMatrixAt(drawn, this.dummy.matrix);
+      this.projMesh.setColorAt(drawn, this.tmpColor);
+      drawn++;
     }
+    this.dummy.rotation.set(0, 0, 0);
 
-    this.projMesh.instanceMatrix.needsUpdate = true;
-    if (this.projMesh.instanceColor) this.projMesh.instanceColor.needsUpdate = true;
+    this.commitInstances(this.projMesh, drawn);
   }
 
   /** Returns true when the projectile is spent. Railgun rounds keep flying until they pierce 3 targets. */
@@ -3371,6 +3754,16 @@ export class BridgeGameEngine {
     const laneHalf = this.layout.laneCount === 3 ? 1.9 : 2.1;
     // Swept test so fast rounds never tunnel through a target between frames
     const crosses = (tz: number, r: number) => p.z <= tz + r && prevZ >= tz - r;
+
+    // Shoot-to-roll `?` gates: each round that crosses the card banks its damage toward the next roll
+    // and flies on, so a `?` gate never shields the enemies behind it
+    for (const g of this.rollableGates) {
+      if (g.triggered) continue;
+      // Exactly one hit per round: the frame its path crosses the card (which scrolled this frame too)
+      if (p.z > g.z || prevZ <= g.z - this.frameScroll) continue;
+      if (Math.abs(p.x - g.x) > g.width * 0.5) continue;
+      this.rollMysteryGate(g, p.damage, p.x);
+    }
 
     // 0. Lane blockers soak up standard fire (railgun rounds pass straight through)
     if (!piercing) {
@@ -3522,6 +3915,11 @@ export class BridgeGameEngine {
         return;
       }
 
+      if (k.isMidBoss) {
+        this.defeatMidBoss(k, gold);
+        return;
+      }
+
       // BOSS DOWN: cinematic slow-mo finisher. The model stays on screen while chained explosions
       // rip across it, then the stage snaps into Victory (campaign) or the next biome (Endless).
       this.addCombo(10);
@@ -3547,6 +3945,44 @@ export class BridgeGameEngine {
         }
       }
     }
+  }
+
+  /**
+   * Mid-boss down: a fat bounty, +8 reinforcements and the bridge rolls straight on into the second
+   * half of the stage. No slow-mo finisher and no Victory: those belong to the final boss alone.
+   */
+  private defeatMidBoss(k: KnightEntity, gold: number): void {
+    k.visual.root.visible = false;
+    this.squadCount += MID_BOSS_TROOPS;
+    this.addCombo(10);
+    this.addOverdrive(20);
+
+    sound.playExplosion(true);
+    sound.playPowerup();
+    this.onFx('flash-gold');
+    this.shakeStrength = Math.max(this.shakeStrength, 0.6);
+    this.shocks.ring(k.x, k.z, 11, 0xffe07a, 0.6);
+    this.shocks.dome(k.x, k.z, 5.5, 0xffb050, 0.5);
+    this.spawnBurst(k.x, 3.0, k.z, 0xff8822, 30, 12);
+    this.spawnBurst(k.x, 2.4, k.z, 0xffffff, 16, 10);
+    // Gold fountain
+    for (let i = 0; i < 5; i++) {
+      this.spawnBurst(k.x + (Math.random() - 0.5) * 4, 1.6 + Math.random() * 2.4, k.z + 1, 0xffd447, 9, 8);
+    }
+    this.spawnBurst(this.playerX, 1.6, 0, 0x3ec8ff, 16, 7);
+
+    this.popText(`MID-BOSS SLAIN! +${MID_BOSS_TROOPS}`, '#ffd84d', k.x, 3.2, k.z);
+    this.popText(`+${gold}G`, '#ffd84d', k.x, 2.2, k.z - 2);
+    this.showBanner(`${k.bossTitle.toUpperCase()} DEFEATED! +${MID_BOSS_TROOPS} TROOPS`);
+
+    // Its mortars die with it; mortars scripted further down the bridge stay queued
+    for (const hz of this.hazards) {
+      if (hz.state === 'falling') {
+        hz.state = 'done';
+        if (hz.visual) hz.visual.root.visible = false;
+      }
+    }
+    this.emitHud();
   }
 
   private damageBarrel(b: BarrelEntity, dmg: number, hitX: number): void {
@@ -3581,6 +4017,7 @@ export class BridgeGameEngine {
     this.spawnBurst(hitX, 0.85, hitZ, 0xff5242, 2, 4.2);
     const felled = before - h.count;
     if (felled > 0) {
+      h.layoutDirty = true;
       this.addCombo(felled);
       this.addOverdrive(felled * 0.45);
     }
@@ -3722,7 +4159,10 @@ export class BridgeGameEngine {
   private addOverdrive(amount: number, raw = false): void {
     if (this.overdrive >= 100 || this.ultimateBusy() || this.victoryTimer >= 0) return;
     const gain = raw ? amount : amount * this.overdriveRate * COMBO_CHARGE_BONUS[this.comboTier];
-    this.overdrive = Math.min(100, this.overdrive + gain);
+    // Boot Camp: the meter visibly charges but holds short of full until the OVERDRIVE lesson
+    const cap = this.isTutorial && !this.tutorialUltGranted ? TUTORIAL_OVERDRIVE_CAP : 100;
+    if (this.overdrive >= cap) return;
+    this.overdrive = Math.min(cap, this.overdrive + gain);
     if (this.overdrive >= 100 && !this.overdriveAnnounced) {
       this.overdriveAnnounced = true;
       sound.playUltReady();
@@ -3746,6 +4186,7 @@ export class BridgeGameEngine {
     sound.unlock();
     this.overdrive = 0;
     this.overdriveAnnounced = false;
+    if (this.isTutorial) this.tutorialUltUsed = true;
     // Each ultimate in a run takes a little longer to recharge
     this.overdriveRate = Math.max(0.5, this.overdriveRate * 0.84);
     if (this.ultNext === 'mech') {
@@ -4252,7 +4693,7 @@ export class BridgeGameEngine {
       1.35,
       -0.7,
       TESLA_JUMPS,
-      Math.max(10, this.squadDps() * 0.3),
+      Math.max(10, this.squadDps() * 0.3) * this.weaponDamage('tesla'),
       54,
       TESLA_JUMP_RANGE,
       over ? 0xb07bff : 0x2fc8ff,
@@ -4460,19 +4901,12 @@ export class BridgeGameEngine {
   // Mystery `?` roulette gates
   // -------------------------------------------------------------------------
 
-  private rollMystery(gate: GateEntity): void {
-    const pool: MysteryEffect[] = ['titan', 'meteor', 'tesla', 'jackpot', 'ambush', 'overdrive'];
-    let effect = gate.mysteryForce ?? pool[Math.floor(Math.random() * pool.length)];
-    if (!gate.mysteryForce) {
-      // Never the same prize twice in a row
-      if (effect === this.lastMystery) {
-        effect = pool[(pool.indexOf(effect) + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length];
-      }
-      // No surprise hordes anywhere near a boss, and no wasted meter
-      if (effect === 'ambush' && this.isBossAlive()) effect = 'jackpot';
-      if (effect === 'overdrive' && (this.overdrive >= 100 || this.ultimateBusy())) effect = 'titan';
-    }
-    this.lastMystery = effect;
+  /** Walking through a `?` gate pays exactly the prize its card is showing. */
+  private claimMystery(gate: GateEntity): void {
+    let effect = MYSTERY_PRIZES[gate.mysteryPrize] ?? 'titan';
+    // The bridge can change between the last roll and the walk-through (a boss spawning in, the
+    // meter filling up): swap a prize that just became useless for one that always pays
+    if (!gate.mysteryLocked && !this.mysteryPrizeUsable(effect)) effect = effect === 'ambush' ? 'jackpot' : 'titan';
     this.applyMystery(effect);
   }
 
@@ -4508,15 +4942,24 @@ export class BridgeGameEngine {
         pop('TESLA OVERCHARGE!');
         this.showBanner('TESLA OVERCHARGE — DOUBLE-SPEED CHAIN LIGHTNING!');
         break;
-      case 'jackpot':
-        this.runCoins += 150;
+      case 'jackpot': {
+        const jackpotGold = Math.max(
+          150,
+          Math.round(
+            (this.isEndless
+              ? 150 + this.endlessCurrentWave * 60
+              : this.stage.clearBonusCoins * 0.45) / 25
+          ) * 25
+        );
+        this.runCoins += jackpotGold;
         sound.playJackpot();
         for (let i = 0; i < 4; i++) {
           this.spawnBurst(px + (Math.random() - 0.5) * 3, 2.4 + Math.random(), -0.5, 0xffd447, 8, 7);
         }
-        pop('JACKPOT +150G');
-        this.showBanner('JACKPOT! +150 GOLD');
+        pop(`JACKPOT +${jackpotGold}G`);
+        this.showBanner(`JACKPOT! +${jackpotGold.toLocaleString()} GOLD`);
         break;
+      }
       case 'ambush':
         this.spawnAmbush();
         sound.playGateNegative();
@@ -4535,8 +4978,8 @@ export class BridgeGameEngine {
   /** AMBUSH SURGE: fast raider packs burst out of the smoke in every lane, each worth a fat bounty. */
   private spawnAmbush(): void {
     const lanes = this.layout.laneXs;
-    const tier = this.isEndless ? this.endlessCurrentWave : this.stage.id;
-    const count = 12 + Math.min(10, tier);
+    const tier = this.isEndless ? this.endlessCurrentWave : 1 + this.campaignTier();
+    const count = 12 + Math.round(Math.min(10, tier));
     for (let i = 0; i < lanes.length; i++) {
       const z = -48 - i * 6;
       const horde = this.spawnHordeAt(lanes[i], z, count, this.refHordeHp, 4.6, 55, this.layout.laneCount);
@@ -4769,7 +5212,7 @@ export class BridgeGameEngine {
     k.castFlash = 0.4;
     k.summonsLeft -= 1;
 
-    const tier = this.isEndless ? Math.min(9, this.endlessCurrentWave * 0.6) : this.stage.id - 1;
+    const tier = this.isEndless ? Math.min(9, this.endlessCurrentWave * 0.6) : this.campaignTier();
     const sz = k.z + 6;
     const horde = this.spawnHordeAt(k.x, sz, Math.round(8 + tier), this.refHordeHp, 3.2, 8, this.layout.laneCount);
     horde.appear = 0;
@@ -4778,6 +5221,177 @@ export class BridgeGameEngine {
     this.spawnBurst(k.x, 0.5, sz, 0x8dff5a, 16, 7);
     sound.playSummon();
     this.popText('RISE!', '#9dff6a', k.x, 4.6 * k.scale, k.z);
+  }
+
+  // -------------------------------------------------------------------------
+  // Boot Camp (interactive tutorial)
+  // -------------------------------------------------------------------------
+
+  /**
+   * Runs the guided lessons: picks the coaching card for the current stretch of bridge, spotlights the
+   * object it talks about, keeps the squad alive and hands over a full OVERDRIVE meter for the finale.
+   */
+  private updateTutorial(dt: number): void {
+    if (!this.isTutorial) return;
+
+    // Safety net: Boot Camp can be fumbled but never failed
+    this.tutorialFloorCooldown -= dt;
+    if (this.squadCount < TUTORIAL_MIN_SQUAD && this.victoryTimer < 0) {
+      this.squadCount = TUTORIAL_MIN_SQUAD;
+      if (this.tutorialFloorCooldown <= 0) {
+        this.tutorialFloorCooldown = 2.5;
+        this.popText('REINFORCEMENTS!', '#7fe9ff', this.playerX, 2.9, 0.4, 'coach');
+      }
+    }
+
+    // Final lesson: the Training Warlord has anchored, so the meter snaps to 100%
+    if (!this.tutorialUltGranted && this.getAnchoredBoss()) {
+      this.tutorialUltGranted = true;
+      this.overdrive = 100;
+      this.overdriveAnnounced = true;
+      sound.playUltReady();
+      this.spawnBurst(this.playerX, 1.6, 0, 0xffd447, 18, 8);
+    }
+
+    const lessons = this.stage.tutorial ?? [];
+    const finale = lessons.length - 1;
+    let index = -1;
+    for (let i = 0; i < lessons.length; i++) {
+      if (this.distance >= lessons[i].from && this.distance < lessons[i].to) index = i;
+    }
+    // The OVERDRIVE card waits for the meter, and everything is cleared away once the boss is down
+    if (index === finale && !this.tutorialUltGranted) index = -1;
+    if (this.victoryTimer >= 0 || this.finisher) index = -1;
+
+    const ultSpot = index === finale && !this.tutorialUltUsed;
+    const signature = index * 4 + (index === finale ? (this.tutorialUltUsed ? 2 : 1) : 0);
+    if (signature !== this.coachLesson) {
+      this.coachLesson = signature;
+      if (index < 0) {
+        this.coachCard = null;
+      } else {
+        const lesson = lessons[index];
+        const mechOut = index === finale && this.tutorialUltUsed;
+        this.coachCard = {
+          step: index + 1,
+          total: lessons.length,
+          title: mechOut ? 'WAR MECH ONLINE' : lesson.title,
+          text: mechOut ? 'Finish the Training Warlord to graduate!' : lesson.text,
+          spotUltimate: ultSpot,
+        };
+        if (!mechOut) sound.playGatePositive(false);
+      }
+      this.emitHud();
+    }
+
+    this.updateCoachMarker(index >= 0 ? lessons[index].focus : null);
+  }
+
+  /** Nearest live object of a lesson's focus kind that is in view ahead of the squad (or null). */
+  private findCoachTarget(kind: TutorialFocus): { x: number; z: number; rx: number; rz: number; arrowY: number } | null {
+    const t = this.coachTarget;
+    let near = 2.5;
+    let bestZ = -74;
+    let found = false;
+    const take = (x: number, z: number, rx: number, rz: number, arrowY: number): void => {
+      if (z <= bestZ || z > near) return;
+      bestZ = z;
+      found = true;
+      t.x = x;
+      t.z = z;
+      t.rx = rx;
+      t.rz = rz;
+      t.arrowY = arrowY;
+    };
+
+    switch (kind) {
+      case 'cascade':
+        for (const g of this.gates) {
+          if (!g.triggered && g.compact) take(g.x, g.z, g.width / 2 + 0.25, 0.95, 2.7);
+        }
+        break;
+      case 'charge':
+        for (const g of this.gates) {
+          if (!g.triggered && g.shootable) take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7);
+        }
+        break;
+      case 'mystery':
+        for (const g of this.gates) {
+          if (!g.triggered && g.op === 'mystery') take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7);
+        }
+        break;
+      case 'knight':
+        for (const k of this.knights) {
+          if (!k.dead && !k.isBoss) take(k.x, k.z, 2.1 * k.scale, 2.1 * k.scale, 5.7 * k.scale);
+        }
+        break;
+      case 'boss':
+        for (const k of this.knights) {
+          if (!k.dead && k.isBoss) take(k.x, k.z, 2.4 * k.scale, 2.4 * k.scale, 6.0 * k.scale);
+        }
+        break;
+      case 'horde':
+        for (const h of this.hordes) {
+          if (!h.dead) take(h.x, h.z, 2.2, 2.0, 3.6);
+        }
+        break;
+      case 'obstacle':
+        for (const o of this.obstacles) {
+          if (!o.hit) take(o.x, o.z, o.width / 2 + 0.35, 1.5, 4.7);
+        }
+        break;
+      case 'keg':
+        for (const kg of this.kegs) {
+          if (!kg.exploded) take(kg.x, kg.z, 1.5, 1.5, 3.9);
+        }
+        break;
+      case 'barrel':
+        for (const b of this.barrels) {
+          if (!b.broken && !b.collected) take(b.x, b.z, 2.3, 1.35, 4.1);
+        }
+        break;
+      case 'turret':
+        for (const tr of this.turrets) {
+          if (!tr.captured && !tr.gone) take(tr.x, tr.z, 1.35, 1.35, 5.2);
+        }
+        break;
+      case 'line':
+        // The whole defense line glows; no arrow (it sits right behind the squad)
+        near = DEFENSE_LINE_Z;
+        take(0, DEFENSE_LINE_Z, this.layout.bridgeWidth / 2 - 0.15, 0.85, 0);
+        break;
+    }
+    return found ? t : null;
+  }
+
+  /** Pulsing gold ground ring + bobbing arrow on whatever the current lesson is teaching. */
+  private updateCoachMarker(focus: TutorialFocus[] | null): void {
+    const m = this.coachMarker;
+    let target: { x: number; z: number; rx: number; rz: number; arrowY: number } | null = null;
+    if (focus) {
+      for (const kind of focus) {
+        target = this.findCoachTarget(kind);
+        if (target) break;
+      }
+    }
+    if (!target) {
+      m.root.visible = false;
+      return;
+    }
+
+    const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 6.5);
+    const swell = 1 + pulse * 0.1;
+    m.root.visible = true;
+    m.root.position.set(target.x, 0, target.z);
+    m.ring.scale.set(target.rx * swell, 1, target.rz * swell);
+    m.disc.scale.set(target.rx * swell, 1, target.rz * swell);
+    m.ringMat.opacity = 0.5 + pulse * 0.4;
+    m.discMat.opacity = 0.1 + pulse * 0.12;
+    m.arrow.visible = target.arrowY > 0;
+    if (m.arrow.visible) {
+      m.arrow.position.y = target.arrowY + Math.sin(this.animTime * 5.2) * 0.28;
+      m.arrow.rotation.y = this.animTime * 2.4;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -4849,15 +5463,11 @@ export class BridgeGameEngine {
     this.armorMat.emissive.copy(ARMOR_BASE_GLOW).lerp(ARMOR_TITAN_GLOW, tb);
     this.armorMat.emissiveIntensity = 0.5 + 0.65 * tb;
 
-    // Only the living troopers are drawn
-    this.soldierBodies.count = visible;
-    this.soldierRifles.count = visible;
-    this.soldierLegs.count = visible * 2;
-    this.soldierShadows.count = visible;
-    this.soldierBodies.instanceMatrix.needsUpdate = true;
-    this.soldierRifles.instanceMatrix.needsUpdate = true;
-    this.soldierLegs.instanceMatrix.needsUpdate = true;
-    this.soldierShadows.instanceMatrix.needsUpdate = true;
+    // Only the living troopers are drawn (and only their slice of each instance buffer is uploaded)
+    this.commitInstances(this.soldierBodies, visible);
+    this.commitInstances(this.soldierRifles, visible);
+    this.commitInstances(this.soldierLegs, visible * 2);
+    this.commitInstances(this.soldierShadows, visible);
 
     this.updateRifleGlow();
   }
@@ -4884,9 +5494,11 @@ export class BridgeGameEngine {
 
   private spawnBurst(x: number, y: number, z: number, color: number, count: number, speed: number): void {
     let spawned = 0;
-    for (let i = 0; i < MAX_PARTICLES && spawned < count; i++) {
+    for (let n = 0; n < MAX_PARTICLES && spawned < count; n++) {
+      const i = (this.particleCursor + n) % MAX_PARTICLES;
       const pt = this.particles[i];
       if (!pt.active) {
+        this.particleCursor = (i + 1) % MAX_PARTICLES;
         pt.active = true;
         pt.x = x + (Math.random() - 0.5) * 0.4;
         pt.y = y + (Math.random() - 0.5) * 0.3;
@@ -4907,15 +5519,10 @@ export class BridgeGameEngine {
   }
 
   private updateParticles(dt: number): void {
+    let drawn = 0;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const pt = this.particles[i];
-      if (!pt.active) {
-        this.dummy.position.set(0, -50, 0);
-        this.dummy.scale.setScalar(0.001);
-        this.dummy.updateMatrix();
-        this.particleMesh.setMatrixAt(i, this.dummy.matrix);
-        continue;
-      }
+      if (!pt.active) continue;
 
       pt.life -= dt;
       if (pt.life <= 0) {
@@ -4933,12 +5540,14 @@ export class BridgeGameEngine {
       this.dummy.rotation.set(pt.life * 8, pt.life * 6, 0);
       this.dummy.scale.setScalar(s);
       this.dummy.updateMatrix();
-      this.particleMesh.setMatrixAt(i, this.dummy.matrix);
-      this.particleMesh.setColorAt(i, this.tmpColor.setHex(pt.color));
+      this.particleMesh.setMatrixAt(drawn, this.dummy.matrix);
+      this.particleMesh.setColorAt(drawn, this.tmpColor.setHex(pt.color));
+      drawn++;
     }
+    this.dummy.rotation.set(0, 0, 0);
+    this.dummy.scale.setScalar(1);
 
-    this.particleMesh.instanceMatrix.needsUpdate = true;
-    if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
+    this.commitInstances(this.particleMesh, drawn);
   }
 
   private updateCamera(dt: number): void {
@@ -4979,10 +5588,17 @@ export class BridgeGameEngine {
     this.victoryTimer = -1;
     this.phase = 'victory';
     this.dragging = false;
-    const totalEarned = this.runCoins + this.stage.clearBonusCoins + Math.min(200, Math.round(this.squadCount * 1.2));
+    let totalEarned = this.runCoins + this.stage.clearBonusCoins + Math.min(200, Math.round(this.squadCount * 1.2));
+    if (this.isTutorial) {
+      // Graduation: a one-time gold bonus. Replays still pay the small clear reward, never the bonus.
+      this.graduationBonus = this.save.tutorialCompleted ? 0 : TUTORIAL_GRADUATION_BONUS;
+      totalEarned += this.graduationBonus;
+      this.save.tutorialCompleted = true;
+    }
     this.runCoins = totalEarned;
     this.save.gold += totalEarned;
-    if (!this.isEndless) {
+    // Boot Camp never touches campaign progress or the selected stage
+    if (!this.isEndless && !this.isTutorial) {
       const nextUnlock = Math.min(STAGES.length, this.stage.id + 1);
       if (nextUnlock > this.save.unlockedStage) {
         this.save.unlockedStage = nextUnlock;
@@ -5071,6 +5687,9 @@ export class BridgeGameEngine {
       biome: this.env.biome,
       laneCount: this.env.laneCount,
       isEndless: this.isEndless,
+      isTutorial: this.isTutorial,
+      coach: this.phase === 'playing' ? this.coachCard : null,
+      graduationBonus: this.graduationBonus,
       endlessWave: this.endlessCurrentWave,
       distanceMeters: Math.round(this.distance),
       bestEndlessDistance: liveBest,
@@ -5085,6 +5704,7 @@ export class BridgeGameEngine {
       bossHpValue: boss ? Math.max(0, Math.ceil(boss.hp)) : null,
       bossName: boss ? boss.bossTitle.toUpperCase() : null,
       bossState: boss ? (boss.z < BOSS_ANCHOR_Z ? 'shielded' : boss.bossState) : null,
+      bossIsMidBoss: boss ? boss.isMidBoss : false,
       overdrive: this.overdrive / 100,
       ultimateReady: this.overdrive >= 100 && !this.ultimateBusy() && this.victoryTimer < 0,
       ultimateKind: this.ultNext,

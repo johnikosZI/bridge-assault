@@ -9,8 +9,12 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="theme-color" content="#141210" />
-    <title>Bridge Assault — Crowd Shooter</title>
+    <meta name="apple-mobile-web-app-title" content="Bridge Assault" />
+    <meta name="theme-color" content="#12141a" />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>Bridge Assault</title>
   </head>
   <body>
     <div id="app">
@@ -18,7 +22,7 @@
         <div id="canvas-host"></div>
         <div id="popup-layer"></div>
 
-        <!-- FEVER MODE screen-edge glow + one-shot screen flashes (never intercept touches) -->
+        <!-- FEVER MODE edge glow + one-shot screen flashes -->
         <div id="fever-vignette" class="fever-vignette hidden"></div>
         <div id="screen-flash" class="screen-flash"></div>
 
@@ -33,7 +37,7 @@
             <div class="stage-progress-wrap">
               <div class="stage-progress-label">
                 <span id="hud-stage-label">1 · CANYON BRIDGE</span>
-                <span id="hud-squad-inline">10 TROOPS</span>
+                <span id="hud-squad-inline">10</span>
               </div>
               <div class="progress-track">
                 <div id="hud-progress-fill" class="progress-fill"></div>
@@ -41,15 +45,15 @@
             </div>
 
             <div class="hud-actions">
-              <button id="btn-mute" class="icon-btn" aria-label="Toggle Sound" title="Sound">🔊</button>
-              <button id="btn-pause" class="icon-btn" aria-label="Pause" title="Pause">❚❚</button>
+              <button id="btn-mute" class="icon-btn" aria-label="Sound"></button>
+              <button id="btn-pause" class="icon-btn" aria-label="Pause"></button>
             </div>
           </div>
 
           <div id="boss-bar" class="boss-bar hidden">
             <div class="boss-bar-header">
-              <span id="boss-name">CRIMSON WARLORD</span>
-              <span id="boss-hp-text">5600</span>
+              <span id="boss-name">BOSS</span>
+              <span id="boss-hp-text">0</span>
             </div>
             <div class="boss-track">
               <div id="boss-fill" class="boss-fill"></div>
@@ -57,12 +61,19 @@
           </div>
 
           <div id="buff-row" class="buff-row"></div>
+
+          <!-- Boot Camp coaching card -->
+          <div id="coach-card" class="coach-card hidden" role="status" aria-live="polite">
+            <span id="coach-step" class="coach-step">1 / 9</span>
+            <span id="coach-title" class="coach-title">DRAG TO STEER</span>
+            <span id="coach-text" class="coach-text">Collect blue +1 gates to grow your squad.</span>
+          </div>
         </header>
 
-        <!-- Dynamic Event Banner -->
+        <!-- Event Banner -->
         <div id="event-banner" class="event-banner hidden"></div>
 
-        <!-- Killstreak combo / FEVER meter -->
+        <!-- Combo / FEVER Meter -->
         <div id="combo-hud" class="combo-hud hidden">
           <span id="combo-mult" class="combo-mult">×2</span>
           <span class="combo-body">
@@ -71,8 +82,8 @@
           </span>
         </div>
 
-        <!-- OVERDRIVE meter / tap-to-trigger ULTIMATE (lower-right, thumb reach) -->
-        <button id="btn-ultimate" class="ult-btn hidden" aria-label="Ultimate: Overdrive" disabled>
+        <!-- OVERDRIVE Ultimate Button -->
+        <button id="btn-ultimate" class="ult-btn hidden" aria-label="Overdrive Ultimate" disabled>
           <span class="ult-ring"></span>
           <span class="ult-core">
             <span id="ult-icon" class="ult-icon">⚡</span>
@@ -81,119 +92,246 @@
           <span id="ult-name" class="ult-name">OVERDRIVE</span>
         </button>
 
-        <!-- Subtle Touch Steering Hint -->
+        <!-- Steering Hint -->
         <div id="drag-hint" class="drag-hint hidden">
           <span>◀</span>
           <span>DRAG TO STEER</span>
           <span>▶</span>
         </div>
 
-        <!-- Title / Armory Overlay -->
-        <section id="overlay-title" class="overlay">
-          <div class="title-top-bar">
+        <!-- Modern Home Screen Shell -->
+        <section id="overlay-title" class="home-shell">
+          <!-- Minimal Top Bar -->
+          <div class="home-top">
             <div class="pill gold-pill large">
               <span class="coin-dot"></span>
-              <span id="title-gold">100</span>
+              <span id="title-gold">0</span>
             </div>
-            <div class="title-top-actions">
-              <button id="btn-new-game" class="reset-pill-btn" aria-label="New Game">NEW GAME</button>
-              <button id="btn-title-mute" class="icon-btn" aria-label="Toggle Sound">🔊</button>
+            <div class="home-top-actions">
+              <button id="btn-title-mute" class="icon-btn" aria-label="Sound"></button>
+              <button id="btn-settings" class="icon-btn" aria-label="Settings"></button>
             </div>
           </div>
 
-          <div class="title-hero">
-            <div class="badge-chip">BRIDGE ASSAULT</div>
-            <h1>CROWD SIEGE</h1>
-            <p class="hero-sub">10 stages · 5 biomes · 9 super-weapons · OVERDRIVE</p>
+          <!-- TAB 1: PLAY (Clean, wide-open view of the 3D bridge) -->
+          <div id="tab-play" class="tab-view tab-play">
+            <div class="home-brand">
+              <div class="brand-lockup">
+                <img src="./icon-192.png" alt="" class="brand-icon" />
+                <div class="brand-text">
+                  <h1>BRIDGE ASSAULT</h1>
+                  <span id="home-world-pill" class="world-chip">WORLD 1 · CANYON</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="home-play-dock">
+              <!-- Subtle iOS Add-to-Home-Screen chip (hidden when standalone or dismissed) -->
+              <div id="install-chip" class="install-chip hidden">
+                <button id="btn-install-open" class="install-chip-main">
+                  <img src="./icon-192.png" alt="" class="install-chip-icon" />
+                  <span>Add to Home Screen</span>
+                </button>
+                <button id="btn-install-dismiss" class="install-chip-close" aria-label="Dismiss"></button>
+              </div>
+
+              <!-- Recommended Boot Camp chip for brand-new recruits only -->
+              <button id="btn-tutorial-quick" class="bootcamp-chip hidden">
+                <span class="bc-badge">NEW</span>
+                <span class="bc-title">Boot Camp</span>
+                <span class="bc-reward">+250 G</span>
+              </button>
+
+              <!-- Compact Stage Stepper Card -->
+              <div class="stage-picker-card">
+                <button id="btn-stage-prev" class="stepper-btn" aria-label="Previous stage"></button>
+                <button id="btn-stage-open-worlds" class="stage-picker-center">
+                  <span class="sp-top">
+                    <span id="sp-num" class="sp-num">STAGE 1</span>
+                    <span id="sp-lanes" class="sp-lanes">2L</span>
+                  </span>
+                  <span id="sp-name" class="sp-name">Canyon Bridge</span>
+                </button>
+                <button id="btn-stage-next" class="stepper-btn" aria-label="Next stage"></button>
+              </div>
+
+              <!-- Primary Play Row -->
+              <div class="play-cta-row">
+                <button id="btn-play" class="btn-play-main">
+                  <span id="play-icon-slot" class="btn-svg"></span>
+                  <span id="btn-play-label">PLAY</span>
+                </button>
+                <button id="btn-endless-quick" class="btn-endless-side" aria-label="Endless Mode">
+                  <span id="endless-icon-slot" class="btn-svg"></span>
+                  <span>ENDLESS</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div class="title-bottom">
-            <div class="stage-selector" id="stage-selector" role="group" aria-label="Stage select"></div>
+          <!-- TAB 2: MARKET (Squad Stats + 9-Weapon Unlock & Upgrade Store) -->
+          <div id="tab-market" class="tab-view tab-sheet hidden">
+            <div class="sheet-header">
+              <h2>MARKET</h2>
+              <span id="market-unlocked-count" class="sheet-meta">2 / 9 WEAPONS</span>
+            </div>
 
-            <div class="armory-grid" id="armory-grid"></div>
+            <div class="sheet-scroll">
+              <div class="section-label">SQUAD</div>
+              <div class="armory-grid" id="armory-grid"></div>
 
-            <button id="btn-play" class="btn-primary pulse">
-              <span class="btn-play-title">DEPLOY SQUAD</span>
-              <span id="btn-play-sub" class="btn-play-sub">Stage 1 · Canyon Bridge</span>
+              <div class="section-label">SUPER-WEAPONS</div>
+              <div class="weapon-grid" id="weapon-grid"></div>
+            </div>
+          </div>
+
+          <!-- TAB 3: WORLDS (5 Worlds × 7 Stages = 35 Levels + Endless + Boot Camp) -->
+          <div id="tab-worlds" class="tab-view tab-sheet hidden">
+            <div class="sheet-header">
+              <h2>WORLDS</h2>
+              <span id="worlds-progress-meta" class="sheet-meta">1 / 35</span>
+            </div>
+
+            <div id="world-tabs" class="world-tabs" role="tablist"></div>
+
+            <div class="sheet-scroll">
+              <div id="world-stages-grid" class="world-stages-grid"></div>
+
+              <div class="special-modes-row">
+                <button id="btn-worlds-endless" class="mode-card endless-mode">
+                  <span class="mode-card-icon" id="mode-endless-icon"></span>
+                  <span class="mode-card-body">
+                    <b>ENDLESS</b>
+                    <small id="worlds-endless-best">Best 0m</small>
+                  </span>
+                </button>
+                <button id="btn-worlds-tutorial" class="mode-card tutorial-mode">
+                  <span class="mode-card-icon" id="mode-tutorial-icon"></span>
+                  <span class="mode-card-body">
+                    <b>BOOT CAMP</b>
+                    <small id="worlds-tutorial-meta">+250 G</small>
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Modern 3-Tab Bottom Navigation Bar -->
+          <nav class="bottom-nav" aria-label="Main navigation">
+            <button id="nav-play" class="nav-btn active" data-tab="play">
+              <span class="nav-icon" id="nav-icon-play"></span>
+              <span>PLAY</span>
             </button>
+            <button id="nav-market" class="nav-btn" data-tab="market">
+              <span class="nav-icon" id="nav-icon-market"></span>
+              <span id="market-dot" class="nav-dot hidden"></span>
+              <span>MARKET</span>
+            </button>
+            <button id="nav-worlds" class="nav-btn" data-tab="worlds">
+              <span class="nav-icon" id="nav-icon-worlds"></span>
+              <span>WORLDS</span>
+            </button>
+          </nav>
+        </section>
+
+        <!-- Settings Modal -->
+        <section id="overlay-settings" class="overlay modal hidden">
+          <div class="modal-card">
+            <div class="modal-head-row">
+              <h2>SETTINGS</h2>
+              <button id="btn-close-settings" class="icon-btn sm" aria-label="Close"></button>
+            </div>
+            <div class="modal-actions">
+              <button id="btn-settings-tutorial" class="btn-secondary">BOOT CAMP TUTORIAL</button>
+              <button id="btn-settings-install" class="btn-secondary">ADD TO HOME SCREEN</button>
+              <button id="btn-new-game" class="btn-danger-outline">NEW GAME</button>
+            </div>
           </div>
         </section>
 
-        <!-- Pause Overlay -->
+        <!-- iPhone Add to Home Screen Guide Modal -->
+        <section id="overlay-install" class="overlay modal hidden">
+          <div class="modal-card">
+            <div id="install-guide-body"></div>
+            <div class="modal-actions" style="margin-top: 14px">
+              <button id="btn-close-install" class="btn-primary">GOT IT</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Pause Modal -->
         <section id="overlay-pause" class="overlay modal hidden">
           <div class="modal-card">
             <h2>PAUSED</h2>
-            <p class="modal-sub">Your squad holds the bridge.</p>
-            <div class="modal-actions">
+            <div class="modal-actions" style="margin-top: 16px">
               <button id="btn-resume" class="btn-primary">RESUME</button>
-              <button id="btn-restart-pause" class="btn-secondary">RESTART STAGE</button>
-              <button id="btn-quit-pause" class="btn-ghost">BACK TO CAMP</button>
+              <button id="btn-restart-pause" class="btn-secondary">RESTART</button>
+              <button id="btn-quit-pause" class="btn-ghost">HOME</button>
             </div>
           </div>
         </section>
 
-        <!-- Victory Overlay -->
+        <!-- Victory Modal -->
         <section id="overlay-victory" class="overlay modal hidden">
           <div class="modal-card victory">
-            <div class="result-tag victory-tag">BRIDGE SECURED</div>
-            <h2>VICTORY!</h2>
+            <div id="vic-tag" class="result-tag victory-tag">STAGE CLEAR</div>
+            <h2 id="vic-title">VICTORY</h2>
+            <p id="vic-note" class="modal-sub grad-note hidden"></p>
             <div class="stats-row">
               <div class="stat-box">
                 <span class="stat-val" id="vic-squad">0</span>
-                <span class="stat-lbl">SURVIVORS</span>
+                <span class="stat-lbl">SQUAD</span>
               </div>
               <div class="stat-box">
                 <span class="stat-val" id="vic-kills">0</span>
-                <span class="stat-lbl">ELIMINATED</span>
+                <span class="stat-lbl">KILLS</span>
               </div>
               <div class="stat-box gold">
                 <span class="stat-val" id="vic-coins">+0</span>
-                <span class="stat-lbl">GOLD EARNED</span>
+                <span class="stat-lbl">GOLD</span>
               </div>
             </div>
             <div class="modal-actions">
-              <button id="btn-next-stage" class="btn-primary">NEXT STAGE</button>
-              <button id="btn-victory-camp" class="btn-secondary">UPGRADE ARMORY</button>
+              <button id="btn-next-stage" class="btn-primary">NEXT</button>
+              <button id="btn-victory-camp" class="btn-secondary">HOME</button>
             </div>
           </div>
         </section>
 
-        <!-- Defeat Overlay -->
+        <!-- Defeat Modal -->
         <section id="overlay-defeat" class="overlay modal hidden">
           <div class="modal-card defeat">
-            <div class="result-tag defeat-tag">SQUAD OVERRUN</div>
+            <div class="result-tag defeat-tag">OVERRUN</div>
             <h2>DEFEATED</h2>
-            <p class="modal-sub">Keep moving, pop the red kegs, capture turrets and save your OVERDRIVE for the big waves!</p>
             <div class="stats-row">
               <div class="stat-box">
                 <span class="stat-val" id="def-progress">0%</span>
-                <span class="stat-lbl">BRIDGE</span>
+                <span class="stat-lbl">PROGRESS</span>
               </div>
               <div class="stat-box">
                 <span class="stat-val" id="def-kills">0</span>
-                <span class="stat-lbl">ELIMINATED</span>
+                <span class="stat-lbl">KILLS</span>
               </div>
               <div class="stat-box gold">
                 <span class="stat-val" id="def-coins">+0</span>
-                <span class="stat-lbl">GOLD KEPT</span>
+                <span class="stat-lbl">GOLD</span>
               </div>
             </div>
             <div class="modal-actions">
-              <button id="btn-retry" class="btn-primary">TRY AGAIN</button>
-              <button id="btn-defeat-camp" class="btn-secondary">UPGRADE ARMORY</button>
+              <button id="btn-retry" class="btn-primary">RETRY</button>
+              <button id="btn-defeat-camp" class="btn-secondary">HOME</button>
             </div>
           </div>
         </section>
-        <!-- Reset Progress / New Game Modal -->
+
+        <!-- Reset Progress Modal -->
         <section id="overlay-reset" class="overlay modal hidden">
           <div class="modal-card defeat">
-            <div class="result-tag defeat-tag">RESET PROGRESS</div>
+            <div class="result-tag defeat-tag">RESET SAVE</div>
             <h2>NEW GAME?</h2>
-            <p class="modal-sub">
-              This will reset all unlocked stages, gold, armory upgrades, and your Endless record back to Stage 1.
-            </p>
+            <p class="modal-sub">Resets all stages, gold, weapons, and upgrades.</p>
             <div class="modal-actions">
-              <button id="btn-confirm-reset" class="btn-danger">START NEW GAME</button>
+              <button id="btn-confirm-reset" class="btn-danger">RESET</button>
               <button id="btn-cancel-reset" class="btn-secondary">CANCEL</button>
             </div>
           </div>

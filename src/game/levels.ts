@@ -13,11 +13,24 @@ import type {
   ObstacleSpec,
   StageDefinition,
   SuperWeaponKind,
+  TutorialFocus,
+  TutorialLesson,
   TurretSpec,
+  WorldDefinition,
 } from './types';
 
 /** Campaign rule: NOTHING except the boss may exist at z >= boss.z - 36. */
 export const BOSS_ARENA_CLEARANCE = 36;
+/**
+ * Mid-boss rule: an anchored mid-boss stops the bridge ~20m short of its own z, so anything static
+ * inside the 30m in front of it would be frozen between the squad and the boss for the whole fight.
+ */
+export const MID_BOSS_FRONT_CLEARANCE = 30;
+/** Mid-boss rule: the next act starts at least this far behind the mid-boss. */
+export const MID_BOSS_REAR_CLEARANCE = 36;
+/** Campaign size: 5 worlds of 7 stages. */
+export const CAMPAIGN_STAGE_COUNT = 35;
+export const STAGES_PER_WORLD = 7;
 /** Endless rule: every boss is followed by a clean, empty arena of this many metres. */
 export const ENDLESS_BOSS_BUFFER = 50;
 export const ENDLESS_CHUNK_LENGTH = 82;
@@ -35,6 +48,14 @@ const DEFAULT_DURATIONS: Partial<Record<SuperWeaponKind, number>> = {
 
 const round10 = (v: number): number => Math.round(v / 10) * 10;
 const round50 = (v: number): number => Math.round(v / 50) * 50;
+
+/** Snaps an HP value to a number that reads cleanly on a floating HP label. */
+function niceHp(v: number): number {
+  if (v >= 100000) return Math.round(v / 1000) * 1000;
+  if (v >= 10000) return Math.round(v / 100) * 100;
+  if (v >= 1000) return round50(v);
+  return Math.max(10, round10(v));
+}
 
 function laneGateWidth(laneCount: 2 | 3): number {
   return laneCount === 3 ? 3.5 : 3.9;
@@ -64,6 +85,7 @@ function makePlusOneCascade(
 
 interface StageMeta {
   id: number;
+  worldId?: number;
   name: string;
   biome: BiomeId;
   laneCount: 2 | 3;
@@ -97,6 +119,8 @@ class StageBuilder {
   private obstacles: ObstacleSpec[] = [];
   private kegs: KegSpec[] = [];
   private turrets: TurretSpec[] = [];
+  private lessons: TutorialLesson[] = [];
+  private midBosses: KnightSpec[] = [];
   private bossSpec: KnightSpec | null = null;
 
   constructor(private readonly meta: StageMeta) {}
@@ -104,8 +128,13 @@ class StageBuilder {
   private cascadeCount = 0;
   private mulCount = 0;
 
+  /**
+   * 0..9 difficulty tier driving enemy speed and size. Stage 1 is tier 0 and Stage 35 tier 9, the same
+   * range the original 10-stage campaign used (Boot Camp, id 0, keeps its gentler tier of -1).
+   */
   private get tier(): number {
-    return this.meta.id - 1;
+    if (this.meta.id <= 1) return this.meta.id - 1;
+    return ((this.meta.id - 1) * 9) / (CAMPAIGN_STAGE_COUNT - 1);
   }
 
   /** Scales positive troop income; red penalty values are never softened. */
@@ -159,6 +188,21 @@ class StageBuilder {
     return this;
   }
 
+  /** Shootable gate with every number given as-is (composed stages size the charge cost off squad DPS). */
+  chargeRaw(z: number, lane: Lane, start: number, maxValue: number, damagePerStep: number): this {
+    this.gates.push({
+      z,
+      lane,
+      op: 'add',
+      value: start,
+      shootable: true,
+      maxValue,
+      hitsPerStep: Math.max(8, Math.round(damagePerStep)),
+      width: laneGateWidth(this.meta.laneCount),
+    });
+    return this;
+  }
+
   mul(z: number, lane: Lane, value = 1.5): this {
     this.gates.push({ z, lane, op: 'mul', value: this.mulOf(value), width: laneGateWidth(this.meta.laneCount) });
     return this;
@@ -207,6 +251,30 @@ class StageBuilder {
       archetype: 'knight',
       speed,
       scale: 1.05,
+      slamPercent: this.meta.slam,
+      coinReward: Math.round(20 + hp * 0.045),
+    });
+    return this;
+  }
+
+  /**
+   * Opening guard: an exact-HP knight that backs up the bridge as the squad advances, so it closes at
+   * only `closing` m/s instead of scroll speed + walk speed.
+   *
+   * Why it exists: the bridge alone scrolls ~10 m/s, so ANY enemy standing at z = 56-68 reaches the
+   * defense line in about 6 seconds. A fresh squad needs ~3.6s just to run the opening +1 cascade and
+   * then ~5.6s of fire to drop 534 HP, which made the old opening knight a guaranteed breach. Giving
+   * ground at half the squad's pace keeps the knight on screen from the first frame and leaves time to
+   * finish the cascade, step across and gun it down before it gets within slam range.
+   */
+  guard(z: number, lane: Lane, hp: number, closing: number): this {
+    this.knights.push({
+      z,
+      lane,
+      hp,
+      archetype: 'knight',
+      speed: closing - this.meta.scrollSpeed,
+      scale: 1.05 + Math.max(0, this.tier) * 0.02,
       slamPercent: this.meta.slam,
       coinReward: Math.round(20 + hp * 0.045),
     });
@@ -348,6 +416,12 @@ class StageBuilder {
     return this;
   }
 
+  /** `?` gate that sweeps the full width of the bridge on a hover rail. */
+  slideMystery(z: number, moveSpeed = 1.3): this {
+    this.gates.push({ z, lane: 'center', op: 'mystery', value: 0, moving: true, moveSpeed });
+    return this;
+  }
+
   /** Sawblade Siege Roller: barrels down its lane once it revs up. Melt it or dodge it. */
   saw(z: number, lane: Lane, hp: number): this {
     return this.enemy(
@@ -368,176 +442,72 @@ class StageBuilder {
     return this.enemy('necromancer', z, lane, hp, 2.0, 0.94 + this.tier * 0.012, 0.2, 30, 0.08);
   }
 
+  /** Boot Camp coaching card shown while the squad is between `from` and `to` metres down the bridge. */
+  lesson(from: number, to: number, title: string, text: string, focus: TutorialFocus[]): this {
+    this.lessons.push({ from, to, title, text, focus });
+    return this;
+  }
+
   /**
-   * Deterministically threads the expansion toys through a handcrafted stage: kegs in front of hordes &
-   * shieldbearers, turrets along alternating curbs, `?` gates in quiet gaps, sawblades and necromancers in
-   * clear lanes, plus one Tesla Cannon cache. Every placement is checked against what is already there.
+   * Mid-way mini-boss: anchors in front of the squad like the stage boss, pays +8 troops and a fat
+   * bounty when it falls, then the bridge rolls on into the second half of the stage.
    */
-  private sprinkleCrazy(limit: number): void {
-    const laneCount = this.meta.laneCount;
-    const lanes: Lane[] = laneCount === 3 ? ['left', 'center', 'right'] : ['left', 'right'];
-    const tier = this.tier;
-
-    const knightHps = this.knights.map((k) => k.hp).sort((a, b) => a - b);
-    const refHp = knightHps.length > 0 ? knightHps[Math.floor(knightHps.length / 2)] : 1000;
-    const cacheHps = this.barrels.map((b) => b.hp).sort((a, b) => a - b);
-    const refCacheHp = cacheHps.length > 0 ? cacheHps[Math.floor(cacheHps.length / 2)] : refHp * 1.4;
-    const kegHp = Math.min(900, Math.max(120, round10(refHp * 0.14)));
-    const blast = round50(refHp * 1.15);
-
-    type Spot = { z: number; lane: Lane };
-    const sameLane = (a: Lane, b: Lane): boolean => a === b || (laneCount === 2 && (a === 'center' || b === 'center'));
-    /** Anything from `list` in `lane` with z inside [z - back, z + front]? */
-    const busy = (list: Spot[], z: number, lane: Lane, back: number, front = back): boolean =>
-      list.some((e) => e.z >= z - back && e.z <= z + front && sameLane(e.lane, lane));
-    const gateNear = (z: number, radius: number): boolean => this.gates.some((g) => Math.abs(g.z - z) < radius);
-    const ok = (z: number): boolean => z > 70 && z < limit - 4;
-    const nudges = [0, 10, -10, 20, -20, 30, -30, 40, -40];
-
-    // 1. Nuke kegs ~9m in front of every other horde (sometimes paired for a chain reaction)
-    const hordes = [...this.hordes].sort((a, b) => a.z - b.z);
-    hordes.forEach((h, i) => {
-      if (i % 2 !== 0) return;
-      const kz = h.z - 9;
-      if (!ok(kz) || busy(this.barrels, kz, h.lane, 6) || busy(this.obstacles, kz, h.lane, 6)) return;
-      if (busy(this.gates, kz, h.lane, 5) || busy(this.kegs, kz, h.lane, 8)) return;
-      this.kegs.push({ z: kz, lane: h.lane, hp: kegHp, blast });
-      if (i % 4 === 2) {
-        const partner = lanes.find(
-          (l) =>
-            l !== h.lane &&
-            !busy(this.barrels, kz - 4, l, 7) &&
-            !busy(this.obstacles, kz - 4, l, 7) &&
-            !busy(this.gates, kz - 4, l, 5) &&
-            !busy(this.knights, kz - 4, l, 4)
-        );
-        if (partner) this.kegs.push({ z: kz - 4, lane: partner, hp: kegHp, blast });
-      }
+  midBoss(z: number, hp: number, bossTitle: string, scale: number): this {
+    this.midBosses.push({
+      z,
+      lane: 'center',
+      hp,
+      archetype: 'knight',
+      scale,
+      isBoss: true,
+      isMidBoss: true,
+      bossTitle,
+      speed: 1.5,
+      slamPercent: this.meta.slam,
+      coinReward: Math.round(hp * 0.08),
     });
-    // ...and in front of every other Shieldbearer (explosions ignore the tower shield)
-    this.knights
-      .filter((k) => k.archetype === 'shieldbearer')
-      .forEach((k, i) => {
-        if (i % 2 !== 0) return;
-        const kz = k.z - 8;
-        if (!ok(kz) || busy(this.barrels, kz, k.lane, 6) || busy(this.obstacles, kz, k.lane, 6)) return;
-        if (busy(this.gates, kz, k.lane, 5) || busy(this.kegs, kz, k.lane, 10)) return;
-        this.kegs.push({ z: kz, lane: k.lane, hp: kegHp, blast });
-      });
+    return this;
+  }
 
-    // 2. Tesla turrets on alternating curbs
-    let turretIndex = 0;
-    for (let z = 110; z < limit - 30; z += 190) {
-      const side = turretIndex % 2 === 0 ? 'right' : 'left';
-      let tz = z;
-      while (busy(this.barrels, tz, side, 12) && tz < z + 40) tz += 8;
-      if (ok(tz)) this.turrets.push({ z: tz, side, hp: round10(refHp * (0.16 + turretIndex * 0.012)) });
-      turretIndex += 1;
+  /**
+   * Design-DPS seconds needed to shoot down every enemy and weapon cache from `fromZ` onward (bosses
+   * excluded). Shieldbearers count extra because standard bullets are halved against them.
+   */
+  demandSeconds(dpsAt: (z: number) => number, fromZ: number): number {
+    let total = 0;
+    for (const k of this.knights) {
+      if (k.z < fromZ) continue;
+      total += (k.hp * (k.archetype === 'shieldbearer' ? 1.6 : 1)) / dpsAt(k.z);
     }
+    for (const h of this.hordes) if (h.z >= fromZ) total += (h.count * h.hpPerEnemy) / dpsAt(h.z);
+    for (const b of this.barrels) if (b.z >= fromZ) total += b.hp / dpsAt(b.z);
+    return total;
+  }
 
-    // 3. `?` roulette gates in quiet gaps (every other one sweeps across the bridge on 3-lane stages)
-    let mysteryIndex = 0;
-    for (let target = 230; target < limit - 20; target += 300) {
-      const lane = lanes[(mysteryIndex + this.meta.id) % lanes.length];
-      const z = nudges
-        .map((n) => target + n)
-        .find(
-          (c) =>
-            ok(c) &&
-            !gateNear(c, 15) &&
-            !busy(this.obstacles, c, lane, 8) &&
-            !busy(this.barrels, c, lane, 8) &&
-            !busy(this.kegs, c, lane, 8)
-        );
-      if (z !== undefined) {
-        if (laneCount === 3 && mysteryIndex % 2 === 1) {
-          this.gates.push({ z, lane: 'center', op: 'mystery', value: 0, moving: true, moveSpeed: 1.3 });
-        } else {
-          this.gates.push({ z, lane, op: 'mystery', value: 0, width: laneGateWidth(laneCount) });
-        }
-      }
-      mysteryIndex += 1;
+  /** Scales every non-boss enemy, cache, keg and turret from `fromZ` onward by `k` (density calibration). */
+  scaleThreat(k: number, fromZ: number): this {
+    for (const e of this.knights) {
+      if (e.z < fromZ) continue;
+      e.hp = niceHp(e.hp * k);
+      e.coinReward = Math.round((e.coinReward ?? 0) * k);
     }
-
-    // 4. Sawblade Siege Rollers in lanes where they will not mow through a weapon cache or another enemy
-    const sawCount = Math.min(5, 1 + Math.floor(this.meta.id / 2));
-    for (let i = 0; i < sawCount; i++) {
-      const frac = sawCount === 1 ? 0.5 : 0.26 + (0.64 * i) / (sawCount - 1);
-      const target = limit * frac;
-      let placed = false;
-      for (const n of nudges) {
-        const z = Math.round(target + n);
-        if (!ok(z) || placed) continue;
-        for (let l = 0; l < lanes.length && !placed; l++) {
-          const lane = lanes[(i + this.meta.id + l) % lanes.length];
-          if (busy(this.barrels, z, lane, 82, 6) || busy(this.hordes, z, lane, 44, 8)) continue;
-          if (busy(this.knights, z, lane, 34, 8) || busy(this.kegs, z, lane, 70, 4)) continue;
-          const hp = round50(refHp * 1.1);
-          this.knights.push({
-            z,
-            lane,
-            hp,
-            archetype: 'sawblade',
-            speed: 8.5 + tier * 0.15,
-            scale: 1.0 + tier * 0.012,
-            slamPercent: Math.min(0.34, this.meta.slam + 0.06),
-            coinReward: Math.round(30 + hp * 0.06),
-          });
-          placed = true;
-        }
-      }
+    for (const h of this.hordes) {
+      if (h.z < fromZ) continue;
+      h.hpPerEnemy = Math.max(1, Math.round(h.hpPerEnemy * k));
+      h.coinReward = Math.round((h.coinReward ?? 0) * k);
     }
-
-    // 5. Necromancers from Stage 3
-    const necroFracs = this.meta.id < 3 ? [] : this.meta.id < 6 ? [0.46] : this.meta.id < 9 ? [0.38, 0.72] : [0.3, 0.55, 0.8];
-    necroFracs.forEach((frac, i) => {
-      const target = limit * frac;
-      let placed = false;
-      for (const n of nudges) {
-        const z = Math.round(target + n + 6);
-        if (!ok(z) || placed) continue;
-        for (let l = 0; l < lanes.length && !placed; l++) {
-          const lane = lanes[(i + l) % lanes.length];
-          if (busy(this.knights, z, lane, 12) || busy(this.barrels, z, lane, 12)) continue;
-          if (busy(this.obstacles, z, lane, 10) || busy(this.hordes, z, lane, 12)) continue;
-          const hp = round10(refHp * 0.5);
-          this.knights.push({
-            z,
-            lane,
-            hp,
-            archetype: 'necromancer',
-            speed: 2.0,
-            scale: 0.94 + tier * 0.012,
-            slamPercent: 0.2,
-            coinReward: Math.round(30 + hp * 0.08),
-          });
-          placed = true;
-        }
-      }
-    });
-
-    // 6. One Tesla Cannon cache per stage, well away from the other caches
-    const teslaTarget = limit * 0.58;
-    let teslaPlaced = false;
-    for (const n of nudges) {
-      const z = Math.round(teslaTarget + n);
-      if (!ok(z) || teslaPlaced) continue;
-      for (const lane of lanes) {
-        if (this.barrels.some((b) => Math.abs(b.z - z) < 46)) continue;
-        if (busy(this.knights, z, lane, 10) || busy(this.hordes, z, lane, 12)) continue;
-        if (busy(this.obstacles, z, lane, 10) || busy(this.gates, z, lane, 8) || busy(this.kegs, z, lane, 10)) continue;
-        this.barrels.push({
-          z,
-          lane,
-          hp: refCacheHp,
-          reward: 'tesla',
-          rewardDuration: DEFAULT_DURATIONS.tesla ?? 10,
-          coinReward: Math.round(25 + refCacheHp * 0.04),
-        });
-        teslaPlaced = true;
-        break;
-      }
+    for (const b of this.barrels) {
+      if (b.z < fromZ) continue;
+      b.hp = niceHp(b.hp * k);
+      b.coinReward = Math.round((b.coinReward ?? 0) * k);
     }
+    for (const kg of this.kegs) {
+      if (kg.z < fromZ) continue;
+      kg.hp = niceHp(kg.hp * k);
+      kg.blast = Math.ceil((kg.blast * k) / 50) * 50;
+    }
+    for (const t of this.turrets) if (t.z >= fromZ) t.hp = niceHp(t.hp * k);
+    return this;
   }
 
   /** Anchored stage boss, always 20m before the end of the bridge. */
@@ -562,12 +532,15 @@ class StageBuilder {
     if (!boss) throw new Error(`Stage ${this.meta.id} has no boss`);
     // Hard guarantee: zero gates, caches, hordes, obstacles, mortars or non-boss enemies in the boss arena
     const limit = boss.z - BOSS_ARENA_CLEARANCE;
-    // Stage 1 is fully handcrafted; Stages 2-10 get the expansion toys threaded in automatically
-    if (this.meta.id > 1) this.sprinkleCrazy(limit);
+    // ...and nothing parked on top of a mid-boss: 30m clear in front of it, 36m clear behind it
+    const mids = this.midBosses.filter((m) => m.z < limit - MID_BOSS_REAR_CLEARANCE).sort((a, b) => a.z - b.z);
+    const nearMidBoss = (z: number): boolean =>
+      mids.some((m) => z > m.z - MID_BOSS_FRONT_CLEARANCE && z < m.z + MID_BOSS_REAR_CLEARANCE);
     const keep = <T extends { z: number }>(list: T[]): T[] =>
-      list.filter((e) => e.z < limit).sort((a, b) => a.z - b.z);
+      list.filter((e) => e.z < limit && !nearMidBoss(e.z)).sort((a, b) => a.z - b.z);
 
-    const knights = [...keep(this.knights), boss];
+    const knights = [...keep(this.knights), ...mids].sort((a, b) => a.z - b.z);
+    knights.push(boss);
     const hordes = keep(this.hordes);
     const barrels = keep(this.barrels);
 
@@ -581,6 +554,7 @@ class StageBuilder {
 
     return {
       id: this.meta.id,
+      worldId: this.meta.worldId,
       name: this.meta.name,
       biome: this.meta.biome,
       laneCount: this.meta.laneCount,
@@ -596,6 +570,7 @@ class StageBuilder {
       obstacles: keep(this.obstacles),
       kegs: keep(this.kegs),
       turrets: keep(this.turrets),
+      tutorial: this.lessons.length > 0 ? this.lessons : undefined,
     };
   }
 }
@@ -618,997 +593,1279 @@ export interface EndlessChunk {
 }
 
 // ---------------------------------------------------------------------------
-// STAGES 1-5: 2-lane bridges
+// CAMPAIGN: 5 worlds x 7 stages
 // ---------------------------------------------------------------------------
 
-// STAGE 1: Canyon Bridge (2 lanes, 1,120m)
+const WORLD_INFO: Array<{ id: number; name: string; biome: BiomeId }> = [
+  { id: 1, name: 'Canyon Gorge', biome: 'canyon' },
+  { id: 2, name: 'Magma Foundry', biome: 'magma' },
+  { id: 3, name: 'Frostbite Peaks', biome: 'frost' },
+  { id: 4, name: 'Toxic Citadel', biome: 'toxic' },
+  { id: 5, name: 'Crimson Empire', biome: 'crimson' },
+];
+
+const worldOf = (stageId: number): number => Math.ceil(stageId / STAGES_PER_WORLD);
+
+// --- Difficulty & economy model --------------------------------------------------------------------
+
+/** Upgrade level (per track) the campaign expects on arrival at a stage: one level every two stages. */
+function expectedLevel(stageId: number): number {
+  return 1 + (stageId - 1) * 0.5;
+}
+
+/**
+ * Squad DPS a player at the expected upgrade level brings to `progress` (0..1) of a stage: the starting
+ * squad plus the opening cascade, ~30 more troops by the boss, and fire-rate / damage gates on top.
+ * Mirrors getStartingSquad / getBulletDamage / getFireRate in storage.ts. Every composed stage sizes
+ * its enemy HP in "seconds of this DPS", which keeps all 35 stages on one curve.
+ */
+function designDps(stageId: number, progress: number): number {
+  const lv = expectedLevel(stageId);
+  const p = Math.min(1, Math.max(0, progress));
+  const troops = 10 + 3 * (lv - 1) + 12 + 30 * p;
+  const perTroop = 1.5 * (1 + 0.18 * (lv - 1)) * 2.9 * (1 + 0.12 * (lv - 1));
+  return troops * perTroop * (1 + 0.45 * p);
+}
+
+/**
+ * Gold a full clear pays (kill bounties + clear bonus). Upgrade costs grow 1.38x per level and the
+ * campaign expects half a level per track per stage, so income grows 1.38^0.5 = 1.175x per stage.
+ */
+function stageIncome(stageId: number): number {
+  return 520 * Math.pow(1.175, stageId - 1);
+}
+
+/**
+ * How much of a stage's raw squad fire its enemies and caches soak up, world by world. Above 1.0 on
+ * purpose: kegs, turrets, super-weapons and OVERDRIVE make up the difference, and a squad that leans on
+ * none of them has to pick its fights. (Handcrafted Stage 1 sits at about 1.3 by the same measure.)
+ */
+const WORLD_PRESSURE = [1.15, 1.2, 1.25, 1.3, 1.35];
+
+function stageScroll(stageId: number, laneCount: 2 | 3): number {
+  const base = 9.8 + (1.8 * (stageId - 1)) / (CAMPAIGN_STAGE_COUNT - 1) - (laneCount === 3 ? 0.25 : 0);
+  return Math.round(base * 10) / 10;
+}
+
+function stageSlam(stageId: number): number {
+  return Math.round((0.22 + (0.08 * (stageId - 1)) / (CAMPAIGN_STAGE_COUNT - 1)) * 1000) / 1000;
+}
+
+// --- Stage 1 (handcrafted) -------------------------------------------------------------------------
+
+// STAGE 1: Canyon Bridge (2 lanes, 1,210m)
 const stage1 = new StageBuilder({
   id: 1,
+  worldId: 1,
   name: 'Canyon Bridge',
   biome: 'canyon',
   laneCount: 2,
   subtitle: '5-Act Siege • 534 Knight • 981 Chopper Cache',
-  length: 1120,
+  length: 1210,
   scrollSpeed: 9.8,
   clearBonusCoins: 200,
   killCoins: 260,
   slam: 0.22,
 })
-  // ACT I — the iconic opening: +1 blue cascade right, 534 Giant Red Knight left, 981 Chopper wall left
+  // ACT I, the iconic opening, sequenced so a fresh 10-trooper squad can win every beat of it:
+  //   0-36m    +1 cascade on the right (10 -> 22 troops)
+  //   36-95m   step left through the +8 gate and duel the 534 Giant Red Knight (it gives ground, so
+  //            it only reaches slam range ~11s in; 30 troops drop it in ~9s)
+  //   95-176m  a small raider pack, then the 981 Chopper barrel wall, all in that same left lane
+  //   176m+    the first nuke keg and horde arrive on the right just as the Chopper lifts off
   .cascade(12, 'right', 12)
-  .iconicKnight(34, 'left', 534, 1.7)
   .plus(54, 'left', 8)
   .charge(54, 'right', -6, 6, 22)
+  .guard(58, 'left', 534, 4.9)
+  .plus(100, 'left', 6)
+  .rate(100, 'right')
+  .horde(128, 'left', 10, 12)
+  .cache(176, 'left', 981, 'helicopter', 9, true)
   // CRAZY: a nuke keg right in front of the first horde, then a capturable Tesla turret on the right curb
-  .keg(95, 'right', 140, 1400)
-  .cache(124, 'left', 981, 'helicopter', 9, true)
-  .horde(104, 'right', 22, 18)
-  .turret(118, 'right', 140)
-  .knight(130, 'right', 760)
-  .mortar(150, 'right')
-  .charge(168, 'left', -10, 6, 24)
-  .plus(168, 'right', 5)
-  .knight(202, 'left', 900)
-  // CRAZY: the first `?` roulette gate spans the whole deck and always lands on TITAN SQUAD
-  .mystery(216, 'center', 'titan')
-  // ACT II — second cascade vs Minigun cache, first lane blocker
-  .cascade(230, 'right', 6)
-  .mortar(242, 'left')
-  .cache(250, 'left', 1240, 'minigun')
-  .keg(267, 'left', 180, 1500)
-  .horde(276, 'left', 26, 24)
-  .rate(302, 'left')
-  .dmg(302, 'right')
-  .turret(322, 'left', 220)
-  .knight(340, 'left', 1080)
-  .keg(348, 'right', 200, 1600)
-  .knight(356, 'right', 1080)
-  .block(388, 'left')
-  .mortar(396, 'right')
-  .horde(410, 'right', 30, 27)
-  // ACT III — earned multiplier behind a guardian
-  .charge(436, 'left', -12, 8, 26)
-  .plus(436, 'right', 5)
-  .cache(464, 'right', 1560, 'spread')
-  .knight(492, 'left', 1320)
-  .mul(512, 'left', 1.5)
-  .plus(512, 'right', 6)
-  // CRAZY: Tesla Cannon cache — chain lightning across both lanes
-  .cache(540, 'right', 1500, 'tesla', 10)
-  .mortar(546, 'left')
-  .horde(566, 'left', 34, 29)
-  .block(596, 'right')
-  .cascade(612, 'left', 6)
-  .knight(626, 'right', 1250)
-  .mystery(644, 'left')
-  // ACT IV — Twin Drones, twin giants, first moving gate
-  .cache(664, 'right', 1720, 'drone', 13)
-  .turret(684, 'left', 260)
-  .knight(692, 'left', 1400)
+  .keg(197, 'right', 140, 1400)
+  .horde(206, 'right', 22, 18)
+  .turret(218, 'right', 140)
+  .knight(232, 'right', 760)
+  .mortar(248, 'right')
+  .charge(258, 'left', -10, 6, 24)
+  .plus(258, 'right', 5)
+  .horde(264, 'right', 14, 18)
+  .knight(292, 'left', 900)
+  // CRAZY: the first `?` gate spans the whole deck and is locked on TITAN SQUAD
+  .mystery(306, 'center', 'titan')
+  // ACT II, second cascade vs Minigun cache, first lane blocker
+  .cascade(320, 'right', 6)
+  .mortar(332, 'left')
+  .horde(336, 'right', 16, 20)
+  .cache(340, 'left', 1240, 'minigun')
+  .keg(357, 'left', 180, 1500)
+  .horde(366, 'left', 26, 24)
+  .rate(392, 'left')
+  .dmg(392, 'right')
+  .turret(412, 'left', 220)
+  .knight(430, 'left', 1080)
+  .keg(438, 'right', 200, 1600)
+  .knight(446, 'right', 1080)
+  .block(478, 'left')
+  .mortar(486, 'right')
+  .horde(500, 'right', 30, 27)
+  // ACT III, earned multiplier behind a guardian
+  .charge(526, 'left', -12, 8, 26)
+  .plus(526, 'right', 5)
+  .horde(540, 'right', 18, 24)
+  .cache(554, 'right', 1560, 'spread')
+  .knight(582, 'left', 1320)
+  .mul(602, 'left', 1.5)
+  .plus(602, 'right', 6)
+  .horde(618, 'left', 18, 26)
+  // CRAZY: Tesla Cannon cache, chain lightning across both lanes
+  .cache(630, 'right', 1500, 'tesla', 10)
+  .mortar(636, 'left')
+  .horde(656, 'left', 34, 29)
+  .block(686, 'right')
+  .cascade(702, 'left', 6)
+  .knight(716, 'right', 1250)
+  // Shoot-to-roll `?` gate: fire at it to cycle the prize, walk through to take what it shows
+  .mystery(734, 'left')
+  // ACT IV, Twin Drones, twin giants, first moving gate
+  .cache(754, 'right', 1720, 'drone', 13)
+  .turret(774, 'left', 260)
+  .knight(782, 'left', 1400)
   // CRAZY: the first Sawblade Siege Roller rips down the right lane
-  .saw(700, 'right', 950)
-  .dmg(718, 'left')
-  .charge(718, 'right', -12, 6, 28)
-  .mortar(738, 'right')
-  // CRAZY: paired kegs — pop one and the other chains
-  .keg(745, 'right', 220, 1700)
-  .keg(750, 'left', 220, 1700)
-  .horde(754, 'right', 36, 31)
-  .knight(788, 'left', 1460)
-  .knight(802, 'right', 1460)
-  .block(828, 'left')
-  .mortar(838, 'right')
-  .slide(856, 'center', 'add', 4)
-  // ACT V — Carpet Bomber and the final push to the Warlord
-  .cascade(878, 'right', 6)
-  .turret(884, 'right', 280)
-  .knight(892, 'left', 1560)
-  .mystery(908, 'right')
-  .cache(930, 'left', 1980, 'airstrike', 6)
-  .keg(943, 'right', 250, 2000)
-  .horde(952, 'right', 40, 33)
-  .knight(966, 'right', 1680)
-  .plus(984, 'left', 8)
-  .dmg(984, 'right')
-  .mortar(1004, 'left')
-  .turret(1008, 'left', 300)
-  .block(1016, 'right')
-  .knight(1034, 'left', 1600)
-  .rate(1058, 'left')
-  .plus(1058, 'right', 6)
+  .saw(790, 'right', 950)
+  .dmg(808, 'left')
+  .charge(808, 'right', -12, 6, 28)
+  .mortar(828, 'right')
+  // CRAZY: paired kegs, pop one and the other chains
+  .keg(835, 'right', 220, 1700)
+  .keg(840, 'left', 220, 1700)
+  .horde(844, 'right', 36, 31)
+  .knight(878, 'left', 1460)
+  .knight(892, 'right', 1460)
+  .block(918, 'left')
+  .mortar(928, 'right')
+  .horde(936, 'right', 18, 30)
+  .slide(946, 'center', 'add', 4)
+  // ACT V, Carpet Bomber and the final push to the Warlord
+  .cascade(968, 'right', 6)
+  .turret(974, 'right', 280)
+  .knight(982, 'left', 1560)
+  .mystery(998, 'right')
+  .cache(1020, 'left', 1980, 'airstrike', 6)
+  .keg(1033, 'right', 250, 2000)
+  .horde(1042, 'right', 40, 33)
+  .knight(1056, 'right', 1680)
+  .plus(1074, 'left', 8)
+  .dmg(1074, 'right')
+  .horde(1090, 'right', 20, 34)
+  .mortar(1094, 'left')
+  .turret(1098, 'left', 300)
+  .block(1106, 'right')
+  .knight(1124, 'left', 1600)
+  .rate(1148, 'left')
+  .plus(1148, 'right', 6)
   .boss(5600, 'Crimson Warlord', 1.55)
   .build();
 
-// STAGE 2: Magma Causeway (2 lanes, 1,240m)
-const stage2 = new StageBuilder({
-  id: 2,
-  name: 'Magma Causeway',
-  biome: 'magma',
-  laneCount: 2,
-  subtitle: 'Berserker Chargers • Lava Mortars • Magma Colossus',
-  length: 1240,
-  scrollSpeed: 10.1,
-  clearBonusCoins: 220,
-  killCoins: 290,
-  slam: 0.23,  gain: 0.9,
-  hp: 1.0,
-})
-  .cascade(12, 'left', 11)
-  .knight(36, 'right', 940)
-  .charge(70, 'left', -10, 8, 30)
-  .plus(70, 'right', 8)
-  .cache(104, 'right', 1500, 'tank', 10)
-  .mortar(112, 'left')
-  .horde(118, 'left', 28, 28)
-  // First Berserker Charger: dodge the red lane arrow or gun it down
-  .charger(150, 'left', 620)
-  .dmg(180, 'left')
-  .charge(180, 'right', -12, 9, 32)
-  .mortar(202, 'left')
-  .mortar(214, 'right')
-  .knight(228, 'right', 1380)
-  .cascade(254, 'right', 10)
-  .cache(264, 'left', 1820, 'airstrike', 6)
-  .horde(294, 'right', 34, 34)
-  .charger(326, 'right', 700)
-  .block(320, 'left')
-  .rate(354, 'left')
-  .plus(354, 'right', 10)
-  .knight(398, 'left', 1620)
-  .knight(412, 'right', 1620)
-  // Lava mortar volley
-  .mortar(436, 'left')
-  .mortar(446, 'right')
-  .mortar(456, 'left')
-  .charge(476, 'left', -14, 10, 34)
-  .dmg(476, 'right')
-  .horde(500, 'left', 38, 38)
-  .cache(522, 'right', 2250, 'minigun')
-  // Staggered double rush
-  .charger(552, 'left', 760)
-  .charger(568, 'right', 760)
-  .block(598, 'right')
-  .cascade(614, 'left', 10)
-  .knight(630, 'right', 1850)
-  .slide(664, 'center', 'add', 9)
-  .mortar(686, 'right')
-  .knight(704, 'left', 1950)
-  .cache(734, 'left', 2500, 'sniper')
-  .horde(754, 'right', 42, 40)
-  // The x1.5 gate is guarded by a charger rushing its lane
-  .plus(784, 'left', 12)
-  .mul(784, 'right', 1.5)
-  .charger(808, 'right', 820)
-  // Magma pillar S-curve
-  .block(838, 'left')
-  .mortar(848, 'right')
-  .block(864, 'right')
-  .knight(892, 'left', 2100)
-  .rate(916, 'left')
-  .charge(916, 'right', -14, 10, 36)
-  .mortar(938, 'left')
-  .mortar(948, 'right')
-  .horde(964, 'left', 46, 42)
-  .cache(992, 'right', 2850, 'helicopter', 10)
-  .charger(1018, 'left', 880)
-  .knight(1042, 'right', 2250)
-  .cascade(1066, 'left', 10)
-  .charger(1098, 'right', 900)
-  .mortar(1110, 'left')
-  .knight(1130, 'left', 2350)
-  .plus(1158, 'left', 14)
-  .dmg(1158, 'right', 30)
-  .boss(8400, 'Magma Colossus', 1.6)
-  .build();
+// --- Stages 2-35 (composed from set-piece beats) ---------------------------------------------------
 
-// STAGE 3: Frostbite Viaduct (2 lanes, 1,340m)
-const stage3 = new StageBuilder({
-  id: 3,
-  name: 'Frostbite Viaduct',
-  biome: 'frost',
-  laneCount: 2,
-  subtitle: 'Flame Bombardiers • Moving Gates • Ice Pillars',
-  length: 1340,
-  scrollSpeed: 10.4,
-  clearBonusCoins: 290,
-  killCoins: 375,
-  slam: 0.24,  gain: 0.75,
-  hp: 1.25,
-})
-  .cascade(12, 'right', 12)
-  .knight(38, 'left', 1250)
-  .rate(78, 'left')
-  .charge(78, 'right', -12, 8, 38)
-  .cache(110, 'left', 1950, 'helicopter', 9)
-  .horde(118, 'right', 32, 36)
-  .block(146, 'right')
-  // First Flame Bombardier: kill it or keep dodging its mortars
-  .bombardier(178, 'left', 820)
-  .slide(208, 'center', 'add', 9)
-  .knight(234, 'right', 1750)
-  // Ice pillar weave
-  .block(258, 'left')
-  .block(282, 'right')
-  .cascade(298, 'left', 10)
-  .cache(308, 'right', 2400, 'laser', 9)
-  .horde(338, 'left', 38, 42)
-  .mortar(354, 'right')
-  .plus(374, 'left', 11)
-  .dmg(374, 'right', 30)
-  .knight(404, 'left', 2050)
-  .bombardier(434, 'right', 920)
-  .block(464, 'left')
-  // Sliding pair: track the blue gate, dodge the red one
-  .slide(488, 'left', 'add', 8)
-  .slide(488, 'right', 'add', -8)
-  .horde(514, 'right', 42, 46)
-  .knight(542, 'left', 2300)
-  .knight(556, 'right', 2300)
-  .cache(590, 'right', 2900, 'spread')
-  .mortar(604, 'left')
-  .charge(624, 'left', -14, 10, 42)
-  .rate(624, 'right')
-  .block(652, 'right')
-  .bombardier(674, 'left', 1000)
-  .charger(704, 'right', 980)
-  .block(728, 'left')
-  .cascade(746, 'right', 12)
-  .knight(762, 'left', 2550)
-  .cache(800, 'left', 3300, 'drone', 13)
-  .horde(824, 'right', 46, 50)
-  .mul(854, 'left', 1.5)
-  .plus(854, 'right', 12)
-  // Bombardier crossfire
-  .bombardier(886, 'right', 1080)
-  .bombardier(902, 'left', 1080)
-  .block(932, 'right')
-  .mortar(942, 'left')
-  .block(958, 'left')
-  .slide(984, 'center', 'damage', 25)
-  .knight(1012, 'right', 2800)
-  .horde(1038, 'left', 50, 52)
-  .cache(1066, 'right', 3700, 'tank', 10)
-  .charger(1094, 'left', 1100)
-  .dmg(1118, 'left', 30)
-  .charge(1118, 'right', -15, 10, 46)
-  .block(1144, 'left')
-  .knight(1168, 'right', 2950)
-  .bombardier(1194, 'left', 1160)
-  .mortar(1216, 'right')
-  .cascade(1230, 'right', 10)
-  .knight(1254, 'left', 3000)
-  .plus(1280, 'left', 14)
-  .rate(1280, 'right', 30)
-  .boss(13000, 'Frost Dreadnought', 1.65)
-  .build();
+/**
+ * How a stage opens once the +1 cascade is laid down. All three are sized so a squad at the stage's
+ * expected level can kill the opener before it reaches the defense line:
+ *  - duel:     a guard knight in another lane that gives ground; finish the cascade, step across, kill it
+ *  - vanguard: a lighter knight walking down the cascade lane; shoot it while collecting
+ *  - pack:     a small raider pack running down the cascade lane
+ */
+type OpenerKind = 'duel' | 'vanguard' | 'pack';
 
-// STAGE 4: Toxic Citadel (2 lanes, 1,440m)
-const stage4 = new StageBuilder({
-  id: 4,
-  name: 'Toxic Citadel',
-  biome: 'toxic',
-  laneCount: 2,
-  subtitle: 'Shieldbearers • Laser & Railgun Caches • Blight Overlord',
-  length: 1440,
-  scrollSpeed: 10.7,
-  clearBonusCoins: 400,
-  killCoins: 520,
-  slam: 0.25,  gain: 0.9,
-  hp: 1.3,
-})
-  .cascade(12, 'right', 12)
-  // First Shieldbearer: bullets are halved, lasers / railguns / explosions punch through
-  .shield(40, 'left', 1500)
-  .charge(84, 'left', -14, 10, 50)
-  .dmg(84, 'right')
-  .cache(116, 'left', 2600, 'laser', 9)
-  .horde(124, 'right', 38, 48)
-  .shield(158, 'right', 1900)
-  .mortar(176, 'left')
-  .rate(206, 'left', 30)
-  .plus(206, 'right', 12)
-  .knight(240, 'left', 2500)
-  .block(268, 'right')
-  .bombardier(290, 'left', 1150)
-  .cascade(310, 'right', 12)
-  .cache(322, 'left', 3300, 'sniper')
-  .horde(352, 'right', 44, 54)
-  // Shield wall across both lanes
-  .shield(384, 'left', 2300)
-  .shield(398, 'right', 2300)
-  .mortar(422, 'left')
-  .mortar(432, 'right')
-  .charge(450, 'left', -16, 10, 54)
-  .dmg(450, 'right', 30)
-  .charger(492, 'right', 1250)
-  .block(506, 'left')
-  .block(530, 'right')
-  .slide(554, 'center', 'add', 10)
-  .cache(582, 'left', 3900, 'minigun')
-  .horde(602, 'right', 50, 58)
-  .knight(632, 'left', 3100)
-  .bombardier(658, 'right', 1300)
-  .plus(686, 'left', 14)
-  .mul(686, 'right', 1.5)
-  .shield(718, 'right', 2900)
-  .mortar(738, 'left')
-  .block(754, 'left')
-  .cascade(772, 'right', 12)
-  .charger(792, 'left', 1400)
-  .cache(828, 'right', 4400, 'airstrike', 6)
-  .horde(850, 'left', 54, 62)
-  .shield(882, 'left', 3200)
-  .knight(896, 'right', 3300)
-  .slide(926, 'left', 'firerate', 25)
-  .slide(926, 'right', 'add', -10)
-  .bombardier(954, 'left', 1450)
-  .block(980, 'right')
-  .mortar(990, 'left')
-  .block(1006, 'left')
-  .cache(1034, 'right', 4900, 'helicopter', 10)
-  .horde(1056, 'left', 58, 66)
-  .charger(1082, 'right', 1500)
-  .charger(1096, 'left', 1500)
-  .rate(1126, 'left', 30)
-  .charge(1126, 'right', -16, 10, 58)
-  .shield(1158, 'left', 3600)
-  .mortar(1178, 'right')
-  .knight(1200, 'right', 3700)
-  .cache(1230, 'left', 5400, 'laser', 9)
-  .block(1258, 'right')
-  .bombardier(1278, 'left', 1600)
-  .cascade(1298, 'right', 12)
-  .shield(1324, 'left', 3900)
-  .mortar(1342, 'right')
-  .plus(1370, 'left', 16)
-  .dmg(1370, 'right', 30)
-  .boss(18500, 'Blight Overlord', 1.7)
-  .build();
+/** Set-piece beats a stage is assembled from. Each one contains at least one enemy. */
+type BeatId =
+  | 'gate'
+  | 'cache'
+  | 'duo'
+  | 'rush'
+  | 'nest'
+  | 'wall'
+  | 'weave'
+  | 'casc'
+  | 'slide'
+  | 'saw'
+  | 'necro'
+  | 'kegs'
+  | 'turret'
+  | 'myst'
+  | 'mul'
+  | 'swarm'
+  | 'mortar'
+  | 'pincer'
+  | 'phalanx'
+  | 'gaunt';
 
-// STAGE 5: Crimson Keep (2 lanes, 1,560m)
-const stage5 = new StageBuilder({
-  id: 5,
-  name: 'Crimson Keep',
-  biome: 'crimson',
-  laneCount: 2,
-  subtitle: 'Royal Siege Causeway • Elite Gauntlet • Crimson Warden',
-  length: 1560,
-  scrollSpeed: 11.0,
-  clearBonusCoins: 590,
-  killCoins: 770,
-  slam: 0.26,  gain: 1.0,
-  hp: 1.15,
-})
-  .cascade(12, 'right', 12)
-  .knight(40, 'left', 2300)
-  .rate(88, 'left', 30)
-  .charge(88, 'right', -16, 10, 64)
-  .cache(120, 'right', 3400, 'sniper')
-  .horde(128, 'left', 44, 60)
-  .shield(160, 'right', 2700)
-  .charger(186, 'left', 1500)
-  .dmg(216, 'left', 35)
-  .plus(216, 'right', 14)
-  .mortar(238, 'left')
-  .mortar(248, 'right')
-  .knight(270, 'left', 3200)
-  .knight(284, 'right', 3200)
-  .block(312, 'left')
-  .bombardier(332, 'right', 1500)
-  .cascade(352, 'left', 12)
-  .cache(364, 'right', 4200, 'drone', 13)
-  .horde(394, 'right', 54, 68)
-  .shield(426, 'left', 3400)
-  .block(454, 'right')
-  .block(478, 'left')
-  .charge(502, 'left', -18, 10, 68)
-  .rate(502, 'right', 30)
-  .charger(542, 'right', 1700)
-  .charger(558, 'left', 1700)
-  .knight(576, 'right', 3900)
-  .cache(606, 'left', 5000, 'tank', 10)
-  .horde(628, 'right', 60, 74)
-  .mul(658, 'left', 1.5)
-  .plus(658, 'right', 16)
-  .bombardier(690, 'left', 1700)
-  .bombardier(706, 'right', 1700)
-  .mortar(730, 'left')
-  .shield(750, 'right', 4000)
-  .slide(780, 'center', 'add', 10)
-  .block(806, 'right')
-  .mortar(816, 'left')
-  .block(832, 'left')
-  .cache(860, 'right', 5700, 'laser', 9)
-  .horde(882, 'left', 64, 80)
-  .knight(914, 'left', 4500)
-  .shield(928, 'right', 4300)
-  .dmg(958, 'left', 35)
-  .charge(958, 'right', -18, 10, 72)
-  .charger(1002, 'left', 1900)
-  .cascade(1010, 'right', 12)
-  .bombardier(1028, 'left', 1850)
-  .cache(1062, 'left', 6300, 'airstrike', 6)
-  .horde(1084, 'right', 66, 84)
-  .block(1110, 'left')
-  .knight(1132, 'right', 4900)
-  .slide(1162, 'left', 'add', 12)
-  .slide(1162, 'right', 'add', -12)
-  .shield(1192, 'left', 4700)
-  .shield(1206, 'right', 4700)
-  .mortar(1230, 'left')
-  .mortar(1240, 'right')
-  .mortar(1250, 'left')
-  .cache(1276, 'right', 6900, 'minigun')
-  .charger(1302, 'left', 2100)
-  .charger(1316, 'right', 2100)
-  .horde(1342, 'left', 70, 88)
-  .plus(1372, 'left', 18)
-  .mul(1372, 'right', 1.5)
-  .knight(1404, 'right', 5300)
-  .block(1430, 'left')
-  .bombardier(1448, 'right', 2000)
-  .cache(1472, 'left', 7400, 'helicopter', 10)
-  .rate(1500, 'left', 30)
-  .dmg(1500, 'right', 35)
-  .boss(25500, 'Crimson Warden', 1.75)
-  .build();
+interface StageRecipe {
+  id: number;
+  name: string;
+  subtitle: string;
+  lanes: 2 | 3;
+  length: number;
+  opener: OpenerKind;
+  /** Preferred cache rewards, in order (the engine swaps in unlocked weapons for locked ones). */
+  weapons: SuperWeaponKind[];
+  /** Beat pattern, repeated (with lanes and variants rotating) until the bridge is full. */
+  beats: string;
+  /** Title of the mid-way mini-boss, if the stage has one. */
+  midBoss?: string;
+  boss: string;
+  /** Extra enemy-density multiplier for gauntlet stages (default 1). */
+  hard?: number;
+}
 
-// ---------------------------------------------------------------------------
-// STAGES 6-10: 3-lane bridges (left / center / right)
-// ---------------------------------------------------------------------------
+/** Nominal toughness of each target in seconds of design DPS (rescaled per stage by calibration). */
+const SEC = {
+  knight: 3.4,
+  shield: 2.4,
+  charger: 1.6,
+  bombardier: 1.8,
+  necro: 1.9,
+  saw: 2.8,
+  horde: 2.6,
+  cache: 5.0,
+  keg: 0.45,
+  turret: 0.55,
+};
 
-// STAGE 6: Grand Canyon Span (3 lanes, 1,380m)
-const stage6 = new StageBuilder({
-  id: 6,
-  name: 'Grand Canyon Span',
-  biome: 'canyon',
-  laneCount: 3,
-  subtitle: '3-Lane Bridge • 3-Way Gates • Charger Pincers',
-  length: 1380,
-  scrollSpeed: 10.6,
-  clearBonusCoins: 840,
-  killCoins: 1100,
-  slam: 0.26,  gain: 0.6,
-  hp: 1.4,
-})
-  .cascade(12, 'center', 12)
-  .knight(36, 'left', 2500)
-  .knight(40, 'right', 2500)
-  // First 3-way gate choice
-  .plus(82, 'left', 12)
-  .charge(82, 'center', -14, 10, 70)
-  .rate(82, 'right', 30)
-  .cache(116, 'left', 3800, 'drone', 13)
-  .horde(122, 'right', 44, 62)
-  .knight(150, 'center', 2900)
-  .mortar(170, 'left')
-  .mortar(180, 'right')
-  // Split-lane charger pincer: the centre lane is the only safe ground
-  .charger(206, 'left', 1600)
-  .charger(206, 'right', 1600)
-  .dmg(238, 'left', 30)
-  .plus(238, 'center', 10)
-  .charge(238, 'right', -14, 10, 72)
-  .block(266, 'center')
-  .knight(286, 'left', 3200)
-  .horde(306, 'right', 50, 68)
-  .cascade(328, 'right', 10)
-  .cache(338, 'center', 4400, 'spread')
-  .shield(368, 'left', 3000)
-  .mortar(390, 'center')
-  // Funnel into the centre, then a charger rushes it
-  .block(412, 'left')
-  .block(412, 'right')
-  .charger(452, 'center', 1750)
-  .knight(458, 'center', 3500)
-  .plus(472, 'left', 14)
-  .mul(472, 'center', 1.5)
-  .rate(472, 'right', 25)
-  .horde(500, 'left', 52, 72)
-  .horde(506, 'right', 52, 72)
-  .bombardier(534, 'center', 1700)
-  .block(562, 'left')
-  .slide(586, 'center', 'add', 10)
-  .cache(614, 'right', 5000, 'laser', 9)
-  .knight(642, 'left', 3800)
-  .knight(648, 'center', 3800)
-  .mortar(670, 'right')
-  .cascade(688, 'left', 12)
-  .charger(702, 'center', 1900)
-  .charger(716, 'right', 1900)
-  .shield(744, 'center', 3600)
-  .charge(774, 'left', -16, 10, 78)
-  .dmg(774, 'center', 30)
-  .plus(774, 'right', 12)
-  .block(802, 'right')
-  .mortar(812, 'center')
-  .horde(828, 'left', 56, 76)
-  .cache(854, 'center', 5600, 'helicopter', 10)
-  .bombardier(882, 'left', 1900)
-  .bombardier(888, 'right', 1900)
-  .block(914, 'center')
-  .slide(938, 'left', 'add', 12)
-  .slide(938, 'right', 'add', -12)
-  .knight(966, 'left', 4300)
-  .shield(972, 'right', 4000)
-  .mortar(994, 'center')
-  .mortar(1004, 'left')
-  .cascade(1018, 'center', 12)
-  .charger(1036, 'left', 2100)
-  .charger(1036, 'right', 2100)
-  .cache(1072, 'left', 6200, 'tank', 10)
-  .horde(1094, 'right', 60, 80)
-  .knight(1120, 'center', 4700)
-  .plus(1148, 'left', 15)
-  .charge(1148, 'center', -16, 10, 84)
-  .mul(1148, 'right', 1.5)
-  .block(1176, 'left')
-  .block(1176, 'center')
-  .charger(1218, 'right', 2200)
-  .shield(1230, 'left', 4500)
-  .cache(1254, 'right', 6800, 'sniper')
-  .horde(1274, 'center', 62, 84)
-  .mortar(1292, 'left')
-  .rate(1318, 'left', 30)
-  .plus(1318, 'center', 14)
-  .dmg(1318, 'right', 30)
-  .boss(26000, 'Canyon Juggernaut', 1.75)
-  .build();
+/** Small deterministic PRNG so every stage is identical on every device and every run. */
+function seededRandom(seed: number): () => number {
+  let a = (seed * 2654435761) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
-// STAGE 7: Caldera Crossing (3 lanes, 1,480m)
-const stage7 = new StageBuilder({
-  id: 7,
-  name: 'Caldera Crossing',
-  biome: 'magma',
-  laneCount: 3,
-  subtitle: 'Magma Pillar Weaves • Carpet Bombers • Inferno Titan',
-  length: 1480,
-  scrollSpeed: 10.9,
-  clearBonusCoins: 1220,
-  killCoins: 1600,
-  slam: 0.27,  gain: 0.8,
-  hp: 1.4,
-})
-  .cascade(12, 'left', 12)
-  .knight(38, 'center', 3000)
-  .knight(44, 'right', 3000)
-  .charge(86, 'left', -16, 10, 84)
-  .dmg(86, 'center', 30)
-  .plus(86, 'right', 12)
-  // Diagonal magma pillar weave
-  .block(112, 'left')
-  .block(136, 'center')
-  .block(160, 'right')
-  .cache(188, 'center', 4600, 'airstrike', 6)
-  .horde(196, 'left', 50, 76)
-  .charger(226, 'right', 1900)
-  // Rolling lava mortars
-  .mortar(232, 'left')
-  .mortar(242, 'center')
-  .mortar(252, 'right')
-  .rate(278, 'left', 30)
-  .plus(278, 'center', 12)
-  .charge(278, 'right', -16, 10, 86)
-  .knight(310, 'left', 3500)
-  .shield(316, 'right', 3300)
-  .block(342, 'center')
-  .bombardier(362, 'left', 2000)
-  .cascade(384, 'right', 12)
-  .cache(396, 'left', 5300, 'minigun')
-  .horde(424, 'center', 56, 82)
-  .block(450, 'left')
-  .block(450, 'right')
-  .charger(492, 'center', 2100)
-  .knight(506, 'center', 4100)
-  .plus(520, 'left', 14)
-  .mul(520, 'center', 1.5)
-  .dmg(520, 'right', 30)
-  .mortar(540, 'left')
-  .mortar(548, 'right')
-  // Long 4-pillar weave
-  .block(570, 'left')
-  .block(594, 'center')
-  .block(618, 'right')
-  .block(642, 'center')
-  .cache(668, 'right', 6000, 'airstrike', 6)
-  .horde(688, 'left', 60, 86)
-  .shield(716, 'center', 4200)
-  .charger(748, 'left', 2300)
-  .charger(748, 'right', 2300)
-  .slide(776, 'center', 'add', 11)
-  .bombardier(804, 'center', 2200)
-  .knight(832, 'left', 4700)
-  .knight(838, 'right', 4700)
-  .cascade(858, 'center', 12)
-  .mortar(866, 'left')
-  .mortar(876, 'right')
-  .cache(900, 'left', 6700, 'tank', 10)
-  .horde(922, 'right', 62, 90)
-  .charge(950, 'left', -18, 10, 94)
-  .plus(950, 'center', 14)
-  .rate(950, 'right', 30)
-  .block(978, 'center')
-  .block(978, 'right')
-  .charger(1020, 'left', 2500)
-  .shield(1046, 'left', 4900)
-  .knight(1052, 'center', 5200)
-  .cache(1080, 'right', 7400, 'sniper')
-  .block(1108, 'right')
-  .block(1132, 'left')
-  .bombardier(1154, 'left', 2400)
-  .bombardier(1160, 'right', 2400)
-  // Triple sliding row
-  .slide(1186, 'left', 'add', 12)
-  .slide(1186, 'center', 'add', -10)
-  .slide(1186, 'right', 'damage', 25)
-  .horde(1212, 'center', 66, 94)
-  // Rolling rush: left, then centre, then right
-  .charger(1244, 'left', 2600)
-  .charger(1258, 'center', 2600)
-  .charger(1272, 'right', 2600)
-  .cache(1296, 'center', 8000, 'laser', 9)
-  .knight(1322, 'left', 5700)
-  .knight(1328, 'right', 5700)
-  .mortar(1346, 'center')
-  .block(1364, 'left')
-  .block(1364, 'right')
-  .cascade(1380, 'center', 12)
-  .plus(1418, 'left', 16)
-  .mul(1418, 'center', 1.5)
-  .rate(1418, 'right', 30)
-  .boss(26000, 'Inferno Titan', 1.8)
-  .build();
+/** Lays a recipe's beats down the bridge: opening, first act, optional mid-boss, second act, boss. */
+class StageComposer {
+  private readonly b: StageBuilder;
+  private readonly lanes: Lane[];
+  private readonly three: boolean;
+  private readonly world: number;
+  private readonly scroll: number;
+  private readonly rand: () => number;
+  private z = 0;
+  private rot: number;
+  private uses: Partial<Record<BeatId, number>> = {};
+  private cacheCount = 0;
+  private mysteryCount = 0;
+  /** z of the last bullet-soaking prop (lane blocker, charge gate) placed in each lane. */
+  private shadow: Record<Lane, number> = { left: -999, center: -999, right: -999 };
 
-// STAGE 8: Glacier Highway (3 lanes, 1,580m)
-const stage8 = new StageBuilder({
-  id: 8,
-  name: 'Glacier Highway',
-  biome: 'frost',
-  laneCount: 3,
-  subtitle: 'Oscillating Frost Gates • Bombardier Crossfire',
-  length: 1580,
-  scrollSpeed: 11.2,
-  clearBonusCoins: 1760,
-  killCoins: 2300,
-  slam: 0.28,  gain: 0.9,
-  hp: 1.3,
-})
-  .cascade(12, 'right', 12)
-  .knight(38, 'left', 3500)
-  .shield(44, 'center', 3300)
-  // Oscillating frost gate row
-  .slide(88, 'left', 'add', 12)
-  .slide(88, 'center', 'firerate', 25)
-  .slide(88, 'right', 'add', -10)
-  .cache(122, 'right', 5400, 'laser', 9)
-  .horde(130, 'left', 54, 88)
-  // Bombardier crossfire from both flanks
-  .bombardier(160, 'left', 2300)
-  .bombardier(166, 'right', 2300)
-  .block(196, 'center')
-  .knight(220, 'center', 4000)
-  .mortar(240, 'left')
-  .mortar(250, 'right')
-  .plus(272, 'left', 13)
-  .charge(272, 'center', -18, 10, 100)
-  .dmg(272, 'right', 30)
-  .block(300, 'left')
-  .block(324, 'right')
-  .charger(360, 'center', 2400)
-  .cascade(374, 'left', 12)
-  .cache(386, 'center', 6100, 'drone', 13)
-  .horde(414, 'right', 60, 94)
-  .shield(442, 'left', 4300)
-  .shield(448, 'right', 4300)
-  .slide(478, 'center', 'add', 12)
-  .bombardier(506, 'center', 2500)
-  .block(534, 'left')
-  .block(534, 'center')
-  .charger(576, 'right', 2600)
-  .knight(602, 'left', 4900)
-  .knight(608, 'center', 4900)
-  .cache(636, 'right', 6800, 'sniper')
-  .mortar(654, 'left')
-  .mortar(662, 'center')
-  .mortar(670, 'right')
-  // Sliding pair: x1.5 against -14
-  .slide(694, 'left', 'mul', 1.5)
-  .slide(694, 'right', 'add', -14)
-  .horde(722, 'center', 64, 100)
-  .block(748, 'right')
-  .block(772, 'center')
-  .block(796, 'left')
-  // Triple bombardier crossfire
-  .bombardier(820, 'left', 2700)
-  .bombardier(826, 'center', 2700)
-  .bombardier(832, 'right', 2700)
-  .cache(862, 'left', 7500, 'helicopter', 10)
-  .cascade(884, 'center', 12)
-  .charger(906, 'left', 2800)
-  .charger(906, 'right', 2800)
-  .knight(934, 'center', 5500)
-  .rate(962, 'left', 30)
-  .plus(962, 'center', 15)
-  .charge(962, 'right', -18, 10, 108)
-  .shield(992, 'left', 5200)
-  .knight(998, 'right', 5600)
-  .block(1024, 'center')
-  .cache(1050, 'right', 8200, 'spread')
-  .horde(1070, 'left', 68, 104)
-  .slide(1098, 'center', 'damage', 30)
-  .mortar(1116, 'left')
-  .mortar(1124, 'right')
-  .charger(1160, 'left', 3000)
-  .charger(1174, 'center', 3000)
-  .charger(1188, 'right', 3000)
-  .bombardier(1212, 'center', 2900)
-  .block(1238, 'left')
-  .block(1238, 'right')
-  .cache(1264, 'center', 8900, 'airstrike', 6)
-  .knight(1292, 'left', 6100)
-  .shield(1298, 'right', 5800)
-  .horde(1322, 'center', 72, 108)
-  .slide(1350, 'left', 'add', 14)
-  .slide(1350, 'center', 'add', -12)
-  .slide(1350, 'right', 'firerate', 30)
-  .block(1378, 'center')
-  .mortar(1388, 'left')
-  .bombardier(1408, 'left', 3100)
-  .bombardier(1414, 'right', 3100)
-  .cache(1440, 'left', 9600, 'tank', 10)
-  .knight(1466, 'center', 6600)
-  .cascade(1484, 'right', 12)
-  .plus(1520, 'left', 16)
-  .mul(1520, 'center', 1.5)
-  .dmg(1520, 'right', 35)
-  .boss(30000, 'Glacial Sovereign', 1.82)
-  .build();
+  constructor(private readonly r: StageRecipe) {
+    const world = worldOf(r.id);
+    const income = stageIncome(r.id);
+    this.world = world;
+    this.three = r.lanes === 3;
+    this.lanes = this.three ? ['left', 'center', 'right'] : ['left', 'right'];
+    this.scroll = stageScroll(r.id, r.lanes);
+    this.rand = seededRandom(r.id * 97 + 13);
+    this.rot = r.id;
+    this.b = new StageBuilder({
+      id: r.id,
+      worldId: world,
+      name: r.name,
+      biome: WORLD_INFO[world - 1].biome,
+      laneCount: r.lanes,
+      subtitle: r.subtitle,
+      length: r.length,
+      scrollSpeed: this.scroll,
+      clearBonusCoins: round10(income * 0.44),
+      killCoins: round10(income * 0.56),
+      slam: stageSlam(r.id),
+    });
+  }
 
-// STAGE 9: Plague Viaduct (3 lanes, 1,680m)
-const stage9 = new StageBuilder({
-  id: 9,
-  name: 'Plague Viaduct',
-  biome: 'toxic',
-  laneCount: 3,
-  subtitle: 'Shield Phalanxes • Twin Charger Ambushes • Venom Colossus',
-  length: 1680,
-  scrollSpeed: 11.4,
-  clearBonusCoins: 2600,
-  killCoins: 3400,
-  slam: 0.29,  gain: 0.95,
-  hp: 1.3,
-})
-  .cascade(12, 'center', 12)
-  .shield(40, 'left', 4000)
-  .shield(46, 'right', 4000)
-  .dmg(90, 'left', 30)
-  .charge(90, 'center', -18, 10, 120)
-  .plus(90, 'right', 14)
-  .cache(124, 'center', 6400, 'sniper')
-  .horde(132, 'left', 60, 100)
-  // Full 3-lane shield phalanx: pierce it or break one shield
-  .shield(162, 'left', 4400)
-  .shield(166, 'center', 4400)
-  .shield(170, 'right', 4400)
-  .mortar(194, 'center')
-  // Twin charger ambush
-  .charger(232, 'left', 2800)
-  .charger(232, 'right', 2800)
-  .plus(262, 'left', 14)
-  .rate(262, 'center', 30)
-  .charge(262, 'right', -18, 10, 124)
-  .block(290, 'right')
-  .block(314, 'left')
-  .bombardier(338, 'center', 2900)
-  .cascade(360, 'left', 12)
-  .cache(372, 'right', 7200, 'laser', 9)
-  .horde(400, 'center', 66, 106)
-  .knight(430, 'left', 5400)
-  .shield(436, 'right', 5000)
-  .block(462, 'center')
-  .charger(500, 'center', 3000)
-  .slide(522, 'center', 'add', 12)
-  .mortar(540, 'left')
-  .mortar(548, 'right')
-  // Two-thirds phalanx with an ambush waiting on the open lane
-  .shield(572, 'center', 5300)
-  .shield(578, 'right', 5300)
-  .charger(622, 'left', 3100)
-  .cache(650, 'left', 7900, 'airstrike', 6)
-  .horde(670, 'right', 70, 112)
-  .knight(686, 'center', 6000)
-  .plus(700, 'left', 15)
-  .mul(700, 'center', 1.5)
-  .dmg(700, 'right', 30)
-  .block(728, 'left')
-  .block(728, 'right')
-  .bombardier(752, 'left', 3100)
-  .bombardier(758, 'right', 3100)
-  .charger(800, 'center', 3200)
-  .cascade(812, 'right', 12)
-  .cache(824, 'center', 8600, 'drone', 13)
-  .shield(854, 'left', 5800)
-  .shield(858, 'center', 5800)
-  .shield(862, 'right', 5800)
-  .mortar(884, 'left')
-  .mortar(892, 'center')
-  .mortar(900, 'right')
-  .horde(918, 'left', 72, 116)
-  .horde(924, 'right', 72, 116)
-  .charge(952, 'left', -20, 10, 132)
-  .plus(952, 'center', 15)
-  .rate(952, 'right', 30)
-  .block(980, 'center')
-  .block(1004, 'right')
-  .block(1028, 'left')
-  .charger(1070, 'left', 3400)
-  .charger(1070, 'right', 3400)
-  .cache(1090, 'right', 9300, 'tank', 10)
-  .knight(1118, 'center', 6700)
-  .bombardier(1144, 'left', 3300)
-  .slide(1170, 'left', 'add', 14)
-  .slide(1170, 'right', 'add', -14)
-  .shield(1198, 'left', 6300)
-  .knight(1204, 'right', 7000)
-  .horde(1228, 'center', 76, 120)
-  .cache(1256, 'left', 10000, 'minigun')
-  .block(1282, 'left')
-  .block(1282, 'center')
-  .charger(1324, 'right', 3600)
-  .mortar(1340, 'center')
-  .shield(1362, 'left', 6600)
-  .shield(1366, 'center', 6600)
-  .shield(1370, 'right', 6600)
-  .cache(1400, 'center', 10600, 'helicopter', 10)
-  .cascade(1422, 'left', 12)
-  .charger(1448, 'center', 3700)
-  .charger(1462, 'right', 3700)
-  .bombardier(1486, 'center', 3500)
-  .knight(1512, 'left', 7600)
-  .knight(1518, 'right', 7600)
-  .horde(1540, 'center', 80, 124)
-  .block(1562, 'right')
-  .mortar(1572, 'left')
-  .cache(1590, 'left', 11200, 'laser', 9)
-  .plus(1620, 'left', 18)
-  .mul(1620, 'center', 1.5)
-  .dmg(1620, 'right', 35)
-  .boss(37000, 'Venom Colossus', 1.85)
-  .build();
+  // --- helpers ---
 
-// STAGE 10: Emperor's Causeway (3 lanes, 1,820m) — every enemy, hazard, obstacle and weapon
-const stage10 = new StageBuilder({
-  id: 10,
-  name: "Emperor's Causeway",
-  biome: 'crimson',
-  laneCount: 3,
-  subtitle: 'Ultimate 3-Lane Siege • All 8 Weapons • Dread Emperor',
-  length: 1820,
-  scrollSpeed: 11.6,
-  clearBonusCoins: 3800,
-  killCoins: 5000,
-  slam: 0.3,  gain: 1.0,
-  hp: 1.2,
-})
-  .cascade(12, 'center', 12)
-  .knight(38, 'left', 4600)
-  .knight(44, 'right', 4600)
-  .rate(90, 'left', 30)
-  .charge(90, 'center', -20, 10, 140)
-  .dmg(90, 'right', 30)
-  .cache(124, 'left', 7400, 'helicopter', 10)
-  .horde(132, 'right', 64, 112)
-  .shield(162, 'center', 5000)
-  .charger(200, 'left', 3200)
-  .charger(200, 'right', 3200)
-  .mortar(212, 'center')
-  .block(236, 'left')
-  .block(260, 'center')
-  .block(284, 'right')
-  .knight(298, 'center', 5600)
-  .plus(312, 'left', 15)
-  .mul(312, 'center', 1.5)
-  .charge(312, 'right', -20, 10, 144)
-  .bombardier(342, 'left', 3400)
-  .bombardier(348, 'right', 3400)
-  .cascade(370, 'right', 12)
-  .cache(382, 'center', 8400, 'minigun')
-  .horde(410, 'left', 70, 118)
-  .shield(440, 'left', 5700)
-  .shield(444, 'center', 5700)
-  .shield(448, 'right', 5700)
-  .mortar(470, 'left')
-  .mortar(478, 'right')
-  .slide(500, 'center', 'add', 12)
-  .block(528, 'left')
-  .block(528, 'right')
-  .charger(570, 'center', 3500)
-  .cache(596, 'right', 9300, 'laser', 9)
-  .knight(624, 'left', 6500)
-  .knight(630, 'center', 6500)
-  .horde(652, 'right', 74, 124)
-  .dmg(682, 'left', 35)
-  .plus(682, 'center', 15)
-  .rate(682, 'right', 30)
-  .block(710, 'center')
-  .block(734, 'left')
-  .block(758, 'right')
-  .block(782, 'center')
-  .bombardier(806, 'left', 3700)
-  .bombardier(812, 'center', 3700)
-  .bombardier(818, 'right', 3700)
-  .cache(848, 'left', 10200, 'airstrike', 6)
-  .charger(884, 'center', 3800)
-  .charger(898, 'right', 3800)
-  .cascade(886, 'left', 12)
-  .shield(928, 'center', 6400)
-  .knight(934, 'right', 7200)
-  .slide(962, 'left', 'mul', 1.5)
-  .slide(962, 'right', 'add', -15)
-  .mortar(982, 'left')
-  .mortar(990, 'center')
-  .mortar(998, 'right')
-  .horde(1016, 'left', 78, 128)
-  .horde(1022, 'right', 78, 128)
-  .cache(1048, 'center', 11000, 'drone', 13)
-  .block(1076, 'left')
-  .block(1076, 'center')
-  .charger(1118, 'right', 4000)
-  .knight(1144, 'left', 7900)
-  .shield(1150, 'center', 7000)
-  .charge(1180, 'left', -20, 10, 156)
-  .dmg(1180, 'center', 35)
-  .plus(1180, 'right', 16)
-  .bombardier(1210, 'center', 4000)
-  .block(1236, 'right')
-  .mortar(1246, 'left')
-  .block(1260, 'left')
-  .cache(1288, 'right', 11800, 'tank', 10)
-  .shield(1318, 'left', 7400)
-  .shield(1322, 'center', 7400)
-  .shield(1326, 'right', 7400)
-  .charger(1372, 'left', 4200)
-  .charger(1372, 'right', 4200)
-  .cascade(1384, 'center', 12)
-  .horde(1422, 'center', 82, 134)
-  .cache(1446, 'left', 12600, 'sniper')
-  .knight(1474, 'center', 8600)
-  .knight(1480, 'right', 8600)
-  .slide(1508, 'left', 'add', 15)
-  .slide(1508, 'center', 'add', -14)
-  .slide(1508, 'right', 'firerate', 30)
-  .block(1536, 'center')
-  .block(1536, 'right')
-  .charger(1578, 'left', 4400)
-  .bombardier(1596, 'left', 4200)
-  .bombardier(1602, 'right', 4200)
-  .mortar(1620, 'center')
-  .cache(1642, 'center', 13400, 'spread')
-  // The Emperor's final wall
-  .shield(1670, 'left', 8000)
-  .knight(1676, 'center', 9200)
-  .shield(1682, 'right', 8000)
-  .horde(1702, 'left', 86, 140)
-  .horde(1708, 'right', 86, 140)
-  .block(1726, 'center')
-  .plus(1760, 'left', 18)
-  .mul(1760, 'center', 1.5)
-  .dmg(1760, 'right', 35)
-  .boss(38000, 'Dread Emperor', 1.95)
-  .build();
+  private dps(z: number): number {
+    return designDps(this.r.id, z / this.r.length);
+  }
 
-export const STAGES: StageDefinition[] = [
-  stage1,
-  stage2,
-  stage3,
-  stage4,
-  stage5,
-  stage6,
-  stage7,
-  stage8,
-  stage9,
-  stage10,
+  /** HP worth `seconds` of design DPS at bridge position `z`. */
+  private hp(seconds: number, z: number): number {
+    return niceHp(this.dps(z) * seconds);
+  }
+
+  private int(min: number, max: number): number {
+    return min + Math.floor(this.rand() * (max - min + 1));
+  }
+
+  /** Three lanes for the next beat, rotating so consecutive beats never lean on the same lane. */
+  private pick(): [Lane, Lane, Lane] {
+    const n = this.lanes.length;
+    const a = this.lanes[this.rot % n];
+    const b = this.lanes[(this.rot + 1) % n];
+    const c = this.lanes[(this.rot + 2) % n];
+    this.rot += 1;
+    return [a, b, c];
+  }
+
+  /**
+   * Like pick(), but lane `a` is guaranteed a clear line of fire: caches, kegs and `?` gates have to
+   * be shot, so they never go in a lane where a blocker or charge gate up to 46m ahead soaks the bullets.
+   */
+  private pickClear(): [Lane, Lane, Lane] {
+    const picked = this.pick();
+    const open = (lane: Lane): boolean => this.z + 10 - this.shadow[lane] >= 46;
+    if (open(picked[0])) return picked;
+    const swap = open(picked[1]) ? 1 : this.three && open(picked[2]) ? 2 : 0;
+    if (swap === 0) return picked;
+    const first = picked[0];
+    picked[0] = picked[swap];
+    picked[swap] = first;
+    return picked;
+  }
+
+  private block(z: number, lane: Lane): void {
+    this.b.block(z, lane);
+    this.shadow[lane] = z;
+  }
+
+  /** How many times this beat has been used so far on this stage (drives its variants). */
+  private nth(id: BeatId): number {
+    const n = this.uses[id] ?? 0;
+    this.uses[id] = n + 1;
+    return n;
+  }
+
+  private knight(z: number, lane: Lane, seconds = SEC.knight): void {
+    this.b.knight(z, lane, this.hp(seconds, z));
+  }
+
+  private shield(z: number, lane: Lane): void {
+    this.b.shield(z, lane, this.hp(SEC.shield, z));
+  }
+
+  private charger(z: number, lane: Lane): void {
+    this.b.charger(z, lane, this.hp(SEC.charger, z));
+  }
+
+  private bombardier(z: number, lane: Lane): void {
+    this.b.bombardier(z, lane, this.hp(SEC.bombardier, z));
+  }
+
+  /** Raider pack worth `seconds` of fire in total. Returns that total so kegs can be sized to it. */
+  private horde(z: number, lane: Lane, seconds = SEC.horde): number {
+    const progress = z / this.r.length;
+    const count = Math.round((16 + this.r.id * 0.8 + 12 * progress + this.int(0, 4)) * Math.min(1, seconds / 2));
+    const total = this.dps(z) * seconds;
+    const hpPerEnemy = Math.max(1, Math.round(total / count));
+    this.b.horde(z, lane, count, hpPerEnemy);
+    return count * hpPerEnemy;
+  }
+
+  /** Nuke keg whose blast is big enough to wipe `victimHp` worth of horde or knight. */
+  private keg(z: number, lane: Lane, victimHp: number): void {
+    this.b.keg(z, lane, this.hp(SEC.keg, z), Math.ceil((victimHp * 1.15) / 50) * 50);
+  }
+
+  private cache(z: number, lane: Lane): void {
+    const reward = this.r.weapons[this.cacheCount % this.r.weapons.length];
+    this.cacheCount += 1;
+    this.b.cache(z, lane, this.hp(SEC.cache, z), reward);
+  }
+
+  private plusValue(): number {
+    return 6 + this.world + this.int(0, 2);
+  }
+
+  /** Red shootable gate: about 3 seconds of committed fire takes it from a penalty to its blue cap. */
+  private chargeGate(z: number, lane: Lane): void {
+    const start = -(8 + this.world * 2);
+    const max = 16 + this.world * 2;
+    this.b.chargeRaw(z, lane, start, max, (this.dps(z) * 3) / (max - start));
+    this.shadow[lane] = z;
+  }
+
+  private buffGate(z: number, lane: Lane, n: number): void {
+    const pct = this.world >= 3 ? 30 : 25;
+    if (n % 2 === 0) this.b.rate(z, lane, pct);
+    else this.b.dmg(z, lane, pct);
+  }
+
+  // --- beats (each returns its length in metres) ---
+
+  /** Gate choice: a guarded +N, a red charge gate and (3 lanes) a fire-rate / damage card. */
+  private gate(): number {
+    const [a, b, c] = this.pick();
+    const n = this.nth('gate');
+    const z = this.z + 6;
+    this.b.plus(z, a, this.plusValue());
+    this.knight(this.z + 22, a);
+    if (this.three) {
+      this.chargeGate(z, b);
+      this.buffGate(z, c, n);
+      this.horde(this.z + 27, c, 1.6);
+    } else if (n % 2 === 0) {
+      this.chargeGate(z, b);
+    } else {
+      this.buffGate(z, b, n >> 1);
+    }
+    return 34;
+  }
+
+  /** Weapon cache in one lane, a horde charging down the next (every other one has a keg to pop). */
+  private cacheBeat(): number {
+    const [a, b, c] = this.pickClear();
+    const n = this.nth('cache');
+    this.cache(this.z + 10, a);
+    const hz = this.z + 26;
+    const total = this.horde(hz, b);
+    if (n % 2 === 0) this.keg(hz - 9, b, total);
+    if (this.three) this.knight(this.z + 34, c, 2.8);
+    return this.three ? 42 : 38;
+  }
+
+  /** Two giants in staggered lanes. */
+  private duo(): number {
+    const [a, b, c] = this.pick();
+    this.knight(this.z + 10, a);
+    this.knight(this.z + 24, b);
+    if (this.three) this.b.mortar(this.z + 16, c);
+    return 34;
+  }
+
+  /** Berserker chargers: a single rush, a staggered pair, or a pincer on three lanes. */
+  private rush(): number {
+    const [a, b, c] = this.pick();
+    const n = this.nth('rush');
+    this.charger(this.z + 14, a);
+    if (this.three && n % 2 === 1) this.charger(this.z + 14, c);
+    else if (n % 2 === 1 || this.world >= 3) this.charger(this.z + 28, b);
+    return 36;
+  }
+
+  /** Bombardier nest behind a lane blocker. */
+  private nest(): number {
+    const [a, b, c] = this.pick();
+    this.block(this.z + 8, a);
+    this.bombardier(this.z + 20, b);
+    if (this.three) this.bombardier(this.z + 26, c);
+    return 36;
+  }
+
+  /** Shieldbearers shoulder to shoulder, with a keg waiting in front of them. */
+  private wall(): number {
+    const [a, b, c] = this.pickClear();
+    const sz = this.z + 16;
+    this.keg(sz - 8, a, this.hp(SEC.shield, sz));
+    this.shield(sz, a);
+    this.shield(sz + 4, b);
+    if (this.three) this.knight(this.z + 30, c, 2.8);
+    return 36;
+  }
+
+  /** Pillar weave: blockers on alternating lanes, a mortar, enemies threaded between them. */
+  private weave(): number {
+    const [a, b, c] = this.pick();
+    this.block(this.z + 6, a);
+    this.knight(this.z + 12, b, 2.6);
+    this.b.mortar(this.z + 16, a);
+    this.block(this.z + 22, b);
+    if (this.three) this.block(this.z + 34, c);
+    this.horde(this.z + 32, a, 2.0);
+    return 42;
+  }
+
+  /** +1 cascade in one lane while a giant walks down the other. */
+  private casc(): number {
+    const [a, b, c] = this.pick();
+    this.b.cascade(this.z + 4, a, this.int(8, 10));
+    this.knight(this.z + 16, b, 2.8);
+    if (this.three) this.horde(this.z + 30, c, 1.8);
+    return 36;
+  }
+
+  /** Moving gates: a solo sweeper, a blue / red pair, or a full sliding row. */
+  private slide(): number {
+    const [a, b] = this.pick();
+    const n = this.nth('slide');
+    const z = this.z + 6;
+    const v = 7 + this.world;
+    const speed = 1.4 + this.world * 0.08;
+    const variant = n % 3;
+    if (variant === 0) {
+      this.b.slide(z, 'center', 'add', v + 2, speed);
+    } else if (variant === 1 || !this.three) {
+      this.b.slide(z, 'left', 'add', v + 3, speed);
+      this.b.slide(z, 'right', 'add', -(v + 1), speed);
+    } else {
+      this.b.slide(z, 'left', 'add', v + 3, speed);
+      this.b.slide(z, 'center', 'add', -(v + 1), speed);
+      this.b.slide(z, 'right', n % 2 === 0 ? 'firerate' : 'damage', 25, speed);
+    }
+    this.horde(this.z + 22, a, 2.2);
+    if (this.three) this.knight(this.z + 28, b, 2.6);
+    return 34;
+  }
+
+  /** Sawblade alley: its lane is kept empty in front of it so the roller has a clean run at the squad. */
+  private saw(): number {
+    const [a, b, c] = this.pick();
+    this.horde(this.z + 10, b, 2.0);
+    if (this.three) this.knight(this.z + 22, c, 2.6);
+    this.b.saw(this.z + 34, a, this.hp(SEC.saw, this.z + 34));
+    return 40;
+  }
+
+  /** Necromancer hanging back behind a bodyguard pack. */
+  private necro(): number {
+    const [a, b, c] = this.pick();
+    this.horde(this.z + 12, b, 2.0);
+    this.b.necro(this.z + 24, a, this.hp(SEC.necro, this.z + 24));
+    if (this.three) this.shield(this.z + 30, c);
+    return 38;
+  }
+
+  /** Powder line: chained kegs in front of a horde in every lane. One shot clears the bridge. */
+  private kegs(): number {
+    const [a, b, c] = this.pickClear();
+    const t1 = this.horde(this.z + 17, a, 2.2);
+    const t2 = this.horde(this.z + 21, b, 2.2);
+    let biggest = Math.max(t1, t2);
+    if (this.three) biggest = Math.max(biggest, this.horde(this.z + 23, c, 1.8));
+    this.keg(this.z + 8, a, biggest);
+    this.keg(this.z + 12, b, biggest);
+    return 36;
+  }
+
+  /** Curb Tesla turret with a horde for it to chew on once it is captured. */
+  private turret(): number {
+    const [a, b, c] = this.pick();
+    const side = a === 'center' ? (this.nth('turret') % 2 === 0 ? 'left' : 'right') : a;
+    this.b.turret(this.z + 8, side, this.hp(SEC.turret, this.z + 8));
+    this.horde(this.z + 22, b);
+    if (this.three) this.knight(this.z + 28, c, 2.6);
+    return 34;
+  }
+
+  /** Shoot-to-roll `?` gate with a giant in the neighbouring lane. */
+  private myst(): number {
+    const [a, b, c] = this.pickClear();
+    const n = this.mysteryCount++;
+    if (this.three && n % 2 === 1) {
+      // Every other one sweeps the bridge on its hover rail
+      this.b.slideMystery(this.z + 8, 1.3);
+    } else {
+      this.b.mystery(this.z + 8, a);
+    }
+    this.knight(this.z + 20, b);
+    if (this.three) this.horde(this.z + 26, c, 1.8);
+    return 32;
+  }
+
+  /** Multiplier gate that has to be earned: a giant stands in front of it. */
+  private mul(): number {
+    const [a, b, c] = this.pick();
+    const n = this.nth('mul');
+    const z = this.z + 18;
+    this.knight(this.z + 4, a);
+    this.b.mul(z, a, 1.5);
+    this.b.plus(z, b, this.plusValue());
+    if (this.three) this.buffGate(z, c, n + 1);
+    this.horde(this.z + 28, b, 1.8);
+    return 36;
+  }
+
+  /** Wave of raider packs, one lane after another. */
+  private swarm(): number {
+    const [a, b, c] = this.pick();
+    this.horde(this.z + 10, a, 1.9);
+    this.horde(this.z + 19, b, 1.9);
+    if (this.three) this.horde(this.z + 27, c, 1.9);
+    return 36;
+  }
+
+  /** Zig-zag mortar barrage with a giant walking through it. */
+  private mortarRun(): number {
+    const [a, b, c] = this.pick();
+    this.b.mortar(this.z + 6, a);
+    this.b.mortar(this.z + 14, b);
+    this.b.mortar(this.z + 22, this.three ? c : a);
+    this.knight(this.z + 18, a);
+    this.horde(this.z + 28, b, 1.6);
+    return 36;
+  }
+
+  /** Charger pincer (two lanes at once on a 3-lane bridge) with a pack following through. */
+  private pincer(): number {
+    const [a, b, c] = this.pick();
+    if (this.three) {
+      this.charger(this.z + 16, a);
+      this.charger(this.z + 16, c);
+      this.horde(this.z + 30, b, 1.8);
+    } else {
+      this.charger(this.z + 12, a);
+      this.charger(this.z + 24, b);
+      this.horde(this.z + 32, a, 1.6);
+    }
+    return 38;
+  }
+
+  /** Shield phalanx across every lane. The keg in front of it ignores the shields. */
+  private phalanx(): number {
+    const [a, b, c] = this.pickClear();
+    const sz = this.z + 16;
+    this.keg(sz - 8, a, this.hp(SEC.shield, sz));
+    this.shield(sz, a);
+    this.shield(sz + 3, b);
+    if (this.three) this.shield(sz + 6, c);
+    this.b.mortar(this.z + 28, a);
+    return 36;
+  }
+
+  /** Elite gauntlet: giant, shieldbearer and bombardier back to back (plus a charger on 3 lanes). */
+  private gaunt(): number {
+    const [a, b, c] = this.pick();
+    this.knight(this.z + 8, a);
+    this.shield(this.z + 18, b);
+    if (this.three) this.charger(this.z + 24, c);
+    this.bombardier(this.z + 32, a);
+    return 42;
+  }
+
+  private play(id: BeatId): number {
+    switch (id) {
+      case 'gate':
+        return this.gate();
+      case 'cache':
+        return this.cacheBeat();
+      case 'duo':
+        return this.duo();
+      case 'rush':
+        return this.rush();
+      case 'nest':
+        return this.nest();
+      case 'wall':
+        return this.wall();
+      case 'weave':
+        return this.weave();
+      case 'casc':
+        return this.casc();
+      case 'slide':
+        return this.slide();
+      case 'saw':
+        return this.saw();
+      case 'necro':
+        return this.necro();
+      case 'kegs':
+        return this.kegs();
+      case 'turret':
+        return this.turret();
+      case 'myst':
+        return this.myst();
+      case 'mul':
+        return this.mul();
+      case 'swarm':
+        return this.swarm();
+      case 'mortar':
+        return this.mortarRun();
+      case 'pincer':
+        return this.pincer();
+      case 'phalanx':
+        return this.phalanx();
+      case 'gaunt':
+        return this.gaunt();
+    }
+  }
+
+  // --- stage assembly ---
+
+  /**
+   * Opening: the +1 cascade plus one opener at z = 56-68 that the squad can actually kill. Returns
+   * the z where the first act starts (later after a duel, so nothing else competes with it).
+   */
+  private opening(): number {
+    const [a, b] = this.pick();
+    const d0 = designDps(this.r.id, 0);
+    this.b.cascade(12, a, 12);
+    if (this.r.opener === 'duel') {
+      // Closes at half scroll speed: ~10s to reach the squad, ~4s of fire to kill after the cascade
+      this.b.guard(56 + ((this.r.id * 5) % 7), b, niceHp(d0 * 3.8), this.scroll * 0.5);
+      // A small pack follows the guard down the same lane and arrives about a second after it falls
+      const packZ = Math.round(this.scroll * 10) + 4;
+      this.b.horde(packZ, b, 10, Math.max(1, Math.round((d0 * 1.2) / 10)));
+      return packZ + 8;
+    }
+    if (this.r.opener === 'vanguard') {
+      this.b.knight(64 + (this.r.id % 5), a, niceHp(d0 * 2.8), 2.0);
+    } else {
+      const count = 10 + (this.r.id % 5);
+      this.b.horde(60 + (this.r.id % 7), a, count, Math.max(1, Math.round((d0 * 2.4) / count)));
+    }
+    return 86;
+  }
+
+  compose(): StageDefinition {
+    const r = this.r;
+    const pattern = r.beats.split(' ') as BeatId[];
+    const bossZ = r.length - 20;
+    const arenaZ = bossZ - BOSS_ARENA_CLEARANCE;
+    // Beats stop here, leaving 22m for the last stand at the edge of the boss arena
+    const actEnd = arenaZ - 22;
+    const midTarget = r.midBoss ? r.length * (0.46 + this.rand() * 0.08) : Number.POSITIVE_INFINITY;
+    let midPlaced = !r.midBoss;
+
+    const firstActZ = this.opening();
+    this.z = firstActZ;
+
+    let i = 0;
+    while (this.z + 44 <= actEnd) {
+      if (!midPlaced && this.z + MID_BOSS_FRONT_CLEARANCE >= midTarget) {
+        const mz = this.z + MID_BOSS_FRONT_CLEARANCE;
+        const scale = 1.3 + (0.2 * (r.id - 1)) / (CAMPAIGN_STAGE_COUNT - 1);
+        this.b.midBoss(mz, niceHp(this.dps(mz) * 9 * (r.hard ?? 1)), r.midBoss ?? 'Gatekeeper', scale);
+        this.z = mz + MID_BOSS_REAR_CLEARANCE;
+        midPlaced = true;
+        continue;
+      }
+      this.z += this.play(pattern[i % pattern.length]);
+      i += 1;
+    }
+
+    // Last stand: a filler pack if the final beat ended early, the last reinforcement row, then a wall
+    // of guards right at the edge of the arena so the bridge never goes quiet before the boss walks in
+    const [a, b, c] = this.pick();
+    if (actEnd - this.z >= 18) this.horde(this.z + Math.min(14, (actEnd - this.z) / 2), c, 1.6);
+    const rowZ = actEnd + 4;
+    this.b.plus(rowZ, a, this.plusValue() + 4);
+    if (this.three) {
+      this.b.dmg(rowZ, b, 30);
+      this.b.rate(rowZ, c, 30);
+      this.shield(arenaZ - 7, c);
+    } else {
+      this.buffGate(rowZ, b, r.id);
+    }
+    this.knight(arenaZ - 10, a);
+    this.horde(arenaZ - 4, b, 2.0);
+
+    // Calibrate enemy density so every stage soaks up its world's share of the squad's raw fire
+    const fireSeconds = (arenaZ - firstActZ) / this.scroll;
+    const target = WORLD_PRESSURE[this.world - 1] * (r.hard ?? 1);
+    const demand = this.b.demandSeconds((z) => this.dps(z), firstActZ);
+    const k = Math.min(1.6, Math.max(0.6, (target * fireSeconds) / Math.max(1, demand)));
+    this.b.scaleThreat(k, firstActZ);
+
+    const bossSeconds = 17 + this.world * 0.6;
+    const bossScale = 1.55 + (0.4 * (r.id - 1)) / (CAMPAIGN_STAGE_COUNT - 1);
+    this.b.boss(niceHp(designDps(r.id, 1) * bossSeconds * (r.hard ?? 1)), r.boss, Math.round(bossScale * 100) / 100);
+    return this.b.build();
+  }
+}
+
+const RECIPES: StageRecipe[] = [
+  // ---- WORLD 1: CANYON GORGE (stages 2-5 two lanes, 6-7 three lanes) ----
+  {
+    id: 2,
+    name: 'Dustwind Span',
+    subtitle: 'Berserker Chargers • Powder Kegs • Dust Reaver',
+    lanes: 2,
+    length: 1080,
+    opener: 'vanguard',
+    weapons: ['minigun', 'tank', 'helicopter', 'airstrike', 'sniper'],
+    beats: 'gate cache rush casc kegs duo myst cache turret rush gate swarm mul cache saw duo',
+    boss: 'Dust Reaver',
+  },
+  {
+    id: 3,
+    name: 'Rattlesnake Trestle',
+    subtitle: 'Flame Bombardiers • Sliding Gates • Iron Gatekeeper',
+    lanes: 2,
+    length: 1160,
+    opener: 'duel',
+    weapons: ['helicopter', 'laser', 'spread', 'drone', 'tank'],
+    beats: 'cache gate nest slide duo casc kegs myst nest cache rush gate turret mul swarm cache weave',
+    midBoss: 'Iron Gatekeeper',
+    boss: 'Trestle Tyrant',
+  },
+  {
+    id: 4,
+    name: 'Vulture Roost',
+    subtitle: 'Shieldbearer Walls • Railgun Caches • Roost Warden',
+    lanes: 2,
+    length: 1120,
+    opener: 'pack',
+    weapons: ['sniper', 'minigun', 'laser', 'helicopter', 'airstrike'],
+    beats: 'gate wall cache casc rush kegs myst duo cache nest gate wall slide mul turret cache swarm',
+    boss: 'Roost Warden',
+  },
+  {
+    id: 5,
+    name: "Prospector's Drop",
+    subtitle: 'Necromancers • Sawblade Alleys • Gorge Marshal',
+    lanes: 2,
+    length: 1240,
+    opener: 'duel',
+    weapons: ['tesla', 'helicopter', 'drone', 'spread', 'tank', 'minigun'],
+    beats: 'cache saw gate necro casc duo kegs myst rush cache wall gate swarm mul nest cache turret',
+    midBoss: 'Gorge Marshal',
+    boss: 'Goldvein Ravager',
+  },
+  {
+    id: 6,
+    name: 'Grand Canyon Span',
+    subtitle: '3-Lane Bridge • 3-Way Gates • Charger Pincers',
+    lanes: 3,
+    length: 1180,
+    opener: 'vanguard',
+    weapons: ['drone', 'spread', 'laser', 'helicopter', 'tank', 'sniper'],
+    beats: 'gate cache pincer casc duo kegs myst swarm cache rush gate slide turret mul wall cache weave',
+    boss: 'Mesa Colossus',
+  },
+  {
+    id: 7,
+    name: 'Sunscorch Gate',
+    subtitle: 'Canyon Finale • Shield Phalanx • Sandstorm Reaver',
+    lanes: 3,
+    length: 1320,
+    opener: 'duel',
+    weapons: ['airstrike', 'minigun', 'tesla', 'helicopter', 'laser', 'drone'],
+    beats: 'cache gate phalanx casc saw pincer myst cache nest kegs gate gaunt slide mul swarm cache necro turret',
+    midBoss: 'Sandstorm Reaver',
+    boss: 'Canyon Juggernaut',
+    hard: 1.05,
+  },
+
+  // ---- WORLD 2: MAGMA FOUNDRY (stages 8-11 two lanes, 12-14 three lanes) ----
+  {
+    id: 8,
+    name: 'Magma Causeway',
+    subtitle: 'Lava Mortars • Charger Rushes • Magma Colossus',
+    lanes: 2,
+    length: 1140,
+    opener: 'pack',
+    weapons: ['tank', 'airstrike', 'minigun', 'sniper', 'helicopter'],
+    beats: 'gate mortar cache rush casc weave kegs myst duo cache gate nest mul swarm cache turret',
+    boss: 'Magma Colossus',
+  },
+  {
+    id: 9,
+    name: 'Cinder Works',
+    subtitle: 'Pillar Weaves • Sawblade Rollers • Magma Warden',
+    lanes: 2,
+    length: 1220,
+    opener: 'duel',
+    weapons: ['helicopter', 'spread', 'tank', 'laser', 'drone'],
+    beats: 'cache weave gate rush mortar casc saw myst cache wall kegs gate duo mul nest cache slide',
+    midBoss: 'Magma Warden',
+    boss: 'Cinder Baron',
+  },
+  {
+    id: 10,
+    name: 'Slagfall Crossing',
+    subtitle: 'Bombardier Nests • Necro Rites • Slag Sovereign',
+    lanes: 2,
+    length: 1180,
+    opener: 'vanguard',
+    weapons: ['laser', 'minigun', 'airstrike', 'tesla', 'sniper'],
+    beats: 'gate nest cache weave casc mortar necro myst cache rush gate turret swarm mul wall cache kegs',
+    boss: 'Slag Sovereign',
+  },
+  {
+    id: 11,
+    name: 'Bellows Run',
+    subtitle: 'Elite Gauntlets • Mortar Lines • Forge Tyrant',
+    lanes: 2,
+    length: 1300,
+    opener: 'duel',
+    weapons: ['drone', 'tank', 'helicopter', 'spread', 'airstrike', 'laser'],
+    beats: 'cache rush gate mortar gaunt casc kegs myst cache saw weave gate duo mul nest cache swarm slide',
+    midBoss: 'Forge Tyrant',
+    boss: 'Bellows Behemoth',
+  },
+  {
+    id: 12,
+    name: 'Caldera Crossing',
+    subtitle: '3-Lane Magma Weaves • Charger Pincers • Ashen Titan',
+    lanes: 3,
+    length: 1240,
+    opener: 'pack',
+    weapons: ['airstrike', 'minigun', 'tank', 'sniper', 'tesla', 'helicopter'],
+    beats: 'gate cache weave pincer casc mortar myst cache phalanx kegs gate nest slide mul swarm cache saw',
+    boss: 'Ashen Titan',
+  },
+  {
+    id: 13,
+    name: 'Crucible Deck',
+    subtitle: 'Gauntlets • Necromancers • Ember Champion',
+    lanes: 3,
+    length: 1340,
+    opener: 'duel',
+    weapons: ['laser', 'drone', 'spread', 'helicopter', 'airstrike', 'tank'],
+    beats: 'cache gate gaunt mortar casc pincer myst cache necro weave gate rush turret mul wall cache kegs',
+    midBoss: 'Ember Champion',
+    boss: 'Crucible Lord',
+  },
+  {
+    id: 14,
+    name: 'The Great Smelter',
+    subtitle: 'Foundry Finale • Phalanx & Sawblades • Slag Behemoth',
+    lanes: 3,
+    length: 1440,
+    opener: 'vanguard',
+    weapons: ['tesla', 'tank', 'airstrike', 'minigun', 'laser', 'sniper', 'helicopter'],
+    beats:
+      'gate cache phalanx mortar casc saw gaunt myst cache pincer weave gate nest kegs mul swarm cache necro slide',
+    midBoss: 'Slag Behemoth',
+    boss: 'Inferno Titan',
+    hard: 1.05,
+  },
+
+  // ---- WORLD 3: FROSTBITE PEAKS (stages 15-17 two lanes, 18-21 three lanes) ----
+  {
+    id: 15,
+    name: 'Frostbite Viaduct',
+    subtitle: 'Sliding Frost Gates • Ice Pillars • Frost Dreadnought',
+    lanes: 2,
+    length: 1200,
+    opener: 'duel',
+    weapons: ['helicopter', 'laser', 'spread', 'drone', 'tank'],
+    beats: 'gate slide cache nest casc duo weave myst cache slide kegs gate rush mul turret cache swarm',
+    boss: 'Frost Dreadnought',
+  },
+  {
+    id: 16,
+    name: 'Icicle Pass',
+    subtitle: 'Bombardier Crossfire • Shield Walls • Frost Executioner',
+    lanes: 2,
+    length: 1300,
+    opener: 'pack',
+    weapons: ['sniper', 'drone', 'minigun', 'airstrike', 'laser', 'tesla'],
+    beats: 'cache nest gate slide wall casc saw myst cache weave gate nest slide mul duo cache kegs',
+    midBoss: 'Frost Executioner',
+    boss: 'Icicle Matriarch',
+  },
+  {
+    id: 17,
+    name: 'Whiteout Ridge',
+    subtitle: 'Necromancer Blizzards • Elite Gauntlets • Whiteout Stalker',
+    lanes: 2,
+    length: 1260,
+    opener: 'vanguard',
+    weapons: ['tank', 'helicopter', 'tesla', 'spread', 'sniper'],
+    beats: 'gate cache slide necro casc nest rush myst cache weave gate gaunt mul slide swarm cache turret',
+    boss: 'Whiteout Stalker',
+  },
+  {
+    id: 18,
+    name: 'Glacier Highway',
+    subtitle: '3-Lane Frost Rows • Charger Pincers • Rime Sentinel',
+    lanes: 3,
+    length: 1340,
+    opener: 'duel',
+    weapons: ['laser', 'drone', 'sniper', 'helicopter', 'spread', 'airstrike'],
+    beats: 'gate slide cache nest casc pincer weave myst cache phalanx slide gate kegs mul duo cache saw',
+    midBoss: 'Rime Sentinel',
+    boss: 'Glacier Warlord',
+  },
+  {
+    id: 19,
+    name: 'Avalanche Shelf',
+    subtitle: 'Raider Swarms • Sliding Rows • Avalanche Brute',
+    lanes: 3,
+    length: 1300,
+    opener: 'pack',
+    weapons: ['minigun', 'tank', 'tesla', 'airstrike', 'drone', 'laser'],
+    beats:
+      'cache gate nest slide gaunt casc swarm myst cache weave necro gate slide mul rush cache turret wall',
+    boss: 'Avalanche Brute',
+  },
+  {
+    id: 20,
+    name: 'Crevasse Arch',
+    subtitle: 'Shield Phalanx • Sawblade Ice Runs • Glacier Stalker',
+    lanes: 3,
+    length: 1420,
+    opener: 'duel',
+    weapons: ['sniper', 'helicopter', 'laser', 'spread', 'tank', 'tesla', 'drone'],
+    beats:
+      'gate cache slide phalanx casc nest saw myst cache pincer weave gate slide mul gaunt cache kegs swarm',
+    midBoss: 'Glacier Stalker',
+    boss: 'Crevasse Hydra',
+  },
+  {
+    id: 21,
+    name: 'Summit of Storms',
+    subtitle: 'Frostbite Finale • Every Frost Trick • Blizzard Herald',
+    lanes: 3,
+    length: 1520,
+    opener: 'vanguard',
+    weapons: ['airstrike', 'tesla', 'minigun', 'laser', 'drone', 'sniper', 'tank', 'helicopter'],
+    beats:
+      'cache slide gate nest gaunt casc pincer myst cache weave phalanx slide gate necro mul saw cache kegs swarm turret',
+    midBoss: 'Blizzard Herald',
+    boss: 'Glacial Sovereign',
+    hard: 1.05,
+  },
+
+  // ---- WORLD 4: TOXIC CITADEL (all three lanes) ----
+  {
+    id: 22,
+    name: 'Plague Viaduct',
+    subtitle: 'Shield Walls • Necromancer Covens • Plague Reeve',
+    lanes: 3,
+    length: 1280,
+    opener: 'duel',
+    weapons: ['sniper', 'laser', 'airstrike', 'drone', 'tank', 'minigun'],
+    beats: 'gate wall cache necro casc kegs duo myst cache phalanx gate rush swarm mul turret cache nest',
+    boss: 'Plague Reeve',
+  },
+  {
+    id: 23,
+    name: 'Sludge Locks',
+    subtitle: 'Phalanx Lines • Powder Chains • Blight Captain',
+    lanes: 3,
+    length: 1380,
+    opener: 'pack',
+    weapons: ['tesla', 'helicopter', 'sniper', 'spread', 'laser', 'airstrike'],
+    beats: 'cache phalanx gate necro kegs casc saw myst cache wall gaunt gate swarm mul slide cache pincer',
+    midBoss: 'Blight Captain',
+    boss: 'Sludge Leviathan',
+  },
+  {
+    id: 24,
+    name: 'Venom Aqueduct',
+    subtitle: 'Raider Floods • Mortar Rain • Venom Colossus',
+    lanes: 3,
+    length: 1340,
+    opener: 'vanguard',
+    weapons: ['minigun', 'tank', 'drone', 'laser', 'tesla', 'helicopter'],
+    beats:
+      'gate cache necro wall casc swarm kegs myst cache gaunt weave gate phalanx mul rush cache turret mortar',
+    boss: 'Venom Colossus',
+  },
+  {
+    id: 25,
+    name: 'Miasma Rampart',
+    subtitle: 'Charger Pincers • Sawblades • Plague Alchemist',
+    lanes: 3,
+    length: 1460,
+    opener: 'duel',
+    weapons: ['airstrike', 'sniper', 'spread', 'tesla', 'drone', 'tank', 'laser'],
+    beats:
+      'cache gate phalanx necro casc pincer kegs myst cache wall saw gate nest mul swarm cache gaunt slide',
+    midBoss: 'Plague Alchemist',
+    boss: 'Miasma Tyrant',
+  },
+  {
+    id: 26,
+    name: 'Rotgut Sprawl',
+    subtitle: 'Twin Necromancers • Endless Raiders • Rot Baron',
+    lanes: 3,
+    length: 1400,
+    opener: 'pack',
+    weapons: ['laser', 'helicopter', 'minigun', 'airstrike', 'sniper', 'tesla'],
+    beats:
+      'gate necro cache swarm wall casc kegs myst cache phalanx rush gate gaunt mul weave cache necro turret',
+    boss: 'Rot Baron',
+  },
+  {
+    id: 27,
+    name: 'Spore Bastion',
+    subtitle: 'Elite Gauntlets • Mortar Lines • Venom Knight',
+    lanes: 3,
+    length: 1520,
+    opener: 'duel',
+    weapons: ['drone', 'tank', 'tesla', 'spread', 'laser', 'airstrike', 'sniper'],
+    beats:
+      'cache wall gate necro gaunt casc saw myst cache phalanx kegs pincer gate swarm mul nest cache slide mortar',
+    midBoss: 'Venom Knight',
+    boss: 'Spore Monarch',
+  },
+  {
+    id: 28,
+    name: 'Citadel Core',
+    subtitle: 'Citadel Finale • Shield Legions • Toxic Praetor',
+    lanes: 3,
+    length: 1640,
+    opener: 'vanguard',
+    weapons: ['tesla', 'airstrike', 'sniper', 'laser', 'minigun', 'drone', 'tank', 'helicopter', 'spread'],
+    beats:
+      'gate cache phalanx necro casc gaunt kegs myst cache wall saw swarm gate pincer mul nest cache necro weave slide',
+    midBoss: 'Toxic Praetor',
+    boss: 'Blight Overlord',
+    hard: 1.06,
+  },
+
+  // ---- WORLD 5: CRIMSON EMPIRE (all three lanes, siege gauntlets) ----
+  {
+    id: 29,
+    name: 'Crimson Keep',
+    subtitle: 'Royal Siege Causeway • Elite Gauntlets • Crimson Warden',
+    lanes: 3,
+    length: 1420,
+    opener: 'duel',
+    weapons: ['sniper', 'drone', 'tank', 'laser', 'airstrike', 'minigun', 'tesla'],
+    beats: 'gate gaunt cache pincer casc phalanx kegs myst cache saw nest gate swarm mul wall cache rush turret',
+    boss: 'Crimson Warden',
+    hard: 1.04,
+  },
+  {
+    id: 30,
+    name: 'Bloodbanner Road',
+    subtitle: 'Mortar Barrages • Necro Legions • Crimson Vanguard',
+    lanes: 3,
+    length: 1540,
+    opener: 'pack',
+    weapons: ['helicopter', 'tesla', 'spread', 'airstrike', 'laser', 'sniper', 'drone'],
+    beats:
+      'cache gate gaunt necro casc pincer mortar myst cache phalanx saw gate weave mul swarm cache nest kegs slide',
+    midBoss: 'Crimson Vanguard',
+    boss: 'Bloodbanner General',
+    hard: 1.04,
+  },
+  {
+    id: 31,
+    name: 'Iron Legion Parade',
+    subtitle: 'Shield Legions • Sawblade Columns • Iron Legate',
+    lanes: 3,
+    length: 1480,
+    opener: 'vanguard',
+    weapons: ['laser', 'tank', 'minigun', 'tesla', 'sniper', 'airstrike', 'drone'],
+    beats:
+      'gate cache phalanx gaunt casc saw rush myst cache necro kegs pincer gate wall mul nest cache swarm mortar',
+    boss: 'Iron Legate',
+    hard: 1.06,
+  },
+  {
+    id: 32,
+    name: "Warlord's Bastion",
+    subtitle: 'Double Gauntlets • Charger Pincers • Legion Commander',
+    lanes: 3,
+    length: 1620,
+    opener: 'duel',
+    weapons: ['airstrike', 'sniper', 'tesla', 'drone', 'laser', 'helicopter', 'tank', 'spread'],
+    beats:
+      'cache gaunt gate pincer phalanx casc necro myst cache saw weave gaunt gate kegs mul swarm cache nest slide turret',
+    midBoss: 'Legion Commander',
+    boss: 'Bastion Warlord',
+    hard: 1.06,
+  },
+  {
+    id: 33,
+    name: 'Siegebreaker Bridge',
+    subtitle: 'Siege Rollers • Phalanx Walls • Siegebreaker',
+    lanes: 3,
+    length: 1560,
+    opener: 'pack',
+    weapons: ['tesla', 'laser', 'airstrike', 'minigun', 'sniper', 'tank', 'drone'],
+    beats:
+      'gate cache gaunt saw casc phalanx pincer myst cache necro mortar swarm gate wall mul kegs cache gaunt rush',
+    boss: 'Siegebreaker',
+    hard: 1.08,
+  },
+  {
+    id: 34,
+    name: 'Throne Approach',
+    subtitle: 'Imperial Guard • Every Elite • Imperial Executioner',
+    lanes: 3,
+    length: 1720,
+    opener: 'duel',
+    weapons: ['sniper', 'tesla', 'airstrike', 'laser', 'drone', 'tank', 'helicopter', 'minigun', 'spread'],
+    beats:
+      'cache gate gaunt phalanx pincer casc saw myst cache necro nest kegs gate gaunt mul swarm cache weave wall slide',
+    midBoss: 'Imperial Executioner',
+    boss: 'Throne Guardian',
+    hard: 1.08,
+  },
+  {
+    id: 35,
+    name: "Emperor's Causeway",
+    subtitle: 'Ultimate 3-Lane Siege • All 9 Weapons • Dread Emperor',
+    lanes: 3,
+    length: 1850,
+    opener: 'vanguard',
+    weapons: ['helicopter', 'minigun', 'tank', 'spread', 'laser', 'airstrike', 'sniper', 'drone', 'tesla'],
+    beats:
+      'gate cache gaunt phalanx casc pincer saw necro myst cache gaunt kegs mortar gate phalanx mul swarm cache nest wall weave slide turret',
+    midBoss: 'Crimson Praetorian',
+    boss: 'Dread Emperor',
+    hard: 1.1,
+  },
 ];
+
+// ---------------------------------------------------------------------------
+// BOOT CAMP: handcrafted interactive tutorial (stage id 0, launched from the Title screen)
+// ---------------------------------------------------------------------------
+
+export const TUTORIAL_STAGE_ID = 0;
+
+/**
+ * One mechanic at a time, in the order a new recruit meets them, with ~50m of quiet bridge between
+ * lessons. The engine adds the safety net (the squad never drops below 5 troops), holds the OVERDRIVE
+ * meter back until the final lesson and spotlights each lesson's object with a glowing ground ring.
+ */
+export const TUTORIAL_STAGE: StageDefinition = new StageBuilder({
+  id: TUTORIAL_STAGE_ID,
+  name: 'Boot Camp',
+  biome: 'canyon',
+  laneCount: 2,
+  subtitle: 'Training Bridge • 9 Guided Lessons',
+  length: 608,
+  scrollSpeed: 7.6,
+  clearBonusCoins: 40,
+  killCoins: 60,
+  slam: 0.1,
+})
+  // Each card appears while its object is still ~50-74m out. Anything shootable sits just beyond bullet
+  // range (70m) at that moment, so the coaching always lands BEFORE the squad starts hitting it.
+  // 1. Steering & blue +1 gates: one cascade in each lane so the recruit has to cross the bridge
+  .lesson(0, 48, 'DRAG LEFT / RIGHT', 'Collect blue +1 gates to grow your squad!', ['cascade'])
+  .cascade(14, 'right', 6)
+  .cascade(32, 'left', 6)
+  // 2. Shootable charge gate (red -5 in the lane the squad just finished in) next to a plain +2
+  .lesson(50, 118, 'HOLD LANE & SHOOT', 'Turn red gates blue and charge them up!', ['charge'])
+  .charge(120, 'left', -5, 4, 12)
+  .plus(120, 'right', 2)
+  // 3. Giant Red Knight: its slam ring is telegraphed several times on the walk in
+  .lesson(124, 186, 'DODGE THE RED RING', "Sidestep before the knight's mace slams!", ['knight'])
+  .knight(192, 'left', 640, 2.0)
+  // 4. Defense line: a small pack in the OTHER lane that slips past unless the squad steps across
+  .lesson(192, 252, 'DEFEND THE CYAN LINE', 'Stop enemies before they slip past!', ['line'])
+  .horde(258, 'right', 12, 10)
+  // 5. Solid lane blocker
+  .lesson(258, 304, 'SOLID BARRIER', "Steer around! Bullets can't break it.", ['obstacle'])
+  .block(308, 'right')
+  // 6. Nuke keg parked 9m in front of a horde
+  .lesson(310, 382, 'SHOOT THE NUKE KEG', 'Detonate it to wipe the whole horde!', ['keg'])
+  .keg(384, 'left', 380, 1500)
+  .horde(393, 'left', 26, 12)
+  // 7. Weapon barrel cache
+  .lesson(394, 452, 'SHOOT BARRELS TO 0 HP', "Unlock Super-Weapons (don't ram them!)", ['barrel'])
+  .cache(456, 'right', 420, 'helicopter', 9, true)
+  // 8. Curb Tesla turret (with a pack for it to zap once captured), then a full-deck `?` gate
+  .lesson(460, 534, 'CAPTURE TURRETS & ? GATES', 'Shoot red turrets blue & spin mystery gates!', [
+    'turret',
+    'mystery',
+  ])
+  .turret(502, 'left', 110)
+  .horde(514, 'right', 10, 10)
+  .mystery(532, 'center', 'titan')
+  // 9. OVERDRIVE: the meter auto-fills as the Training Warlord anchors in front of the squad
+  .lesson(548, Number.POSITIVE_INFINITY, 'OVERDRIVE READY', 'Tap bottom-right to call in the War Mech!', ['boss'])
+  .boss(2600, 'Training Warlord', 1.3)
+  .build();
+
+/** All 35 campaign stages in order: Stage 1 is handcrafted, 2-35 are composed from their recipes. */
+export const STAGES: StageDefinition[] = [stage1, ...RECIPES.map((recipe) => new StageComposer(recipe).compose())];
+
+/** The 5 worlds of the campaign map, 7 stages each. */
+export const WORLDS: WorldDefinition[] = WORLD_INFO.map((world) => ({
+  id: world.id,
+  name: world.name,
+  biome: world.biome,
+  stageIds: STAGES.filter((stage) => stage.worldId === world.id).map((stage) => stage.id),
+}));
 
 // ---------------------------------------------------------------------------
 // Endless Mode
@@ -1908,7 +2165,7 @@ export function createEndlessChunk(wave: number, startZ: number): EndlessChunk {
 
   // `?` roulette gate: a full-deck freebie on Wave 1, then on odd non-boss waves
   if (wave === 1) {
-    gates.push({ z: startZ + 72, lane: 'center', op: 'mystery', value: 0 });
+    gates.push({ z: startZ + 72, lane: 'center', op: 'mystery', value: 0, mystery: 'overdrive' });
   } else if (!hasBoss && !necroWave && wave >= 5 && wave % 2 === 1) {
     gates.push({ z: startZ + 79, lane: dangerLane, op: 'mystery', value: 0, width: gateWidth });
   }
