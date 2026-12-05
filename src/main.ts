@@ -309,6 +309,11 @@ function formatCost(n: number): string {
   return `${n.toLocaleString()} G`;
 }
 
+function unlockStatus(cost: number): string {
+  const shortfall = cost - save.gold;
+  return shortfall > 0 ? `Need ${formatCost(shortfall)} more` : 'Available';
+}
+
 function updateMuteIcons(): void {
   const icon = save.muted ? SVG.soundOff : SVG.soundOn;
   btnMute.innerHTML = icon;
@@ -433,7 +438,7 @@ function renderMarketTab(): void {
     const owned = save.unlockedCommanders.includes(cmd.id);
     const equipped = owned && save.selectedCommander === cmd.id;
     const lv = getCommanderLevel(save, cmd.id);
-    const status = equipped ? 'Active' : owned ? 'Owned' : 'Locked';
+    const status = equipped ? 'Active' : owned ? 'Owned' : unlockStatus(cmd.unlockCost);
     if (cmd.id !== viewedCommander) {
       const row = document.createElement('button');
       row.className = 'commander-row';
@@ -562,7 +567,7 @@ function renderMarketTab(): void {
       : '';
     const nextHtml = owned ? `<div class="wpn-next">${getWeaponUpgradeSummary(item, lv)}</div>` : '';
 
-    const badgeText = !owned ? 'LOCKED' : maxed ? 'MAX' : `LV.${lv}`;
+    const badgeText = !owned ? unlockStatus(item.unlockCost) : maxed ? 'MAX' : `LV.${lv}`;
     const ctaText = !owned ? `UNLOCK · ${formatCost(cost)}` : maxed ? 'MAXED' : `UPGRADE · ${formatCost(cost)}`;
 
     card.innerHTML = `
@@ -1196,11 +1201,11 @@ aegisInfo.addEventListener('keydown', (event) => {
 });
 aegisInfo.addEventListener('click', () => {
   engine.setPaused(true);
-  openWiki('aegis', btnResume);
+  openWiki(lastSnap, btnResume, lastSnap?.aegisCharges ? 'perk-aegis' : 'effect-aegis');
 });
 for (const id of ['btn-settings-wiki', 'btn-pause-wiki']) {
   const button = document.getElementById(id)!;
-  button.addEventListener('click', () => openWiki(undefined, button));
+  button.addEventListener('click', () => openWiki(lastSnap, button));
 }
 btnPause.addEventListener('click', () => engine.setPaused(true));
 btnResume.addEventListener('click', () => engine.setPaused(false));

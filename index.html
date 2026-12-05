@@ -279,7 +279,7 @@
             </div>
             <div class="modal-actions">
               <button id="btn-settings-music" class="btn-secondary">MUSIC: ON</button>
-              <button id="btn-settings-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">GAME WIKI</button>
+              <button id="btn-settings-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">RUN GUIDE</button>
               <button id="btn-settings-tutorial" class="btn-secondary">BOOT CAMP TUTORIAL</button>
               <button id="btn-settings-install" class="btn-secondary">ADD TO HOME SCREEN</button>
               <a href="./sfx/recordings.txt" target="_blank" rel="noopener" class="btn-secondary">SOUND CREDITS</a>
@@ -299,12 +299,15 @@
         </section>
 
         <dialog id="game-wiki" aria-labelledby="wiki-title">
-          <div class="modal-head-row">
-            <h2 id="wiki-title">GAME WIKI</h2>
-            <button id="wiki-close" class="icon-btn sm" aria-label="Close wiki" autofocus></button>
-          </div>
-          <div id="wiki-sections" role="group" aria-label="Wiki sections"></div>
-          <div id="wiki-entries" tabindex="0" role="region"></div>
+          <header class="guide-head">
+            <div><h2 id="wiki-title">Run guide</h2><p id="guide-context"></p></div>
+            <button id="wiki-close" class="icon-btn sm" aria-label="Close run guide" autofocus></button>
+          </header>
+          <nav id="guide-views" aria-label="Guide views">
+            <button id="guide-loadout" aria-controls="wiki-entries">My loadout</button>
+            <button id="guide-library" aria-controls="wiki-entries">All entries</button>
+          </nav>
+          <div id="wiki-entries" tabindex="0" role="region" aria-label="Guide entries"></div>
         </dialog>
 
         <!-- Pause Modal -->
@@ -313,7 +316,7 @@
             <h2>PAUSED</h2>
             <div class="modal-actions" style="margin-top: 16px">
               <button id="btn-resume" class="btn-primary">RESUME</button>
-              <button id="btn-pause-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">GAME WIKI</button>
+              <button id="btn-pause-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">RUN GUIDE</button>
               <button id="btn-restart-pause" class="btn-secondary">RESTART</button>
               <button id="btn-quit-pause" class="btn-ghost">HOME</button>
             </div>

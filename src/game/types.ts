@@ -241,6 +241,10 @@ export interface HudSnapshot {
   runCoins: number;
   kills: number;
   buffs: ActiveWeaponBuff[];
+  commanderId: CommanderId | null;
+  teslaOverchargeRemaining: number;
+  ionActive: boolean;
+  napalmActive: boolean;
   bannerText: string | null;
   bossHpRatio: number | null;
   bossHpValue: number | null;

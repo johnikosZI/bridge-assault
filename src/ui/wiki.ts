@@ -1,11 +1,11 @@
 import { WEAPON_CATALOG } from '../game/marketplace';
 import { COMMANDER_CATALOG, PERK_CATALOG, getCommanderLevel, getPaladinDomeDuration } from '../game/progression';
-import type { PerkId, SaveData, SuperWeaponKind } from '../game/types';
+import type { HudSnapshot, PerkId, SaveData, SuperWeaponKind } from '../game/types';
 import { SVG } from './icons';
 
 const sections = ['Perks', 'Weapons', 'Commanders', 'Field basics'] as const;
 type Section = typeof sections[number];
-type Entry = { id?: string; name: string; text: string };
+type Entry = { id: string; icon: string; name: string; text: string };
 
 const weaponText: Record<SuperWeaponKind, string> = {
   helicopter: 'A chopper follows your squad and fires twin guns and rockets until its timer ends.',
@@ -20,12 +20,12 @@ const weaponText: Record<SuperWeaponKind, string> = {
 };
 
 const basics: Entry[] = [
-  { name: 'Squad gates', text: 'Steer through a gate to apply the number on its sign. Addition and multiplication change your troop count. Fire rate and damage gates change how your squad shoots.' },
-  { name: 'Mystery gates & jackpots', text: 'Shoot a cycling mystery gate to change its prize. Move your fire away to hold the prize, then cross to collect it. A jackpot sign shows how much gold it pays.' },
-  { name: 'Weapon caches', text: 'Shoot the barrels until the cache breaks, then steer into the pickup. Crashing into intact barrels costs troops and destroys the reward.' },
-  { name: 'Defense line', text: 'Watch for enemies getting past you in every lane. A group that crosses the line behind your squad costs troops. Aegis can absorb the breach.' },
-  { name: 'Overdrive', text: 'When the meter is full, tap the ultimate button to use your commander’s ability.' },
-  { name: 'Perk drafts', text: 'Defeat a mid-boss to choose one of three perks. You can spend gold once per draft to replace all three choices. A reroll costs 50 G on stage 1 and rises by 25 G per stage or Endless wave. Picks last for this run. Picking the same perk again strengthens its effect or adds a shield charge.' },
+  { id: 'gates', icon: '✚', name: 'Squad gates', text: 'Steer through a gate to apply the number on its sign. Addition and multiplication change your troop count. Fire rate and damage gates change how your squad shoots.' },
+  { id: 'mystery', icon: '🎲', name: 'Mystery gates & jackpots', text: 'Shoot a cycling mystery gate to change its prize. Move your fire away to hold the prize, then cross to collect it. A jackpot sign shows how much gold it pays.' },
+  { id: 'caches', icon: '📦', name: 'Weapon caches', text: 'Shoot the barrels until the cache breaks, then steer into the pickup. Crashing into intact barrels costs troops and destroys the reward.' },
+  { id: 'defense', icon: '🚧', name: 'Defense line', text: 'Watch for enemies getting past you in every lane. A group that crosses the line behind your squad costs troops. Aegis can absorb the breach.' },
+  { id: 'overdrive', icon: '⚡', name: 'Overdrive', text: 'When the meter is full, tap the ultimate button to use your commander’s ability.' },
+  { id: 'drafts', icon: '🃏', name: 'Perk drafts', text: 'Defeat a mid-boss to choose one of three perks. You can spend gold once per draft to replace all three choices. A reroll costs 50 G on stage 1 and rises by 25 G per stage or Endless wave. Picks last for this run. Picking the same perk again strengthens its effect or adds a shield charge.' },
 ];
 
 function entriesFor(section: Section, save: SaveData): Entry[] {
@@ -40,66 +40,135 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
         explosive: 'Every eighth shot explodes and damages nearby targets. Extra picks bring the blasts closer together, down to every third shot.',
         siphon: 'Each pick increases the rate at which your Overdrive meter charges by 35% of its base rate.',
       };
-      return PERK_CATALOG.map(p => ({ id: p.id, name: p.name, text: text[p.id] }));
+      return PERK_CATALOG.map(p => ({ id: `perk-${p.id}`, icon: p.icon, name: p.name, text: text[p.id] }));
     }
     case 'Weapons':
-      return WEAPON_CATALOG.map(w => ({ name: w.name, text: weaponText[w.kind] }));
+      return WEAPON_CATALOG.map(w => ({ id: w.kind, icon: w.icon, name: w.name, text: weaponText[w.kind] }));
     case 'Commanders':
       return COMMANDER_CATALOG.map(c => {
         const level = getCommanderLevel(save, c.id);
-        return { name: `${c.name} · Lv.${level}`, text: `${c.passive(level)}. ${c.ultName} — ${c.describeUltimate(level)}` };
+        return { id: `commander-${c.id}`, icon: c.icon, name: c.name, text: `Lv. ${level} · ${c.passive(level)}. ${c.ultName} — ${c.describeUltimate(level)}` };
       });
     case 'Field basics':
-      return basics;
+      return [...basics,
+        { id: 'overcharge', icon: '🌩️', name: 'Tesla Overcharge', text: 'Cross a mystery gate showing Tesla Overcharge to fire faster violet chain lightning for 8 seconds.' },
+        { id: 'effect-aegis', icon: '🛡️', name: 'Aegis Dome', text: 'Paladin’s dome blocks every hit and defense-line breach while active. Your Shield charges stay banked until it expires.' },
+        { id: 'effect-chrono', icon: '⏱️', name: 'Bullet Time', text: 'Chrono slows enemy movement and speeds up squad fire.' },
+        { id: 'effect-mech', icon: '🤖', name: 'Titan Mech', text: 'The mech fights beside your squad with plasma cannons and rockets.' },
+        { id: 'effect-titan', icon: '🦾', name: 'Titan Squad', text: 'The mystery gate turns your troops into giants and doubles their damage while active.' },
+        { id: 'ion', icon: '🛰️', name: 'Ion Cannon', text: 'The ion beam sweeps out across the bridge and back, hitting every lane.' },
+        { id: 'napalm', icon: '🔥', name: 'Napalm Wall', text: 'A wall of fire sweeps every lane and leaves enemies burning.' },
+        { id: 'fever', icon: '🔥', name: 'Fever Mode', text: 'Your combo grants quadruple gold and 25% more damage while Fever is active.' },
+      ];
   }
+}
+
+function runItems(snap: HudSnapshot, save: SaveData): Map<string, string> {
+  const items = new Map<string, string>();
+  const stacks = new Map<PerkId, number>();
+  for (const id of snap.activePerks) stacks.set(id, (stacks.get(id) ?? 0) + 1);
+  for (const [id, count] of stacks) {
+    if (id !== 'aegis') items.set(`perk-${id}`, `${count} stack${count === 1 ? '' : 's'}`);
+  }
+  if (snap.aegisCharges) {
+    items.set('perk-aegis', `${snap.aegisCharges} charge${snap.aegisCharges === 1 ? '' : 's'}`);
+  }
+  const secondsLeft = (value: number) => `${Math.ceil(value)} s left`;
+  for (const buff of snap.buffs) {
+    const key = ['aegis', 'mech', 'chrono', 'titan'].includes(buff.kind) ? `effect-${buff.kind}` : buff.kind;
+    items.set(key, buff.remaining < 0 ? 'This run' : secondsLeft(buff.remaining));
+  }
+  if (snap.teslaOverchargeRemaining > 0) items.set('overcharge', secondsLeft(snap.teslaOverchargeRemaining));
+  if (snap.ionActive) items.set('ion', 'Active');
+  if (snap.napalmActive) items.set('napalm', 'Active');
+  if (snap.fever) items.set('fever', 'Active');
+  if (snap.commanderId) items.set(`commander-${snap.commanderId}`, `Lv. ${getCommanderLevel(save, snap.commanderId)}`);
+  return items;
 }
 
 export function createWiki(save: SaveData) {
   const dialog = document.querySelector<HTMLDialogElement>('#game-wiki')!;
   const close = document.getElementById('wiki-close')!;
-  const controls = document.getElementById('wiki-sections')!;
-  const entries = document.getElementById('wiki-entries')!;
+  const loadout = document.querySelector<HTMLButtonElement>('#guide-loadout')!;
+  const library = document.querySelector<HTMLButtonElement>('#guide-library')!;
+  const content = document.getElementById('wiki-entries')!;
+  const context = document.getElementById('guide-context')!;
   let returnFocus: HTMLElement;
+  let catalog: (Entry & { section: Section })[] = [];
+  let items = new Map<string, string>();
+  let selected: string | undefined;
+
   close.innerHTML = SVG.close;
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => returnFocus.focus());
 
-  function showSection(section: Section) {
-    for (const button of controls.children) {
-      button.setAttribute('aria-pressed', String(button.textContent === section));
-    }
-    entries.setAttribute('aria-label', section);
-    entries.replaceChildren();
-    for (const entry of entriesFor(section, save)) {
-      const article = document.createElement('article');
-      const title = document.createElement('h3');
-      const body = document.createElement('p');
-      if (entry.id) title.id = `wiki-${entry.id}`;
-      title.textContent = entry.name;
-      body.textContent = entry.text;
-      article.append(title, body);
-      entries.append(article);
-    }
-    entries.scrollTop = 0;
+  function rows(entries: Entry[]): string {
+    return entries.map(e => `<details class="guide-row"><summary><span aria-hidden="true">${e.icon}</span>${e.name}</summary><p>${e.text}</p></details>`).join('');
   }
 
-  for (const section of sections) {
-    const button = document.createElement('button');
-    button.textContent = section;
-    button.setAttribute('aria-controls', entries.id);
-    button.addEventListener('click', () => showSection(section));
-    controls.append(button);
+  function showLibrary() {
+    loadout.setAttribute('aria-pressed', 'false');
+    library.setAttribute('aria-pressed', 'true');
+    content.innerHTML = '<div class="guide-filters" role="group" aria-label="Topics"></div><div class="guide-list"></div>';
+    const filters = content.firstElementChild!;
+    const list = content.lastElementChild!;
+    function filter(section: string) {
+      for (const btn of filters.children) btn.setAttribute('aria-pressed', String(btn.textContent === section));
+      list.innerHTML = rows(catalog.filter(e => section === 'All' || e.section === section));
+      content.scrollTop = 0;
+    }
+    for (const section of ['All', ...sections]) {
+      const button = document.createElement('button');
+      button.textContent = section;
+      button.onclick = () => filter(section);
+      filters.append(button);
+    }
+    filter('All');
   }
 
-  return (perk: PerkId | undefined, opener: HTMLElement) => {
+  function showLoadout() {
+    loadout.setAttribute('aria-pressed', 'true');
+    library.setAttribute('aria-pressed', 'false');
+    const kit = [...items.keys()].map(id => catalog.find(e => e.id === id)!);
+    const links = ['defense', 'caches', 'mystery'].map(id => catalog.find(e => e.id === id)!);
+    content.innerHTML = kit.length
+      ? '<div class="guide-kit" role="group" aria-label="Active loadout"></div><article class="guide-detail" aria-live="polite"></article>'
+      : '<p class="guide-empty">Your squad is using standard rifles. Pick up a weapon or draft a perk to see it here.</p>';
+    if (kit.length) {
+      const grid = content.firstElementChild!;
+      const detail = content.lastElementChild!;
+      function select(entry: typeof catalog[number]) {
+        selected = entry.id;
+        for (const btn of grid.children) btn.setAttribute('aria-pressed', String(btn.id === `guide-${selected}`));
+        detail.innerHTML = `<small>${entry.section}</small><h3>${entry.name}</h3><p>${entry.text}</p>`;
+      }
+      for (const e of kit) {
+        const tile = document.createElement('button');
+        tile.id = `guide-${e.id}`;
+        tile.innerHTML = `<span aria-hidden="true">${e.icon}</span><strong>${e.name}</strong><small>${items.get(e.id)}</small>`;
+        tile.onclick = () => select(e);
+        grid.append(tile);
+      }
+      select(kit.find(e => e.id === selected) ?? kit[0]);
+    }
+    content.insertAdjacentHTML('beforeend', `<h3 class="guide-reference">Field reference</h3>${rows(links)}`);
+    content.scrollTop = 0;
+  }
+  loadout.onclick = showLoadout;
+  library.onclick = showLibrary;
+
+  return (snapshot: HudSnapshot | null, opener: HTMLElement, initialEntry?: string) => {
     returnFocus = opener;
-    showSection('Perks');
+    catalog = sections.flatMap(section => entriesFor(section, save).map(e => ({ ...e, section })));
+    const run = snapshot?.phase === 'paused' ? snapshot : null;
+    items = run ? runItems(run, save) : new Map();
+    selected = initialEntry;
+    context.textContent = run ? (run.isEndless ? `Endless · Wave ${run.endlessWave}` : run.stageName) : 'Field reference';
+    loadout.hidden = !run;
+    document.getElementById('guide-views')!.hidden = !run;
+    if (run) showLoadout();
+    else showLibrary();
     dialog.showModal();
-    if (perk) {
-      const heading = document.getElementById(`wiki-${perk}`)!;
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
-      heading.scrollIntoView({ block: 'start' });
-    }
+    if (initialEntry) document.getElementById(`guide-${initialEntry}`)?.focus();
   };
 }

@@ -335,37 +335,68 @@ body {
 }
 
 #game-wiki {
-  width: min(420px, calc(100vw - 28px));
-  height: min(600px, 82dvh);
-  padding: 20px;
-  border: 1px solid var(--border-strong);
-  border-radius: 20px;
-  background: #101520;
+  width: min(420px, calc(100vw - 24px));
+  height: min(650px, 85dvh);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #41524d;
+  border-radius: 17px;
+  background: #101a1e;
   color: var(--text);
 }
 #game-wiki[open] { display: flex; flex-direction: column; }
-#game-wiki::backdrop { background: rgba(6, 8, 14, 0.84); }
-#game-wiki h2 { margin: 0; letter-spacing: 0.05em; }
-#wiki-sections { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-#wiki-sections button {
+#game-wiki::backdrop { background: rgba(6, 8, 14, .84); }
+.guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 17px;
+  background: linear-gradient(100deg, #102a21 12%, #172d22de 75%), url('/icon-512.png') center 46% / cover;
+  border-bottom: 2px solid #87aa93;
+}
+.guide-head h2 { margin: 0; font-size: 26px; }
+.guide-head p { margin: 3px 0 0; font-size: 13px; color: #c5dccd; }
+#guide-views, .guide-filters { display: flex; flex-wrap: wrap; gap: 5px; }
+#guide-views { padding: 12px 14px 0; }
+#guide-views[hidden] { display: none; }
+#guide-views button, .guide-filters button, .guide-kit button {
+  flex: 1;
   min-height: 44px;
-  color: var(--muted);
-  background: #182132;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font: inherit;
-  font-weight: 700;
+  border: 1px solid #3a514c;
+  border-radius: 9px;
+  background: #1b2928;
+  color: #e0ece6;
   cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
 }
-#wiki-sections button[aria-pressed="true"] {
-  color: #c6eeff;
-  background: #113457;
-  border-color: #3882ac;
+#guide-views button[aria-pressed="true"], .guide-filters button[aria-pressed="true"] {
+  color: #15241b;
+  background: #c7dec5;
+  border-color: #c7dec5;
 }
-#wiki-entries { margin-top: 12px; overflow-y: auto; overscroll-behavior: contain; }
-#wiki-entries article { border-top: 1px solid var(--border); padding: 12px 2px; }
-#wiki-entries h3 { margin: 0 0 5px; font-size: 16px; }
-#wiki-entries p { margin: 0; color: #becce0; font-size: 14px; line-height: 1.5; }
+#wiki-entries { padding: 13px 14px 16px; overflow-y: auto; overscroll-behavior: contain; }
+.guide-kit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.guide-kit button { display: grid; align-content: start; gap: 3px; padding: 8px 3px; font-size: 12px; }
+.guide-kit button[aria-pressed="true"] { border-color: #a8cfac; background: #2a3d33; }
+.guide-kit span { font-size: 20px; }
+.guide-kit small { font-size: 11px; color: #bed1c1; }
+.guide-detail { border-left: 3px solid #a1cdac; border-radius: 0 9px 9px 0; background: #1c2a28; padding: 13px; margin: 12px 0; }
+.guide-detail small { color: #c3dec9; text-transform: uppercase; letter-spacing: .08em; font-size: 10px; font-weight: 800; }
+.guide-detail h3 { margin: 4px 0 6px; font-size: 20px; }
+.guide-detail p, .guide-row p, .guide-empty { margin: 0; color: #c7d6d0; font-size: 14px; line-height: 1.45; }
+.guide-reference { margin: 14px 0 4px; font-size: 14px; }
+.guide-row { border-bottom: 1px solid #30413e; }
+.guide-row summary { cursor: pointer; min-height: 44px; padding: 10px 2px; display: flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 700; list-style: none; }
+.guide-row summary::-webkit-details-marker { display: none; }
+.guide-row summary::after { content: '›'; margin-left: auto; color: #9fb5aa; font-size: 19px; }
+.guide-row[open] summary::after { transform: rotate(90deg); }
+.guide-row summary span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: #273a37; }
+.guide-row p { padding: 0 3px 12px; }
+.guide-filters { margin-bottom: 7px; }
+.guide-filters button { flex: 1 0 auto; padding: 5px 7px; font-size: 12px; }
 #overlay-settings .modal-card,
 #overlay-pause .modal-card { max-height: 100%; overflow-y: auto; }
 
