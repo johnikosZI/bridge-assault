@@ -31,6 +31,7 @@ interface CombatLoop {
 
 const BASE = import.meta.env.BASE_URL;
 const SAMPLE_LOAD_CONCURRENCY = 6;
+const MASTER_VOLUME = 0.80;
 
 // Routine sounds leave room for alarms and set pieces in a busy combat mix.
 const VOICE_SOFT_CAP = 10;
@@ -116,7 +117,7 @@ class SoundEngine {
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(muted ? 0 : 0.95, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(muted ? 0 : MASTER_VOLUME, this.ctx.currentTime);
     }
     if (this.iosAudioEl) {
       if (muted) {
@@ -347,7 +348,7 @@ class SoundEngine {
         this.compressor.release.value = 0.14;
 
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = this.muted ? 0 : 0.95;
+        this.masterGain.gain.value = this.muted ? 0 : MASTER_VOLUME;
 
         this.loopBus = this.ctx.createGain();
         this.loopBus.connect(this.compressor);
