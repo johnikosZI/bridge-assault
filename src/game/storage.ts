@@ -19,7 +19,7 @@ const DEFAULT_SAVE: SaveData = {
   bestEndlessDistance: 0,
   tutorialCompleted: false,
   slalomBest: undefined,
-  masteryWins: [], contracts: [], trophies: [], equippedTrophy: null, supplyOrder: null,
+  masteryWins: [], contracts: [], trophies: [], equippedTrophy: null, equippedUniform: null, supplyOrder: null,
   unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
   weaponLevels: {},
   unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
@@ -33,10 +33,10 @@ const DEFAULT_SAVE: SaveData = {
 export const TUTORIAL_GRADUATION_BONUS = 250;
 
 // A tab may finish a run while another spends gold or collects a trophy.
-type Wallet = Pick<SaveData, 'gold' | 'supplyOrder' | 'equippedTrophy'>;
+type Wallet = Pick<SaveData, 'gold' | 'supplyOrder' | 'equippedTrophy' | 'equippedUniform'>;
 const lastSaved = new WeakMap<SaveData, Wallet>();
 function remember(save: SaveData): SaveData {
-  lastSaved.set(save, { gold: save.gold, supplyOrder: save.supplyOrder, equippedTrophy: save.equippedTrophy });
+  lastSaved.set(save, { gold: save.gold, supplyOrder: save.supplyOrder, equippedTrophy: save.equippedTrophy, equippedUniform: save.equippedUniform });
   return save;
 }
 export function loadSave(): SaveData {
@@ -102,6 +102,7 @@ export function writeSave(save: SaveData): void {
       if (previous && typeof stored.gold === 'number') {
         save.gold = stored.gold + (save.gold - previous.gold);
         if (previous.supplyOrder === save.supplyOrder) save.supplyOrder = stored.supplyOrder ?? null;
+        if (previous.equippedUniform === save.equippedUniform) save.equippedUniform = stored.equippedUniform ?? null;
         if (previous.equippedTrophy === save.equippedTrophy) save.equippedTrophy = stored.equippedTrophy ?? null;
       }
       save.unlockedStage = Math.max(save.unlockedStage, stored.unlockedStage ?? 1);

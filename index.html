@@ -114,6 +114,7 @@
               <span id="title-gold">0</span>
             </div>
             <div class="home-top-actions">
+              <button id="btn-appearance" class="look-entry" aria-haspopup="dialog" aria-controls="appearance">Appearance</button>
               <button id="btn-title-mute" class="icon-btn" aria-label="Sound"></button>
               <button id="btn-settings" class="icon-btn" aria-label="Settings"></button>
             </div>
@@ -236,6 +237,11 @@
             <div id="world-tabs" class="world-tabs" role="tablist"></div>
 
             <div class="sheet-scroll">
+              <button id="uniform-reward" aria-haspopup="dialog" aria-controls="appearance">
+                <span class="uniform-thumb"><img id="world-uniform-image" alt="" /></span>
+                <span><small>Squad uniform</small><b id="world-uniform-name"></b><span id="world-uniform-stars"></span></span>
+                <span aria-hidden="true" class="uniform-arrow">›</span>
+              </button>
               <div id="world-stages-grid" class="world-stages-grid"></div>
 
               <section id="world-mastery"></section>
@@ -297,6 +303,17 @@
           </div>
         </section>
 
+        <dialog id="appearance" aria-labelledby="appearance-title">
+          <header><h2 id="appearance-title">Appearance</h2><form method="dialog"><button class="look-entry">Close</button></form></header>
+          <div class="look-portrait"><img alt="" /></div>
+          <div class="look-controls">
+            <label for="look-uniform">Squad uniform</label><select id="look-uniform" aria-describedby="look-uniform-status"></select>
+            <small id="look-uniform-status"></small>
+            <label for="look-trophy">Leader trophy</label><select id="look-trophy" aria-describedby="look-trophy-status"></select>
+            <small id="look-trophy-status"></small>
+            <button id="apply-look" class="btn-primary">Equip look</button>
+          </div>
+        </dialog>
         <dialog id="mastery-range" aria-labelledby="range-title">
           <form method="dialog"><button class="scb-btn">Close</button></form>
           <h2 id="range-title"></h2><p></p><small>Reward · <b data-prize></b></small>

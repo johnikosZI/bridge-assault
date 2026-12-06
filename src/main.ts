@@ -1,3 +1,6 @@
+import { createAppearance } from './ui/appearance';
+import { uniformPortrait } from './ui/uniformPortrait';
+import { UNIFORMS, worldStars } from './game/uniforms';
 import './styles.css';
 import { MASTERIES, CONTRACTS, SUPPLY_COST, canEnter, clearedStage, buyOrder, openContract, hasAmmo } from './game/mastery';
 import { playMasteryRange } from './ui/masteryRange';
@@ -728,6 +731,15 @@ function renderWorldsTab(): void {
   }
 
   const world = WORLDS.find((w) => w.id === selectedWorldId) ?? WORLDS[0];
+  const uniform = UNIFORMS[world.biome];
+  const stars = worldStars(save, world);
+  const maxStars = world.stageIds.length * 3;
+  const reward = document.getElementById('uniform-reward')!;
+  reward.style.setProperty('--biome', BIOME_THEMES[world.biome].accentCss);
+  document.querySelector<HTMLImageElement>('#world-uniform-image')!.src = uniformPortrait(world.biome, null);
+  document.getElementById('world-uniform-name')!.textContent = uniform.name;
+  document.getElementById('world-uniform-stars')!.textContent = stars + '/' + maxStars + ' stars · ' + (stars === maxStars ? 'Unlocked' : 'Preview');
+  reward.onclick = () => appearance.open(world.biome);
   const worldStages = STAGES.filter((s) => world.stageIds.includes(s.id));
 
   worldStagesGrid.innerHTML = '';
@@ -1145,6 +1157,11 @@ function handleHud(snap: HudSnapshot): void {
         vicNote.classList.remove('hidden');
         vicNote.textContent = challenge ? challenge.name + ' is open in Worlds' : rematch!.boss + ' contract is open in Frostbite Peaks';
       }
+      if (snap.uniformReward) {
+        const existing = challenge || rematch ? vicNote.textContent + ' · ' : '';
+        vicNote.classList.remove('hidden');
+        vicNote.textContent = existing + UNIFORMS[snap.uniformReward].name + ' unlocked! Equip it in Appearance.';
+      }
     }
   }
 
@@ -1158,7 +1175,15 @@ function handleHud(snap: HudSnapshot): void {
 }
 
 const engine = new BridgeGameEngine(canvasHost, save, handleHud, spawnPopup, playFx);
+const appearance = createAppearance(save, (uniform, trophy) => {
+  save.equippedUniform = uniform;
+  save.equippedTrophy = trophy;
+  writeSave(save);
+  engine.setSave(save);
+  renderHome();
+});
 watchSave(save, () => {
+  appearance.refresh();
   engine.setSave(save);
   if (lastSnap?.phase === 'title') renderHome();
 });

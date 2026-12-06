@@ -2305,3 +2305,33 @@ a.btn-secondary {
 #mastery-range canvas { display: block; width: auto; max-width: 100%; height: auto; max-height: 56dvh; margin: 8px auto; touch-action: none; }
 #mastery-range [role=status] { font-weight: 700; margin-bottom: 6px; }
 #mastery-range [hidden] { display: none; }
+
+.look-entry {
+  min-height: 38px; padding: 0 13px; border: 1px solid var(--border); border-radius: 12px;
+  background: #192737; color: var(--text); font: inherit; font-weight: 750; cursor: pointer;
+}
+#uniform-reward {
+  display: flex; align-items: center; width: 100%; gap: 12px; padding: 0 12px 0 0;
+  margin: 0 0 10px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+  text-align: left; font: inherit; background: #152332; color: var(--text); cursor: pointer;
+}
+.uniform-thumb { display: grid; place-items: center; width: 80px; height: 72px; background: radial-gradient(ellipse at bottom, #3b5265, #162333 75%); }
+.uniform-thumb img { width: 84px; height: 70px; object-fit: contain; }
+#uniform-reward b, #uniform-reward small, #world-uniform-stars { display: block; }
+#uniform-reward small { color: var(--muted); font-size: 11px; }
+#world-uniform-stars { color: var(--biome); font-size: 12px; }
+.uniform-arrow { margin-left: auto; color: var(--muted); font-size: 24px; }
+#appearance {
+  width: min(92vw, 430px); max-height: 90dvh; padding: 0; overflow-y: auto;
+  border: 1px solid #455a6b; border-radius: 18px; color: var(--text); background: #142131;
+}
+#appearance::backdrop { background: #070e19db; }
+#appearance header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; }
+#appearance h2 { margin: 0; font-size: 21px; }
+.look-portrait { display: grid; place-items: center; background: radial-gradient(ellipse at 50% 68%, #405a6a, #172a3b 58%, #101d2b); }
+.look-portrait img { width: 100%; height: clamp(140px, 32dvh, 280px); object-fit: contain; }
+.look-controls { display: grid; padding: 14px 18px 18px; gap: 4px; }
+.look-controls label { color: #d4e2ec; font-size: 12px; font-weight: 700; }
+.look-controls select { min-width: 0; width: 100%; padding: 8px 10px; border: 1px solid #4b5e70; border-radius: 8px; background: #1e3347; color: white; font: inherit; }
+.look-controls small { margin-bottom: 7px; color: #b4c9da; }
+.look-controls button:disabled { opacity: .6; }

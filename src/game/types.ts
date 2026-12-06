@@ -206,6 +206,7 @@ export interface SaveData {
   masteryWins?: AmmoKind[];
   contracts?: Trophy[];
   trophies?: Trophy[];
+  equippedUniform?: BiomeId | null;
   equippedTrophy?: Trophy | null;
   supplyOrder?: CacheReward | null;
   /** Set once Boot Camp has been cleared (older saves simply lack the field). */
@@ -283,6 +284,7 @@ export interface HudSnapshot {
   activePerks: PerkId[];
   /** Stars earned on Victory (1..3 for campaign stages, 0 otherwise). */
   earnedStars: number;
+  uniformReward: BiomeId | null;
   /** Breaches suffered during this run (for 2-star mastery check). */
   runBreaches: number;
   /** Active Aegis shield charges protecting against the next breach/slam. */

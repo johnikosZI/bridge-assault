@@ -1,3 +1,5 @@
+import { FIELD_ARMOR, UNIFORMS } from './uniforms';
+import type { BiomeId } from './types';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lit, type LitMaterial } from './perf';
@@ -201,62 +203,91 @@ class PartBuilder {
 // Player trooper: steel-blue tactical knight with a two-handed carbine
 // ---------------------------------------------------------------------------
 
-const T_SUIT = 0x1b2638; // dark undersuit
-const T_PLATE = 0x3f7fd0; // steel-blue armor
-const T_PLATE_LIGHT = 0x8dbcf2;
-const T_SILVER = 0xb9d2ee;
-const T_TRIM = 0xf2f7fd;
-const T_PACK = 0x2a3344;
-const T_GLOW = 0x4fe3ff;
-
 export interface TrooperGeometry {
   body: THREE.BufferGeometry;
   leg: THREE.BufferGeometry;
   rifle: THREE.BufferGeometry;
 }
 
-let trooperCache: TrooperGeometry | null = null;
+const trooperCache = new Map<string, TrooperGeometry>();
 
-export function getTrooperGeometry(): TrooperGeometry {
-  if (trooperCache) return trooperCache;
+export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = false): TrooperGeometry {
+  const key = (uniform ?? 'standard') + (portrait ? '-portrait' : '');
+  const cached = trooperCache.get(key);
+  if (cached) return cached;
+  const armor = uniform ? UNIFORMS[uniform].palette : FIELD_ARMOR;
 
-  const body = new PartBuilder()
+  const upper = new PartBuilder()
     // Belt, hip pouches & dark waist so the chestplate reads as a separate armor piece
-    .box(0.29, 0.085, 0.185, 0, 0.03, 0, T_PACK)
+    .box(0.29, 0.085, 0.185, 0, 0.03, 0, armor.pack)
     .box(0.07, 0.09, 0.12, 0.165, 0.02, 0.02, 0xa58a55)
     .box(0.07, 0.09, 0.12, -0.165, 0.02, 0.02, 0xa58a55)
-    .box(0.235, 0.11, 0.165, 0, 0.125, 0, T_SUIT)
+    .box(0.235, 0.11, 0.165, 0, 0.125, 0, armor.suit)
     // Chestplate + raised front plate
-    .box(0.33, 0.2, 0.225, 0, 0.275, 0, T_PLATE)
-    .box(0.21, 0.12, 0.03, 0, 0.29, -0.12, T_PLATE_LIGHT)
-    .box(0.19, 0.045, 0.19, 0, 0.395, 0, T_SUIT)
+    .box(0.33, 0.2, 0.225, 0, 0.275, 0, armor.plate)
+    .box(0.21, 0.12, 0.03, 0, 0.29, -0.12, armor.panel)
+    .box(0.19, 0.045, 0.19, 0, 0.395, 0, armor.suit)
     // Field pack, bedroll & cyan squad beacon (what the chase camera sees most)
-    .box(0.215, 0.2, 0.105, 0, 0.265, 0.16, T_PACK)
+    .box(0.215, 0.2, 0.105, 0, 0.265, 0.16, armor.pack)
     .box(0.235, 0.06, 0.085, 0, 0.39, 0.165, 0xa9bdd4)
-    .box(0.07, 0.07, 0.02, 0, 0.27, 0.218, T_GLOW)
+    .box(0.07, 0.07, 0.02, 0, 0.27, 0.218, armor.beacon)
     // Broad angled pauldrons with bright trim ridges
-    .box(0.11, 0.085, 0.205, 0.19, 0.385, 0, T_SILVER, 0, 0, -0.28)
-    .box(0.11, 0.085, 0.205, -0.19, 0.385, 0, T_SILVER, 0, 0, 0.28)
-    .box(0.045, 0.03, 0.215, 0.178, 0.436, 0, T_TRIM, 0, 0, -0.28)
-    .box(0.045, 0.03, 0.215, -0.178, 0.436, 0, T_TRIM, 0, 0, 0.28)
+    .box(0.11, 0.085, 0.205, 0.19, 0.385, 0, armor.shoulder, 0, 0, -0.28)
+    .box(0.11, 0.085, 0.205, -0.19, 0.385, 0, armor.shoulder, 0, 0, 0.28)
+    .box(0.045, 0.03, 0.215, 0.178, 0.436, 0, armor.trim, 0, 0, -0.28)
+    .box(0.045, 0.03, 0.215, -0.178, 0.436, 0, armor.trim, 0, 0, 0.28)
     // Faceted helmet: silver brim band, dark visor slit, fore-aft crest, rear neck guard
-    .cyl(0.105, 0.135, 0.19, 8, 0, 0.515, 0, 0x4a8ee0)
+    .cyl(0.105, 0.135, 0.19, uniform ? 16 : 8, 0, 0.515, 0, armor.helmet)
     .cyl(0.142, 0.142, 0.04, 8, 0, 0.435, 0, 0xd5e2f0)
-    .box(0.05, 0.05, 0.26, 0, 0.625, 0.005, T_TRIM)
-    .box(0.19, 0.045, 0.03, 0, 0.515, -0.112, 0x070b12)
-    .box(0.2, 0.07, 0.04, 0, 0.455, 0.125, T_PLATE)
+    .box(0.05, 0.05, 0.26, 0, 0.625, 0.005, armor.trim)
+    .box(0.19, 0.045, 0.03, 0, 0.515, -0.112, armor.visor)
+    .box(0.2, 0.07, 0.04, 0, 0.455, 0.125, armor.plate)
     // Right arm: tucked elbow, gauntlet on the pistol grip
-    .box(0.095, 0.2, 0.105, 0.195, 0.27, 0, T_SUIT, 0.15)
-    .box(0.085, 0.085, 0.2, 0.1275, 0.19, -0.075, T_PLATE_LIGHT, 0, 0.733)
+    .box(0.095, 0.2, 0.105, 0.195, 0.27, 0, armor.suit, 0.15)
+    .box(0.085, 0.085, 0.2, 0.1275, 0.19, -0.075, armor.panel, 0, 0.733)
     // Left arm: reaching across to the handguard
-    .box(0.095, 0.105, 0.19, -0.1925, 0.285, -0.065, T_SUIT, -0.6)
-    .box(0.085, 0.085, 0.245, -0.095, 0.225, -0.215, T_PLATE_LIGHT, 0, -0.841)
-    .build({ directional: true });
+    .box(0.095, 0.105, 0.19, -0.1925, 0.285, -0.065, armor.suit, -0.6)
+    .box(0.085, 0.085, 0.245, -0.095, 0.225, -0.215, armor.panel, 0, -0.841);
+  if (uniform) {
+    // Wrap the visor around the temples so the color reads from the chase camera.
+    for (const side of [-1, 1]) {
+      upper.box(0.021, 0.044, 0.115, side * 0.121, 0.51, -0.045, armor.visor);
+      upper.box(0.019, 0.023, 0.13, side * 0.173, 0.32, 0.028, armor.trim, 0.18 * side);
+    }
+    // Stepped breastplate, helmet ridge and inset shoulder bands are visible in the larger portrait.
+    upper.box(0.17, 0.05, 0.024, 0, 0.33, -0.14, armor.shoulder)
+      .box(0.077, 0.04, 0.03, 0, 0.26, -0.137, armor.trim)
+      .box(0.028, 0.016, 0.22, 0, 0.656, 0.005, armor.panel);
+    for (const side of [-1, 1]) {
+      upper.box(0.026, 0.012, 0.056, side * 0.20, 0.433, -0.025, armor.panel, 0, 0, -side * 0.28);
+    }
+    if (uniform === 'frost' || uniform === 'canyon') {
+      upper.box(0.09, 0.03, 0.012, -0.052, 0.30, -0.144, armor.suit, 0, 0, -0.42);
+      upper.box(0.055, 0.026, 0.012, 0.07, 0.279, -0.144, armor.plate, 0, 0, -0.42);
+      upper.box(0.075, 0.014, 0.10, -0.044, 0.612, 0.006, armor.panel, 0, 0.52);
+      upper.box(0.083, 0.05, 0.012, -0.05, 0.30, 0.216, armor.suit, 0, 0, -0.5);
+    } else if (uniform === 'magma') {
+      for (const side of [-1, 1]) {
+        upper.box(0.012, 0.09, 0.014, side * 0.068, 0.282, -0.144, armor.beacon, 0, 0, -side * 0.35);
+        upper.box(0.022, 0.15, 0.014, side * 0.072, 0.28, 0.218, armor.beacon, 0, 0, side * 0.27);
+      }
+    } else if (uniform === 'toxic') {
+      for (const side of [-1, 1]) {
+        upper.cyl(0.045, 0.045, 0.19, 8, side * 0.098, 0.28, 0.206, armor.panel);
+        upper.cyl(0.047, 0.047, 0.026, 8, side * 0.098, 0.32, 0.206, armor.beacon);
+      }
+    } else {
+      upper.box(0.024, 0.12, 0.024, 0, 0.293, -0.15, armor.trim, 0, 0, -0.48);
+      upper.box(0.095, 0.16, 0.022, 0, 0.12, 0.17, armor.panel);
+      upper.box(0.09, 0.025, 0.026, 0, 0.055, 0.17, armor.trim);
+    }
+  }
+  const body = upper.build({ directional: !portrait });
 
   const leg = new PartBuilder()
-    .box(0.125, 0.19, 0.14, 0, -0.105, 0, T_SUIT)
-    .box(0.14, 0.07, 0.165, 0, -0.215, -0.008, T_SILVER)
-    .box(0.135, 0.15, 0.15, 0, -0.31, 0, T_PLATE)
+    .box(0.125, 0.19, 0.14, 0, -0.105, 0, armor.suit)
+    .box(0.14, 0.07, 0.165, 0, -0.215, -0.008, armor.shoulder)
+    .box(0.135, 0.15, 0.15, 0, -0.31, 0, armor.plate)
     .box(0.145, 0.065, 0.215, 0, -0.39, -0.03, 0x121722)
     .build();
 
@@ -267,14 +298,15 @@ export function getTrooperGeometry(): TrooperGeometry {
     .box(0.05, 0.085, 0.15, rx + 0.02, ry, 0.03, 0x232a35) // stock
     .box(0.06, 0.095, 0.2, rx, ry + 0.003, -0.15, 0x39424f) // receiver
     .box(0.04, 0.1, 0.055, rx, ry - 0.078, -0.16, 0x1a1f28, 0.2) // magazine
-    .box(0.028, 0.035, 0.11, rx, ry + 0.066, -0.16, T_GLOW) // sight
+    .box(0.028, 0.035, 0.11, rx, ry + 0.066, -0.16, armor.beacon) // sight
     .box(0.052, 0.065, 0.15, rx, ry, -0.32, 0x566376) // handguard
     .box(0.028, 0.028, 0.11, rx, ry + 0.006, -0.445, 0xaab7c8) // barrel
     .box(0.044, 0.044, 0.045, rx, ry + 0.006, -0.49, 0x1a1f28) // muzzle brake
-    .build({ directional: true });
+    .build({ directional: !portrait });
 
-  trooperCache = { body, leg, rifle };
-  return trooperCache;
+  const geometry = { body, leg, rifle };
+  trooperCache.set(key, geometry);
+  return geometry;
 }
 
 // ---------------------------------------------------------------------------

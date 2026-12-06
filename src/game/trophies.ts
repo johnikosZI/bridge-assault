@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticMeshes } from './perf';
 import type { Trophy } from './types';
 
 export class SquadTrophy {
@@ -9,23 +10,69 @@ export class SquadTrophy {
   private lastX: number | undefined;
 
   constructor(readonly kind: Trophy) {
-    const ice = new THREE.MeshBasicMaterial({ color: 0xa4eeff });
     if (kind === 'horns') {
-      const helm = new THREE.Mesh(
-        new THREE.SphereGeometry(0.19, 8, 5),
-        new THREE.MeshStandardMaterial({ color: 0x305574 })
-      );
-      helm.scale.y = 0.65;
+      const steel = new THREE.MeshStandardMaterial({color: 0x385779, roughness: 0.34, metalness: 0.54});
+      const silver = new THREE.MeshStandardMaterial({color: 0xc5ddec, roughness: 0.3, metalness: 0.4});
+      const crystal = new THREE.MeshStandardMaterial({color: 0xb2f2ff, emissive: 0x267b9c, emissiveIntensity: 0.7, flatShading: true});
+      const helm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 14), steel);
+      helm.scale.y = 0.68;
       this.root.add(helm);
+      const brow = new THREE.Mesh(new THREE.CylinderGeometry(0.192, 0.18, 0.03, 24), silver);
+      brow.position.y = -0.025;
+      this.root.add(brow);
       for (const side of [-1, 1]) {
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.44, 6), ice);
-        horn.position.set(side * 0.2, 0.15, 0);
-        horn.rotation.z = -side * 0.55;
-        this.root.add(horn);
+        const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.095, 0.085, 12), silver);
+        socket.position.set(side * 0.155, 0.045, 0);
+        socket.rotation.z = -side * 0.82;
+        this.root.add(socket);
+        const points = [
+          new THREE.Vector3(side * 0.166, 0.057, 0),
+          new THREE.Vector3(side * 0.26, 0.154, 0.01),
+          new THREE.Vector3(side * 0.305, 0.275, 0.03),
+          new THREE.Vector3(side * 0.292, 0.40, 0.052),
+        ];
+        const radii = [0.077, 0.061, 0.035, 0];
+        const facets = 10;
+        const vertices: number[] = [];
+        const indices: number[] = [];
+        const path = new THREE.CatmullRomCurve3(points);
+        for (let ring = 0; ring <= 9; ring++) {
+          const t = ring / 9;
+          const center = path.getPoint(t);
+          const tangent = path.getTangent(t);
+          const radial = new THREE.Vector3(0, 0, 1).cross(tangent).normalize();
+          const normal = tangent.clone().cross(radial);
+          const segment = Math.min(2, Math.floor(t * 3));
+          const radius = THREE.MathUtils.lerp(radii[segment], radii[segment + 1], t * 3 - segment);
+          for (let facet = 0; facet < facets; facet++) {
+            const angle = 2 * Math.PI * facet / facets;
+            const vertex = center.clone().addScaledVector(radial, radius * Math.cos(angle))
+              .addScaledVector(normal, radius * Math.sin(angle));
+            vertices.push(vertex.x, vertex.y, vertex.z);
+            if (ring < 9) {
+              const a = ring * facets + facet, b = ring * facets + (facet + 1) % facets;
+              indices.push(a, b, a + facets, b, b + facets, a + facets);
+            }
+          }
+        }
+        const horn = new THREE.BufferGeometry();
+        horn.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+        horn.setIndex(indices);
+        horn.computeVertexNormals();
+        this.root.add(new THREE.Mesh(horn, crystal));
       }
+      mergeStaticMeshes(this.root);
     } else {
-      const shape = new THREE.PlaneGeometry(0.13, 0.55);
-      shape.rotateX(-Math.PI / 2);
+      // A split, tapered ice shard with a pale raised spine, repeated in the two tracks.
+      const shape = new THREE.BufferGeometry();
+      shape.setAttribute('position', new THREE.Float32BufferAttribute([
+        0,0,-0.30, -0.082,0,0.06, 0,0.025,0.14, 0.065,0,0.12, 0.018,0,0.28,
+      ], 3));
+      shape.setAttribute('color', new THREE.Float32BufferAttribute([
+        0.22,0.65,0.96, 0.16,0.48,0.78, 0.85,1,1, 0.38,0.88,1, 0.16,0.50,0.85,
+      ], 3));
+      shape.setIndex([0,1,2, 0,2,3, 1,4,2, 2,4,3]);
+      const ice = new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide});
       for (let i = 0; i < 24; i++) {
         const track = new THREE.Mesh(shape, ice);
         track.visible = false;

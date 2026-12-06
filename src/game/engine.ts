@@ -1,3 +1,4 @@
+import { ownsUniform } from './uniforms';
 import { SquadTrophy } from './trophies';
 import { AMMO_COLORS, AMMO_SECONDS, CONTRACTS, MASTERIES, canOrder, hasAmmo, isAmmo } from './mastery';
 import type { AmmoKind, CacheReward } from './types';
@@ -900,6 +901,7 @@ export class BridgeGameEngine {
   private closeCallCooldown = 0;
   private runBreaches = 0;
   private earnedStars = 0;
+  private uniformReward: HudSnapshot['uniformReward'] = null;
   private musicMode: MusicMode = 'off';
 
   private fireAccumulator = 0;
@@ -1080,11 +1082,16 @@ export class BridgeGameEngine {
   // Setup
   // -------------------------------------------------------------------------
 
+  private squadGeometry() {
+    const uniform = this.save.equippedUniform;
+    return getTrooperGeometry(uniform && ownsUniform(this.save, uniform) ? uniform : null);
+  }
+
   private initPlayerSquad(): void {
     // Staggered ranks, wider than deep, so 150 troopers still stand in front of the defense line
     this.soldierOffsets = buildFormationSlots(MAX_VISIBLE_SOLDIERS, 0.46 * FORMATION_SPREAD, 0.35 * FORMATION_SPREAD, 1.12);
 
-    const geo = getTrooperGeometry();
+    const geo = this.squadGeometry();
     const make = (g: THREE.BufferGeometry, m: THREE.Material, count: number) => {
       const mesh = new THREE.InstancedMesh(g, m, count);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1346,6 +1353,10 @@ export class BridgeGameEngine {
   /** Called by the UI after any purchase / reset so upgrades and Marketplace unlocks apply at once. */
   setSave(save: SaveData): void {
     this.save = save;
+    const geometry = this.squadGeometry();
+    this.soldierBodies.geometry = geometry.body;
+    this.soldierLegs.geometry = geometry.leg;
+    this.soldierRifles.geometry = geometry.rifle;
     this.syncTrophy();
     // A newly selected commander takes the field at once, in any phase
     if (this.applyCommander()) {
@@ -6313,7 +6324,9 @@ export class BridgeGameEngine {
       this.earnedStars =
         1 + (this.runBreaches === 0 ? 1 : 0) + (this.squadCount >= STAR_SQUAD_TARGET ? 1 : 0);
       if (!this.save.stageStars) this.save.stageStars = {};
+      const alreadyOwned = ownsUniform(this.save, this.stage.biome);
       this.save.stageStars[this.stage.id] = Math.max(this.save.stageStars[this.stage.id] ?? 0, this.earnedStars);
+      if (!alreadyOwned && ownsUniform(this.save, this.stage.biome)) this.uniformReward = this.stage.biome;
       const nextUnlock = Math.min(STAGES.length, this.stage.id + 1);
       if (nextUnlock > this.save.unlockedStage) {
         this.save.unlockedStage = nextUnlock;
@@ -6468,6 +6481,7 @@ export class BridgeGameEngine {
       perkRerollCost: this.perkDraft && !this.perkRerolled ? this.perkRerollCost() : null,
       activePerks: this.activePerks,
       earnedStars: this.earnedStars,
+      uniformReward: this.uniformReward,
       runBreaches: this.runBreaches,
       aegisCharges: this.aegisCharges,
     });
@@ -6514,6 +6528,7 @@ export class BridgeGameEngine {
     this.retractPylons();
     this.closeCallCooldown = 0;
     this.runBreaches = 0;
+    this.uniformReward = null;
     this.earnedStars = 0;
   }
 
