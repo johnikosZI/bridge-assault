@@ -48,6 +48,7 @@ export class FrostBossAttack {
     new THREE.MeshBasicMaterial({ color: 0xffdf50, depthWrite: false, toneMapped: false }));
   private readonly prop: THREE.Mesh;
   private readonly horns = new THREE.Group();
+  private readonly secondDisc?: FrostBossAttack;
   private elapsed = 0;
   private side = 1;
   private startX = 0;
@@ -60,7 +61,8 @@ export class FrostBossAttack {
     torso: THREE.Group,
     private readonly rail: number,
     private readonly laneX: number,
-    private readonly signal: (event: FrostEvent) => void
+    private readonly signal: (event: FrostEvent) => void,
+    private readonly rematch = false
   ) {
     const ice = lit({ color: 0x83eaff, emissive: 0x126c99, emissiveIntensity: 0.6, flatShading: true });
     this.marker.rotation.x = -Math.PI / 2;
@@ -84,6 +86,11 @@ export class FrostBossAttack {
       this.prop.add(blade);
     }
     this.root.add(this.prop, this.marker, this.outward, this.returnPath);
+    if (rematch && kind === 'disc') {
+      this.secondDisc = new FrostBossAttack(kind, torso, rail, laneX, signal);
+      this.secondDisc.side = -1;
+      this.root.add(this.secondDisc.root);
+    }
     this.hide();
   }
 
@@ -96,6 +103,11 @@ export class FrostBossAttack {
     const charge = this.kind === 'charge';
     this.markedX = this.side * (charge ? this.laneX : this.rail);
     this.root.visible = true;
+    this.prop.visible = this.marker.visible = true;
+    if (this.secondDisc) {
+      this.secondDisc.begin(boss);
+      this.secondDisc.root.visible = false;
+    }
     this.outward.visible = true;
     this.returnPath.visible = !charge;
     this.outward.material.color.setHex(0xffae3a);
@@ -118,7 +130,17 @@ export class FrostBossAttack {
     const previous = this.elapsed;
     this.elapsed += dt;
     this.marker.scale.setScalar(1 + 0.16 * Math.sin(this.elapsed * 12));
-    if (this.kind === 'disc') return this.disc(previous, playerX);
+    if (this.kind === 'disc') {
+      const result = this.disc(previous, playerX);
+      if (!this.secondDisc) return result;
+      if (result === 'finished') {
+        this.prop.visible = this.marker.visible = this.returnPath.visible = false;
+      }
+      const secondElapsed = this.elapsed - 1.6;
+      if (secondElapsed <= 0) return 'active';
+      this.secondDisc.root.visible = true;
+      return this.secondDisc.step(Math.min(dt, secondElapsed), boss, playerX);
+    }
 
     this.prop.position.y = 1.5 + 5.5 * Math.max(0, 1 - this.elapsed / 0.55);
     if (previous < CHARGE_TRACK) {
@@ -130,9 +152,9 @@ export class FrostBossAttack {
         this.signal('locked');
       }
     }
-    const rush = this.elapsed - CHARGE_TRACK - CHARGE_LOCK;
+    const rush = this.elapsed - CHARGE_TRACK - (this.rematch ? 0.45 : CHARGE_LOCK);
     if (rush <= 0) return 'active';
-    boss.z = Math.min(SPIKE_Z, this.startZ + rush * 18);
+    boss.z = Math.min(SPIKE_Z, this.startZ + rush * (this.rematch ? 24 : 18));
     if (boss.z >= -0.9 && Math.abs(boss.x - playerX) < 1.25) this.hitOnce();
     if (boss.z < SPIKE_Z) return 'active';
     return Math.abs(boss.x - this.markedX) <= 1.2 ? 'shattered' : 'finished';
@@ -155,7 +177,7 @@ export class FrostBossAttack {
     const z = returning ? THREE.MathUtils.lerp(BANK_Z, DISC_END_Z, progress)
       : THREE.MathUtils.lerp(this.startZ, BANK_Z, progress);
     this.prop.position.set(x, 0.55, z);
-    if (Math.hypot(x - playerX, z) <= DISC_RADIUS + 0.5) this.hitOnce();
+    if (distance <= first + second && Math.hypot(x - playerX, z) <= DISC_RADIUS + 0.5) this.hitOnce();
     return distance >= first + second ? 'finished' : 'active';
   }
 

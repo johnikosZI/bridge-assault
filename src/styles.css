@@ -2301,3 +2301,20 @@ a.btn-secondary {
   font-weight: 600;
   color: var(--muted);
 }
+
+.challenge-card {
+  display: grid; gap: 5px; width: 100%; margin: 8px 0; padding: 10px 12px;
+  border: 1px solid #455b72; border-radius: 12px; background: #162637; color: #f4f7ff;
+  text-align: left; font: inherit;
+}
+.challenge-card b, .challenge-card label { font-weight: 800; }
+.challenge-card small { color: #c7d8e8; }
+.challenge-card .scb-btn { justify-self: start; }
+.challenge-card select { max-width: 61%; border-radius: 6px; padding: 5px; color: #172435; }
+#mastery-range { width: min(92vw, 400px); max-height: 94dvh; padding: 16px; overflow: auto; border: 1px solid #688398; border-radius: 14px; color: white; background: #172a3b; }
+#mastery-range::backdrop { background: #081423de; }
+#mastery-range form { float: right; }
+#mastery-range h2, #mastery-range p { margin: 0 0 6px; }
+#mastery-range canvas { display: block; width: auto; max-width: 100%; height: auto; max-height: 56dvh; margin: 8px auto; touch-action: none; }
+#mastery-range [role=status] { font-weight: 700; margin-bottom: 6px; }
+#mastery-range [hidden] { display: none; }

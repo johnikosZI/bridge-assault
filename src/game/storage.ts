@@ -19,6 +19,7 @@ const DEFAULT_SAVE: SaveData = {
   bestEndlessDistance: 0,
   tutorialCompleted: false,
   slalomBest: undefined,
+  masteryWins: [], contracts: [], trophies: [], equippedTrophy: null, supplyOrder: null,
   unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
   weaponLevels: {},
   unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
@@ -31,7 +32,17 @@ const DEFAULT_SAVE: SaveData = {
 /** One-time gold reward for graduating from Boot Camp. */
 export const TUTORIAL_GRADUATION_BONUS = 250;
 
+// A tab may finish a run while another spends gold or collects a trophy.
+type Wallet = Pick<SaveData, 'gold' | 'supplyOrder' | 'equippedTrophy'>;
+const lastSaved = new WeakMap<SaveData, Wallet>();
+function remember(save: SaveData): SaveData {
+  lastSaved.set(save, { gold: save.gold, supplyOrder: save.supplyOrder, equippedTrophy: save.equippedTrophy });
+  return save;
+}
 export function loadSave(): SaveData {
+  return remember(readSave());
+}
+function readSave(): SaveData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
@@ -83,46 +94,74 @@ export function loadSave(): SaveData {
 
 export function writeSave(save: SaveData): void {
   try {
-    // A campaign tab opened before a completed slalom must preserve its one-time prize.
-    const existing = localStorage.getItem(STORAGE_KEY);
-    let best: number | undefined;
-    if (existing) {
-      try { best = (JSON.parse(existing) as Partial<SaveData>)?.slalomBest; } catch { /* Replace invalid saves. */ }
+    const raw = localStorage.getItem(STORAGE_KEY);
+    let stored: Partial<SaveData> | undefined;
+    try { if (raw) stored = JSON.parse(raw); } catch { /* Replace invalid saves. */ }
+    if (stored) {
+      const previous = lastSaved.get(save);
+      if (previous && typeof stored.gold === 'number') {
+        save.gold = stored.gold + (save.gold - previous.gold);
+        if (previous.supplyOrder === save.supplyOrder) save.supplyOrder = stored.supplyOrder ?? null;
+        if (previous.equippedTrophy === save.equippedTrophy) save.equippedTrophy = stored.equippedTrophy ?? null;
+      }
+      save.unlockedStage = Math.max(save.unlockedStage, stored.unlockedStage ?? 1);
+      for (const [stage, stars] of Object.entries(stored.stageStars ?? {})) {
+        save.stageStars[Number(stage)] = Math.max(stars, save.stageStars[Number(stage)] ?? 0);
+      }
+      if (typeof stored.slalomBest === 'number') save.slalomBest = Math.max(stored.slalomBest, save.slalomBest ?? 0);
+      save.masteryWins = [...new Set([...(stored.masteryWins ?? []), ...(save.masteryWins ?? [])])];
+      save.contracts = [...new Set([...(stored.contracts ?? []), ...(save.contracts ?? [])])];
+      save.trophies = [...new Set([...(stored.trophies ?? []), ...(save.trophies ?? [])])];
     }
-    if (typeof best === 'number') {
-      if (save.slalomBest === undefined) save.gold += SLALOM_REWARD;
-      save.slalomBest = Math.max(save.slalomBest ?? 0, best);
-    }
-
     localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+    remember(save);
   } catch {
     // Ignore storage quota / private mode errors
   }
 }
 
-export async function recordSlalomFinish(save: SaveData, cleared: number): Promise<number> {
-  const finish = () => {
-    let current = save;
-    try {
-      if (localStorage.getItem(STORAGE_KEY)) current = loadSave();
-    } catch { /* Keep the in-memory game playable when storage is unavailable. */ }
-    const best = Math.max(current.slalomBest ?? -1, save.slalomBest ?? -1);
-    const reward = best < 0 ? SLALOM_REWARD : 0;
-    current.slalomBest = Math.max(best, cleared);
-    current.gold += reward;
-    Object.assign(save, current);
-    writeSave(save);
-    return reward;
-  };
-  if (navigator.locks) {
-    try {
-      return await navigator.locks.request('bridge-assault-slalom-finish', finish);
-    } catch { /* Some private or embedded contexts deny origin locks. */ }
-  }
-  return finish();
+export function watchSave(save: SaveData, onChange: () => void): void {
+  window.addEventListener('storage', event => {
+    if (event.key !== STORAGE_KEY) return;
+    remember(Object.assign(save, loadSave()));
+    onChange();
+  });
 }
 
-export function resetSave(preserveMuted = false): SaveData {
+export async function updateWallet<T>(save: SaveData, change: (current: SaveData) => T): Promise<T> {
+  const commit = () => {
+    try {
+      if (localStorage.getItem(STORAGE_KEY)) remember(Object.assign(save, loadSave()));
+    } catch { /* Keep the in-memory game playable when storage is unavailable. */ }
+    const result = change(save);
+    writeSave(save);
+    return result;
+  };
+  if (navigator.locks) {
+    let entered = false;
+    try {
+      return await navigator.locks.request('bridge-assault-wallet', () => {
+        entered = true;
+        return commit();
+      });
+    } catch (error) {
+      if (entered) throw error;
+      // Some embedded browsers deny origin locks.
+    }
+  }
+  return commit();
+}
+
+export function recordSlalomFinish(save: SaveData, cleared: number): Promise<number> {
+  return updateWallet(save, current => {
+    const reward = current.slalomBest === undefined ? SLALOM_REWARD : 0;
+    current.slalomBest = Math.max(current.slalomBest ?? 0, cleared);
+    current.gold += reward;
+    return reward;
+  });
+}
+
+export function resetSave(preserveMuted = false, target?: SaveData): SaveData {
   const fresh: SaveData = {
     ...DEFAULT_SAVE,
     muted: preserveMuted,
@@ -140,7 +179,7 @@ export function resetSave(preserveMuted = false): SaveData {
   } catch {
     // Ignore storage errors
   }
-  return fresh;
+  return remember(target ? Object.assign(target, fresh) : fresh);
 }
 
 export function getUpgradeCost(level: number, baseCost: number): number {

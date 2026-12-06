@@ -18,7 +18,7 @@ import {
   type BiomeTheme,
   type HpBarSprite,
 } from './textures';
-import type { BiomeId, CommanderId, EnemyArchetype, GateOp, Lane, SuperWeaponKind } from './types';
+import type { BiomeId, CommanderId, EnemyArchetype, GateOp, Lane, CacheReward } from './types';
 
 // ---------------------------------------------------------------------------
 // Lane layout (2-lane and 3-lane bridges)
@@ -1382,7 +1382,7 @@ function getBarrelWallGeometry(): { drums: THREE.BufferGeometry; bands: THREE.Bu
   return barrelGeoCache;
 }
 
-export function buildBarrelBarricade(initialHp: number, reward: SuperWeaponKind): BarrelVisual {
+export function buildBarrelBarricade(initialHp: number, reward: CacheReward): BarrelVisual {
   const root = new THREE.Group();
   const barrelsGroup = new THREE.Group();
   root.add(barrelsGroup);

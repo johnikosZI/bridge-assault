@@ -156,7 +156,7 @@ export interface PerkDefinition {
 
 export const PERK_CATALOG: PerkDefinition[] = [
   { id: 'ricochet', name: 'Ricochet', desc: 'Shots bounce to nearby lanes', icon: '↪️' },
-  { id: 'cryo', name: 'Cryo Rounds', desc: 'Slows enemies by 25%', icon: '❄️' },
+  { id: 'cryo', name: 'Cryo Rounds', desc: 'Cryo Ammo slows 10% more and chills for 0.5s longer', icon: '❄️' },
   { id: 'reinforce', name: 'Reinforce', desc: '+1 troop every 12 kills', icon: '🪖' },
   { id: 'aegis', name: 'Aegis Shield', desc: 'Gain 1 charge. Automatically blocks the next hit or defense-line breach.', icon: '🛡️' },
   { id: 'explosive', name: 'Blast Crits', desc: 'Every 8th shot explodes', icon: '💥' },
@@ -193,9 +193,12 @@ export function getNextUnclaimedChest(save: SaveData): StarChestMilestone | null
 
 export function rollPerkChoices(
   ownedCounts: Partial<Record<PerkId, number>>,
-  previous: readonly PerkChoice[] = []
+  previous: readonly PerkChoice[] = [],
+  cryoUnlocked = false
 ): PerkChoice[] {
-  const pool = PERK_CATALOG.filter(perk => !previous.some(card => card.id === perk.id));
+  const eligible = PERK_CATALOG.filter(perk => perk.id !== 'cryo' || cryoUnlocked);
+  const pool = eligible.filter(perk => !previous.some(card => card.id === perk.id));
+  if (pool.length < 3) pool.push(...eligible.filter(perk => !pool.includes(perk)).slice(0, 3 - pool.length));
   // Fisher-Yates shuffle
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));

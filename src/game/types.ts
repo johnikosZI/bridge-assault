@@ -33,7 +33,10 @@ export type SuperWeaponKind =
   | 'tesla';
 
 /** Anything that can show up as a pill in the HUD buff row. */
-export type BuffKind = SuperWeaponKind | 'meteor' | 'overcharge' | 'mech' | 'titan' | 'aegis' | 'chrono';
+export type AmmoKind = 'bankshot' | 'ember' | 'cryoAmmo' | 'corrosive' | 'piercing';
+export type CacheReward = SuperWeaponKind | AmmoKind;
+export type Trophy = 'horns' | 'wake';
+export type BuffKind = CacheReward | 'meteor' | 'overcharge' | 'mech' | 'titan' | 'aegis' | 'chrono';
 
 export type EnemyArchetype =
   | 'knight'
@@ -200,6 +203,11 @@ export interface SaveData {
   bestEndlessDistance: number;
   /** A recorded score, including zero, means the first-finish prize was paid. */
   slalomBest?: number;
+  masteryWins?: AmmoKind[];
+  contracts?: Trophy[];
+  trophies?: Trophy[];
+  equippedTrophy?: Trophy | null;
+  supplyOrder?: CacheReward | null;
   /** Set once Boot Camp has been cleared (older saves simply lack the field). */
   tutorialCompleted?: boolean;
   /** Super-weapons unlocked in the Marketplace (defaults to helicopter + minigun). */

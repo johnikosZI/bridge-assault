@@ -1,8 +1,11 @@
 import './styles.css';
+import { MASTERIES, CONTRACTS, SUPPLY_COST, canEnter, clearedStage, buyOrder, openContract, hasAmmo } from './game/mastery';
+import { playMasteryRange } from './ui/masteryRange';
+import type { CacheReward, Trophy } from './game/types';
 import { sound } from './game/audio';
 import { BridgeGameEngine, type FxKind } from './game/engine';
 import { SLALOM_STAGE, SLALOM_GATE_COUNT } from './game/slalom';
-import { STAGES, TUTORIAL_STAGE_ID, WORLDS } from './game/levels';
+import { STAGES, STAGES_PER_WORLD, TUTORIAL_STAGE_ID, WORLDS } from './game/levels';
 import {
   getUnlockedWeapons,
   getWeaponLevel,
@@ -27,11 +30,13 @@ import {
   getUpgradeCost,
   loadSave,
   resetSave,
+  updateWallet,
+  watchSave,
   TUTORIAL_GRADUATION_BONUS,
   SLALOM_REWARD,
   writeSave,
 } from './game/storage';
-import { BIOME_THEMES } from './game/textures';
+import { BIOME_THEMES, WEAPON_LABELS } from './game/textures';
 import type { BuffKind, CommanderId, HudSnapshot, PerkChoice, UltimateKind } from './game/types';
 import { createWiki } from './ui/wiki';
 import { SVG } from './ui/icons';
@@ -275,6 +280,7 @@ const ULTIMATE_META: Record<UltimateKind, { icon: string; name: string }> = {
 };
 
 const BUFF_ICONS: Record<BuffKind, string> = {
+  bankshot: '↪', ember: '🔥', cryoAmmo: '❄️', corrosive: '🧪', piercing: '➶',
   helicopter: '🚁',
   tank: '🛡️',
   minigun: '🔥',
@@ -422,6 +428,7 @@ function setActiveMarketTab(sub: MarketSubTab): void {
 }
 
 function renderMarketTab(): void {
+  renderSupplyOrder();
   const stats = getStatUpgrades();
   const unlocked = getUnlockedWeapons(save);
   const canAffordCommander = hasAffordableCommanderItem(save);
@@ -608,12 +615,92 @@ function renderMarketTab(): void {
   }
 }
 
+function renderSupplyOrder(): void {
+  const select = document.querySelector<HTMLSelectElement>('#supply-choice')!;
+  const previous = select.value;
+  const choices: CacheReward[] = [...getUnlockedWeapons(save), ...MASTERIES.filter(m => hasAmmo(save, m.ammo)).map(m => m.ammo)];
+  select.replaceChildren(...choices.map(kind => new Option(WEAPON_LABELS[kind], kind)));
+  if (choices.includes(previous as CacheReward)) select.value = previous;
+  if (save.supplyOrder) select.value = save.supplyOrder;
+  select.disabled = !!save.supplyOrder;
+  document.querySelector<HTMLButtonElement>('#buy-supply')!.disabled = !!save.supplyOrder || save.gold < SUPPLY_COST;
+  document.getElementById('supply-status')!.textContent = save.supplyOrder
+    ? 'Ordered for your next campaign cache. Break it and collect the drop.'
+    : 'Choose an earned pickup for the first cache of your next campaign run.';
+}
+
+function equipTrophy(trophy: Trophy): void {
+  if (!save.trophies?.includes(trophy)) return;
+  save.equippedTrophy = trophy;
+  writeSave(save);
+  engine.setSave(save);
+  if (lastSnap) handleHud(lastSnap);
+}
+
+function renderChallenges(): void {
+  const mastery = MASTERIES.find(m => m.world === selectedWorldId)!;
+  const box = document.getElementById('world-mastery')!;
+  box.replaceChildren();
+  if (mastery.ammo !== 'cryoAmmo') {
+    const available = canEnter(save, mastery);
+    const card = document.createElement('button');
+    card.className = 'challenge-card';
+    card.disabled = !available;
+    card.innerHTML = available
+      ? '<b>' + mastery.name + '</b><small>' + mastery.rule + '</small><small>' + mastery.label + (hasAmmo(save, mastery.ammo) ? ' · Earned' : ' · Free challenge') + '</small>'
+      : '<b>Hidden stage</b><small>Clear stage ' + mastery.world * STAGES_PER_WORLD + ' to discover it.</small>';
+    card.onclick = () => playMasteryRange(mastery, () => {
+      if (!hasAmmo(save, mastery.ammo)) {
+        save.masteryWins = [...save.masteryWins ?? [], mastery.ammo];
+        writeSave(save);
+        renderHome();
+      }
+    });
+    box.append(card);
+  }
+  const contracts = document.getElementById('world-contracts')!;
+  contracts.replaceChildren();
+  if (selectedWorldId !== 3) return;
+  for (const c of CONTRACTS) {
+    const owned = !!save.contracts?.includes(c.trophy);
+    const earned = !!save.trophies?.includes(c.trophy);
+    const eligible = clearedStage(save, c.stage);
+    const row = document.createElement('div');
+    row.className = 'challenge-card';
+    row.innerHTML = '<b>' + c.boss + ' contract</b><small>' + c.twist + '</small><small>Trophy · ' + c.prize + (c.trophy === 'wake' ? ' ice tracks' : ' helm') + '</small>';
+    const start = document.createElement('button');
+    start.className = 'scb-btn';
+    start.disabled = !owned && (!eligible || save.gold < c.fee);
+    start.textContent = owned ? 'Free rematch' : eligible ? 'Sign · ' + c.fee + ' G · Free retries' : 'Clear stage ' + c.stage;
+    start.onclick = async () => {
+      start.disabled = true;
+      if (!await updateWallet(save, current => openContract(current, c.trophy))) {
+        renderHome();
+        return;
+      }
+      engine.startGame(c.id);
+    };
+    row.append(start);
+    if (earned) {
+      const equip = document.createElement('button');
+      equip.className = 'scb-btn';
+      equip.disabled = save.equippedTrophy === c.trophy;
+      equip.textContent = equip.disabled ? 'Equipped' : 'Equip ' + c.prize;
+      equip.onclick = () => { equipTrophy(c.trophy); renderChallenges(); };
+      row.append(equip);
+    }
+    contracts.append(row);
+  }
+}
+
 function renderWorldsTab(): void {
+  renderChallenges();
   const totalStars = getTotalStars(save);
   worldsProgressMeta.textContent = `★ ${totalStars} / ${STAGES.length * 3}`;
   worldsSlalomMeta.textContent = save.slalomBest === undefined
     ? `First finish +${SLALOM_REWARD} G`
     : `Free play · Best ${save.slalomBest}/${SLALOM_GATE_COUNT}`;
+  worldsSlalomMeta.textContent += hasAmmo(save, 'cryoAmmo') ? ' · Cryo earned' : ' · 16/16 unlocks Cryo';
   worldsEndlessBest.textContent = `Best ${save.bestEndlessDistance}m`;
   worldsTutorialMeta.textContent = save.tutorialCompleted ? 'Replay' : `+${TUTORIAL_GRADUATION_BONUS} G`;
 
@@ -951,7 +1038,7 @@ function handleHud(snap: HudSnapshot): void {
   } else {
     setText(
       hudStageLabel,
-      snap.isTutorial ? 'BOOT CAMP' : `${snap.stageId} · ${snap.stageName.toUpperCase()}`
+      snap.isTutorial ? 'BOOT CAMP' : CONTRACTS.some(c => c.id === snap.stageId) ? snap.stageName.toUpperCase() : `${snap.stageId} · ${snap.stageName.toUpperCase()}`
     );
     setText(hudSquadInline, `${snap.squadCount}`);
   }
@@ -991,7 +1078,7 @@ function handleHud(snap: HudSnapshot): void {
   }
   const cryoStacks = snap.activePerks.reduce((count, perk) => count + Number(perk === 'cryo'), 0);
   cryoStatus.classList.toggle('hidden', !isPlaying || cryoStacks === 0);
-  if (cryoStacks > 0) setText(cryoStatus, cryoStacks > 1 ? `❄ CRYO ×${cryoStacks}` : '❄ CRYO');
+  if (cryoStacks > 0) setText(cryoStatus, `❄ CRYO UPGRADE +${cryoStacks}`);
   const buffTexts = snap.buffs.filter((b) => b.kind !== 'aegis').map((b) => {
     const timeText = b.remaining > 0 ? ` ${Math.ceil(b.remaining)}s` : '';
     return `${BUFF_ICONS[b.kind]} ${b.label}${timeText}`;
@@ -1024,7 +1111,10 @@ function handleHud(snap: HudSnapshot): void {
     vicCoins.textContent = `+${snap.runCoins}`;
     vicTag.textContent = snap.isTutorial ? 'BOOT CAMP' : 'STAGE CLEAR';
     vicTitle.textContent = snap.isTutorial ? 'GRADUATED!' : 'VICTORY';
-    const showStars = !skiing && !snap.isTutorial && !snap.isEndless;
+    const contract = CONTRACTS.find(c => c.id === snap.stageId);
+    const equip = document.querySelector<HTMLButtonElement>('#equip-prize')!;
+    equip.classList.toggle('hidden', !contract);
+    const showStars = !contract && !skiing && !snap.isTutorial && !snap.isEndless;
     vicStars.classList.toggle('hidden', !showStars);
     if (showStars) {
       vicStars.innerHTML = [1, 2, 3]
@@ -1047,7 +1137,23 @@ function handleHud(snap: HudSnapshot): void {
       vicTag.textContent = 'DOWNHILL SLALOM';
       vicNote.classList.remove('hidden');
       vicNote.textContent = snap.runCoins ? 'First-finish bonus banked' : 'Practice run';
+      if (snap.slalomCleared === SLALOM_GATE_COUNT) vicNote.textContent += ' · Cryo Ammo unlocked';
       btnNextStage.textContent = 'SKI AGAIN';
+    } else if (contract) {
+      vicTag.textContent = 'CONTRACT COMPLETE';
+      vicTitle.textContent = contract.prize;
+      vicNote.classList.remove('hidden');
+      vicNote.textContent = contract.trophy === 'wake' ? 'Icy tracks earned' : 'Horned helm earned';
+      equip.disabled = save.equippedTrophy === contract.trophy;
+      equip.textContent = equip.disabled ? 'EQUIPPED' : 'EQUIP TROPHY';
+      btnNextStage.textContent = 'FREE REMATCH';
+    } else {
+      const challenge = MASTERIES.find(m => m.ammo !== 'cryoAmmo' && m.world * STAGES_PER_WORLD === snap.stageId);
+      const rematch = CONTRACTS.find(c => c.stage === snap.stageId);
+      if (challenge || rematch) {
+        vicNote.classList.remove('hidden');
+        vicNote.textContent = challenge ? challenge.name + ' is open in Worlds' : rematch!.boss + ' contract is open in Frostbite Peaks';
+      }
     }
   }
 
@@ -1061,6 +1167,10 @@ function handleHud(snap: HudSnapshot): void {
 }
 
 const engine = new BridgeGameEngine(canvasHost, save, handleHud, spawnPopup, playFx);
+watchSave(save, () => {
+  engine.setSave(save);
+  if (lastSnap?.phase === 'title') renderHome();
+});
 renderHome();
 
 function showDragHintBriefly(): void {
@@ -1195,8 +1305,7 @@ btnCancelReset.addEventListener('click', () => {
 
 btnConfirmReset.addEventListener('click', () => {
   sound.unlock();
-  const fresh = resetSave(save.muted);
-  Object.assign(save, fresh);
+  resetSave(save.muted, save);
   viewedCommander = save.selectedCommander ?? 'vanguard';
   sound.setMusicMuted(Boolean(save.musicMuted));
   overlayReset.classList.add('hidden');
@@ -1251,8 +1360,19 @@ btnQuitPause.addEventListener('click', () => {
   }
 });
 
+document.getElementById('buy-supply')!.onclick = async () => {
+  const choice = document.querySelector<HTMLSelectElement>('#supply-choice')!.value as CacheReward;
+  document.querySelector<HTMLButtonElement>('#buy-supply')!.disabled = true;
+  await updateWallet(save, current => buyOrder(current, choice));
+  renderHome();
+};
+document.getElementById('equip-prize')!.onclick = () => {
+  const contract = CONTRACTS.find(c => c.id === lastSnap?.stageId);
+  if (contract) equipTrophy(contract.trophy);
+};
+
 btnNextStage.addEventListener('click', () => {
-  if (lastSnap?.stageId === SLALOM_STAGE.id) {
+  if (lastSnap?.stageId === SLALOM_STAGE.id || CONTRACTS.some(c => c.id === lastSnap?.stageId)) {
     engine.restartStage();
     return;
   }

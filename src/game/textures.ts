@@ -1,6 +1,7 @@
+import { AMMO_COLORS, isAmmo } from './mastery';
 import * as THREE from 'three';
 import { QUALITY } from './perf';
-import type { BiomeId, GateOp, SuperWeaponKind } from './types';
+import type { BiomeId, GateOp, CacheReward } from './types';
 
 const FONT_STACK = '"Inter", "Segoe UI", system-ui, sans-serif';
 
@@ -1149,7 +1150,8 @@ export function createSquadCounterSprite(): {
   return { sprite, update };
 }
 
-export const WEAPON_LABELS: Record<SuperWeaponKind, string> = {
+export const WEAPON_LABELS: Record<CacheReward, string> = {
+  bankshot: 'BANKSHOT AMMO', ember: 'EMBER AMMO', cryoAmmo: 'CRYO AMMO', corrosive: 'CORROSIVE AMMO', piercing: 'PIERCING AMMO',
   helicopter: 'CHOPPER',
   minigun: 'MINIGUN',
   tank: 'TANK',
@@ -1161,7 +1163,7 @@ export const WEAPON_LABELS: Record<SuperWeaponKind, string> = {
   tesla: 'TESLA CANNON',
 };
 
-export function createRewardIconSprite(kind: SuperWeaponKind): THREE.Sprite {
+export function createRewardIconSprite(kind: CacheReward): THREE.Sprite {
   const [canvas, ctx] = makeCanvas(256, 160);
 
   // Golden glow halo for every holographic super-weapon pickup
@@ -1174,7 +1176,13 @@ export function createRewardIconSprite(kind: SuperWeaponKind): THREE.Sprite {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  if (kind === 'helicopter') {
+  if (isAmmo(kind)) {
+    ctx.fillStyle = '#' + AMMO_COLORS[kind].toString(16);
+    for (const x of [92, 128, 164]) {
+      ctx.beginPath(); ctx.moveTo(x, 24); ctx.lineTo(x+11, 48); ctx.lineTo(x+11, 102);
+      ctx.lineTo(x-11, 102); ctx.lineTo(x-11, 48); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  } else if (kind === 'helicopter') {
     // Rotor mast & spinning blades
     ctx.beginPath();
     ctx.moveTo(42, 42);

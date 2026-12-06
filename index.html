@@ -207,6 +207,11 @@
               </div>
 
               <div id="mpanel-weapons" class="market-panel hidden">
+                <section id="supply-orders" class="challenge-card">
+                  <label for="supply-choice">First-cache supply order</label>
+                  <small id="supply-status"></small>
+                  <div><select id="supply-choice"></select> <button class="scb-btn" id="buy-supply">Order · 100 G</button></div>
+                </section>
                 <div class="weapon-grid" id="weapon-grid"></div>
               </div>
             </div>
@@ -233,6 +238,8 @@
             <div class="sheet-scroll">
               <div id="world-stages-grid" class="world-stages-grid"></div>
 
+              <section id="world-mastery"></section>
+              <section id="world-contracts"></section>
               <div class="special-modes-row">
                 <button id="btn-worlds-slalom" class="mode-card slalom-mode">
                   <span class="mode-card-icon" aria-hidden="true">⛷️</span>
@@ -304,6 +311,12 @@
           </div>
         </section>
 
+        <dialog id="mastery-range" aria-labelledby="range-title">
+          <form method="dialog"><button class="scb-btn">Close</button></form>
+          <h2 id="range-title"></h2><p></p><small>Reward · <b data-prize></b></small>
+          <canvas width="360" height="400" tabindex="0" aria-label="Target range. Aim with arrows and fire with Space, or tap to shoot."></canvas>
+          <div role="status"></div><button class="scb-btn" data-retry hidden>Play again</button>
+        </dialog>
         <dialog id="game-wiki" aria-labelledby="wiki-title">
           <header class="guide-head">
             <div><h2 id="wiki-title">Run guide</h2><p id="guide-context"></p></div>
@@ -362,6 +375,7 @@
               </div>
             </div>
             <div class="modal-actions">
+              <button id="equip-prize" class="btn-secondary hidden">EQUIP TROPHY</button>
               <button id="btn-next-stage" class="btn-primary">NEXT</button>
               <button id="btn-victory-camp" class="btn-secondary">HOME</button>
             </div>

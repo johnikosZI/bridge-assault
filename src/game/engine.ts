@@ -1,3 +1,6 @@
+import { SquadTrophy } from './trophies';
+import { AMMO_COLORS, AMMO_SECONDS, CONTRACTS, MASTERIES, canOrder, hasAmmo, isAmmo } from './mastery';
+import type { AmmoKind, CacheReward } from './types';
 import * as THREE from 'three';
 import { SLALOM_SLOPE, SLALOM_STAGE, SlalomRun } from './slalom';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
@@ -105,6 +108,7 @@ import {
   getFireRate,
   getStartingSquad,
   recordSlalomFinish,
+  updateWallet,
   TUTORIAL_GRADUATION_BONUS,
   writeSave,
 } from './storage';
@@ -291,7 +295,7 @@ interface BarrelEntity {
   x: number;
   hp: number;
   maxHp: number;
-  reward: SuperWeaponKind;
+  reward: CacheReward;
   rewardDuration: number;
   coinReward: number;
   broken: boolean;
@@ -417,6 +421,8 @@ interface Projectile {
   pierced: object[];
   /** Ricochets never re-hit the enemy they just bounced off. */
   ignore: object | null;
+  ammo?: AmmoKind | null;
+  banked?: boolean;
 }
 
 interface Particle {
@@ -697,6 +703,12 @@ export class BridgeGameEngine {
   // Active stage entities
   private stage: StageDefinition = STAGES[0];
   private isEndless = false;
+  private ammo: AmmoKind | null = null;
+  private ammoTime = 0;
+  private trophyVisual: SquadTrophy | null = null;
+  private orderedReward: CacheReward | null = null;
+  private startingOrder = false;
+  private contract: typeof CONTRACTS[number] | undefined;
   private slalom: SlalomRun | null = null;
 
   // Boot Camp (tutorial) state
@@ -865,7 +877,7 @@ export class BridgeGameEngine {
   private perkRerolled = false;
   private endlessBossKills = 0;
   private ricochetChance = 0;
-  private cryoStacks = 0;
+
   private chillSlow = 0;
   private chillSeconds = CHILL_SECONDS;
   private reinforceEvery = 0;
@@ -1334,6 +1346,7 @@ export class BridgeGameEngine {
   /** Called by the UI after any purchase / reset so upgrades and Marketplace unlocks apply at once. */
   setSave(save: SaveData): void {
     this.save = save;
+    this.syncTrophy();
     // A newly selected commander takes the field at once, in any phase
     if (this.applyCommander()) {
       this.ultNext = this.baseUltimate();
@@ -1356,10 +1369,12 @@ export class BridgeGameEngine {
   // Stage loading & streaming
   // -------------------------------------------------------------------------
 
-  loadStage(stageId: number, startPlaying: boolean): void {
+  loadStage(stageId: number, startPlaying: boolean, orderedReward: CacheReward | null = null): void {
     this.clearStage();
     this.isEndless = stageId === 99;
     this.isTutorial = stageId === TUTORIAL_STAGE_ID;
+    this.contract = CONTRACTS.find(c => c.id === stageId && this.save.contracts?.includes(c.trophy));
+    this.orderedReward = orderedReward;
     this.slalom = stageId === SLALOM_STAGE.id ? new SlalomRun() : null;
     this.stage = this.isEndless
       ? createEndlessBaseStage()
@@ -1367,6 +1382,14 @@ export class BridgeGameEngine {
         ? TUTORIAL_STAGE
         : this.slalom ? SLALOM_STAGE : STAGES.find((s) => s.id === stageId) || STAGES[0];
 
+    if (this.contract) {
+      const source = STAGES[this.contract.stage - 1];
+      const boss = source.knights.find(k => k.isBoss && !k.isMidBoss)!;
+      const baseDps = getStartingSquad(this.save) * getFireRate(this.save) * getBulletDamage(this.save);
+      this.stage = { ...source, id: this.contract.id, name: this.contract.boss, length: 100, clearBonusCoins: 0,
+        gates: [], hordes: [], barrels: [], hazards: [], obstacles: [], kegs: [], turrets: [],
+        knights: [{...boss, z: 55, hp: Math.max(1200, Math.round(baseDps * 32)), coinReward: 0}] };
+    }
     const biome = this.isEndless ? getEndlessBiome(1) : this.stage.biome;
     const laneCount = this.isEndless ? getEndlessLaneCount(1) : this.stage.laneCount;
     this.applyEnvironment(biome, laneCount);
@@ -1481,6 +1504,7 @@ export class BridgeGameEngine {
     }
     this.spawnInstant = false;
 
+    this.syncTrophy();
     this.phase = startPlaying ? 'playing' : 'title';
     this.cullDistantEntities();
     this.updatePlayerSquadVisuals(0);
@@ -1685,7 +1709,7 @@ export class BridgeGameEngine {
 
   /** 0..9 difficulty tier of the loaded campaign stage (Stage 1 = 0, the last stage = 9). */
   private campaignTier(): number {
-    return THREE.MathUtils.clamp(((this.stage.id - 1) * 9) / Math.max(1, STAGES.length - 1), 0, 9);
+    return THREE.MathUtils.clamp((((this.contract?.stage ?? this.stage.id) - 1) * 9) / Math.max(1, STAGES.length - 1), 0, 9);
   }
 
   private spawnKnightEntity(spec: KnightSpec, currentDistance: number): void {
@@ -1716,7 +1740,7 @@ export class BridgeGameEngine {
           sound.playAction('iceBreak');
           this.shakeStrength = Math.max(this.shakeStrength, 0.18);
         }
-      }
+      }, !!this.contract
     );
     if (frostAttack) this.stageRoot.add(frostAttack.root);
     this.knights.push({
@@ -1768,13 +1792,17 @@ export class BridgeGameEngine {
   }
 
   private spawnBarrelEntity(spec: BarrelCacheSpec, currentDistance: number): void {
-    // Caches only ever drop super-weapons unlocked in the Marketplace. A stage that asks for a locked
-    // one falls back to an unlocked weapon instead (Boot Camp keeps its scripted Chopper).
-    const reward = this.isTutorial
-      ? spec.reward
-      : resolveUnlockedCacheReward(this.save, spec.reward, this.cachesSpawned);
+    // Boot Camp keeps its scripted pickup. Campaign orders take precedence over random drops.
+    let reward: CacheReward = this.isTutorial ? spec.reward : resolveUnlockedCacheReward(this.save, spec.reward, this.cachesSpawned);
+    if (this.orderedReward && this.cachesSpawned === 0) {
+      reward = this.orderedReward;
+      this.orderedReward = null;
+    } else if (!this.isTutorial && Math.random() < 0.25) {
+      const eligible = MASTERIES.filter(m => hasAmmo(this.save, m.ammo));
+      if (eligible.length) reward = eligible[Math.floor(Math.random() * eligible.length)].ammo;
+    }
     this.cachesSpawned += 1;
-    const defaultDuration = reward === spec.reward ? spec.rewardDuration : DEFAULT_DURATIONS[reward];
+    const defaultDuration = isAmmo(reward) ? AMMO_SECONDS : reward === spec.reward ? spec.rewardDuration : DEFAULT_DURATIONS[reward];
     const visual = buildBarrelBarricade(spec.hp, reward);
     const x = laneToX(spec.lane, this.spawnLaneCount);
     const z = -(spec.z - currentDistance);
@@ -2044,7 +2072,20 @@ export class BridgeGameEngine {
     });
   }
 
+  private syncTrophy(): void {
+    const equipped = this.save.equippedTrophy;
+    const kind = equipped && this.save.trophies?.includes(equipped) && !this.slalom && !this.isTutorial ? equipped : null;
+    if ((this.trophyVisual?.kind ?? null) === kind) return;
+    if (this.trophyVisual) {
+      this.stageRoot.remove(this.trophyVisual.root);
+      disposeObject3D(this.trophyVisual.root);
+    }
+    this.trophyVisual = kind ? new SquadTrophy(kind) : null;
+    if (this.trophyVisual) this.stageRoot.add(this.trophyVisual.root);
+  }
+
   private clearStage(): void {
+    this.trophyVisual = null;
     // Horde meshes go back to the pool instead of being freed with the rest of the stage
     for (const h of this.hordes) this.releaseHordeVisual(h);
     while (this.stageRoot.children.length > 0) {
@@ -2149,10 +2190,25 @@ export class BridgeGameEngine {
   // Flow control
   // -------------------------------------------------------------------------
 
-  startGame(stageId?: number): void {
+  async startGame(stageId?: number): Promise<void> {
     sound.unlock();
     const targetStage = stageId ?? this.save.selectedStage;
-    this.loadStage(targetStage, true);
+    if (this.startingOrder) return;
+    let reward: CacheReward | null = null;
+    if (this.save.supplyOrder && STAGES.find(s => s.id === targetStage)?.barrels.length) {
+      this.startingOrder = true;
+      try {
+        reward = await updateWallet(this.save, current => {
+          const order = current.supplyOrder;
+          if (!order || !canOrder(current, order)) return null;
+          current.supplyOrder = null;
+          return order;
+        });
+      } finally {
+        this.startingOrder = false;
+      }
+    }
+    this.loadStage(targetStage, true, reward);
     if (this.slalom) {
       this.showBanner('SKI BETWEEN THE FLAGS!');
       return;
@@ -2162,7 +2218,7 @@ export class BridgeGameEngine {
         ? 'ENDLESS BRIDGE — SURVIVE!'
         : this.isTutorial
           ? 'BOOT CAMP — TRAINING BRIDGE'
-          : `STAGE ${this.stage.id}: ${this.stage.name.toUpperCase()}`
+          : this.contract ? this.contract.boss.toUpperCase() : `STAGE ${this.stage.id}: ${this.stage.name.toUpperCase()}`
     );
   }
 
@@ -2493,6 +2549,7 @@ export class BridgeGameEngine {
       this.rifleTime = Math.max(0, this.rifleTime - dt);
       if (this.rifleTime === 0) this.riflePickup = null;
     }
+    if (this.ammo && (this.ammoTime -= dt) <= 0) this.ammo = null;
     this.updateSquadFiring(dt);
     this.updateSuperWeapons(dt, scrollDz);
     this.updateGates(dt, scrollDz);
@@ -3345,6 +3402,8 @@ export class BridgeGameEngine {
 
   /** Stop the previous pickup before another weapon or mystery power takes its place. */
   private clearPickup(): void {
+    this.ammo = null;
+    this.ammoTime = 0;
     this.riflePickup = null;
     this.rifleTime = 0;
     this.chopperFireTimer = 0;
@@ -3394,8 +3453,14 @@ export class BridgeGameEngine {
     this.shocks.ring(px, 0, 5.2, 0xffd84d, 0.45);
     this.spawnBurst(px, 1.6, 0, 0xffe44d, 22, 8);
     // Timed weapons run longer with every Marketplace upgrade level (+1.5s each)
-    const duration = this.weaponDuration(b.reward, b.rewardDuration);
     this.clearPickup();
+    if (isAmmo(b.reward)) {
+      this.ammo = b.reward;
+      this.ammoTime = AMMO_SECONDS;
+      this.showBanner(WEAPON_LABELS[b.reward] + ' LOADED');
+      return;
+    }
+    const duration = this.weaponDuration(b.reward, b.rewardDuration);
 
     switch (b.reward) {
       case 'helicopter':
@@ -3847,7 +3912,7 @@ export class BridgeGameEngine {
         if (attack) {
           k.bossState = 'special';
           attack.begin(k);
-          this.showBanner(attack.kind === 'charge' ? 'BAIT THE CHARGE INTO THE ICICLE!' : 'BANK SHOT — WATCH THE MARKED RAIL!');
+          this.showBanner(attack.kind === 'charge' ? 'BAIT THE CHARGE INTO THE ICICLE!' : (this.contract ? 'TWIN DISCS — WATCH BOTH RAILS!' : 'BANK SHOT — WATCH THE MARKED RAIL!'));
           return;
         }
         k.bossState = 'shielded';
@@ -4190,6 +4255,9 @@ export class BridgeGameEngine {
         p.vz = vz;
         p.damage = damage;
         p.kind = kind;
+        p.ammo = ['bullet', 'gold', 'crit', 'fireball'].includes(kind) ? this.ammo : null;
+        p.banked = false;
+        if (p.ammo === 'bankshot') p.vx = (x >= 0 ? 1 : -1) * 16;
         p.life = 1.45;
         p.aoeRadius = aoeRadius;
         p.pierced.length = 0;
@@ -4229,6 +4297,14 @@ export class BridgeGameEngine {
 
       const prevZ = p.z;
       p.x += p.vx * dt;
+      if (p.ammo === 'bankshot' && !p.banked) {
+        const rail = this.layout.bridgeWidth / 2 - 0.2;
+        if (Math.abs(p.x) >= rail) {
+          p.x = Math.sign(p.x) * (2 * rail - Math.abs(p.x));
+          p.vx *= -1;
+          p.banked = true;
+        }
+      }
       p.z += p.vz * dt;
       if (p.kind === 'rocket' && p.y > 1.1) {
         p.y = Math.max(1.0, p.y - dt * 5.2);
@@ -4277,7 +4353,8 @@ export class BridgeGameEngine {
         this.dummy.scale.set(1.0, 1.0, 1.25);
         this.tmpColor.setHex(this.chronoTime > 0 ? 0xc79bff : 0x63e8ff);
       }
-      if (this.cryoStacks > 0) {
+      if (p.ammo) this.tmpColor.setHex(AMMO_COLORS[p.ammo]);
+      if (p.ammo === 'cryoAmmo') {
         this.dummy.scale.x *= 1.65;
         this.dummy.scale.y *= 1.65;
         this.tmpColor.setHex(0xe9ffff);
@@ -4306,7 +4383,8 @@ export class BridgeGameEngine {
     // Ricochets can fly back toward the squad, so the swept test spans this frame's travel either way
     const zLo = Math.min(p.z, prevZ);
     const zHi = Math.max(p.z, prevZ);
-    const piercing = p.kind === 'rail' || p.kind === 'crit';
+    const maxPierced = p.ammo === 'piercing' ? 2 : RAIL_PIERCE_TARGETS;
+    const piercing = p.ammo === 'piercing' || p.kind === 'rail' || p.kind === 'crit';
     const explosive = p.aoeRadius > 0;
     // Fireball rounds go off several times a second: their splash skips the camera shake
     const loud = p.kind !== 'fireball';
@@ -4343,7 +4421,7 @@ export class BridgeGameEngine {
         if (p.pierced.includes(kg)) continue;
         p.pierced.push(kg);
         this.damageKeg(kg, p.damage, p.x);
-        if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
+        if (p.pierced.length >= maxPierced) return true;
         continue;
       }
       this.damageKeg(kg, p.damage, p.x);
@@ -4357,7 +4435,7 @@ export class BridgeGameEngine {
         if (p.pierced.includes(t)) continue;
         p.pierced.push(t);
         this.damageTurret(t, p.damage, p.x);
-        if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
+        if (p.pierced.length >= maxPierced) return true;
         continue;
       }
       this.damageTurret(t, p.damage, p.x);
@@ -4373,7 +4451,7 @@ export class BridgeGameEngine {
         if (p.pierced.includes(py)) continue;
         p.pierced.push(py);
         this.damagePylon(py, p.damage, p.x);
-        if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
+        if (p.pierced.length >= maxPierced) return true;
         continue;
       }
       this.damagePylon(py, p.damage, p.x);
@@ -4387,14 +4465,14 @@ export class BridgeGameEngine {
       const radius =
         (k.archetype === 'bombardier' || k.archetype === 'necromancer' ? 1.15 : 1.45) * k.scale;
       if (!sweptCross(zLo, zHi, k.z, radius) || Math.abs(p.x - k.x) > radius + 0.35) continue;
+      if (piercing && p.pierced.includes(k)) continue;
       this.applyHitEffects(k, p);
       if (piercing) {
-        if (p.pierced.includes(k)) continue;
         p.pierced.push(k);
         // Railgun rounds hit giants extra hard; the Chrono crit already carries its 2x
         this.damageKnight(k, p.damage * (p.kind === 'rail' ? RAIL_KNIGHT_BONUS : 1), p.x, k.z, 'pierce');
         this.spawnBurst(p.x, 1.5, k.z + 0.6, p.kind === 'rail' ? 0xc28bff : 0x7dffea, 5, 6);
-        if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
+        if (p.pierced.length >= maxPierced) return true;
         continue;
       }
       this.damageKnight(k, p.damage, p.x, p.z, source);
@@ -4411,7 +4489,7 @@ export class BridgeGameEngine {
         if (p.pierced.includes(b)) continue;
         p.pierced.push(b);
         this.damageBarrel(b, p.damage, p.x);
-        if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
+        if (p.pierced.length >= maxPierced) return true;
         continue;
       }
       this.damageBarrel(b, p.damage, p.x);
@@ -4423,12 +4501,12 @@ export class BridgeGameEngine {
     for (const h of this.hordes) {
       if (h.dead || h === p.ignore) continue;
       if (!sweptCross(zLo, zHi, h.z, 1.7) || Math.abs(p.x - h.x) > laneHalf) continue;
+      if (piercing && p.pierced.includes(h)) continue;
       this.applyHitEffects(h, p);
       if (piercing) {
-        if (p.pierced.includes(h)) continue;
         p.pierced.push(h);
         this.damageHorde(h, p.damage, p.x, h.z);
-        if (p.pierced.length >= RAIL_PIERCE_TARGETS) return true;
+        if (p.pierced.length >= maxPierced) return true;
         continue;
       }
       if (!explosive) sound.playAction('bodyImpact');
@@ -6036,6 +6114,12 @@ export class BridgeGameEngine {
       sound.playAction('stride');
     }
     this.animateCommander(dt, visible, size, spread, stride);
+    if (this.trophyVisual) {
+      const leader = this.soldierOffsets[0];
+      this.trophyVisual.update(dt, this.playerX + (this.commander ? 0 : leader.ox * spread),
+        this.commander ? this.commanderZ : leader.oz * spread, size * (this.commander ? COMMANDER_SCALE : 1),
+        visible > 0, strideTarget > 0);
+    }
     const d = this.dummy;
     d.scale.setScalar(size);
     const legX = SOLDIER_LEG_X * size;
@@ -6211,6 +6295,10 @@ export class BridgeGameEngine {
     this.phase = 'victory';
     this.dragging = false;
     let totalEarned = this.runCoins + this.stage.clearBonusCoins + Math.min(200, Math.round(this.squadCount * 1.2));
+    if (this.contract) {
+      this.save.trophies = [...new Set([...(this.save.trophies ?? []), this.contract.trophy])];
+      totalEarned = 0;
+    }
     if (this.isTutorial) {
       // Graduation: a one-time gold bonus. Replays still pay the small clear reward, never the bonus.
       this.graduationBonus = this.save.tutorialCompleted ? 0 : TUTORIAL_GRADUATION_BONUS;
@@ -6220,7 +6308,7 @@ export class BridgeGameEngine {
     this.runCoins = totalEarned;
     this.save.gold += totalEarned;
     // Boot Camp never touches campaign progress or the selected stage
-    if (!this.isEndless && !this.isTutorial) {
+    if (!this.isEndless && !this.isTutorial && !this.contract) {
       // 3-star mastery: clear it, hold the defense line all run, finish with a 25+ squad
       this.earnedStars =
         1 + (this.runBreaches === 0 ? 1 : 0) + (this.squadCount >= STAR_SQUAD_TARGET ? 1 : 0);
@@ -6254,6 +6342,7 @@ export class BridgeGameEngine {
       const progress = THREE.MathUtils.clamp(this.distance / this.campaignGoal, 0, 1);
       this.runCoins += Math.round(this.stage.clearBonusCoins * 0.35 * progress);
     }
+    if (this.contract) this.runCoins = 0;
     this.save.gold += this.runCoins;
     if (this.isEndless) {
       this.save.bestEndlessDistance = Math.max(this.save.bestEndlessDistance, Math.round(this.distance));
@@ -6265,6 +6354,7 @@ export class BridgeGameEngine {
 
   private getActiveBuffs(): ActiveWeaponBuff[] {
     const buffs: ActiveWeaponBuff[] = [];
+    if (this.ammo) buffs.push({kind: this.ammo, label: WEAPON_LABELS[this.ammo], remaining: this.ammoTime, maxDuration: AMMO_SECONDS});
     const timed = (kind: SuperWeaponKind, remaining: number, maxDuration: number) => {
       if (remaining > 0) buffs.push({ kind, label: WEAPON_LABELS[kind], remaining, maxDuration });
     };
@@ -6788,9 +6878,9 @@ export class BridgeGameEngine {
     const ricochet = n('ricochet');
     this.ricochetChance = ricochet > 0 ? Math.min(1, 0.55 + 0.25 * (ricochet - 1)) : 0;
     const cryo = n('cryo');
-    this.cryoStacks = cryo;
-    this.chillSlow = cryo > 0 ? Math.min(0.55, 0.25 + 0.1 * (cryo - 1)) : 0;
-    this.chillSeconds = CHILL_SECONDS + 0.5 * Math.max(0, cryo - 1);
+
+    this.chillSlow = Math.min(0.55, 0.25 + 0.1 * cryo);
+    this.chillSeconds = CHILL_SECONDS + 0.5 * cryo;
     const reinforce = n('reinforce');
     this.reinforceEvery = reinforce > 0 ? Math.max(5, 12 - 3 * (reinforce - 1)) : 0;
     const explosive = n('explosive');
@@ -6803,7 +6893,7 @@ export class BridgeGameEngine {
     if (this.isTutorial || this.perkDraft || this.phase !== 'playing') return false;
     if (this.squadCount <= 0 || this.victoryTimer >= 0) return false;
     this.perkRerolled = false;
-    this.perkDraft = rollPerkChoices(this.perkCounts);
+    this.perkDraft = rollPerkChoices(this.perkCounts, [], hasAmmo(this.save, 'cryoAmmo'));
     this.dragging = false;
     this.bannerText = null;
     this.bannerTimer = 0;
@@ -6823,7 +6913,7 @@ export class BridgeGameEngine {
     const cost = this.perkRerollCost();
     if (this.runCoins + this.save.gold < cost) return;
 
-    const choices = rollPerkChoices(this.perkCounts, this.perkDraft);
+    const choices = rollPerkChoices(this.perkCounts, this.perkDraft, hasAmmo(this.save, 'cryoAmmo'));
     const fromRun = Math.min(this.runCoins, cost);
     this.runCoins -= fromRun;
     if (fromRun < cost) {
@@ -6893,7 +6983,22 @@ export class BridgeGameEngine {
     e: { chillTimer: number; burnTimer: number; burnPool: number; dotColor: number },
     p: Projectile
   ): void {
-    if (this.cryoStacks > 0) e.chillTimer = this.chillSeconds;
+    if (p.ammo === 'cryoAmmo') e.chillTimer = this.chillSeconds;
+    if (p.ammo === 'ember') {
+      e.burnPool += p.damage * 0.5;
+      e.burnTimer = BURN_SECONDS;
+      e.dotColor = 0xff8734;
+    }
+    if (p.ammo === 'corrosive') {
+      const spread = (target: KnightEntity | HordeEntity) => {
+        if (target.dead || Math.hypot(target.x - p.x, target.z - p.z) > 4.5) return;
+        target.burnPool += p.damage * 0.4;
+        target.burnTimer = BURN_SECONDS;
+        target.dotColor = 0x9bf85d;
+      };
+      this.knights.forEach(spread);
+      this.hordes.forEach(spread);
+    }
     if (this.commanderId !== 'pyromancer') return;
     const k = p.kind;
     if (k !== 'bullet' && k !== 'gold' && k !== 'fireball' && k !== 'ricochet') return;
