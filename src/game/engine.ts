@@ -575,6 +575,7 @@ const NAPALM_SWEEP_TIME = 2.1;
 const NAPALM_CHARGE_RATE = 0.65;
 const NAPALM_NEAR_Z = 0;
 const NAPALM_FAR_Z = -65;
+const CHRONO_RECHARGE_RATE = 0.65;
 const CHRONO_ENEMY_SCALE = 0.32;
 const CHRONO_FIRE_SCALE = 1.65;
 const ULT_READY_BANNERS: Record<UltimateKind, string> = {
@@ -869,6 +870,7 @@ export class BridgeGameEngine {
   private napalmDamage = 0;
   private napalmHit = new Set<object>();
   private chronoTime = 0;
+  private usedBulletTime = false;
   private chronoPulse = 0;
   /** Unscaled simulation dt of the current frame (enemies run on a slowed clock during Bullet Time). */
   private simDt = 0;
@@ -1447,6 +1449,7 @@ export class BridgeGameEngine {
     // Boot Camp starts empty and hands over a full meter in its final lesson)
     this.overdrive = this.isTutorial ? 0 : 40;
     this.overdriveRate = 1;
+    this.usedBulletTime = false;
     this.overdriveAnnounced = false;
     this.applyCommander();
     this.ultNext = this.baseUltimate();
@@ -4910,7 +4913,9 @@ export class BridgeGameEngine {
   private addOverdrive(amount: number, raw = false, announceReady = true): void {
     if (this.overdrive >= 100 || this.ultimateBusy() || this.victoryTimer >= 0) return;
     // Overdrive + perk: every stack charges the meter 35% faster
-    const chargeRate = this.ultNext === 'napalm' ? NAPALM_CHARGE_RATE : 1;
+    let chargeRate = 1;
+    if (this.ultNext === 'napalm') chargeRate = NAPALM_CHARGE_RATE;
+    if (this.ultNext === 'chrono' && this.usedBulletTime) chargeRate = CHRONO_RECHARGE_RATE;
     const gain = raw ? amount : amount * chargeRate * this.overdriveRate * this.siphonRate * COMBO_CHARGE_BONUS[this.comboTier];
     // Boot Camp: the meter visibly charges but holds short of full until the OVERDRIVE lesson
     const cap = this.isTutorial && !this.tutorialUltGranted ? TUTORIAL_OVERDRIVE_CAP : 100;
@@ -6944,6 +6949,7 @@ export class BridgeGameEngine {
   }
 
   private startBulletTime(): void {
+    this.usedBulletTime = true;
     const px = this.playerX;
     this.chronoTime = getChronoDuration(this.commanderLevel());
     this.chronoPulse = 0.5;
