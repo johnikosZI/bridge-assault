@@ -14,7 +14,7 @@ export const RACES: Record<RaceBiome, Race> = {
   canyon: {
     name: 'Switchback Express',
     control: 'Switch track',
-    instruction: 'Switch between the two tracks to collect ore carts. Dodge rockslides and chain pickups for speed.',
+    instruction: 'Switch between the two tracks to collect gold ore. Dodge rockslides and chain pickups for speed.',
     par: 25,
     color: '#ffcb72',
     sky: '#514052',

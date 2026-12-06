@@ -2421,3 +2421,14 @@ a.btn-secondary {
 #reward-list #uniform-reward { margin: 0; border: 0; border-radius: 6px; background: transparent; gap: 8px; }
 #reward-list .uniform-thumb { width: 44px; height: 44px; border-radius: 6px; }
 #reward-list .uniform-thumb img { width: 44px; height: 44px; }
+
+#world-completion { flex: none; display: flex; align-items: center; gap: 9px; padding: 7px 11px; background: #142333; border: 1px solid #37495c; border-radius: 10px; }
+#world-completion-icon { font-size: 20px; }
+#world-completion-title, #world-completion-stages { display: block; }
+#world-completion-title { font-size: 14px; }
+#world-completion-stages { font-size: 11px; color: #ccd6df; }
+#world-completion-stars { margin-left: auto; white-space: nowrap; color: #ffda80; font-size: 14px; }
+#world-completion.perfect { background: linear-gradient(105deg,#3c3021,#23252b); border-color: #a78349; color: #ffe2a0; }
+.world-tab-check { color: #9deac4; font-size: 13px; }
+.world-tab-check.perfect { color: #ffda80; }
+#vic-world-complete { margin: 8px 0; color: #ffdc86; font-weight: 800; }

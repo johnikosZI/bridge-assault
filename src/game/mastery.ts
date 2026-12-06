@@ -64,10 +64,11 @@ export const AMMO_COLORS = Object.fromEntries(MASTERIES.map((m) => [m.ammo, m.co
 >;
 export const SUPPLY_COST = 100;
 export const AMMO_SECONDS = 12;
+// Fixed health budgets use the starting squad expected at the source stage, before gates or pickups.
 export const CONTRACTS = [
   {
     id: 101,
-    stage: 15,
+    stage: 15, hp: 8500,
     trophy: 'horns',
     boss: 'Frost Dreadnought',
     prize: 'Shattered Horns', type: 'Helm',
@@ -76,20 +77,20 @@ export const CONTRACTS = [
   },
   {
     id: 102,
-    stage: 21,
+    stage: 21, hp: 18500,
     trophy: 'wake',
     boss: 'Glacial Sovereign',
     prize: 'Sovereign’s Wake', type: 'Ice tracks',
     twist: 'Two staggered ice discs bank off opposite rails.',
     fee: 750,
   },
-  {id: 103, stage: 7, trophy: 'mesa', boss: 'Canyon Juggernaut', prize: 'Prospector’s Lamp', type: 'Helm',
+  {id: 103, stage: 7, hp: 2200, trophy: 'mesa', boss: 'Canyon Juggernaut', prize: 'Prospector’s Lamp', type: 'Helm',
     twist: 'Bait the rockfall, then cross the marked aftershock to attack during recovery.', fee: 750},
-  {id: 104, stage: 14, trophy: 'forge', boss: 'Inferno Titan', prize: 'Furnace Visor', type: 'Helm',
+  {id: 104, stage: 14, hp: 4600, trophy: 'forge', boss: 'Inferno Titan', prize: 'Furnace Visor', type: 'Helm',
     twist: 'Break the shield pylons while lava fissures chase your firing position.', fee: 750},
-  {id: 105, stage: 28, trophy: 'spore', boss: 'Blight Overlord', prize: 'Spore Filter', type: 'Helm',
+  {id: 105, stage: 28, hp: 36000, trophy: 'spore', boss: 'Blight Overlord', prize: 'Spore Filter', type: 'Helm',
     twist: 'Lure the boss across its own corrosive pools while escaping their trail.', fee: 750},
-  {id: 106, stage: 35, trophy: 'crown', boss: 'Dread Emperor', prize: 'Imperial Crest', type: 'Helm',
+  {id: 106, stage: 35, hp: 72000, trophy: 'crown', boss: 'Dread Emperor', prize: 'Imperial Crest', type: 'Helm',
     twist: 'Slip behind the sweeping artillery volley, then punish the Emperor during reload.', fee: 750},
 ] as const;
 export function isAmmo(kind: CacheReward): kind is AmmoKind {

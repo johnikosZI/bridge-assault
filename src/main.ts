@@ -658,6 +658,9 @@ function renderChallenges(): void {
     row.className = 'challenge-card';
     row.innerHTML = '<b>' + c.boss + ' contract</b><small>' + c.twist + '</small><small>Trophy · ' + c.prize + ' ' + c.type.toLowerCase() + '</small>';
     const trophyLine = row.lastElementChild!;
+    const difficulty = document.createElement('small');
+    difficulty.textContent = 'After stage ' + c.stage + ' · ' + c.hp.toLocaleString() + ' boss HP';
+    row.insertBefore(difficulty, trophyLine);
     trophyLine.textContent = earned ? '✓ Earned · ' + c.prize : (owned ? 'Contract signed · Win to earn ' : 'Win to earn ') + c.prize;
     trophyLine.classList.toggle('earned-line', earned);
     const start = document.createElement('button');
@@ -688,7 +691,7 @@ function renderChallenges(): void {
 function renderWorldsTab(): void {
   renderChallenges();
   const totalStars = getTotalStars(save);
-  worldsProgressMeta.textContent = `★ ${totalStars} / ${STAGES.length * 3}`;
+  worldsProgressMeta.textContent = `Campaign ★ ${totalStars} / ${STAGES.length * 3}`;
   worldsSlalomMeta.textContent = save.slalomBest === undefined
     ? `First finish +${SLALOM_REWARD} G`
     : `Free play · Best ${save.slalomBest}/${SLALOM_GATE_COUNT}`;
@@ -716,16 +719,48 @@ function renderWorldsTab(): void {
   worldTabs.innerHTML = '';
   for (const w of WORLDS) {
     const theme = BIOME_THEMES[w.biome];
+    const stars = worldStars(save, w);
+    const maxStars = w.stageIds.length * 3;
+    const perfect = stars === maxStars;
+    const clears = w.stageIds.filter(id => clearedStage(save, id)).length;
+    const cleared = clears === w.stageIds.length;
+    const selected = selectedWorldId === w.id;
+    const state = perfect ? 'World complete' : cleared ? 'All stages cleared' : 'World progress';
     const btn = document.createElement('button');
     btn.className = `world-tab${selectedWorldId === w.id ? ' active' : ''}`;
     btn.style.setProperty('--biome', theme.accentCss);
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', String(selected));
+    btn.setAttribute('aria-label', w.name + ', ' + state + ', ' + stars + ' of ' + maxStars + ' stars');
     btn.innerHTML = `<i class="world-tab-dot"></i><span>W${w.id} · ${w.name}</span>`;
+    if (cleared) {
+      const mark = document.createElement('span');
+      mark.className = 'world-tab-check' + (perfect ? ' perfect' : '');
+      mark.textContent = '✓';
+      mark.setAttribute('aria-hidden', 'true');
+      btn.append(mark);
+    }
+    if (selected) {
+      const banner = document.getElementById('world-completion')!;
+      banner.classList.toggle('perfect', perfect);
+      document.getElementById('world-completion-icon')!.textContent = perfect ? '🏆' : cleared ? '✓' : '⚑';
+      document.getElementById('world-completion-title')!.textContent = state;
+      document.getElementById('world-completion-stages')!.textContent = w.name + ' · ' + clears + '/' + w.stageIds.length + ' stages cleared';
+      document.getElementById('world-completion-stars')!.textContent = '★ ' + stars + '/' + maxStars;
+    }
     btn.addEventListener('click', () => {
       selectedWorldId = w.id;
       renderWorldsTab();
     });
     worldTabs.appendChild(btn);
   }
+
+  // Reveal only the selected tab; leave the vertical stage list where the player put it.
+  const active = worldTabs.querySelector<HTMLElement>('[aria-selected="true"]')!;
+  const rail = worldTabs.getBoundingClientRect();
+  const tab = active.getBoundingClientRect();
+  if (tab.right > rail.right) worldTabs.scrollLeft += tab.right - rail.right;
+  else if (tab.left < rail.left) worldTabs.scrollLeft -= rail.left - tab.left;
 
   const world = WORLDS.find((w) => w.id === selectedWorldId) ?? WORLDS[0];
   const raceButton = document.querySelector<HTMLButtonElement>('#btn-world-race')!;
@@ -770,7 +805,9 @@ function renderWorldsTab(): void {
     })),
   ];
   document.querySelector('#world-rewards summary strong')!.textContent = world.name + ' rewards';
-  document.getElementById('reward-count')!.textContent = rewards.filter(r => r.earned).length + '/' + rewards.length + ' earned';
+  const collected = rewards.filter(r => r.earned).length + '/' + rewards.length;
+  document.getElementById('reward-count')!.textContent = collected + ' earned';
+  if (stars === maxStars) document.getElementById('world-completion-stages')!.textContent = world.name + ' · Rewards ' + collected;
   const list = document.getElementById('reward-list')!;
   list.replaceChildren(...rewards.map(r => {
     const li = document.createElement('li');
@@ -1160,6 +1197,12 @@ function handleHud(snap: HudSnapshot): void {
     vicSquad.textContent = skiing ? `${snap.slalomCleared}/${SLALOM_GATE_COUNT}` : String(snap.squadCount);
     vicKills.textContent = skiing ? `${save.slalomBest}/${SLALOM_GATE_COUNT}` : String(snap.kills);
     vicCoins.textContent = `+${snap.runCoins}`;
+    const worldAward = document.getElementById('vic-world-complete')!;
+    worldAward.classList.toggle('hidden', !snap.uniformReward);
+    if (snap.uniformReward) {
+      const world = WORLDS.find(w => w.biome === snap.uniformReward)!;
+      worldAward.textContent = '🏆 ' + world.name + ' complete · ' + (world.stageIds.length * 3) + '/' + (world.stageIds.length * 3) + ' stars';
+    }
     vicTag.textContent = snap.isTutorial ? 'BOOT CAMP' : 'STAGE CLEAR';
     vicTitle.textContent = snap.isTutorial ? 'GRADUATED!' : 'VICTORY';
     const contract = CONTRACTS.find(c => c.id === snap.stageId);
@@ -1210,7 +1253,7 @@ function handleHud(snap: HudSnapshot): void {
       if (snap.uniformReward) {
         const existing = challenge || rematch ? vicNote.textContent + ' · ' : '';
         vicNote.classList.remove('hidden');
-        vicNote.textContent = existing + UNIFORMS[snap.uniformReward].name + ' unlocked! Equip it in Appearance.';
+        vicNote.textContent = existing + UNIFORMS[snap.uniformReward].name + ' unlocked! Equip it in Customize squad.';
       }
       if (snap.recruited) {
         const commander = commanderAtStage(snap.stageId)!;

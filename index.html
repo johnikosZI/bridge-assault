@@ -149,7 +149,7 @@
               </button>
 
               <button id="btn-appearance" class="look-entry" aria-haspopup="dialog" aria-controls="appearance">
-                <img id="squad-look-thumb" alt="" width="36" height="36" /><span>Appearance</span><span aria-hidden="true">›</span>
+                <img id="squad-look-thumb" alt="" width="36" height="36" /><span>Customize squad</span><span aria-hidden="true">›</span>
               </button>
               <!-- Compact Stage Stepper Card -->
               <div class="stage-picker-card">
@@ -224,7 +224,7 @@
           <div id="tab-worlds" class="tab-view tab-sheet hidden">
             <div class="sheet-header">
               <h2>WORLDS</h2>
-              <span id="worlds-progress-meta" class="sheet-meta">★ 0 / 105</span>
+              <span id="worlds-progress-meta" class="sheet-meta">Campaign ★ 0 / 105</span>
             </div>
 
             <!-- 3-Star Mastery Milestone Chest Bar -->
@@ -236,7 +236,12 @@
               <button id="btn-claim-chest" class="scb-btn" disabled>+600 G</button>
             </div>
 
-            <div id="world-tabs" class="world-tabs" role="tablist"></div>
+            <div id="world-tabs" class="world-tabs" role="tablist" aria-label="Campaign worlds"></div>
+            <div id="world-completion" aria-live="polite">
+              <span id="world-completion-icon" aria-hidden="true"></span>
+              <span><b id="world-completion-title"></b><small id="world-completion-stages"></small></span>
+              <strong id="world-completion-stars"></strong>
+            </div>
 
             <div class="sheet-scroll">
               <details id="world-rewards" open><summary><strong>World rewards</strong><span id="reward-count"></span></summary><ul id="reward-list"><li>
@@ -313,8 +318,8 @@
 
         <dialog id="appearance" aria-labelledby="appearance-title">
           <header>
-            <h2 id="appearance-title">Appearance</h2>
-            <form method="dialog"><button class="look-close" aria-label="Close appearance" autofocus>×</button></form>
+            <h2 id="appearance-title">Customize squad</h2>
+            <form method="dialog"><button class="look-close" aria-label="Close squad customization" autofocus>×</button></form>
           </header>
           <div class="look-content">
             <div class="look-portrait">
@@ -390,6 +395,7 @@
             <div id="vic-tag" class="result-tag victory-tag">STAGE CLEAR</div>
             <h2 id="vic-title">VICTORY</h2>
             <div id="vic-stars" class="vic-stars hidden"></div>
+            <div id="vic-world-complete" class="hidden"></div>
             <p id="vic-note" class="modal-sub grad-note hidden"></p>
             <div class="stats-row">
               <div class="stat-box">

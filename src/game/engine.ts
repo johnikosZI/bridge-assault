@@ -1398,10 +1398,11 @@ export class BridgeGameEngine {
     if (this.contract) {
       const source = STAGES[this.contract.stage - 1];
       const boss = source.knights.find(k => k.isBoss && !k.isMidBoss)!;
-      const baseDps = getStartingSquad(this.save) * getFireRate(this.save) * getBulletDamage(this.save);
+      // Short contracts have no squad-building approach. Early-world slams leave room for a recovery.
+      const slamPercent = [0.14, 0.17, 0.20][(source.worldId ?? 1) - 1] ?? boss.slamPercent;
       this.stage = { ...source, id: this.contract.id, name: this.contract.boss, length: 100, clearBonusCoins: 0,
         gates: [], hordes: [], barrels: [], hazards: [], obstacles: [], kegs: [], turrets: [],
-        knights: [{...boss, z: 55, hp: Math.max(1200, Math.round(baseDps * 32)), coinReward: 0}] };
+        knights: [{...boss, z: 55, hp: this.contract.hp, slamPercent, coinReward: 0}] };
     }
     const biome = this.isEndless ? getEndlessBiome(1) : this.stage.biome;
     const laneCount = this.isEndless ? getEndlessLaneCount(1) : this.stage.laneCount;
@@ -1740,13 +1741,16 @@ export class BridgeGameEngine {
     // Slam telegraphs tighten from 0.68s on Stage 1 down to 0.60s on Stage 10
     const tier = this.isEndless ? Math.min(9, (this.endlessNextWave - 1) * 0.75) : this.campaignTier();
     const knightWindup = 0.68 - tier * (0.08 / 9);
-    const slamWindupTotal = isBoss ? Math.min(0.68, knightWindup + 0.04) : knightWindup;
+    const world = this.stage.worldId ?? 1;
+    const earlyContract = isBoss && this.contract && world <= 3;
+    const slamWindupTotal = earlyContract ? 1.12 - 0.08 * world
+      : isBoss ? Math.min(0.68, knightWindup + 0.04) : knightWindup;
 
     const frostAttack = spec.frostMove && new FrostBossAttack(
       spec.frostMove, visual.torso, this.layout.bridgeWidth / 2 - 0.9, this.layout.rightX,
       event => {
         if (event === 'hit') {
-          const loss = this.loseTroops(spec.slamPercent ?? 0.24, 5);
+          const loss = this.loseTroops(spec.slamPercent ?? 0.24, this.contract ? 4 : 5);
           if (loss > 0) this.popText(`ICE HIT! -${loss}`, '#ff7061', this.playerX, 2.1, 0);
         } else if (event === 'locked') {
           sound.playAction('iceChip');
@@ -4048,7 +4052,8 @@ export class BridgeGameEngine {
 
     if (k.isBoss) {
       if (caught) {
-        const loss = this.loseTroops(k.slamPercent, 5);
+        const minLoss = this.contract ? Math.min(5, 2 + (this.stage.worldId ?? 1)) : 5;
+        const loss = this.loseTroops(k.slamPercent, minLoss);
         if (loss > 0) {
           this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 16, 8);
           this.popText(`SLAM! -${loss}`, '#ff4d4d', this.playerX, 2.2, 0);
@@ -7516,6 +7521,14 @@ export class BridgeGameEngine {
       if (hz.state === 'falling') {
         hz.state = 'done';
         if (hz.visual) hz.visual.root.visible = false;
+      }
+    }
+    if (this.contract?.trophy === 'forge') {
+      for (const zone of this.zones) {
+        if (zone.active && zone.kind === 'lava' && !zone.erupted) {
+          zone.active = false;
+          zone.visual.mesh.visible = false;
+        }
       }
     }
     sound.playShieldShatter();
