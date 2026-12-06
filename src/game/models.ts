@@ -2445,6 +2445,7 @@ function sculptCommanderLeg(c: CommanderPalette): THREE.BufferGeometry {
 
 const COMMANDER_PALETTES: Record<CommanderId, CommanderPalette> = {
   // (Golds are pushed warmer than they should read: ACES tone mapping washes bright yellows toward tan)
+  blight: { suit: 0x31352a, plate: 0x47614f, light: 0x86be5a, trim: 0xc9dc6f, dark: 0x182e24, lift: 0x264d29 },
   vanguard: { suit: 0x16223a, plate: 0x2f6fd0, light: 0x7ab4ff, trim: 0xffb21a, dark: 0x0e1626, lift: 0x163a6e },
   paladin: { suit: 0xd9a52a, plate: 0xffffff, light: 0xffffff, trim: 0xffbb1a, dark: 0x8a6a1c, lift: 0x5e5848 },
   pyromancer: { suit: 0x2a100d, plate: 0xc8201a, light: 0xee4a2c, trim: 0xff7a1a, dark: 0x180806, lift: 0x581408 },
@@ -2452,6 +2453,7 @@ const COMMANDER_PALETTES: Record<CommanderId, CommanderPalette> = {
 };
 
 const COMMANDER_ACCENTS: Record<CommanderId, number> = {
+  blight: 0xa3ee65,
   vanguard: 0x38b6ff,
   paladin: 0xffd447,
   pyromancer: 0xff6a2b,
@@ -2473,7 +2475,17 @@ export function buildCommanderModel(id: CommanderId): CommanderVisual {
   const spark = new THREE.Vector3();
   sculptCommanderFrame(b, c);
 
-  if (id === 'paladin') {
+  if (id === 'blight') {
+    b.ball(0.16, 0, 1.00, 0, c.plate).box(0.2, 0.13, 0.13, 0, 0.94, -0.14, c.dark);
+    for (const side of [-1, 1]) {
+      g.ball(0.05, side * 0.074, 1.02, -0.129, 0xbaff61);
+      b.cyl(0.073, 0.073, 0.37, 8, side * 0.135, 0.73, 0.205, c.trim);
+      g.ball(0.055, side * 0.135, 0.95, 0.205, 0xa3ee65);
+    }
+    b.cyl(0.044, 0.044, 0.63, 8, 0.24, 0.60, -0.23, c.dark, Math.PI / 2);
+    g.ball(0.059, 0.24, 0.60, -0.54, 0xd0ff81);
+    spark.set(0.24, 0.60, -0.54);
+  } else if (id === 'paladin') {
     const holy = 0xfff3b0;
     // Great helm with a gold cross ridge, and a halo the camera reads from above
     b.cyl(0.125, 0.14, 0.22, 8, 0, 0.98, 0, c.plate)
@@ -2605,6 +2617,33 @@ export function buildCommanderModel(id: CommanderId): CommanderVisual {
 }
 
 // ---------------------------------------------------------------------------
+export function buildCommanderBoss(id: CommanderId, hp: number, scale: number): KnightVisual {
+  const hero = buildCommanderModel(id);
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  body.add(hero.root);
+  hero.root.scale.setScalar(3.5 * scale);
+  hero.root.rotation.y = Math.PI;
+  const hpBar = createHpBarSprite(hp, hp);
+  hpBar.sprite.position.y = 5.4 * scale;
+  hpBar.sprite.scale.set(3.6 * scale, 0.7 * scale, 1);
+  root.add(hpBar.sprite);
+  const legJoint = (leg: THREE.Mesh) => {
+    const joint = new THREE.Group();
+    joint.position.copy(leg.position);
+    leg.position.set(0, 0, 0);
+    hero.root.add(joint);
+    joint.add(leg);
+    return joint;
+  };
+  return {root, body, torso: hero.torso, leftArm: new THREE.Group(), rightArm: new THREE.Group(),
+    leftLeg: legJoint(hero.leftLeg), rightLeg: legJoint(hero.rightLeg),
+    ...buildSlamTelegraph(root, scale), shieldAura: buildShieldAura(root, scale), hpBar,
+    flashMaterials: [hero.armorMat], bodyColor: hero.accent, baseEmissive: hero.armorMat.emissive.getHex(),
+    baseEmissiveIntensity: hero.armorMat.emissiveIntensity, towerShield: null, rushArrow: null, castOrb: null};
+}
+
 // Biome terrain zones: flat decals (lava fissure, acid pool), pooled by the engine
 // ---------------------------------------------------------------------------
 

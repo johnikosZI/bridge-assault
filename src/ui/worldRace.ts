@@ -1,6 +1,7 @@
 import { COURSE_METERS, RACES, RaceRun, type RaceBiome } from '../game/races';
-import { recordRaceFinish, SLALOM_REWARD } from '../game/storage';
+import { courseBest, recordRaceFinish, SLALOM_REWARD } from '../game/storage';
 import type { SaveData } from '../game/types';
+import { sound } from '../game/audio';
 import { drawRace } from './raceArt';
 
 export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => void) {
@@ -23,11 +24,11 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
   dialog.querySelector('p')!.textContent = race.instruction + ' Use the button or Space.';
   dialog.style.setProperty('--race-color', race.color);
   const par = 'Pace to beat ' + race.par.toFixed(1) + 's';
-  const best = save.raceBest?.[biome];
+  const best = courseBest(save, biome);
   result.textContent =
     par +
     ' · ' +
-    (best === undefined ? 'First finish +' + SLALOM_REWARD + ' G' : 'Best ' + best.toFixed(1) + 's');
+    (best === undefined ? (save.raceBest?.[biome] === undefined ? 'First finish +' + SLALOM_REWARD + ' G' : 'Set a course record') : 'Best ' + best.toFixed(1) + 's');
   progress.max = COURSE_METERS;
   action.textContent = race.control;
   function paint() {
@@ -36,6 +37,7 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
     drawRace(ctx, run);
     clock.textContent =
       run.elapsed.toFixed(1) + 's · ' + Math.floor(run.distance) + ' / ' + COURSE_METERS + ' m';
+    if (biome === 'canyon') clock.textContent += ' · ' + run.ore + ' ore';
     progress.value = run.distance;
   }
   async function finish() {
@@ -58,12 +60,17 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
   }
   function tick(now: number) {
     if (!playing) return;
+    const previousOre = run.ore, previousStall = run.stall;
     let remaining = Math.max(0, Math.min((now - last) / 1000, 0.25));
     last = now;
     while (remaining > 0 && run.distance < COURSE_METERS) {
       const step = Math.min(remaining, 1 / 60);
       run.step(step);
       remaining -= step;
+    }
+    if (biome === 'canyon') {
+      if (run.ore > previousOre) sound.playAction('coins');
+      else if (run.stall > previousStall) sound.playAction('rubbleFall');
     }
     paint();
     if (run.distance >= COURSE_METERS) {
@@ -73,6 +80,7 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
     raf = requestAnimationFrame(tick);
   }
   start.onclick = () => {
+    sound.unlock();
     run = new RaceRun(biome);
     playing = true;
     last = performance.now();

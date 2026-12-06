@@ -49,7 +49,7 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
     case 'Commanders':
       return COMMANDER_CATALOG.map(c => {
         const level = getCommanderLevel(save, c.id);
-        return { id: `commander-${c.id}`, icon: c.icon, name: c.name, text: `Lv. ${level} · ${c.passive(level)}. ${c.ultName} — ${c.describeUltimate(level)}` };
+        return { id: `commander-${c.id}`, icon: c.icon, name: c.name, text: `${save.unlockedCommanders.includes(c.id) ? 'Recruited · Lv. ' + level : 'Defeat stage ' + c.bossStage + ' to recruit'} · ${c.passive(level)}. ${c.ultName} — ${c.describeUltimate(level)}` };
       });
     case 'Field basics':
       return [...basics,

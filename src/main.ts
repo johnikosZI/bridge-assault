@@ -23,7 +23,7 @@ import {
 import {
   COMMANDER_CATALOG,
   getCommanderLevel,
-  getCommanderUpgradeCost,
+  getCommanderUpgradeCost, commanderAtStage,
   getNextUnclaimedChest,
   getTotalStars,
   hasAffordableCommanderItem,
@@ -37,7 +37,7 @@ import {
   resetSave,
   updateWallet,
   watchSave,
-  SLALOM_REWARD,
+  courseBest, SLALOM_REWARD,
   writeSave,
 } from './game/storage';
 import { BIOME_THEMES, WEAPON_LABELS } from './game/textures';
@@ -274,6 +274,7 @@ const ULTIMATE_META: Record<UltimateKind, { icon: string; name: string }> = {
   ion: { icon: '🛰️', name: 'ION CANNON' },
   aegis: { icon: '🛡️', name: 'AEGIS DOME' },
   napalm: { icon: '🔥', name: 'NAPALM' },
+  bloom: { icon: '🧪', name: 'SPORE BLOOM' },
   chrono: { icon: '⏱️', name: 'BULLET TIME' },
 };
 
@@ -437,7 +438,7 @@ function renderMarketTab(): void {
   mdotWeapons.classList.toggle('hidden', !canAffordWeapon);
 
   if (activeMarketTab === 'commanders') {
-    marketUnlockedCount.textContent = `${save.unlockedCommanders.length} / ${COMMANDER_CATALOG.length} UNLOCKED`;
+    marketUnlockedCount.textContent = `${save.unlockedCommanders.length} / ${COMMANDER_CATALOG.length} RECRUITED`;
   } else if (activeMarketTab === 'squad') {
     const totalLv = save.squadLevel + save.damageLevel + save.fireRateLevel;
     marketUnlockedCount.textContent = `LV.${totalLv} TOTAL`;
@@ -446,11 +447,11 @@ function renderMarketTab(): void {
   }
 
   commanderGrid.innerHTML = '';
-  for (const cmd of COMMANDER_CATALOG) {
+  for (const cmd of [...COMMANDER_CATALOG].sort((a, b) => a.bossStage - b.bossStage)) {
     const owned = save.unlockedCommanders.includes(cmd.id);
     const equipped = owned && save.selectedCommander === cmd.id;
     const lv = getCommanderLevel(save, cmd.id);
-    const status = equipped ? 'Active' : owned ? 'Owned' : unlockStatus(cmd.unlockCost);
+    const status = equipped ? 'Active' : owned ? 'Owned' : '🔒 Stage ' + cmd.bossStage;
     if (cmd.id !== viewedCommander) {
       const row = document.createElement('button');
       row.className = 'commander-row';
@@ -466,16 +467,14 @@ function renderMarketTab(): void {
       continue;
     }
     const maxed = owned && lv >= cmd.maxLevel;
-    const cost = owned ? getCommanderUpgradeCost(cmd, lv) : cmd.unlockCost;
-    const canBuy = !maxed && save.gold >= cost;
+    const cost = getCommanderUpgradeCost(cmd, lv);
+    const canBuy = owned && !maxed && save.gold >= cost;
 
     const card = document.createElement('div');
     card.className = `commander-card${equipped ? ' equipped' : ''}`;
 
     const nextLv = lv + 1;
-    const showNext = !maxed;
-    const action = owned ? 'cmd-upg' : 'cmd-buy';
-    const purchaseLabel = owned ? `Upgrade to Lv. ${nextLv}` : 'Unlock at Lv. 1';
+    const showNext = owned && !maxed;
     const rows = cmd.upgradeStats.map(stat => `
       <tr><th scope="row">${stat.label}</th><td>${stat.value(lv)}</td>
       ${showNext ? `<td>${stat.value(nextLv)}</td>` : ''}</tr>`).join('');
@@ -483,9 +482,9 @@ function renderMarketTab(): void {
       <div class="cmd-top">
         <span class="cmd-icon" aria-hidden="true">${cmd.icon}</span>
         <div><div class="cmd-state">${status}</div><h3 class="cmd-name" tabindex="-1">${cmd.name}</h3></div>
-        <span class="cmd-badge">Lv. ${lv} / ${cmd.maxLevel}</span>
+        <span class="cmd-badge">${owned ? `Lv. ${lv} / ${cmd.maxLevel}` : "Boss reward"}</span>
       </div>
-      <p class="cmd-ability"><strong>${cmd.ultName}.</strong> ${cmd.id === 'pyromancer' ? cmd.passive(lv) + '. ' : ''}${cmd.describeUltimate(lv)}</p>
+      <p class="cmd-ability"><strong>${cmd.ultName}.</strong> ${cmd.id === 'pyromancer' || cmd.id === 'blight' ? cmd.passive(lv) + ' ' : ''}${cmd.describeUltimate(lv)}</p>
       <table class="cmd-stats" aria-label="${cmd.name} upgrade effects">
         <thead><tr><th scope="col">Upgrade effect</th><th scope="col">Lv. ${lv}</th>
           ${showNext ? `<th scope="col">Lv. ${nextLv}</th>` : ''}</tr></thead>
@@ -493,26 +492,13 @@ function renderMarketTab(): void {
       </table>
       <div class="cmd-actions">
         ${owned && !equipped ? '<button class="cmd-btn cmd-equip">Equip</button>' : ''}
-        <button class="cmd-btn ${action}${canBuy ? ' affordable' : ''}"${canBuy ? '' : ' disabled'}>
-          ${maxed ? 'Max level' : `${purchaseLabel} · ${formatCost(cost)}`}
+        <button class="cmd-btn cmd-upg${canBuy ? ' affordable' : ''}"${canBuy ? '' : ' disabled'}>
+          ${!owned ? 'Defeat ' + cmd.name + ' on stage ' + cmd.bossStage : maxed ? 'Max level' : `Upgrade to Lv. ${nextLv} · ${formatCost(cost)}`}
         </button>
       </div>
     `;
 
-    if (!owned) {
-      card.querySelector('.cmd-buy')?.addEventListener('click', () => {
-        if (save.gold < cost) return;
-        sound.unlock();
-        save.gold -= cost;
-        save.unlockedCommanders = [...save.unlockedCommanders, cmd.id];
-        save.commanderLevels[cmd.id] = 1;
-        save.selectedCommander = cmd.id;
-        writeSave(save);
-        sound.playAction('coins');
-        engine.setSave(save);
-        renderHome();
-      });
-    } else {
+    if (owned) {
       card.querySelector('.cmd-equip')?.addEventListener('click', () => {
         if (save.selectedCommander === cmd.id) return;
         sound.unlock();
@@ -647,6 +633,11 @@ function renderChallenges(): void {
     card.innerHTML = available
       ? '<b>' + mastery.name + '</b><small>' + mastery.rule + '</small><small>' + mastery.label + (hasAmmo(save, mastery.ammo) ? ' · Earned' : ' · Free challenge') + '</small>'
       : '<b>Hidden stage</b><small>Clear stage ' + mastery.world * STAGES_PER_WORLD + ' to discover it.</small>';
+    if (hasAmmo(save, mastery.ammo)) {
+      const badge = card.lastElementChild!;
+      badge.classList.add('earned-line');
+      badge.textContent = '✓ Earned · ' + mastery.label;
+    }
     card.onclick = () => playMasteryRange(mastery, () => {
       if (!hasAmmo(save, mastery.ammo)) {
         save.masteryWins = [...save.masteryWins ?? [], mastery.ammo];
@@ -666,6 +657,9 @@ function renderChallenges(): void {
     const row = document.createElement('div');
     row.className = 'challenge-card';
     row.innerHTML = '<b>' + c.boss + ' contract</b><small>' + c.twist + '</small><small>Trophy · ' + c.prize + ' ' + c.type.toLowerCase() + '</small>';
+    const trophyLine = row.lastElementChild!;
+    trophyLine.textContent = earned ? '✓ Earned · ' + c.prize : (owned ? 'Contract signed · Win to earn ' : 'Win to earn ') + c.prize;
+    trophyLine.classList.toggle('earned-line', earned);
     const start = document.createElement('button');
     start.className = 'scb-btn';
     start.disabled = !owned && (!eligible || save.gold < c.fee);
@@ -698,6 +692,7 @@ function renderWorldsTab(): void {
   worldsSlalomMeta.textContent = save.slalomBest === undefined
     ? `First finish +${SLALOM_REWARD} G`
     : `Free play · Best ${save.slalomBest}/${SLALOM_GATE_COUNT}`;
+  if (save.slalomBest !== undefined) worldsSlalomMeta.textContent = '✓ 500 G earned · Best ' + save.slalomBest + '/' + SLALOM_GATE_COUNT;
   worldsSlalomMeta.textContent += hasAmmo(save, 'cryoAmmo') ? ' · Cryo earned' : ' · 16/16 unlocks Cryo';
 
   const nextChest = getNextUnclaimedChest(save);
@@ -739,10 +734,10 @@ function renderWorldsTab(): void {
   raceButton.hidden = biome === 'frost';
   if (biome !== 'frost') {
     const race = RACES[biome];
-    const best = save.raceBest?.[biome];
+    const best = courseBest(save, biome);
     document.getElementById('race-name')!.textContent = race.name;
     document.getElementById('race-icon')!.textContent = {canyon:'🛤️',magma:'🔥',toxic:'🫧',crimson:'🏇'}[biome];
-    document.getElementById('race-meta')!.textContent = best === undefined ? 'Time trial · First finish +' + SLALOM_REWARD + ' G' : 'Free time trial · Best ' + best.toFixed(1) + 's';
+    document.getElementById('race-meta')!.textContent = best === undefined ? (save.raceBest?.[biome] === undefined ? 'First finish +' + SLALOM_REWARD + ' G' : '✓ 500 G earned · Set a course record') : '✓ 500 G earned · Best ' + best.toFixed(1) + 's';
     raceButton.style.borderColor = race.color;
     raceButton.onclick = () => playWorldRace(biome, save, renderHome);
   }
@@ -755,11 +750,42 @@ function renderWorldsTab(): void {
   document.getElementById('world-uniform-name')!.textContent = uniform.name;
   const locked = stars < maxStars;
   reward.classList.toggle('locked', locked);
-  const state = locked ? 'Locked' : save.equippedUniform === world.biome ? 'Equipped' : 'Owned';
+  const state = locked ? 'Locked' : save.equippedUniform === world.biome ? '✓ Earned · Equipped' : '✓ Earned';
   const progress = document.getElementById('world-uniform-stars')!;
   progress.innerHTML = locked ? '<i aria-hidden="true">' + SVG.lock + '</i>' : '';
   progress.append(state + ' · ' + stars + '/' + maxStars + ' stars');
   reward.onclick = () => appearance.open(world.biome);
+  const commander = commanderAtStage(world.id * STAGES_PER_WORLD)!;
+  const mastery = MASTERIES.find(m => m.world === world.id)!;
+  const finishedRace = world.biome === 'frost' ? save.slalomBest !== undefined : save.raceBest?.[world.biome] !== undefined;
+  const commanderEarned = clearedStage(save, commander.bossStage);
+  const rewards = [
+    {name: commander.name + ' · Commander', earned: commanderEarned, hint: (save.unlockedCommanders.includes(commander.id) ? 'Already owned · ' : '') + 'Defeat stage ' + commander.bossStage},
+    {name: mastery.label, earned: hasAmmo(save, mastery.ammo), hint: world.biome === 'frost' ? 'Clear all 16 slalom gates' : 'Complete ' + mastery.name},
+    {name: uniform.name + ' · Uniform', earned: !locked, hint: stars + '/' + maxStars + ' world stars', preview: reward},
+    {name: '500 G · Race bonus', earned: finishedRace, hint: 'Finish the world race once'},
+    ...CONTRACTS.filter(c => world.stageIds.includes(c.stage)).map(c => ({
+      name: c.prize + ' · ' + c.type, earned: !!save.trophies?.includes(c.trophy),
+      hint: save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss + ' contract',
+    })),
+  ];
+  document.querySelector('#world-rewards summary strong')!.textContent = world.name + ' rewards';
+  document.getElementById('reward-count')!.textContent = rewards.filter(r => r.earned).length + '/' + rewards.length + ' earned';
+  const list = document.getElementById('reward-list')!;
+  list.replaceChildren(...rewards.map(r => {
+    const li = document.createElement('li');
+    li.classList.toggle('earned', r.earned);
+    if ('preview' in r && r.preview) {
+      li.append(r.preview);
+      return li;
+    }
+    const label = document.createElement('b');
+    label.textContent = r.name;
+    const detail = document.createElement('span');
+    detail.textContent = r.earned ? '✓ Earned' : r.hint;
+    li.append(label, detail);
+    return li;
+  }));
   const worldStages = STAGES.filter((s) => world.stageIds.includes(s.id));
 
   worldStagesGrid.innerHTML = '';
@@ -780,6 +806,7 @@ function renderWorldsTab(): void {
         ${locked ? SVG.lock : `<span class="sp-lanes${s.laneCount === 3 ? ' lanes-3' : ''}">${s.laneCount}L</span>`}
       </div>
       <div class="wsc-name">${s.name}</div>
+      ${s.id === commander.bossStage ? `<small>${commanderEarned ? "✓ Recruited" : "Recruit"} · ${commander.name}</small>` : ""}
       ${starsHtml}
     `;
     card.addEventListener('click', () => {
@@ -1138,7 +1165,7 @@ function handleHud(snap: HudSnapshot): void {
     const contract = CONTRACTS.find(c => c.id === snap.stageId);
     vicCoins.parentElement!.classList.toggle('hidden', !!contract && snap.runCoins === 0);
     const equip = document.querySelector<HTMLButtonElement>('#equip-prize')!;
-    equip.classList.toggle('hidden', !contract);
+    equip.classList.toggle('hidden', !contract && !snap.recruited);
     const showStars = !contract && !skiing && !snap.isTutorial && !snap.isEndless;
     vicStars.classList.toggle('hidden', !showStars);
     if (showStars) {
@@ -1184,6 +1211,14 @@ function handleHud(snap: HudSnapshot): void {
         const existing = challenge || rematch ? vicNote.textContent + ' · ' : '';
         vicNote.classList.remove('hidden');
         vicNote.textContent = existing + UNIFORMS[snap.uniformReward].name + ' unlocked! Equip it in Appearance.';
+      }
+      if (snap.recruited) {
+        const commander = commanderAtStage(snap.stageId)!;
+        vicTag.textContent = 'COMMANDER RECRUITED';
+        vicTitle.textContent = commander.name + ' joined your squad';
+        vicNote.classList.remove('hidden');
+        equip.disabled = save.selectedCommander === commander.id;
+        equip.textContent = equip.disabled ? commander.name + ' equipped' : 'Equip ' + commander.name;
       }
     }
   }
@@ -1401,6 +1436,12 @@ document.getElementById('buy-supply')!.onclick = async () => {
 document.getElementById('equip-prize')!.onclick = () => {
   const contract = CONTRACTS.find(c => c.id === lastSnap?.stageId);
   if (contract) equipTrophy(contract.trophy);
+  else if (lastSnap?.recruited && save.unlockedCommanders.includes(lastSnap.recruited)) {
+    save.selectedCommander = lastSnap.recruited;
+    writeSave(save);
+    engine.setSave(save);
+    sound.playAction('equip');
+  }
 };
 
 btnNextStage.addEventListener('click', () => {

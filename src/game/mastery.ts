@@ -15,9 +15,9 @@ export const MASTERIES: Mastery[] = [
   {
     world: 1,
     ammo: 'bankshot',
-    name: 'Ricochet Gallery',
+    name: 'Detonator Relay',
     label: 'Bankshot Ammo',
-    rule: 'Bank a shot off a side rail into each of the six targets.',
+    rule: 'Rotate mirrors to send a bank shot into the TNT in all four mine chambers.',
     effect: 'Squad rounds angle out and rebound from a rail.',
     color: 0xffce60,
   },

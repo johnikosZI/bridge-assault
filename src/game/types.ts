@@ -7,9 +7,9 @@ export type GateOp = 'add' | 'mul' | 'firerate' | 'damage' | 'mystery';
 /** Outcomes a purple/gold `?` roulette gate can land on. */
 export type MysteryEffect = 'titan' | 'meteor' | 'tesla' | 'jackpot' | 'ambush' | 'overdrive';
 
-export type UltimateKind = 'mech' | 'ion' | 'aegis' | 'napalm' | 'chrono';
+export type UltimateKind = 'mech' | 'ion' | 'aegis' | 'napalm' | 'chrono' | 'bloom';
 
-export type CommanderId = 'vanguard' | 'paladin' | 'pyromancer' | 'chrono';
+export type CommanderId = 'vanguard' | 'paladin' | 'pyromancer' | 'chrono' | 'blight';
 
 export type PerkId = 'ricochet' | 'cryo' | 'reinforce' | 'aegis' | 'explosive' | 'siphon';
 
@@ -203,6 +203,7 @@ export interface SaveData {
   bestEndlessDistance: number;
   /** A recorded score, including zero, means the first-finish prize was paid. */
   slalomBest?: number;
+  switchbackBest?: number;
   raceBest?: Partial<Record<Exclude<BiomeId, 'frost'>, number>>;
   masteryWins?: AmmoKind[];
   contracts?: Trophy[];
@@ -216,7 +217,7 @@ export interface SaveData {
   unlockedWeapons: SuperWeaponKind[];
   /** Per-weapon upgrade levels (1..5) purchased in the Marketplace. */
   weaponLevels: Partial<Record<SuperWeaponKind, number>>;
-  /** Unlocked Commanders (starts empty; earn & unlock in Market). */
+  /** Unlocked Commanders (starts empty; recruit by defeating world bosses). */
   unlockedCommanders: CommanderId[];
   /** Per-commander upgrade levels (1..5) purchased in the Market. */
   commanderLevels: Partial<Record<CommanderId, number>>;
@@ -286,6 +287,7 @@ export interface HudSnapshot {
   /** Stars earned on Victory (1..3 for campaign stages, 0 otherwise). */
   earnedStars: number;
   uniformReward: BiomeId | null;
+  recruited: CommanderId | null;
   /** Breaches suffered during this run (for 2-star mastery check). */
   runBreaches: number;
   /** Active Aegis shield charges protecting against the next breach/slam. */

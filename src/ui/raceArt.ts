@@ -1,4 +1,4 @@
-import { COURSE_METERS, VENT_HALF_METERS, RaceRun, RACES, RACE_MARKS, bubbleHeight, mineHeight } from '../game/races';
+import { COURSE_METERS, VENT_HALF_METERS, RaceRun, RACES, SWITCHES, RACE_MARKS, bubbleHeight, mineHeight } from '../game/races';
 
 const W = 420,
   H = 220,
@@ -92,29 +92,33 @@ export function drawRace(ctx: CanvasRenderingContext2D, run: RaceRun) {
     for (let x = -((distance * SCALE) % 24); x < W; x += 24)
       rect(x, FLOOR + 7, 10, 5, biome === 'canyon' ? '#9d765a' : '#60505a');
   }
+  if (biome === 'canyon') {
+    for (const y of [120, FLOOR]) {
+      rect(0, y + 2, W, 7, '#4d3634');
+      for (let x = -((distance * SCALE) % 25); x < W; x += 25) rect(x, y + 4, 5, 12, '#94664e');
+      rect(0, y, W, 3, '#e5c594');
+    }
+    for (const [m, oreTrack] of SWITCHES) {
+      const x = RIDER + (m - distance) * SCALE;
+      if (x < -25 || x > W + 25) continue;
+      for (const track of [0, 1]) {
+        const y = track === 0 ? 120 : FLOOR;
+        if (track === oreTrack) {
+          for (const dx of [-7, 1, 7]) poly([[x+dx-5,y-9],[x+dx-2,y-20],[x+dx+4,y-22],[x+dx+5,y-10]], '#ffd566');
+          rect(x-13,y-11,26,8,'#b9793d');
+          rect(x-14,y-13,28,3,'#fff0b5');
+        } else {
+          poly([[x-17,y],[x-13,y-14],[x-4,y-21],[x+8,y-18],[x+16,y-4],[x+16,y]],'#6d4847');
+          poly([[x-13,y-14],[x-4,y-21],[x+8,y-18],[x+1,y-12]],'#d59078');
+          rect(x-12,y-6,24,4,'#ff8068');
+        }
+      }
+    }
+  }
   for (const [i, m] of RACE_MARKS.entries()) {
     const x = RIDER + (m - distance) * SCALE;
     if (x < -40 || x > W + 40) continue;
-    if (biome === 'canyon') {
-      rect(x - 11, FLOOR, 22, H - FLOOR, '#1d1926');
-      poly(
-        [
-          [x - 29, FLOOR],
-          [x - 11, FLOOR - 7],
-          [x - 11, FLOOR],
-        ],
-        '#e9bd84'
-      );
-      rect(x - 39, FLOOR - 18, 3, 18, '#a38169');
-      poly(
-        [
-          [x - 41, FLOOR - 28],
-          [x - 28, FLOOR - 22],
-          [x - 41, FLOOR - 16],
-        ],
-        '#ffcd65'
-      );
-    } else if (biome === 'magma') {
+    if (biome === 'magma') {
       const ventHalfWidth = VENT_HALF_METERS * SCALE;
       rect(x - ventHalfWidth, FLOOR - 3, 2 * ventHalfWidth, 7, '#87f4ee');
       for (let j = 0; j < 3; j++) {
@@ -142,7 +146,7 @@ export function drawRace(ctx: CanvasRenderingContext2D, run: RaceRun) {
         rect(finishX + k * 6, 72 + j * 8, 6, 8, (j + k) % 2 ? '#1b2230' : '#faf4e8');
   }
   ctx.save();
-  const riderY = biome === 'toxic' ? waterY(run.depth) : FLOOR - (biome === 'canyon' ? run.height * 55 : 0);
+  const riderY = biome === 'toxic' ? waterY(run.depth) : biome === 'canyon' ? 120 + (FLOOR - 120) * run.railPosition : FLOOR;
   ctx.translate(RIDER, riderY);
   const wheel = (x: number, y: number) => {
     disc(x, y, 5, '#1a2230');

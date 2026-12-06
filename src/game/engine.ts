@@ -46,7 +46,7 @@ import {
   buildBridgeEnvironment,
   buildCastleFinish,
   buildCoachMarker,
-  buildCommanderModel,
+  buildCommanderModel, buildCommanderBoss,
   buildDefenseLine,
   buildDroneModel,
   buildEnemyModel,
@@ -85,7 +85,7 @@ import {
   getCommanderLevel,
   getPaladinDomeDuration,
   getPaladinRegenSeconds,
-  getPyroDamageMult,
+  getPyroDamageMult, commanderAtStage, grantCommander, blightPoison,
   getVanguardFireRateMult,
   getVanguardUltMult,
   getVanguardMechDuration,
@@ -579,6 +579,7 @@ const ULT_READY_BANNERS: Record<UltimateKind, string> = {
   mech: 'OVERDRIVE READY — TAP FOR TITANFALL!',
   ion: 'OVERDRIVE READY — TAP FOR ION CANNON!',
   aegis: 'OVERDRIVE READY — TAP FOR AEGIS DOME!',
+  bloom: 'OVERDRIVE READY — SPORE BLOOM!',
   napalm: 'OVERDRIVE READY — TAP FOR NAPALM FIREWALL!',
   chrono: 'OVERDRIVE READY — TAP FOR BULLET TIME!',
 };
@@ -901,6 +902,7 @@ export class BridgeGameEngine {
   private closeCallCooldown = 0;
   private runBreaches = 0;
   private earnedStars = 0;
+  private recruited: CommanderId | null = null;
   private uniformReward: HudSnapshot['uniformReward'] = null;
   private musicMode: MusicMode = 'off';
 
@@ -1727,7 +1729,9 @@ export class BridgeGameEngine {
     const scale = spec.scale ?? 1.0;
     const archetype: EnemyArchetype = spec.archetype ?? 'knight';
     const isBoss = Boolean(spec.isBoss);
-    const visual = buildEnemyModel(archetype, spec.hp, scale, { isBoss, biome: this.env.biome });
+    const recruit = isBoss && !spec.isMidBoss ? commanderAtStage(this.contract?.stage ?? this.stage.id) : undefined;
+    const visual = recruit ? buildCommanderBoss(recruit.id, spec.hp, scale)
+      : buildEnemyModel(archetype, spec.hp, scale, { isBoss, biome: this.env.biome });
     const x = laneToX(spec.lane, this.spawnLaneCount);
     const z = -(spec.z - currentDistance);
     visual.root.position.set(x, 0, z);
@@ -1765,7 +1769,7 @@ export class BridgeGameEngine {
       isBoss,
       isMidBoss: isBoss && Boolean(spec.isMidBoss),
       bossArrived: false,
-      bossTitle: spec.bossTitle ?? 'Crimson Warlord',
+      bossTitle: recruit ? recruit.name + ' · ' + spec.bossTitle : spec.bossTitle ?? 'Crimson Warlord',
       speed: spec.speed ?? (archetype === 'sawblade' ? 8.5 : 2.2),
       slamPercent: spec.slamPercent ?? 0.24,
       coinReward: spec.coinReward ?? 50,
@@ -4666,7 +4670,7 @@ export class BridgeGameEngine {
         this.popText(`BOSS SLAIN! +${bonusTroops} · +${gold}G`, '#ffd84d', k.x, 3.0, k.z);
         this.showBanner(`WAVE ${this.endlessCurrentWave} BOSS DEFEATED!`);
       } else {
-        this.popText(this.contract ? 'CONTRACT COMPLETE!' : `BOSS SLAIN! +${gold}G`, '#ffd84d', k.x, 3.0, k.z);
+        this.popText(this.contract ? 'CONTRACT COMPLETE!' : `BOSS DEFEATED! +${gold}G`, '#ffd84d', k.x, 3.0, k.z);
         this.showBanner(`${k.bossTitle.toUpperCase()} DEFEATED!`);
         // A wiped squad cannot claim the win, even if its last volley lands
         if (this.squadCount > 0) this.victoryTimer = FINISHER_REAL * FINISHER_SCALE + 0.32;
@@ -4945,6 +4949,9 @@ export class BridgeGameEngine {
         break;
       case 'napalm':
         this.startNapalm();
+        break;
+      case 'bloom':
+        this.startSporeBloom();
         break;
       case 'chrono':
         this.startBulletTime();
@@ -6382,6 +6389,8 @@ export class BridgeGameEngine {
       const alreadyOwned = ownsUniform(this.save, this.stage.biome);
       this.save.stageStars[this.stage.id] = Math.max(this.save.stageStars[this.stage.id] ?? 0, this.earnedStars);
       if (!alreadyOwned && ownsUniform(this.save, this.stage.biome)) this.uniformReward = this.stage.biome;
+      const recruit = commanderAtStage(this.stage.id);
+      if (recruit && grantCommander(this.save, recruit)) this.recruited = recruit.id;
       const nextUnlock = Math.min(STAGES.length, this.stage.id + 1);
       if (nextUnlock > this.save.unlockedStage) {
         this.save.unlockedStage = nextUnlock;
@@ -6537,6 +6546,7 @@ export class BridgeGameEngine {
       activePerks: this.activePerks,
       earnedStars: this.earnedStars,
       uniformReward: this.uniformReward,
+      recruited: this.recruited,
       runBreaches: this.runBreaches,
       aegisCharges: this.aegisCharges,
     });
@@ -6584,6 +6594,7 @@ export class BridgeGameEngine {
     this.closeCallCooldown = 0;
     this.runBreaches = 0;
     this.uniformReward = null;
+    this.recruited = null;
     this.earnedStars = 0;
   }
 
@@ -6657,6 +6668,8 @@ export class BridgeGameEngine {
         return 'napalm';
       case 'chrono':
         return 'chrono';
+      case 'blight':
+        return 'bloom';
       default:
         return 'mech';
     }
@@ -6906,6 +6919,21 @@ export class BridgeGameEngine {
 
   // --- CHRONO: BULLET TIME ---
 
+  private startSporeBloom(): void {
+    const damage = this.squadDps() * (2 + this.commanderLevel());
+    for (const targets of [this.knights, this.hordes]) {
+      for (const enemy of targets) {
+        if (enemy.dead || enemy.z < -58 || enemy.z > 6) continue;
+        enemy.burnPool += damage;
+        enemy.burnTimer = BURN_SECONDS;
+        enemy.dotColor = 0xa3ee65;
+        this.spawnBurst(enemy.x, 1.2, enemy.z, enemy.dotColor, 10, 5);
+      }
+    }
+    this.shocks.ring(this.playerX, 0, 7, 0xa3ee65, 0.6);
+    this.showBanner('SPORE BLOOM!');
+  }
+
   private startBulletTime(): void {
     const px = this.playerX;
     this.chronoTime = getChronoDuration(this.commanderLevel());
@@ -7068,6 +7096,11 @@ export class BridgeGameEngine {
       };
       this.knights.forEach(spread);
       this.hordes.forEach(spread);
+    }
+    if (this.commanderId === 'blight') {
+      e.burnPool += p.damage * blightPoison(this.commanderLevel());
+      e.burnTimer = BURN_SECONDS;
+      e.dotColor = 0xa3ee65;
     }
     if (this.commanderId !== 'pyromancer') return;
     const k = p.kind;

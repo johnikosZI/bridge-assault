@@ -9,7 +9,7 @@ export interface CommanderCatalogItem {
   describeUltimate: (level: number) => string;
   upgradeStats: { label: string; value: (level: number) => string }[];
   ultName: string;
-  unlockCost: number;
+  bossStage: number;
   baseUpgradeCost: number;
   maxLevel: number;
 }
@@ -28,7 +28,7 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
       { label: 'Ion damage bonus', value: level => bonus(getVanguardUltMult(level)) },
     ],
     ultName: 'Mech / Ion',
-    unlockCost: 900,
+    bossStage: 7,
     baseUpgradeCost: 550,
     maxLevel: 5,
   },
@@ -44,7 +44,7 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
       { label: 'Dome duration', value: level => seconds(getPaladinDomeDuration(level)) },
     ],
     ultName: 'Aegis Dome',
-    unlockCost: 1800,
+    bossStage: 35,
     baseUpgradeCost: 700,
     maxLevel: 5,
   },
@@ -60,7 +60,7 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
       { label: 'Napalm damage bonus', value: level => bonus(getPyroDamageMult(level)) },
     ],
     ultName: 'Napalm Wall',
-    unlockCost: 2800,
+    bossStage: 14,
     baseUpgradeCost: 850,
     maxLevel: 5,
   },
@@ -76,11 +76,36 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
       { label: 'Bullet Time duration', value: level => seconds(getChronoDuration(level)) },
     ],
     ultName: 'Bullet Time',
-    unlockCost: 4200,
+    bossStage: 21,
     baseUpgradeCost: 1000,
     maxLevel: 5,
   },
+  {
+    id: 'blight', name: 'Blight', icon: '🧪', accent: '#b9ec71', bossStage: 28,
+    passive: () => 'Squad rounds poison their target.',
+    ultName: 'Spore Bloom',
+    describeUltimate: () => 'Poison every enemy in sight for three seconds.',
+    upgradeStats: [
+      { label: 'Poison per hit', value: level => bonus(blightPoison(level)) },
+      { label: 'Bloom damage', value: level => level + 2 + '× squad DPS' },
+    ],
+    baseUpgradeCost: 900, maxLevel: 5,
+  },
 ];
+
+export function blightPoison(level: number): number { return 0.25 + 0.08 * (level - 1); }
+
+export function commanderAtStage(stage: number) {
+  return COMMANDER_CATALOG.find(commander => commander.bossStage === stage);
+}
+
+export function grantCommander(save: SaveData, commander: CommanderCatalogItem): boolean {
+  if (save.unlockedCommanders.includes(commander.id)) return false;
+  save.unlockedCommanders.push(commander.id);
+  save.commanderLevels[commander.id] = 1;
+  if (!save.selectedCommander) save.selectedCommander = commander.id;
+  return true;
+}
 
 export function getCommanderLevel(
   save: SaveData & { commanderLevels?: Partial<Record<CommanderId, number>> },
@@ -137,9 +162,7 @@ function seconds(duration: number): string {
 export function hasAffordableCommanderItem(save: SaveData): boolean {
   for (const cmd of COMMANDER_CATALOG) {
     const owned = save.unlockedCommanders.includes(cmd.id);
-    if (!owned) {
-      if (save.gold >= cmd.unlockCost) return true;
-    } else {
+    if (owned) {
       const lv = getCommanderLevel(save, cmd.id);
       if (lv < cmd.maxLevel && save.gold >= getCommanderUpgradeCost(cmd, lv)) return true;
     }

@@ -1,3 +1,4 @@
+import { playCanyonRelay } from './canyonRelay';
 import type { Mastery } from '../game/mastery';
 
 type Point = { x: number; y: number };
@@ -15,16 +16,16 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
 
 /** Touch or point to aim, then fire. Keyboard players aim with arrows and fire with Space. */
 export function playMasteryRange(trial: Mastery, onWin: () => void): void {
+  if (trial.ammo === 'bankshot') return playCanyonRelay(trial, onWin);
   const dialog = document.querySelector<HTMLDialogElement>('#mastery-range')!;
   const canvas = dialog.querySelector('canvas')!;
   const ctx = canvas.getContext('2d')!;
   const status = dialog.querySelector<HTMLElement>('[role=status]')!;
   const retry = dialog.querySelector<HTMLButtonElement>('[data-retry]')!;
   const accent = '#' + trial.color.toString(16).padStart(6, '0');
-  const bank = trial.ammo === 'bankshot',
-    fire = trial.ammo === 'ember',
+  const fire = trial.ammo === 'ember',
     acid = trial.ammo === 'corrosive';
-  const goal = bank ? 6 : fire ? 8 : 3;
+  const goal = fire ? 8 : 3;
   const xs = [85, 260, 110, 225, 76, 265, 120, 235];
   let score = 0,
     shots = 0,
@@ -46,7 +47,7 @@ export function playMasteryRange(trial: Mastery, onWin: () => void): void {
   function targets(): Point[] {
     const x = xs[score % xs.length],
       y = 92 + (score % 3) * 28;
-    if (bank || fire) return [{ x, y }];
+    if (fire) return [{ x, y }];
     if (acid)
       return [
         { x: x - 24, y: y + 6 },
@@ -60,9 +61,7 @@ export function playMasteryRange(trial: Mastery, onWin: () => void): void {
   function path(): Point[] {
     const slope = (aim.x - muzzle.x) / Math.max(8, muzzle.y - aim.y);
     const end = { x: muzzle.x + slope * (muzzle.y - 12), y: 12 };
-    if (!bank || (end.x >= 10 && end.x <= W - 10)) return [muzzle, end];
-    const wall = end.x < 10 ? 10 : W - 10;
-    return [muzzle, { x: wall, y: muzzle.y - (wall - muzzle.x) / slope }, { x: 2 * wall - end.x, y: 12 }];
+    return [muzzle, end];
   }
   function updateStatus() {
     status.textContent = done
@@ -70,14 +69,12 @@ export function playMasteryRange(trial: Mastery, onWin: () => void): void {
         ? trial.label + ' unlocked'
         : 'Attempt complete · Try again'
       : [
-          score + ' / ' + goal + (acid ? ' clusters' : fire ? ' beacons' : bank ? ' targets' : ' pairs'),
+          score + ' / ' + goal + (acid ? ' clusters' : fire ? ' beacons' : ' pairs'),
           fire
             ? shots
               ? Math.ceil(fuse) + 's on fuse'
               : 'First shot starts fuse'
-            : bank
-              ? ''
-              : 3 - shots + ' shots left',
+            : 3 - shots + ' shots left',
         ]
           .filter(Boolean)
           .join(' · ');
@@ -98,11 +95,10 @@ export function playMasteryRange(trial: Mastery, onWin: () => void): void {
     if (acid) burst = { ...aim };
     let hit: boolean;
     if (acid) hit = points.every((p) => Math.hypot(p.x - aim.x, p.y - aim.y) <= 38);
-    else if (bank) hit = trace.length === 3 && distanceToSegment(points[0], trace[1], trace[2]) <= 15;
     else hit = points.every((p) => distanceToSegment(p, trace[0], trace[1]) <= 14);
     if (fire && shots === 1) fuse = 10;
     if (hit) score++;
-    if (score === goal || (!bank && !fire && shots >= 3)) finish();
+    if (score === goal || (!fire && shots >= 3)) finish();
     else updateStatus();
   }
   function drawTarget(p: Point) {
@@ -126,8 +122,7 @@ export function playMasteryRange(trial: Mastery, onWin: () => void): void {
       ctx.fillStyle = accent;
       ctx.ellipse(0, 0, 14, 10, 0, Math.PI, 2 * Math.PI);
       ctx.quadraticCurveTo(0, 9, -14, 0);
-    } else if (bank) {
-      ctx.arc(0, 0, 14, 0, 2 * Math.PI);
+
     } else {
       ctx.moveTo(-12, -12);
       ctx.lineTo(12, -12);
@@ -139,7 +134,7 @@ export function playMasteryRange(trial: Mastery, onWin: () => void): void {
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(0, 0, bank ? 7 : 3, 0, 2 * Math.PI);
+    ctx.arc(0, 0, 3, 0, 2 * Math.PI);
     ctx.strokeStyle = '#293743';
     ctx.stroke();
     ctx.restore();
@@ -169,7 +164,7 @@ export function playMasteryRange(trial: Mastery, onWin: () => void): void {
       ctx.stroke();
     }
     for (const x of [8, W - 8]) {
-      ctx.fillStyle = bank ? accent : '#375064';
+      ctx.fillStyle = '#375064';
       ctx.fillRect(x - 2, 0, 4, H);
     }
     const route = flash > 0 ? trace : path();

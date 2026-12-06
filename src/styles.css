@@ -2394,3 +2394,30 @@ a.btn-secondary {
 .race-readout { margin-top:8px; font-weight:750; font-variant-numeric:tabular-nums; }
 #world-race [role=status] { color:var(--race-color); font-size:14px; margin:8px 0; }
 #world-race .btn-primary { width:100%; min-height:48px; touch-action:none; user-select:none; -webkit-touch-callout:none; }
+
+#world-rewards { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #405768; background: #132333; border-radius: 12px; }
+#world-rewards summary { cursor: pointer; line-height: 24px; }
+#reward-count { float: right; font-size: 13px; color: #a8f0c9; font-weight: 750; }
+#reward-list { list-style: none; padding: 0; margin: 6px 0 0; }
+#reward-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-top: 1px solid #344556; font-size: 12px; }
+#reward-list li > span { color: #becbd9; text-align: right; }
+#reward-list li.earned > span, #reward-list li.earned #world-uniform-stars, .challenge-card small.earned-line { color: #a0f6c3; font-weight: 800; }
+#canyon-relay { width: min(94vw, 420px); max-height: 94dvh; overflow-y: auto; box-sizing: border-box; padding: 16px; border-radius: 16px; color: #ffeedb; border: 1px solid #947058; background: #26272c; }
+#canyon-relay::backdrop { background: #081423de; }
+#canyon-relay header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#canyon-relay h2 { margin: 0; }
+#canyon-relay p { margin: 8px 0; line-height: 1.35; }
+#canyon-relay [data-room] { font-size: 13px; color: #f5ca85; }
+.relay-board { display: grid; grid-template-columns: repeat(5,1fr); grid-template-rows: repeat(5,1fr); position: relative; width: min(100%, 49dvh); aspect-ratio: 1; margin: 9px auto; overflow: hidden; border-radius: 10px; background: #342f31; }
+.relay-board canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.relay-cell { display: grid; place-items: center; border: 1px solid #554444; color: #f4dfaa; font: bold 22px system-ui; }
+.relay-mirror { background: #725631; font-size: 36px; color: #fff1a9; border-radius: 8px; cursor: pointer; }
+.relay-launch { color: #a7ffc7; background: #365047; }
+.relay-charge { background: #963e34; color: #fff0ca; font-size: 16px; }
+.relay-charge.detonated { color: #3b270f; background: #ffd56f; }
+.relay-rock { color: #be8676; background: #453736; }
+#canyon-relay [data-fire] { width: 100%; min-height: 44px; }
+
+#reward-list #uniform-reward { margin: 0; border: 0; border-radius: 6px; background: transparent; gap: 8px; }
+#reward-list .uniform-thumb { width: 44px; height: 44px; border-radius: 6px; }
+#reward-list .uniform-thumb img { width: 44px; height: 44px; }

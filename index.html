@@ -182,7 +182,7 @@
           <div id="tab-market" class="tab-view tab-sheet hidden">
             <div class="sheet-header">
               <h2>MARKET</h2>
-              <span id="market-unlocked-count" class="sheet-meta">0 / 4 UNLOCKED</span>
+              <span id="market-unlocked-count" class="sheet-meta">0 / 5 RECRUITED</span>
             </div>
 
             <div class="market-subtabs" role="tablist" aria-label="Market categories">
@@ -239,11 +239,13 @@
             <div id="world-tabs" class="world-tabs" role="tablist"></div>
 
             <div class="sheet-scroll">
+              <details id="world-rewards" open><summary><strong>World rewards</strong><span id="reward-count"></span></summary><ul id="reward-list"><li>
               <button id="uniform-reward" aria-haspopup="dialog" aria-controls="appearance">
                 <span class="uniform-thumb"><img id="world-uniform-image" alt="" /></span>
                 <span><small>Squad uniform</small><b id="world-uniform-name"></b><span id="world-uniform-stars"></span></span>
                 <span aria-hidden="true" class="uniform-arrow">›</span>
               </button>
+              </li></ul></details>
               <div id="world-stages-grid" class="world-stages-grid"></div>
 
               <div class="special-modes-row">
@@ -333,6 +335,12 @@
           <div class="race-readout" data-clock></div><progress max="600" value="0" aria-label="Course distance"></progress>
           <div role="status"></div>
           <button class="btn-primary" data-start>Start race</button><button class="btn-primary" data-action hidden></button>
+        </dialog>
+        <dialog id="canyon-relay" aria-labelledby="relay-title">
+          <header><h2 id="relay-title">Detonator Relay</h2><form method="dialog"><button class="scb-btn">Close</button></form></header>
+          <p>Tap brass mirrors to bounce a shot from the arrow into the TNT.</p>
+          <b data-room></b><div class="relay-board"><canvas width="500" height="500" aria-hidden="true"></canvas></div>
+          <p role="status"></p><button class="btn-primary" data-fire>Fire shot</button>
         </dialog>
         <dialog id="mastery-range" aria-labelledby="range-title">
           <form method="dialog"><button class="scb-btn">Close</button></form>

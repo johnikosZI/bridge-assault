@@ -12,9 +12,9 @@ export interface Race {
 }
 export const RACES: Record<RaceBiome, Race> = {
   canyon: {
-    name: 'Ravine Rail Rally',
-    control: 'Jump',
-    instruction: 'Tap just before a broken rail to jump the gap. A clean landing boosts your cart.',
+    name: 'Switchback Express',
+    control: 'Switch track',
+    instruction: 'Switch between the two tracks to collect ore carts. Dodge rockslides and chain pickups for speed.',
     par: 25,
     color: '#ffcb72',
     sky: '#514052',
@@ -50,6 +50,11 @@ export const RACES: Record<RaceBiome, Race> = {
   },
 };
 export const COURSE_METERS = 600;
+// The last section asks for quicker switches, with occasional runs on the same rail.
+export const SWITCHES = [
+  [50, 0], [103, 1], [157, 1], [202, 0], [251, 1], [292, 0], [330, 0],
+  [368, 1], [401, 0], [437, 1], [470, 1], [503, 0], [533, 1], [563, 0],
+] as const;
 export const VENT_HALF_METERS = 5;
 export const RACE_MARKS = [48, 107, 162, 223, 271, 327, 390, 438, 499, 548];
 export function bubbleHeight(i: number): number {
@@ -66,7 +71,9 @@ export class RaceRun {
   held = false;
   heat = 0.18;
   depth = 0.46;
-  jumpAge = 2;
+  track = 0;
+  railPosition = 0;
+  ore = 0;
   stall = 0;
   boost = 0;
   chain = 0;
@@ -76,9 +83,6 @@ export class RaceRun {
   private lastBeat = -1;
 
   constructor(readonly biome: RaceBiome) {}
-  get height(): number {
-    return Math.max(0, Math.sin(Math.PI * Math.min(1, this.jumpAge / 1.04)));
-  }
   get rhythm(): number {
     return (this.elapsed / 1.16) % 1;
   }
@@ -90,7 +94,7 @@ export class RaceRun {
   press(): void {
     if (this.held) return;
     this.held = true;
-    if (this.biome === 'canyon' && this.jumpAge >= 1.04) this.jumpAge = 0;
+    if (this.biome === 'canyon') this.track = 1 - this.track;
     if (this.biome !== 'crimson') return;
     const beat = Math.floor(this.elapsed / 1.16);
     if (beat === this.lastBeat) return;
@@ -111,8 +115,9 @@ export class RaceRun {
     this.feedbackTime -= dt;
     this.boost = Math.max(0, this.boost - dt);
     this.stall = Math.max(0, this.stall - dt);
-    this.jumpAge += dt;
-    const mark = RACE_MARKS[this.next];
+    const change = Math.min(dt * 4, Math.abs(this.track - this.railPosition));
+    this.railPosition += Math.sign(this.track - this.railPosition) * change;
+    const mark = this.biome === 'canyon' ? SWITCHES[this.next]?.[0] : RACE_MARKS[this.next];
     let target = 21;
     if (this.biome === 'magma') {
       if (this.stall > 0) this.heat = Math.max(0, this.heat - dt * 0.47);
@@ -130,7 +135,7 @@ export class RaceRun {
     } else if (this.biome === 'crimson') {
       target = 20 + (this.boost > 0 ? 6 + this.chain * 1.35 : 0);
     }
-    if (this.biome !== 'crimson' && this.boost > 0) target += 10;
+    if (this.biome !== 'crimson' && this.boost > 0) target += this.biome === 'canyon' ? 6 + this.chain * 1.7 : 10;
     if (this.stall > 0) target = 10;
     this.speed += (target - this.speed) * (1 - Math.exp(-dt * 4));
     const advance = this.speed * dt;
@@ -156,12 +161,15 @@ export class RaceRun {
     }
     if (this.distance < mark) return;
     if (this.biome === 'canyon') {
-      if (this.height > 0.36) {
-        this.boost = 1.5;
-        this.cue('Clean jump!');
+      if (Math.abs(this.railPosition - SWITCHES[this.next][1]) <= 0.5) {
+        this.ore++;
+        this.chain = Math.min(5, this.chain + 1);
+        this.boost = 1.6;
+        this.cue(this.chain === 1 ? 'Ore collected!' : 'Ore streak ×' + this.chain);
       } else {
-        this.stall = 1.0;
-        this.cue('Rail hit!');
+        this.chain = this.boost = 0;
+        this.stall = 0.9;
+        this.cue('Rockslide!');
       }
     } else if (this.biome === 'toxic') {
       if (Math.abs(this.depth - bubbleHeight(this.next)) < 0.19) {

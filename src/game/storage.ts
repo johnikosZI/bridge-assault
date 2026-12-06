@@ -1,3 +1,4 @@
+import { COMMANDER_CATALOG, grantCommander } from './progression';
 import type { RaceBiome } from './races';
 import type { CommanderId, SaveData, SuperWeaponKind } from './types';
 
@@ -21,6 +22,7 @@ const DEFAULT_SAVE: SaveData = {
   tutorialCompleted: false,
   slalomBest: undefined,
   raceBest: {},
+  switchbackBest: undefined,
   masteryWins: [], contracts: [], trophies: [], equippedTrophy: null, equippedUniform: null, supplyOrder: null,
   unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
   weaponLevels: {},
@@ -42,7 +44,11 @@ function remember(save: SaveData): SaveData {
   return save;
 }
 export function loadSave(): SaveData {
-  return remember(readSave());
+  const save = readSave();
+  for (const commander of [...COMMANDER_CATALOG].sort((a, b) => a.bossStage - b.bossStage)) {
+    if (save.unlockedStage > commander.bossStage || save.stageStars[commander.bossStage] > 0) grantCommander(save, commander);
+  }
+  return remember(save);
 }
 function readSave(): SaveData {
   try {
@@ -107,11 +113,16 @@ export function writeSave(save: SaveData): void {
         if (previous.equippedUniform === save.equippedUniform) save.equippedUniform = stored.equippedUniform ?? null;
         if (previous.equippedTrophy === save.equippedTrophy) save.equippedTrophy = stored.equippedTrophy ?? null;
       }
+      save.unlockedCommanders = [...new Set([...(stored.unlockedCommanders ?? []), ...save.unlockedCommanders])];
+      for (const id of save.unlockedCommanders) {
+        save.commanderLevels[id] = Math.max(stored.commanderLevels?.[id] ?? 1, save.commanderLevels[id] ?? 1);
+      }
       save.unlockedStage = Math.max(save.unlockedStage, stored.unlockedStage ?? 1);
       for (const [stage, stars] of Object.entries(stored.stageStars ?? {})) {
         save.stageStars[Number(stage)] = Math.max(stars, save.stageStars[Number(stage)] ?? 0);
       }
       if (typeof stored.slalomBest === 'number') save.slalomBest = Math.max(stored.slalomBest, save.slalomBest ?? 0);
+      if (stored.switchbackBest !== undefined) save.switchbackBest = Math.min(stored.switchbackBest, save.switchbackBest ?? Infinity);
       const raceBest = {...save.raceBest};
       for (const [biome, time] of Object.entries(stored.raceBest ?? {})) {
         const key = biome as RaceBiome;
@@ -161,10 +172,15 @@ export async function updateWallet<T>(save: SaveData, change: (current: SaveData
   return commit();
 }
 
+export function courseBest(save: SaveData, biome: RaceBiome) {
+  return biome === 'canyon' ? save.switchbackBest : save.raceBest?.[biome];
+}
+
 export function recordRaceFinish(save: SaveData, biome: RaceBiome, seconds: number) {
   return updateWallet(save, current => {
     const previous = current.raceBest?.[biome];
-    const best = Math.min(previous ?? Infinity, seconds);
+    const best = Math.min(courseBest(current, biome) ?? Infinity, seconds);
+    if (biome === 'canyon') current.switchbackBest = best;
     current.raceBest = {...current.raceBest, [biome]: best};
     const reward = previous === undefined ? SLALOM_REWARD : 0;
     current.gold += reward;
