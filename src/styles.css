@@ -55,6 +55,21 @@ body {
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.8);
 }
 
+@media (display-mode: standalone) and (max-width: 539px) and (orientation: portrait) {
+  /* iOS can launch with 100dvh one status bar shorter than the drawable screen. */
+  html, body {
+    height: 100lvh;
+  }
+
+  #app {
+    height: min(100lvh, calc(100dvh + env(safe-area-inset-top, 0px)));
+  }
+
+  #game-shell {
+    max-height: none;
+  }
+}
+
 @media (min-width: 540px) {
   #game-shell {
     height: min(94dvh, 920px);
