@@ -1,6 +1,12 @@
-import type { BiomeId } from './types';
+import { WORLDS } from './levels';
+import type { BiomeId, SaveData } from './types';
 
 export type RaceBiome = Exclude<BiomeId, 'frost'>;
+export function canRace(save: SaveData, biome: BiomeId): boolean {
+  const firstStage = WORLDS.find(world => world.biome === biome)!.stageIds[0];
+  const hasResult = biome === 'frost' ? save.slalomBest !== undefined : save.raceBest?.[biome] !== undefined;
+  return save.unlockedStage >= firstStage || hasResult;
+}
 export interface Race {
   name: string;
   control: string;

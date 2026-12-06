@@ -1,10 +1,11 @@
-import { COURSE_METERS, RACES, RaceRun, type RaceBiome } from '../game/races';
+import { canRace, COURSE_METERS, RACES, RaceRun, type RaceBiome } from '../game/races';
 import { courseBest, recordRaceFinish, SLALOM_REWARD } from '../game/storage';
 import type { SaveData } from '../game/types';
 import { sound } from '../game/audio';
 import { drawRace } from './raceArt';
 
 export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => void) {
+  if (!canRace(save, biome)) return;
   const dialog = document.querySelector<HTMLDialogElement>('#world-race')!;
   const canvas = dialog.querySelector('canvas')!;
   const ctx = canvas.getContext('2d')!;
@@ -21,7 +22,7 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
     raf = 0,
     last = 0;
   dialog.querySelector('h2')!.textContent = race.name;
-  dialog.querySelector('p')!.textContent = race.instruction + ' Use the button or Space.';
+  dialog.querySelector('p')!.textContent = race.instruction + (matchMedia('(pointer: fine)').matches ? ' Space also works.' : '');
   dialog.style.setProperty('--race-color', race.color);
   const par = 'Pace to beat ' + race.par.toFixed(1) + 's';
   const best = courseBest(save, biome);
@@ -44,9 +45,14 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
     playing = false;
     run.held = false;
     action.hidden = true;
-    const { best, reward } = await recordRaceFinish(save, biome, run.elapsed);
+    const record = await recordRaceFinish(save, biome, run.elapsed);
     onSaved();
     if (controller.signal.aborted) return;
+    if (!record) {
+      dialog.close();
+      return;
+    }
+    const { best, reward } = record;
     result.textContent =
       (run.elapsed <= race.par ? 'Beat the pace! ' : 'Finish! ') +
       run.elapsed.toFixed(1) +

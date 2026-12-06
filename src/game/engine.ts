@@ -3,6 +3,7 @@ import { SquadTrophy } from './trophies';
 import { AMMO_COLORS, AMMO_SECONDS, CONTRACTS, MASTERIES, canOrder, hasAmmo, isAmmo } from './mastery';
 import type { AmmoKind, CacheReward } from './types';
 import * as THREE from 'three';
+import { canRace } from './races';
 import { SLALOM_SLOPE, SLALOM_STAGE, SlalomRun } from './slalom';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
@@ -2212,6 +2213,7 @@ export class BridgeGameEngine {
   async startGame(stageId?: number): Promise<void> {
     sound.unlock();
     const targetStage = stageId ?? this.save.selectedStage;
+    if (targetStage === SLALOM_STAGE.id && !canRace(this.save, 'frost')) return;
     if (this.startingOrder) return;
     let reward: CacheReward | null = null;
     if (this.save.supplyOrder && STAGES.find(s => s.id === targetStage)?.barrels.length) {

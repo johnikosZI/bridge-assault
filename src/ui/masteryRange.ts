@@ -42,7 +42,8 @@ export function playMasteryRange(trial: Mastery, onWin: () => void): void {
   const abort = new AbortController();
   const options = { signal: abort.signal };
   dialog.querySelector('h2')!.textContent = trial.name;
-  dialog.querySelector('p')!.textContent = trial.rule;
+  dialog.querySelector('p')!.textContent = trial.rule + (matchMedia('(pointer: coarse)').matches
+    ? ' Tap where you want to shoot.' : ' Click to shoot, or aim with the arrow keys and press Space.');
   dialog.querySelector<HTMLElement>('[data-prize]')!.textContent = trial.label;
   function targets(): Point[] {
     const x = xs[score % xs.length],

@@ -1,12 +1,13 @@
-import { RACES } from './game/races';
+import { canRace, RACES } from './game/races';
 import { playWorldRace } from './ui/worldRace';
+import { createSupplyOrder } from './ui/supplyOrder';
 import { createAppearance } from './ui/appearance';
 import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
 import './styles.css';
-import { MASTERIES, CONTRACTS, SUPPLY_COST, canEnter, clearedStage, buyOrder, openContract, hasAmmo } from './game/mastery';
+import { MASTERIES, CONTRACTS, canEnter, clearedStage, openContract, hasAmmo } from './game/mastery';
 import { playMasteryRange } from './ui/masteryRange';
-import type { CacheReward, Trophy } from './game/types';
+import type { Trophy } from './game/types';
 import { sound } from './game/audio';
 import { BridgeGameEngine, type FxKind } from './game/engine';
 import { SLALOM_STAGE, SLALOM_GATE_COUNT } from './game/slalom';
@@ -16,7 +17,6 @@ import {
   getWeaponLevel,
   getWeaponUpgradeCost,
   getWeaponUpgradeSummary,
-  hasAffordableMarketItem,
   isWeaponUnlocked,
   WEAPON_CATALOG,
 } from './game/marketplace';
@@ -26,7 +26,6 @@ import {
   getCommanderUpgradeCost, commanderAtStage,
   getNextUnclaimedChest,
   getTotalStars,
-  hasAffordableCommanderItem,
 } from './game/progression';
 import {
   getBulletDamage,
@@ -40,7 +39,7 @@ import {
   courseBest, SLALOM_REWARD,
   writeSave,
 } from './game/storage';
-import { BIOME_THEMES, WEAPON_LABELS } from './game/textures';
+import { BIOME_THEMES } from './game/textures';
 import type { BuffKind, CommanderId, HudSnapshot, PerkChoice, UltimateKind } from './game/types';
 import { createWiki } from './ui/wiki';
 import { SVG } from './ui/icons';
@@ -128,14 +127,10 @@ const marketScroll = document.getElementById('market-scroll')!;
 const mtabCommanders = document.getElementById('mtab-commanders')!;
 const mtabSquad = document.getElementById('mtab-squad')!;
 const mtabWeapons = document.getElementById('mtab-weapons')!;
-const mdotCommanders = document.getElementById('mdot-commanders')!;
-const mdotSquad = document.getElementById('mdot-squad')!;
-const mdotWeapons = document.getElementById('mdot-weapons')!;
 const mpanelCommanders = document.getElementById('mpanel-commanders')!;
 const mpanelSquad = document.getElementById('mpanel-squad')!;
 const mpanelWeapons = document.getElementById('mpanel-weapons')!;
 const marketUnlockedCount = document.getElementById('market-unlocked-count')!;
-const marketDot = document.getElementById('market-dot')!;
 
 const starChestBar = document.getElementById('star-chest-bar')!;
 const scbLabel = document.getElementById('scb-label')!;
@@ -144,6 +139,13 @@ const btnClaimChest = document.getElementById('btn-claim-chest') as HTMLButtonEl
 
 const worldTabs = document.getElementById('world-tabs')!;
 const worldStagesGrid = document.getElementById('world-stages-grid')!;
+const worldRewards = document.querySelector<HTMLDetailsElement>('#world-rewards')!;
+const worldCompletion = document.getElementById('world-completion')!;
+worldCompletion.addEventListener('click', () => {
+  worldRewards.open = true;
+  worldRewards.querySelector('summary')!.focus({preventScroll: true});
+  worldRewards.scrollIntoView({block: 'start'});
+});
 const worldsProgressMeta = document.getElementById('worlds-progress-meta')!;
 const worldsSlalomMeta = document.getElementById('worlds-slalom-meta')!;
 const vicSquadLabel = document.getElementById('vic-squad-label')!;
@@ -200,6 +202,7 @@ document.getElementById('nav-icon-worlds')!.innerHTML = SVG.worlds;
 installGuideBody.innerHTML = buildInstallGuideMarkup();
 
 const save = loadSave();
+const supplyOrder = createSupplyOrder(save, renderHome);
 const openWiki = createWiki(save);
 let viewedCommander: CommanderId = save.selectedCommander ?? 'vanguard';
 // Clamp legacy saves nicely if selectedStage is out of range
@@ -226,7 +229,7 @@ document.addEventListener('visibilitychange', () => {
 type HomeTab = 'play' | 'market' | 'worlds';
 type MarketSubTab = 'commanders' | 'squad' | 'weapons';
 let activeTab: HomeTab = 'play';
-let activeMarketTab: MarketSubTab = 'commanders';
+let activeMarketTab: MarketSubTab = 'squad';
 let selectedWorldId = 1;
 
 let hintTimeout = 0;
@@ -428,23 +431,16 @@ function setActiveMarketTab(sub: MarketSubTab): void {
 
 function renderMarketTab(): void {
   renderAmmoCollection();
-  renderSupplyOrder();
+  supplyOrder.render();
   const stats = getStatUpgrades();
   const unlocked = getUnlockedWeapons(save);
-  const canAffordCommander = hasAffordableCommanderItem(save);
-  const canAffordSquad = stats.some((u) => save.gold >= u.cost);
-  const canAffordWeapon = hasAffordableMarketItem(save, []);
-  mdotCommanders.classList.toggle('hidden', !canAffordCommander);
-  mdotSquad.classList.toggle('hidden', !canAffordSquad);
-  mdotWeapons.classList.toggle('hidden', !canAffordWeapon);
-
   if (activeMarketTab === 'commanders') {
     marketUnlockedCount.textContent = `${save.unlockedCommanders.length} / ${COMMANDER_CATALOG.length} RECRUITED`;
   } else if (activeMarketTab === 'squad') {
     const totalLv = save.squadLevel + save.damageLevel + save.fireRateLevel;
     marketUnlockedCount.textContent = `LV.${totalLv} TOTAL`;
   } else {
-    marketUnlockedCount.textContent = `${unlocked.length} / ${WEAPON_CATALOG.length} UNLOCKED`;
+    marketUnlockedCount.textContent = `${unlocked.length} / ${WEAPON_CATALOG.length} WEAPONS`;
   }
 
   commanderGrid.innerHTML = '';
@@ -535,6 +531,7 @@ function renderMarketTab(): void {
       <span class="upg-lvl">LV.${u.level}</span>
       <span class="wpn-next">${u.gain}</span>
       <span class="upg-cost">${formatCost(u.cost)}</span>
+      ${canBuy ? '' : `<span class="upg-shortfall">${unlockStatus(u.cost)}</span>`}
     `;
     btn.addEventListener('click', () => {
       if (save.gold < u.cost) return;
@@ -601,36 +598,28 @@ function renderMarketTab(): void {
 }
 
 function renderAmmoCollection(): void {
-  const earned = MASTERIES.filter(m => hasAmmo(save, m.ammo));
-  document.getElementById('ammo-count')!.textContent = earned.length + '/' + MASTERIES.length + ' unlocked';
-  document.getElementById('ammo-list')!.replaceChildren(...[...earned, ...MASTERIES.filter(m => !hasAmmo(save, m.ammo))].map(m => {
+  const earned = document.getElementById('ammo-list')!;
+  const locked = document.getElementById('locked-ammo-list')!;
+  earned.replaceChildren();
+  locked.replaceChildren();
+  for (const m of MASTERIES) {
     const owned = hasAmmo(save, m.ammo);
-    const li = document.createElement('li');
-    li.classList.toggle('owned', owned);
+    const item = document.createElement('li');
     const name = document.createElement('b');
     name.textContent = m.label;
-    const state = document.createElement('span');
-    state.textContent = owned ? '✓ Unlocked' : '🔒 Locked';
     const detail = document.createElement('small');
-    detail.textContent = owned ? m.effect : 'World ' + m.world + ' · ' + m.name +
-      (m.ammo === 'cryoAmmo' ? ' · 16/16 gates' : '');
-    li.append(name, state, detail);
-    return li;
-  }));
-}
-
-function renderSupplyOrder(): void {
-  const select = document.querySelector<HTMLSelectElement>('#supply-choice')!;
-  const previous = select.value;
-  const choices: CacheReward[] = [...getUnlockedWeapons(save), ...MASTERIES.filter(m => hasAmmo(save, m.ammo)).map(m => m.ammo)];
-  select.replaceChildren(...choices.map(kind => new Option(WEAPON_LABELS[kind], kind)));
-  if (choices.includes(previous as CacheReward)) select.value = previous;
-  if (save.supplyOrder) select.value = save.supplyOrder;
-  select.disabled = !!save.supplyOrder;
-  document.querySelector<HTMLButtonElement>('#buy-supply')!.disabled = !!save.supplyOrder || save.gold < SUPPLY_COST;
-  document.getElementById('supply-status')!.textContent = save.supplyOrder
-    ? 'Ordered for your next campaign cache. Break it and collect the drop.'
-    : 'Choose an earned pickup for the first cache of your next campaign run.';
+    if (owned) {
+      name.textContent = '✓ ' + m.label;
+      detail.textContent = m.effect;
+    } else {
+      detail.textContent = 'World ' + m.world + ' · ' + m.name +
+        (m.ammo === 'cryoAmmo' ? ' · 16/16 gates' : '');
+    }
+    item.append(name, detail);
+    (owned ? earned : locked).append(item);
+  }
+  document.getElementById('ammo-count')!.textContent = earned.childElementCount + '/' + MASTERIES.length + ' unlocked';
+  document.getElementById('locked-ammo')!.hidden = !locked.childElementCount;
 }
 
 function equipTrophy(trophy: Trophy): void {
@@ -684,10 +673,11 @@ function renderChallenges(): void {
     trophyLine.textContent = earned ? '✓ Earned · ' + c.prize : (owned ? 'Contract signed · Win to earn ' : 'Win to earn ') + c.prize;
     trophyLine.classList.toggle('earned-line', earned);
     const start = document.createElement('button');
-    start.className = 'scb-btn';
+    start.className = 'scb-btn contract-start';
     start.disabled = !owned && (!eligible || save.gold < c.fee);
     start.textContent = owned ? 'Free rematch' : eligible ? 'Sign · ' + c.fee + ' G · Free retries' : 'Clear stage ' + c.stage;
     start.onclick = async () => {
+      if (!owned && !await confirmAction('Sign the ' + c.boss + ' contract?', 'Win to earn ' + c.prize + '. Rematches are free.', 'Sign for ' + c.fee + ' G')) return;
       start.disabled = true;
       if (!await updateWallet(save, current => openContract(current, c.trophy))) {
         renderHome();
@@ -712,18 +702,12 @@ function renderWorldsTab(): void {
   renderChallenges();
   const totalStars = getTotalStars(save);
   worldsProgressMeta.textContent = `Campaign ★ ${totalStars} / ${STAGES.length * 3}`;
-  worldsSlalomMeta.textContent = save.slalomBest === undefined
-    ? `First finish +${SLALOM_REWARD} G`
-    : `Free play · Best ${save.slalomBest}/${SLALOM_GATE_COUNT}`;
-  if (save.slalomBest !== undefined) worldsSlalomMeta.textContent = '✓ 500 G earned · Best ' + save.slalomBest + '/' + SLALOM_GATE_COUNT;
-  worldsSlalomMeta.textContent += hasAmmo(save, 'cryoAmmo') ? ' · Cryo earned' : ' · 16/16 unlocks Cryo';
-
   const nextChest = getNextUnclaimedChest(save);
   starChestBar.classList.toggle('hidden', !nextChest && totalStars === 0);
   if (nextChest) {
     const ready = totalStars >= nextChest.stars;
     const pct = Math.min(100, Math.round((totalStars / nextChest.stars) * 100));
-    scbLabel.textContent = `★ ${totalStars} / ${nextChest.stars} CHEST`;
+    scbLabel.textContent = ready ? `${nextChest.stars}-star chest ready` : `★ ${totalStars} / ${nextChest.stars} to next chest`;
     scbFill.style.width = `${pct}%`;
     btnClaimChest.textContent = ready ? `CLAIM +${formatCost(nextChest.gold)}` : `+${formatCost(nextChest.gold)}`;
     btnClaimChest.disabled = !ready;
@@ -761,16 +745,19 @@ function renderWorldsTab(): void {
       btn.append(mark);
     }
     if (selected) {
-      const banner = document.getElementById('world-completion')!;
-      banner.classList.toggle('perfect', perfect);
+      worldCompletion.classList.toggle('perfect', perfect);
       document.getElementById('world-completion-icon')!.textContent = perfect ? '🏆' : cleared ? '✓' : '⚑';
       document.getElementById('world-completion-title')!.textContent = state;
-      document.getElementById('world-completion-stages')!.textContent = w.name + ' · ' + clears + '/' + w.stageIds.length + ' stages cleared';
+      document.getElementById('world-completion-stages')!.textContent = perfect ? '' : clears + '/' + w.stageIds.length + ' stages · ';
       document.getElementById('world-completion-stars')!.textContent = '★ ' + stars + '/' + maxStars;
     }
     btn.addEventListener('click', () => {
+      if (selectedWorldId === w.id) return;
       selectedWorldId = w.id;
+      worldRewards.open = false;
+      worldStagesGrid.parentElement!.scrollTop = 0;
       renderWorldsTab();
+      worldTabs.querySelector<HTMLButtonElement>('[aria-selected="true"]')!.focus({preventScroll: true});
     });
     worldTabs.appendChild(btn);
   }
@@ -785,15 +772,29 @@ function renderWorldsTab(): void {
   const world = WORLDS.find((w) => w.id === selectedWorldId) ?? WORLDS[0];
   const raceButton = document.querySelector<HTMLButtonElement>('#btn-world-race')!;
   const biome = world.biome;
-  document.getElementById('btn-worlds-slalom')!.hidden = biome !== 'frost';
+  const slalomButton = document.querySelector<HTMLButtonElement>('#btn-worlds-slalom')!;
+  slalomButton.hidden = biome !== 'frost';
   raceButton.hidden = biome === 'frost';
-  if (biome !== 'frost') {
+  const raceAvailable = canRace(save, biome);
+  const unlockRace = 'Locked · Reach stage ' + world.stageIds[0];
+  if (biome === 'frost') {
+    slalomButton.disabled = !raceAvailable;
+    const best = save.slalomBest;
+    const bonus = best === undefined ? 'First finish +' + SLALOM_REWARD + ' G' : '✓ ' + SLALOM_REWARD + ' G earned · Best ' + best + '/' + SLALOM_GATE_COUNT;
+    worldsSlalomMeta.textContent = raceAvailable
+      ? bonus + (hasAmmo(save, 'cryoAmmo') ? ' · Cryo earned' : ' · 16/16 unlocks Cryo')
+      : unlockRace;
+  } else {
     const race = RACES[biome];
     const best = courseBest(save, biome);
+    const earned = save.raceBest?.[biome] !== undefined;
+    const record = best === undefined ? 'Set a course record' : 'Best ' + best.toFixed(1) + 's';
     document.getElementById('race-name')!.textContent = race.name;
     document.getElementById('race-icon')!.textContent = {canyon:'🛤️',magma:'🔥',toxic:'🫧',crimson:'🏇'}[biome];
-    document.getElementById('race-meta')!.textContent = best === undefined ? (save.raceBest?.[biome] === undefined ? 'First finish +' + SLALOM_REWARD + ' G' : '✓ 500 G earned · Set a course record') : '✓ 500 G earned · Best ' + best.toFixed(1) + 's';
-    raceButton.style.borderColor = race.color;
+    document.getElementById('race-meta')!.textContent = !raceAvailable ? unlockRace
+      : earned ? '✓ ' + SLALOM_REWARD + ' G earned · ' + record : 'First finish +' + SLALOM_REWARD + ' G';
+    raceButton.style.setProperty('--biome', race.color);
+    raceButton.disabled = !raceAvailable;
     raceButton.onclick = () => playWorldRace(biome, save, renderHome);
   }
   const uniform = UNIFORMS[world.biome];
@@ -827,7 +828,7 @@ function renderWorldsTab(): void {
   document.querySelector('#world-rewards summary strong')!.textContent = world.name + ' rewards';
   const collected = rewards.filter(r => r.earned).length + '/' + rewards.length;
   document.getElementById('reward-count')!.textContent = collected + ' earned';
-  if (stars === maxStars) document.getElementById('world-completion-stages')!.textContent = world.name + ' · Rewards ' + collected;
+  document.getElementById('world-completion-stages')!.append('Rewards ' + collected + ' ›');
   const list = document.getElementById('reward-list')!;
   list.replaceChildren(...rewards.map(r => {
     const li = document.createElement('li');
@@ -860,7 +861,7 @@ function renderWorldsTab(): void {
     card.innerHTML = `
       <div class="wsc-top">
         <span>STAGE ${s.id}</span>
-        ${locked ? SVG.lock : `<span class="sp-lanes${s.laneCount === 3 ? ' lanes-3' : ''}">${s.laneCount}L</span>`}
+        ${locked ? SVG.lock : `<span class="sp-lanes${s.laneCount === 3 ? ' lanes-3' : ''}">${s.laneCount} lanes</span>`}
       </div>
       <div class="wsc-name">${s.name}</div>
       ${s.id === commander.bossStage ? `<small>${commanderEarned ? "✓ Recruited" : "Recruit"} · ${commander.name}</small>` : ""}
@@ -876,14 +877,13 @@ function renderWorldsTab(): void {
 
 function renderHome(): void {
   document.querySelector<HTMLImageElement>('#squad-look-thumb')!.src = uniformPortrait(save.equippedUniform ?? null, save.equippedTrophy ?? null);
+  const commanderLabel = document.getElementById('home-commander')!;
+  const commander = COMMANDER_CATALOG.find(c => c.id === save.selectedCommander);
+  commanderLabel.querySelector('strong')!.textContent = commander?.name ?? '';
+  commanderLabel.classList.toggle('hidden', !commander);
   titleGold.textContent = save.gold.toLocaleString();
   updateMuteIcons();
   updateMusicButton();
-
-  // Affordability gold dot on MARKET nav button
-  const statCosts = getStatUpgrades().map((u) => u.cost);
-  const canAffordCommander = hasAffordableCommanderItem(save);
-  marketDot.classList.toggle('hidden', !(hasAffordableMarketItem(save, statCosts) || canAffordCommander));
 
   // iPhone install chip
   installChip.classList.toggle('hidden', !shouldShowInstallChip());
@@ -913,7 +913,7 @@ function renderHome(): void {
       ? `WORLD ${world.id} · ${world.name.toUpperCase()}`
       : theme.label.toUpperCase();
     spNum.textContent = `STAGE ${chosen.id}`;
-    spLanes.textContent = `${chosen.laneCount}L`;
+    spLanes.textContent = `${chosen.laneCount} lanes`;
     spLanes.className = `sp-lanes${chosen.laneCount === 3 ? ' lanes-3' : ''}`;
     spName.textContent = chosen.name;
     btnPlayLabel.textContent = 'PLAY';
@@ -1110,6 +1110,7 @@ function handleHud(snap: HudSnapshot): void {
   lastSnap = snap;
   const isPlaying = snap.phase === 'playing';
   const isTitle = snap.phase === 'title';
+  if (!isPlaying || snap.coach) dragHint.classList.add('hidden');
 
   hudTop.classList.toggle('hidden', isTitle);
   overlayTitle.classList.toggle('hidden', !isTitle);
@@ -1287,7 +1288,11 @@ function handleHud(snap: HudSnapshot): void {
   }
 
   if (snap.phase === 'defeat') {
-    defProgress.textContent = snap.isEndless
+    const isContract = CONTRACTS.some(c => c.id === snap.stageId);
+    document.getElementById('def-progress-label')!.textContent = isContract ? 'BOSS HP LEFT' : 'PROGRESS';
+    defProgress.textContent = isContract
+      ? Math.ceil((snap.bossHpRatio ?? 1) * 100) + '%'
+      : snap.isEndless
       ? `${snap.distanceMeters}m`
       : `${Math.round(snap.progress * 100)}%`;
     defKills.textContent = String(snap.kills);
@@ -1311,12 +1316,23 @@ watchSave(save, () => {
 renderHome();
 
 function showDragHintBriefly(): void {
-  dragHint.classList.remove('hidden');
   window.clearTimeout(hintTimeout);
+  if (lastSnap?.isTutorial || lastSnap?.phase !== 'playing') {
+    dragHint.classList.add('hidden');
+    return;
+  }
+  dragHint.classList.remove('hidden');
   hintTimeout = window.setTimeout(() => {
     dragHint.classList.add('hidden');
   }, 2400);
 }
+
+document.getElementById('home-commander')!.addEventListener('click', () => {
+  if (!save.selectedCommander) return;
+  viewedCommander = save.selectedCommander;
+  setActiveTab('market');
+  setActiveMarketTab('commanders');
+});
 
 // Bottom Navigation
 navPlay.addEventListener('click', () => setActiveTab('play'));
@@ -1375,7 +1391,9 @@ btnTutorialQuick.addEventListener('click', startTutorial);
 btnSettingsTutorial.addEventListener('click', startTutorial);
 
 // Install Guide & Settings
+let installFromSettings = false;
 const openInstallModal = () => {
+  installFromSettings = !overlaySettings.classList.contains('hidden');
   overlaySettings.classList.add('hidden');
   overlayInstall.classList.remove('hidden');
 };
@@ -1395,6 +1413,12 @@ btnSettingsInstall.addEventListener('click', () => {
 
 btnCloseInstall.addEventListener('click', () => {
   overlayInstall.classList.add('hidden');
+  if (installFromSettings) {
+    overlaySettings.classList.remove('hidden');
+    btnSettingsInstall.focus();
+  } else {
+    btnInstallOpen.focus();
+  }
 });
 
 btnSettings.addEventListener('click', () => {
@@ -1431,11 +1455,14 @@ btnNewGame.addEventListener('click', () => {
 
 btnCancelReset.addEventListener('click', () => {
   overlayReset.classList.add('hidden');
+  overlaySettings.classList.remove('hidden');
+  btnNewGame.focus();
 });
 
 btnConfirmReset.addEventListener('click', () => {
   sound.unlock();
   resetSave(save.muted, save);
+  setActiveMarketTab('squad');
   viewedCommander = save.selectedCommander ?? 'vanguard';
   sound.setMusicMuted(Boolean(save.musicMuted));
   overlayReset.classList.add('hidden');
@@ -1477,25 +1504,35 @@ for (const id of ['btn-settings-wiki', 'btn-pause-wiki']) {
 btnPause.addEventListener('click', () => engine.setPaused(true));
 btnResume.addEventListener('click', () => engine.setPaused(false));
 
-btnRestartPause.addEventListener('click', () => {
+function confirmAction(title: string, detail: string, accept: string): Promise<boolean> {
+  const dialog = document.querySelector<HTMLDialogElement>('#confirm-action')!;
+  if (dialog.open) return Promise.resolve(false);
+  document.getElementById('confirm-title')!.textContent = title;
+  document.getElementById('confirm-detail')!.textContent = detail;
+  document.getElementById('confirm-accept')!.textContent = accept;
+  dialog.returnValue = 'cancel';
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'accept'), {once: true});
+    dialog.showModal();
+  });
+}
+
+btnRestartPause.addEventListener('click', async () => {
+  if (!await confirmAction('Restart this run?', 'Your progress in this run will be lost.', 'Restart')) return;
   engine.restartStage();
   showDragHintBriefly();
 });
 
-btnQuitPause.addEventListener('click', () => {
-  if (lastSnap?.isEndless) {
+btnQuitPause.addEventListener('click', async () => {
+  const endless = lastSnap?.isEndless;
+  if (!await confirmAction('End this run?', endless ? 'Your distance and gold will be saved.' : 'Your progress in this run will be lost.', endless ? 'Save & go home' : 'Go home')) return;
+  if (endless) {
     engine.retireEndlessRun();
   } else {
     engine.returnToTitle();
   }
 });
 
-document.getElementById('buy-supply')!.onclick = async () => {
-  const choice = document.querySelector<HTMLSelectElement>('#supply-choice')!.value as CacheReward;
-  document.querySelector<HTMLButtonElement>('#buy-supply')!.disabled = true;
-  await updateWallet(save, current => buyOrder(current, choice));
-  renderHome();
-};
 document.getElementById('equip-prize')!.onclick = () => {
   const contract = CONTRACTS.find(c => c.id === lastSnap?.stageId);
   if (contract) equipTrophy(contract.trophy);

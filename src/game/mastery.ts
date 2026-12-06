@@ -1,4 +1,5 @@
 import { STAGES_PER_WORLD } from './levels';
+import { canRace } from './races';
 import { SLALOM_GATE_COUNT } from './slalom';
 import type { AmmoKind, CacheReward, SaveData, Trophy } from './types';
 
@@ -105,15 +106,23 @@ export function clearedStage(save: SaveData, id: number): boolean {
   return (save.stageStars[id] ?? 0) > 0 || save.unlockedStage > id;
 }
 export function canEnter(save: SaveData, m: Mastery): boolean {
-  return m.ammo === 'cryoAmmo' || clearedStage(save, m.world * STAGES_PER_WORLD) || hasAmmo(save, m.ammo);
+  if (m.ammo === 'cryoAmmo') return canRace(save, 'frost');
+  return clearedStage(save, m.world * STAGES_PER_WORLD) || hasAmmo(save, m.ammo);
 }
 export function canOrder(save: SaveData, kind: CacheReward): boolean {
   return isAmmo(kind) ? hasAmmo(save, kind) : save.unlockedWeapons.includes(kind);
 }
-export function buyOrder(save: SaveData, kind: CacheReward): boolean {
-  if (save.supplyOrder || save.gold < SUPPLY_COST || !canOrder(save, kind)) return false;
-  save.gold -= SUPPLY_COST;
-  save.supplyOrder = kind;
+export function updateSupplyOrder(save: SaveData, expected: CacheReward | null, next: CacheReward | null): boolean {
+  // An order may have already been used by a campaign started in another tab.
+  if ((save.supplyOrder ?? null) !== expected || next === expected) return false;
+  if (next && !canOrder(save, next)) return false;
+  if (!expected) {
+    if (save.gold < SUPPLY_COST) return false;
+    save.gold -= SUPPLY_COST;
+  } else if (!next) {
+    save.gold += SUPPLY_COST;
+  }
+  save.supplyOrder = next;
   return true;
 }
 export function openContract(save: SaveData, trophy: Trophy): boolean {

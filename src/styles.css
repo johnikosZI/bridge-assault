@@ -443,6 +443,7 @@ body {
 }
 
 .drag-hint {
+  white-space: nowrap;
   position: absolute;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 26px);
   left: 50%;
@@ -608,11 +609,11 @@ body {
 }
 
 .install-chip-close {
-  width: 24px;
-  height: 24px;
+  width: 44px;
+  height: 44px;
   border: none;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
+  background: transparent;
   color: #a9bbd0;
   display: inline-flex;
   align-items: center;
@@ -898,7 +899,7 @@ body {
 }
 
 .upgrade-card:disabled {
-  opacity: 0.5;
+  opacity: .86;
   cursor: not-allowed;
 }
 
@@ -937,6 +938,8 @@ body {
   font-size: 11px;
   font-weight: 900;
 }
+
+.upgrade-card > .upg-shortfall { font-size: 11px; line-height: 1.3; white-space: normal; color: #b8c8d7; }
 
 /* Weapon Marketplace 2-Column Grid */
 .weapon-grid {
@@ -1062,6 +1065,7 @@ body {
 
 /* --- WORLDS TAB --- */
 .world-tabs {
+  flex-shrink: 0;
   display: flex;
   gap: 6px;
   overflow-x: auto;
@@ -1074,6 +1078,7 @@ body {
 }
 
 .world-tab {
+  min-height: 44px;
   flex: none;
   padding: 8px 12px;
   border-radius: 12px;
@@ -1081,9 +1086,8 @@ body {
   background: var(--surface);
   color: var(--muted);
   font-family: inherit;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.05em;
+  font-size: clamp(11px, 3vw, 14px);
+  font-weight: 750;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1130,7 +1134,7 @@ body {
 }
 
 .world-stage-card.locked {
-  opacity: 0.42;
+  opacity: 0.65;
   cursor: not-allowed;
 }
 
@@ -1185,7 +1189,11 @@ body {
   cursor: pointer;
 }
 
-.mode-card.slalom-mode {
+#btn-world-race:enabled { border-color: var(--biome); }
+.mode-card:disabled { color: var(--muted); cursor: default; }
+.mode-card:disabled .mode-card-icon { filter: grayscale(1); }
+
+.mode-card.slalom-mode:enabled {
   border-color: rgba(110, 212, 255, 0.5);
   background: #112e48;
 }
@@ -1263,16 +1271,6 @@ body {
   height: 20px;
 }
 
-.nav-dot {
-  position: absolute;
-  top: 7px;
-  right: calc(50% - 17px);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--gold);
-  box-shadow: 0 0 8px rgba(255, 212, 71, 0.9);
-}
 
 /* ==========================================================================
    MODALS, SETTINGS & IPHONE INSTALL GUIDE
@@ -1968,6 +1966,7 @@ a.btn-secondary {
 }
 
 .market-subtab {
+  min-height: 44px;
   position: relative;
   border: 1px solid transparent;
   border-radius: 10px;
@@ -1975,9 +1974,8 @@ a.btn-secondary {
   background: transparent;
   color: var(--muted);
   font-family: inherit;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.05em;
+  font-size: clamp(11px, 3vw, 14px);
+  font-weight: 750;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1993,14 +1991,6 @@ a.btn-secondary {
 
 .market-subtab:active {
   transform: scale(0.97);
-}
-
-.subtab-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--gold);
-  box-shadow: 0 0 6px rgba(255, 212, 71, 0.85);
 }
 
 .market-panel {
@@ -2080,7 +2070,8 @@ a.btn-secondary {
   background: #293849;
   color: #c8d4e1;
 }
-.cmd-equip { flex: 0 0 auto; padding-inline: 15px; }
+.cmd-equip { flex: 1; border: 1px solid #72bceb; background: #203d54; color: #e2f3ff; }
+.cmd-upg { flex: 1.4; }
 .cmd-btn.affordable { background: #ffdb75; color: #261b0e; }
 .cmd-btn:disabled { cursor: default; opacity: .66; }
 .cmd-btn:active:enabled, .commander-row:active { transform: scale(.985); }
@@ -2113,6 +2104,8 @@ a.btn-secondary {
   background: var(--surface);
   border: 1px solid rgba(255, 212, 71, 0.32);
 }
+
+#btn-claim-chest { min-height: 44px; }
 
 .scb-info {
   flex: 1;
@@ -2306,7 +2299,8 @@ a.btn-secondary {
 .challenge-card select { max-width: 61%; border-radius: 6px; padding: 5px; color: #172435; }
 #mastery-range { width: min(92vw, 400px); max-height: 94dvh; padding: 16px; overflow: auto; border: 1px solid #688398; border-radius: 14px; color: white; background: #172a3b; }
 #mastery-range::backdrop { background: #081423de; }
-#mastery-range form { float: right; }
+#mastery-range header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#mastery-range [data-retry] { min-height: 44px; }
 #mastery-range h2, #mastery-range p { margin: 0 0 6px; }
 #mastery-range canvas { display: block; width: auto; max-width: 100%; height: auto; max-height: 56dvh; margin: 8px auto; touch-action: none; }
 #mastery-range [role=status] { font-weight: 700; margin-bottom: 6px; }
@@ -2395,10 +2389,10 @@ a.btn-secondary {
 #world-race [role=status] { color:var(--race-color); font-size:14px; margin:8px 0; }
 #world-race .btn-primary { width:100%; min-height:48px; touch-action:none; user-select:none; -webkit-touch-callout:none; }
 
-#world-rewards { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #405768; background: #132333; border-radius: 12px; }
-#world-rewards summary { cursor: pointer; line-height: 24px; }
+#world-rewards { padding: 0 12px; border: 1px solid #405768; background: #132333; border-radius: 12px; }
+#world-rewards summary { cursor: pointer; min-height: 44px; line-height: 44px; }
 #reward-count { float: right; font-size: 13px; color: #a8f0c9; font-weight: 750; }
-#reward-list { list-style: none; padding: 0; margin: 6px 0 0; }
+#reward-list { list-style: none; padding: 0; margin: 0 0 6px; }
 #reward-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-top: 1px solid #344556; font-size: 12px; }
 #reward-list li > span { color: #becbd9; text-align: right; }
 #reward-list li.earned > span, #reward-list li.earned #world-uniform-stars, .challenge-card small.earned-line { color: #a0f6c3; font-weight: 800; }
@@ -2422,7 +2416,7 @@ a.btn-secondary {
 #reward-list .uniform-thumb { width: 44px; height: 44px; border-radius: 6px; }
 #reward-list .uniform-thumb img { width: 44px; height: 44px; }
 
-#world-completion { flex: none; display: flex; align-items: center; gap: 9px; padding: 7px 11px; background: #142333; border: 1px solid #37495c; border-radius: 10px; }
+#world-completion { min-height: 44px; color: var(--text); font: inherit; text-align: left; cursor: pointer; flex: none; display: flex; align-items: center; gap: 9px; padding: 7px 11px; background: #142333; border: 1px solid #37495c; border-radius: 10px; }
 #world-completion-icon { font-size: 20px; }
 #world-completion-title, #world-completion-stages { display: block; }
 #world-completion-title { font-size: 14px; }
@@ -2433,12 +2427,49 @@ a.btn-secondary {
 .world-tab-check.perfect { color: #ffda80; }
 #vic-world-complete { margin: 8px 0; color: #ffdc86; font-weight: 800; }
 
-.ammo-collection { padding: 12px; border: 1px solid var(--border); background: var(--surface); border-radius: 12px; margin-bottom: 10px; }
-.ammo-collection header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ammo-collection h3 { margin: 0; }
-#ammo-count, #ammo-list span { font-size: 12px; white-space: nowrap; }
-#ammo-list { list-style: none; margin: 6px 0 0; padding: 0; }
-#ammo-list li { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; padding: 8px 0; border-top: 1px solid var(--border); color: #bac5ce; }
-#ammo-list small { grid-column: 1 / -1; line-height: 1.3; }
-#ammo-list .owned b { color: var(--text); }
-#ammo-list .owned span { color: #9deac4; }
+.ammo-collection, .supply-orders { padding: 0 12px; border: 1px solid var(--border); background: var(--surface); border-radius: 12px; }
+.ammo-collection header, .supply-orders summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 8px; }
+.ammo-collection h3 { margin: 0; font-size: 15px; }
+#ammo-count, #supply-status { font-size: 12px; color: #c2d0dc; }
+.ammo-collection ul { list-style: none; margin: 0; padding: 0; }
+.ammo-collection li { display: grid; gap: 2px; padding: 6px 0; border-top: 1px solid var(--border); }
+.ammo-collection li small { color: #c0cddb; font-size: 12px; }
+#ammo-list b { color: #a3e8c5; font-size: 14px; }
+#locked-ammo-list b { color: #c2ced8; font-size: 14px; }
+#locked-ammo summary { min-height: 44px; align-content: center; border-top: 1px solid var(--border); font-size: 13px; color: #c4d3e0; cursor: pointer; }
+.supply-orders summary { list-style: none; cursor: pointer; }
+.supply-orders summary::-webkit-details-marker { display: none; }
+#supply-status { margin-left: auto; }
+.supply-orders summary::after { content: '⌄'; color: #c2d0dc; }
+.supply-orders[open] summary::after { transform: rotate(180deg); }
+.supply-orders p { margin: 4px 0 10px; font-size: 13px; color: #c2d0dc; }
+#supply-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: none; }
+#supply-choices legend { padding: 0 0 6px; font-size: 13px; font-weight: 700; }
+#supply-choices label { display: inline-flex; align-items: center; min-height: 44px; gap: 6px; padding: 0 10px; font-size: 13px; background: #1a2839; border: 1px solid #526171; border-radius: 9px; cursor: pointer; }
+#supply-choices input { margin: 0; accent-color: #68cbff; }
+#supply-choices label:has(:checked) { border-color: #68cbff; background: #223f57; }
+.supply-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.supply-actions button { flex: 1 1 auto; }
+#buy-supply:enabled { color: #251d10; background: #ffdb75; }
+
+#confirm-action {
+  width: min(90vw, 340px); padding: 22px; color: var(--text); background: #141f2e;
+  border: 1px solid var(--border); border-radius: 20px;
+}
+#confirm-action::backdrop { background: #030912bf; }
+#confirm-action h2 { margin: 0; font-size: 21px; }
+#confirm-action p { color: var(--muted); line-height: 1.45; margin: 10px 0 18px; }
+.squad-actions { display: flex; gap: 8px; align-items: center; }
+#home-commander {
+  min-height: 44px; padding: 2px 12px; border: 1px solid var(--border); border-radius: 14px;
+  background: #192737; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+#home-commander small { display: block; font-size: 11px; color: var(--muted); }
+#world-contracts .contract-start { width: 100%; min-height: 44px; }
+.install-chip-main, .bootcamp-chip { min-height: 44px; }
+#btn-close-settings, #wiki-close { width: 44px; height: 44px; }
+@media (max-width: 480px) {
+  .ult-btn { width: 58px; height: 58px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
+  .ult-icon { font-size: 17px; }
+  .ult-name { bottom: -12px; }
+}

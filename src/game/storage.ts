@@ -1,5 +1,5 @@
 import { COMMANDER_CATALOG, grantCommander } from './progression';
-import type { RaceBiome } from './races';
+import { canRace, type RaceBiome } from './races';
 import type { CommanderId, SaveData, SuperWeaponKind } from './types';
 
 export const SLALOM_REWARD = 500;
@@ -192,6 +192,7 @@ export function courseBest(save: SaveData, biome: RaceBiome) {
 
 export function recordRaceFinish(save: SaveData, biome: RaceBiome, seconds: number) {
   return updateWallet(save, current => {
+    if (!canRace(current, biome)) return null;
     const previous = current.raceBest?.[biome];
     const best = Math.min(courseBest(current, biome) ?? Infinity, seconds);
     if (biome === 'canyon') current.switchbackBest = best;
@@ -204,6 +205,7 @@ export function recordRaceFinish(save: SaveData, biome: RaceBiome, seconds: numb
 
 export function recordSlalomFinish(save: SaveData, cleared: number): Promise<number> {
   return updateWallet(save, current => {
+    if (!canRace(current, 'frost')) return 0;
     const reward = current.slalomBest === undefined ? SLALOM_REWARD : 0;
     current.slalomBest = Math.max(current.slalomBest ?? 0, cleared);
     current.gold += reward;

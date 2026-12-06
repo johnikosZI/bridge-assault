@@ -148,16 +148,21 @@
                 <span class="bc-reward">+250 G</span>
               </button>
 
-              <button id="btn-appearance" class="look-entry" aria-haspopup="dialog" aria-controls="appearance">
-                <img id="squad-look-thumb" alt="" width="36" height="36" /><span>Customize squad</span><span aria-hidden="true">›</span>
-              </button>
+              <div class="squad-actions">
+                <button id="btn-appearance" class="look-entry" aria-haspopup="dialog" aria-controls="appearance">
+                  <img id="squad-look-thumb" alt="" width="36" height="36" /><span>Customize squad</span><span aria-hidden="true">›</span>
+                </button>
+                <button id="home-commander" class="hidden" aria-controls="mpanel-commanders">
+                  <small>Commander</small><strong></strong>
+                </button>
+              </div>
               <!-- Compact Stage Stepper Card -->
               <div class="stage-picker-card">
                 <button id="btn-stage-prev" class="stepper-btn" aria-label="Previous stage"></button>
                 <button id="btn-stage-open-worlds" class="stage-picker-center">
                   <span class="sp-top">
                     <span id="sp-num" class="sp-num">STAGE 1</span>
-                    <span id="sp-lanes" class="sp-lanes">2L</span>
+                    <span id="sp-lanes" class="sp-lanes">2 lanes</span>
                   </span>
                   <span id="sp-name" class="sp-name">Canyon Bridge</span>
                 </button>
@@ -182,30 +187,21 @@
           <div id="tab-market" class="tab-view tab-sheet hidden">
             <div class="sheet-header">
               <h2>MARKET</h2>
-              <span id="market-unlocked-count" class="sheet-meta">0 / 5 RECRUITED</span>
+              <span id="market-unlocked-count" class="sheet-meta">Squad upgrades</span>
             </div>
 
             <div class="market-subtabs" role="tablist" aria-label="Market categories">
-              <button id="mtab-commanders" class="market-subtab active" role="tab" aria-selected="true">
-                <span>COMMANDERS</span>
-                <span id="mdot-commanders" class="subtab-dot hidden"></span>
-              </button>
-              <button id="mtab-squad" class="market-subtab" role="tab" aria-selected="false">
-                <span>SQUAD</span>
-                <span id="mdot-squad" class="subtab-dot hidden"></span>
-              </button>
-              <button id="mtab-weapons" class="market-subtab" role="tab" aria-selected="false">
-                <span>Weapons &amp; ammo</span>
-                <span id="mdot-weapons" class="subtab-dot hidden"></span>
-              </button>
+              <button id="mtab-squad" class="market-subtab active" role="tab" aria-selected="true">Squad</button>
+              <button id="mtab-commanders" class="market-subtab" role="tab" aria-selected="false">Commanders</button>
+              <button id="mtab-weapons" class="market-subtab" role="tab" aria-selected="false">Weapons &amp; ammo</button>
             </div>
 
             <div id="market-scroll" class="sheet-scroll">
-              <div id="mpanel-commanders" class="market-panel">
+              <div id="mpanel-commanders" class="market-panel hidden">
                 <div class="commander-grid" id="commander-grid"></div>
               </div>
 
-              <div id="mpanel-squad" class="market-panel hidden">
+              <div id="mpanel-squad" class="market-panel">
                 <div class="armory-grid" id="armory-grid"></div>
               </div>
 
@@ -213,12 +209,20 @@
                 <section class="ammo-collection" aria-labelledby="ammo-heading">
                   <header><h3 id="ammo-heading">Ammo collection</h3><span id="ammo-count"></span></header>
                   <ul id="ammo-list"></ul>
+                  <details id="locked-ammo">
+                    <summary>How to unlock ammo</summary>
+                    <ul id="locked-ammo-list"></ul>
+                  </details>
                 </section>
-                <section id="supply-orders" class="challenge-card">
-                  <label for="supply-choice">First-cache supply order</label>
-                  <small id="supply-status"></small>
-                  <div><select id="supply-choice"></select> <button class="scb-btn" id="buy-supply">Order · 100 G</button></div>
-                </section>
+                <details id="supply-orders" class="supply-orders">
+                  <summary><strong>First cache</strong><span id="supply-status"></span></summary>
+                  <p>Pick what drops from the first cache in your next campaign run.</p>
+                  <fieldset id="supply-choices"><legend>Choose a pickup</legend></fieldset>
+                  <div class="supply-actions">
+                    <button type="button" class="cmd-btn" id="buy-supply">Order · 100 G</button>
+                    <button type="button" class="cmd-btn" id="cancel-supply" hidden>Cancel order · +100 G</button>
+                  </div>
+                </details>
                 <div class="weapon-grid" id="weapon-grid"></div>
               </div>
             </div>
@@ -241,21 +245,21 @@
             </div>
 
             <div id="world-tabs" class="world-tabs" role="tablist" aria-label="Campaign worlds"></div>
-            <div id="world-completion" aria-live="polite">
+            <button id="world-completion" type="button" aria-controls="world-rewards">
               <span id="world-completion-icon" aria-hidden="true"></span>
               <span><b id="world-completion-title"></b><small id="world-completion-stages"></small></span>
               <strong id="world-completion-stars"></strong>
-            </div>
+            </button>
 
             <div class="sheet-scroll">
-              <details id="world-rewards" open><summary><strong>World rewards</strong><span id="reward-count"></span></summary><ul id="reward-list"><li>
+              <div id="world-stages-grid" class="world-stages-grid"></div>
+              <details id="world-rewards"><summary><strong>World rewards</strong><span id="reward-count"></span></summary><ul id="reward-list"><li>
               <button id="uniform-reward" aria-haspopup="dialog" aria-controls="appearance">
                 <span class="uniform-thumb"><img id="world-uniform-image" alt="" /></span>
                 <span><small>Squad uniform</small><b id="world-uniform-name"></b><span id="world-uniform-stars"></span></span>
                 <span aria-hidden="true" class="uniform-arrow">›</span>
               </button>
               </li></ul></details>
-              <div id="world-stages-grid" class="world-stages-grid"></div>
 
               <div class="special-modes-row">
                 <button id="btn-world-race" class="mode-card" hidden>
@@ -283,7 +287,6 @@
             </button>
             <button id="nav-market" class="nav-btn" data-tab="market">
               <span class="nav-icon" id="nav-icon-market"></span>
-              <span id="market-dot" class="nav-dot hidden"></span>
               <span>MARKET</span>
             </button>
             <button id="nav-worlds" class="nav-btn" data-tab="worlds">
@@ -339,21 +342,21 @@
           <footer><button id="apply-look" class="btn-primary">Equip look</button></footer>
         </dialog>
         <dialog id="world-race" aria-labelledby="race-title">
-          <header><h2 id="race-title"></h2><form method="dialog"><button class="scb-btn">Close</button></form></header>
+          <header><h2 id="race-title"></h2><form method="dialog"><button class="look-close" aria-label="Close race">×</button></form></header>
           <p></p><canvas width="840" height="440" aria-label="Side view of the time trial"></canvas>
           <div class="race-readout" data-clock></div><progress max="600" value="0" aria-label="Course distance"></progress>
           <div role="status"></div>
           <button class="btn-primary" data-start>Start race</button><button class="btn-primary" data-action hidden></button>
         </dialog>
         <dialog id="canyon-relay" aria-labelledby="relay-title">
-          <header><h2 id="relay-title">Detonator Relay</h2><form method="dialog"><button class="scb-btn">Close</button></form></header>
+          <header><h2 id="relay-title">Detonator Relay</h2><form method="dialog"><button class="look-close" aria-label="Close Detonator Relay">×</button></form></header>
           <p>Tap brass mirrors to bounce a shot from the arrow into the TNT.</p>
           <b data-room></b><div class="relay-board"><canvas width="500" height="500" aria-hidden="true"></canvas></div>
           <p role="status"></p><button class="btn-primary" data-fire>Fire shot</button>
         </dialog>
         <dialog id="mastery-range" aria-labelledby="range-title">
-          <form method="dialog"><button class="scb-btn">Close</button></form>
-          <h2 id="range-title"></h2><p></p><small>Reward · <b data-prize></b></small>
+          <header><h2 id="range-title"></h2><form method="dialog"><button class="look-close" aria-label="Close challenge">×</button></form></header>
+          <p></p><small>Reward · <b data-prize></b></small>
           <canvas width="360" height="400" tabindex="0" aria-label="Target range. Aim with arrows and fire with Space, or tap to shoot."></canvas>
           <div role="status"></div><button class="scb-btn" data-retry hidden>Play again</button>
         </dialog>
@@ -381,6 +384,17 @@
             </div>
           </div>
         </section>
+
+        <dialog id="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
+          <form method="dialog">
+            <h2 id="confirm-title"></h2>
+            <p id="confirm-detail"></p>
+            <div class="modal-actions">
+              <button value="accept" id="confirm-accept" class="btn-primary"></button>
+              <button value="cancel" class="btn-secondary" autofocus>Cancel</button>
+            </div>
+          </form>
+        </dialog>
 
         <!-- Mid-Run Roguelike Perk Draft Modal -->
         <section id="overlay-perk-draft" class="overlay modal hidden">
@@ -431,7 +445,7 @@
             <div class="stats-row">
               <div class="stat-box">
                 <span class="stat-val" id="def-progress">0%</span>
-                <span class="stat-lbl">PROGRESS</span>
+                <span class="stat-lbl" id="def-progress-label">PROGRESS</span>
               </div>
               <div class="stat-box">
                 <span class="stat-val" id="def-kills">0</span>

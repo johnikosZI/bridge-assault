@@ -58,9 +58,7 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
     trophyTab.setAttribute('aria-pressed', String(!isUniform));
     grid.setAttribute('aria-label', isUniform ? 'Uniforms' : 'Trophies');
     grid.replaceChildren();
-    // Keep equipped and owned choices first while preserving world order within each group.
-    const rank = (item: LookItem) => item.id === equippedId ? 0 : item.owned ? 1 : 2;
-    for (const item of items.sort((a,b) => rank(a) - rank(b))) {
+    for (const item of items) {
       const card = document.createElement('button');
       card.className = 'look-card';
       card.dataset.item = item.id ?? 'default';
@@ -85,14 +83,20 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
     document.getElementById('look-name')!.textContent = selected.name;
     document.getElementById('look-state')!.textContent = status(selected);
     document.getElementById('look-detail')!.textContent = selected.detail;
-    const lockedUniform = uniform && !ownsUniform(save, uniform);
-    const lockedTrophy = trophy && !save.trophies?.includes(trophy);
-    const unchanged = (save.equippedUniform ?? null) === uniform && (save.equippedTrophy ?? null) === trophy;
-    apply.disabled = !!(lockedUniform || lockedTrophy || unchanged);
-    apply.textContent = lockedUniform ? 'Uniform locked' : lockedTrophy ? 'Trophy locked' : unchanged ? 'Equipped' : 'Equip look';
+    const slot = isUniform ? 'uniform' : 'trophy';
+    apply.disabled = !selected.owned || selected.id === equippedId;
+    apply.textContent = !selected.owned ? (isUniform ? 'Uniform locked' : 'Trophy locked')
+      : selected.id === equippedId ? 'Equipped' : 'Equip ' + slot;
   }
-  uniformTab.onclick = () => { category = 'uniform'; refresh(); };
-  trophyTab.onclick = () => { category = 'trophy'; refresh(); };
+  function switchCategory(next: typeof category) {
+    if (category === next) return;
+    category = next;
+    uniform = save.equippedUniform ?? null;
+    trophy = save.equippedTrophy ?? null;
+    refresh();
+  }
+  uniformTab.onclick = () => switchCategory('uniform');
+  trophyTab.onclick = () => switchCategory('trophy');
   apply.onclick = () => {
     if ((uniform && !ownsUniform(save, uniform)) || (trophy && !save.trophies?.includes(trophy))) return;
     onApply(uniform, trophy);
@@ -102,6 +106,8 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
     uniform = initialUniform;
     trophy = save.equippedTrophy ?? null;
     category = 'uniform';
+    // Warm the second tab while the player is browsing uniforms.
+    for (const item of trophies()) new Image().src = item.image;
     dialog.showModal();
     refresh();
     dialog.querySelector('.look-content')!.scrollTop = 0;
