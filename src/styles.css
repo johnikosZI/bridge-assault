@@ -2408,7 +2408,7 @@ a.btn-secondary {
 #canyon-relay h2 { margin: 0; }
 #canyon-relay p { margin: 8px 0; line-height: 1.35; }
 #canyon-relay [data-room] { font-size: 13px; color: #f5ca85; }
-.relay-board { display: grid; grid-template-columns: repeat(5,1fr); grid-template-rows: repeat(5,1fr); position: relative; width: min(100%, 49dvh); aspect-ratio: 1; margin: 9px auto; overflow: hidden; border-radius: 10px; background: #342f31; }
+.relay-board { display: grid; grid-template-columns: repeat(var(--relay-size, 5),minmax(0,1fr)); grid-template-rows: repeat(var(--relay-size, 5),minmax(0,1fr)); position: relative; width: min(100%, 49dvh); aspect-ratio: 1; margin: 9px auto; overflow: hidden; border-radius: 10px; background: #342f31; }
 .relay-board canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 .relay-cell { display: grid; place-items: center; border: 1px solid #554444; color: #f4dfaa; font: bold 22px system-ui; }
 .relay-mirror { background: #725631; font-size: 36px; color: #fff1a9; border-radius: 8px; cursor: pointer; }
@@ -2432,3 +2432,20 @@ a.btn-secondary {
 .world-tab-check { color: #9deac4; font-size: 13px; }
 .world-tab-check.perfect { color: #ffda80; }
 #vic-world-complete { margin: 8px 0; color: #ffdc86; font-weight: 800; }
+
+.ammo-collection { padding: 12px; border: 1px solid var(--border); background: var(--surface); border-radius: 12px; margin-bottom: 10px; }
+.ammo-collection header, #commander-refund header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ammo-collection h3, #commander-refund h2 { margin: 0; }
+#ammo-count, #ammo-list span { font-size: 12px; white-space: nowrap; }
+#ammo-list, #commander-refund ul { list-style: none; margin: 6px 0 0; padding: 0; }
+#ammo-list li { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; padding: 8px 0; border-top: 1px solid var(--border); color: #bac5ce; }
+#ammo-list small { grid-column: 1 / -1; line-height: 1.3; }
+#ammo-list .owned b { color: var(--text); }
+#ammo-list .owned span { color: #9deac4; }
+#review-refund { margin: 0 0 8px; }
+#review-refund[hidden] { display: none; }
+#commander-refund { width: min(92vw, 430px); max-height: 90dvh; overflow: auto; padding: 16px; background: #152432; color: var(--text); border: 1px solid var(--border); border-radius: 16px; }
+#commander-refund::backdrop { background: #081423de; }
+#commander-refund label { display: flex; align-items: center; gap: 9px; padding: 10px 0; border-top: 1px solid var(--border); }
+#commander-refund small { display: block; color: #c0cfdb; margin-top: 3px; }
+#commander-refund [data-refund] { width: 100%; min-height: 44px; }

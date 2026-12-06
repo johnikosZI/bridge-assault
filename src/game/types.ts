@@ -219,6 +219,8 @@ export interface SaveData {
   weaponLevels: Partial<Record<SuperWeaponKind, number>>;
   /** Unlocked Commanders (starts empty; recruit by defeating world bosses). */
   unlockedCommanders: CommanderId[];
+  legacyCommanderCandidates?: CommanderId[];
+  commanderRefundGold?: number;
   /** Per-commander upgrade levels (1..5) purchased in the Market. */
   commanderLevels: Partial<Record<CommanderId, number>>;
   /** Currently active Commander leading the squad, or null if none equipped. */

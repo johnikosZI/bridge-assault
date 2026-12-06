@@ -1,3 +1,4 @@
+import { legacyCandidates } from './commanderRefund';
 import { COMMANDER_CATALOG, grantCommander } from './progression';
 import type { RaceBiome } from './races';
 import type { CommanderId, SaveData, SuperWeaponKind } from './types';
@@ -26,6 +27,8 @@ const DEFAULT_SAVE: SaveData = {
   masteryWins: [], contracts: [], trophies: [], equippedTrophy: null, equippedUniform: null, supplyOrder: null,
   unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
   weaponLevels: {},
+  legacyCommanderCandidates: [],
+  commanderRefundGold: undefined,
   unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
   commanderLevels: {},
   selectedCommander: null,
@@ -80,6 +83,7 @@ function readSave(): SaveData {
       ...parsed,
       unlockedWeapons: [...unlocked],
       weaponLevels: { ...(parsed.weaponLevels ?? {}) },
+      legacyCommanderCandidates: parsed.legacyCommanderCandidates ?? legacyCandidates(commanders),
       unlockedCommanders: commanders,
       commanderLevels: { ...(parsed.commanderLevels ?? {}) },
       selectedCommander,
@@ -113,13 +117,26 @@ export function writeSave(save: SaveData): void {
         if (previous.equippedUniform === save.equippedUniform) save.equippedUniform = stored.equippedUniform ?? null;
         if (previous.equippedTrophy === save.equippedTrophy) save.equippedTrophy = stored.equippedTrophy ?? null;
       }
-      save.unlockedCommanders = [...new Set([...(stored.unlockedCommanders ?? []), ...save.unlockedCommanders])];
-      for (const id of save.unlockedCommanders) {
-        save.commanderLevels[id] = Math.max(stored.commanderLevels?.[id] ?? 1, save.commanderLevels[id] ?? 1);
+      // An open tab can finish a run after another tab refunds the retired purchases.
+      if (stored.commanderRefundGold !== undefined && save.commanderRefundGold === undefined) {
+        save.commanderRefundGold = stored.commanderRefundGold;
+        save.unlockedCommanders = [...stored.unlockedCommanders ?? []];
+        save.commanderLevels = {...stored.commanderLevels};
+        save.selectedCommander = stored.selectedCommander ?? null;
+      } else if (stored.commanderRefundGold === save.commanderRefundGold) {
+        save.unlockedCommanders = [...new Set([...(stored.unlockedCommanders ?? []), ...save.unlockedCommanders])];
+        for (const id of save.unlockedCommanders) {
+          save.commanderLevels[id] = Math.max(stored.commanderLevels?.[id] ?? 1, save.commanderLevels[id] ?? 1);
+        }
       }
       save.unlockedStage = Math.max(save.unlockedStage, stored.unlockedStage ?? 1);
       for (const [stage, stars] of Object.entries(stored.stageStars ?? {})) {
         save.stageStars[Number(stage)] = Math.max(stars, save.stageStars[Number(stage)] ?? 0);
+      }
+      if (save.commanderRefundGold !== undefined) {
+        for (const cmd of COMMANDER_CATALOG) {
+          if (save.unlockedStage > cmd.bossStage || save.stageStars[cmd.bossStage] > 0) grantCommander(save, cmd);
+        }
       }
       if (typeof stored.slalomBest === 'number') save.slalomBest = Math.max(stored.slalomBest, save.slalomBest ?? 0);
       if (stored.switchbackBest !== undefined) save.switchbackBest = Math.min(stored.switchbackBest, save.switchbackBest ?? Infinity);

@@ -4,6 +4,7 @@ import type { Mastery } from '../game/mastery';
 type Cell = readonly [number, number];
 type Mirror = readonly [number, number, boolean]; // true reflects like /
 interface Chamber {
+  size?: number;
   mirrors: Mirror[];
   charge: Cell;
   rocks: Cell[];
@@ -56,11 +57,29 @@ const chambers: Chamber[] = [
       [4, 4],
     ],
   },
+  {
+    size: 6,
+    mirrors: [[0, 2, true], [1, 0, true], [3, 4, true], [0, 0, false], [3, 3, true], [1, 4, false]],
+    charge: [5, 2], rocks: [[5, 1], [3, 5], [4, 3], [3, 0]],
+  },
+  {
+    size: 6,
+    mirrors: [[4, 3, false], [1, 4, true], [2, 0, true], [2, 5, false],
+      [3, 4, false], [1, 0, true], [4, 5, false], [3, 3, true]],
+    charge: [5, 3], rocks: [[0, 1], [4, 1], [3, 2], [4, 0]],
+  },
+  {
+    size: 6,
+    mirrors: [[5, 1, true], [0, 2, true], [3, 4, false], [4, 0, true], [2, 5, false],
+      [0, 0, false], [2, 2, false], [3, 1, false], [4, 4, true], [5, 3, true]],
+    charge: [0, 5], rocks: [[3, 5], [5, 0], [5, 5], [5, 4]],
+  },
 ];
 const source: Cell = [0, 3];
 const at = (a: Cell, x: number, y: number) => a[0] === x && a[1] === y;
 
 function trace(chamber: Chamber, turns: boolean[]) {
+  const size = chamber.size ?? 5;
   const cells: Cell[] = [source];
   let x = source[0],
     y = source[1],
@@ -73,7 +92,7 @@ function trace(chamber: Chamber, turns: boolean[]) {
     y += dy;
     cells.push([x, y]);
     if (at(chamber.charge, x, y)) return { cells, hit: true };
-    if (x < 0 || x > 4 || y < 0 || y > 4 || chamber.rocks.some((p) => at(p, x, y))) break;
+    if (x < 0 || x >= size || y < 0 || y >= size || chamber.rocks.some((p) => at(p, x, y))) break;
     const mirror = chamber.mirrors.findIndex((m) => m[0] === x && m[1] === y);
     if (mirror >= 0) [dx, dy] = turns[mirror] ? [-dy, -dx] : [dy, dx];
   }
@@ -94,22 +113,18 @@ export function playCanyonRelay(trial: Mastery, onWin: () => void) {
     cleared = false,
     frame = 0;
   const chamber = () => chambers[room];
-  function beam(progress = 1, live = false) {
-    const { cells, hit } = trace(chamber(), turns);
-    ctx.clearRect(0, 0, 500, 500);
+  function drawShot(cells: Cell[], progress: number) {
+    const position = progress * (cells.length - 1);
+    const index = Math.min(Math.floor(position), cells.length - 2);
+    const fraction = position - index;
+    const [x, y] = cells[index], [nextX, nextY] = cells[index + 1];
+    const tile = canvas.width / (chamber().size ?? 5);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.beginPath();
-    ctx.moveTo(50, 350);
-    const length = progress * (cells.length - 1);
-    for (let i = 1; i < cells.length && i - 1 < length; i++) {
-      const fraction = Math.min(1, length - i + 1);
-      const [x, y] = cells[i - 1],
-        [nextX, nextY] = cells[i];
-      ctx.lineTo(50 + 100 * (x + (nextX - x) * fraction), 50 + 100 * (y + (nextY - y) * fraction));
-    }
-    ctx.setLineDash(live ? [] : [5, 9]);
-    ctx.lineWidth = live ? 8 : 4;
-    ctx.strokeStyle = live ? '#fff0a0' : hit ? '#89edbe' : '#daaa77';
-    ctx.stroke();
+    ctx.arc((x + 0.5 + (nextX - x) * fraction) * tile,
+      (y + 0.5 + (nextY - y) * fraction) * tile, 7, 0, 2 * Math.PI);
+    ctx.fillStyle = '#fff0a0';
+    ctx.fill();
   }
   function loadRoom() {
     turns = chamber().mirrors.map((m) => m[2]);
@@ -119,8 +134,10 @@ export function playCanyonRelay(trial: Mastery, onWin: () => void) {
     action.disabled = false;
     action.textContent = 'Fire shot';
     board.querySelectorAll('.relay-cell').forEach((cell) => cell.remove());
-    for (let y = 0; y < 5; y++)
-      for (let x = 0; x < 5; x++) {
+    const size = chamber().size ?? 5;
+    board.style.setProperty('--relay-size', String(size));
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
         const index = chamber().mirrors.findIndex((m) => m[0] === x && m[1] === y);
         const cell = document.createElement(index >= 0 ? 'button' : 'span');
         cell.className = 'relay-cell';
@@ -140,10 +157,7 @@ export function playCanyonRelay(trial: Mastery, onWin: () => void) {
             sound.playAction('ironHit');
             turns[index] = !turns[index];
             rotate();
-            beam();
-            status.textContent = trace(chamber(), turns).hit
-              ? 'Charge lined up. Fire!'
-              : 'Follow the dotted path.';
+            status.textContent = 'Ready to fire.';
           };
         } else if (at(source, x, y)) {
           cell.textContent = '➜';
@@ -157,9 +171,9 @@ export function playCanyonRelay(trial: Mastery, onWin: () => void) {
         }
         board.append(cell);
       }
-    beam();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
   }
-  action.onclick = () => {
+  action.onclick = function fire() {
     if (cleared) {
       room = (room + 1) % chambers.length;
       loadRoom();
@@ -174,18 +188,19 @@ export function playCanyonRelay(trial: Mastery, onWin: () => void) {
     const start = performance.now(),
       ms = 90 * shot.cells.length;
     function travel(now: number) {
+      if (!dialog.open || action.onclick !== fire) return;
       const progress = Math.min(1, (now - start) / ms);
-      beam(progress, true);
+      drawShot(shot.cells, progress);
       if (progress < 1) {
         frame = requestAnimationFrame(travel);
         return;
       }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       firing = false;
       action.disabled = false;
       cleared = shot.hit;
       if (!cleared) {
         status.textContent = 'Miss. Turn a mirror and fire again.';
-        beam();
         return;
       }
       sound.playAction('rubbleFall');
@@ -198,6 +213,7 @@ export function playCanyonRelay(trial: Mastery, onWin: () => void) {
     frame = requestAnimationFrame(travel);
   };
   dialog.onclose = () => {
+    if (dialog.open) return;
     cancelAnimationFrame(frame);
     action.onclick = null;
     board.querySelectorAll('.relay-cell').forEach((cell) => cell.remove());

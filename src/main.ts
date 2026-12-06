@@ -1,3 +1,4 @@
+import { setupCommanderRefund } from './ui/commanderRefund';
 import { RACES } from './game/races';
 import { playWorldRace } from './ui/worldRace';
 import { createAppearance } from './ui/appearance';
@@ -200,6 +201,11 @@ document.getElementById('nav-icon-worlds')!.innerHTML = SVG.worlds;
 installGuideBody.innerHTML = buildInstallGuideMarkup();
 
 const save = loadSave();
+const renderCommanderRefund = setupCommanderRefund(save, () => {
+  viewedCommander = save.selectedCommander ?? 'vanguard';
+  engine.setSave(save);
+  renderHome();
+});
 const openWiki = createWiki(save);
 let viewedCommander: CommanderId = save.selectedCommander ?? 'vanguard';
 // Clamp legacy saves nicely if selectedStage is out of range
@@ -427,6 +433,8 @@ function setActiveMarketTab(sub: MarketSubTab): void {
 }
 
 function renderMarketTab(): void {
+  renderCommanderRefund();
+  renderAmmoCollection();
   renderSupplyOrder();
   const stats = getStatUpgrades();
   const unlocked = getUnlockedWeapons(save);
@@ -597,6 +605,25 @@ function renderMarketTab(): void {
     });
     weaponGrid.appendChild(card);
   }
+}
+
+function renderAmmoCollection(): void {
+  const earned = MASTERIES.filter(m => hasAmmo(save, m.ammo));
+  document.getElementById('ammo-count')!.textContent = earned.length + '/' + MASTERIES.length + ' unlocked';
+  document.getElementById('ammo-list')!.replaceChildren(...[...earned, ...MASTERIES.filter(m => !hasAmmo(save, m.ammo))].map(m => {
+    const owned = hasAmmo(save, m.ammo);
+    const li = document.createElement('li');
+    li.classList.toggle('owned', owned);
+    const name = document.createElement('b');
+    name.textContent = m.label;
+    const state = document.createElement('span');
+    state.textContent = owned ? '✓ Unlocked' : '🔒 Locked';
+    const detail = document.createElement('small');
+    detail.textContent = owned ? m.effect : 'World ' + m.world + ' · ' + m.name +
+      (m.ammo === 'cryoAmmo' ? ' · 16/16 gates' : '');
+    li.append(name, state, detail);
+    return li;
+  }));
 }
 
 function renderSupplyOrder(): void {

@@ -17,7 +17,7 @@ export const MASTERIES: Mastery[] = [
     ammo: 'bankshot',
     name: 'Detonator Relay',
     label: 'Bankshot Ammo',
-    rule: 'Rotate mirrors to send a bank shot into the TNT in all four mine chambers.',
+    rule: 'Rotate mirrors to send a bank shot into the TNT in all seven mine chambers.',
     effect: 'Squad rounds angle out and rebound from a rail.',
     color: 0xffce60,
   },
