@@ -32,7 +32,6 @@ import {
   resetSave,
   updateWallet,
   watchSave,
-  TUTORIAL_GRADUATION_BONUS,
   SLALOM_REWARD,
   writeSave,
 } from './game/storage';
@@ -141,13 +140,9 @@ const btnClaimChest = document.getElementById('btn-claim-chest') as HTMLButtonEl
 const worldTabs = document.getElementById('world-tabs')!;
 const worldStagesGrid = document.getElementById('world-stages-grid')!;
 const worldsProgressMeta = document.getElementById('worlds-progress-meta')!;
-const btnWorldsEndless = document.getElementById('btn-worlds-endless')!;
-const btnWorldsTutorial = document.getElementById('btn-worlds-tutorial')!;
-const worldsEndlessBest = document.getElementById('worlds-endless-best')!;
 const worldsSlalomMeta = document.getElementById('worlds-slalom-meta')!;
 const vicSquadLabel = document.getElementById('vic-squad-label')!;
 const vicKillsLabel = document.getElementById('vic-kills-label')!;
-const worldsTutorialMeta = document.getElementById('worlds-tutorial-meta')!;
 
 const navPlay = document.getElementById('nav-play')!;
 const navMarket = document.getElementById('nav-market')!;
@@ -197,8 +192,6 @@ document.getElementById('endless-icon-slot')!.innerHTML = SVG.infinity;
 document.getElementById('nav-icon-play')!.innerHTML = SVG.play;
 document.getElementById('nav-icon-market')!.innerHTML = SVG.market;
 document.getElementById('nav-icon-worlds')!.innerHTML = SVG.worlds;
-document.getElementById('mode-endless-icon')!.innerHTML = SVG.infinity;
-document.getElementById('mode-tutorial-icon')!.innerHTML = SVG.bootCamp;
 installGuideBody.innerHTML = buildInstallGuideMarkup();
 
 const save = loadSave();
@@ -701,8 +694,6 @@ function renderWorldsTab(): void {
     ? `First finish +${SLALOM_REWARD} G`
     : `Free play · Best ${save.slalomBest}/${SLALOM_GATE_COUNT}`;
   worldsSlalomMeta.textContent += hasAmmo(save, 'cryoAmmo') ? ' · Cryo earned' : ' · 16/16 unlocks Cryo';
-  worldsEndlessBest.textContent = `Best ${save.bestEndlessDistance}m`;
-  worldsTutorialMeta.textContent = save.tutorialCompleted ? 'Replay' : `+${TUTORIAL_GRADUATION_BONUS} G`;
 
   const nextChest = getNextUnclaimedChest(save);
   starChestBar.classList.toggle('hidden', !nextChest && totalStars === 0);
@@ -1227,12 +1218,6 @@ document.getElementById('btn-worlds-slalom')!.addEventListener('click', () => {
   showDragHintBriefly();
 });
 
-btnWorldsEndless.addEventListener('click', () => {
-  sound.unlock();
-  engine.startGame(99);
-  showDragHintBriefly();
-});
-
 const startTutorial = () => {
   sound.unlock();
   overlaySettings.classList.add('hidden');
@@ -1241,7 +1226,6 @@ const startTutorial = () => {
 };
 
 btnTutorialQuick.addEventListener('click', startTutorial);
-btnWorldsTutorial.addEventListener('click', startTutorial);
 btnSettingsTutorial.addEventListener('click', startTutorial);
 
 // Install Guide & Settings

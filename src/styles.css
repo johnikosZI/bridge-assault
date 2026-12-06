@@ -1168,8 +1168,6 @@ body {
 
 .special-modes-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
   margin-top: 4px;
 }
 
@@ -1188,19 +1186,8 @@ body {
 }
 
 .mode-card.slalom-mode {
-  grid-column: 1 / -1;
   border-color: rgba(110, 212, 255, 0.5);
   background: #112e48;
-}
-
-.mode-card.endless-mode {
-  border-color: rgba(190, 132, 255, 0.48);
-  background: rgba(42, 22, 74, 0.9);
-}
-
-.mode-card.tutorial-mode {
-  border-color: rgba(255, 212, 71, 0.45);
-  background: rgba(42, 32, 12, 0.9);
 }
 
 .mode-card-icon {
