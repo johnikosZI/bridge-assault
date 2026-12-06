@@ -12,6 +12,7 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
   const race = RACES[biome];
   const action = dialog.querySelector<HTMLButtonElement>('[data-action]')!;
   const start = dialog.querySelector<HTMLButtonElement>('[data-start]')!;
+  const replay = dialog.querySelector<HTMLButtonElement>('[data-replay]')!;
   const clock = dialog.querySelector<HTMLElement>('[data-clock]')!;
   const progress = dialog.querySelector<HTMLProgressElement>('progress')!;
   const result = dialog.querySelector<HTMLElement>('[role=status]')!;
@@ -60,9 +61,8 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
       best.toFixed(1) +
       's' +
       (reward ? ' · +' + reward + ' G' : '');
-    start.textContent = 'Race again';
-    start.hidden = false;
-    start.focus();
+    replay.hidden = false;
+    result.focus({ preventScroll: true });
   }
   function tick(now: number) {
     if (!playing) return;
@@ -85,17 +85,20 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
     }
     raf = requestAnimationFrame(tick);
   }
-  start.onclick = () => {
+  function startRace() {
     sound.unlock();
     run = new RaceRun(biome);
     playing = true;
     last = performance.now();
     start.hidden = true;
+    replay.hidden = true;
     action.hidden = false;
     action.focus();
     result.textContent = par;
     raf = requestAnimationFrame(tick);
-  };
+  }
+  start.addEventListener('click', startRace, options);
+  replay.addEventListener('click', startRace, options);
   const press = (e: PointerEvent) => {
     if (!playing) return;
     e.preventDefault();
@@ -145,11 +148,10 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
     playing = false;
     cancelAnimationFrame(raf);
     controller.abort();
-    start.onclick = null;
   };
   action.hidden = true;
   start.hidden = false;
-  start.textContent = 'Start race';
+  replay.hidden = true;
   paint();
   dialog.showModal();
   start.focus();

@@ -342,10 +342,10 @@
           <footer><button id="apply-look" class="btn-primary">Equip look</button></footer>
         </dialog>
         <dialog id="world-race" aria-labelledby="race-title">
-          <header><h2 id="race-title"></h2><form method="dialog"><button class="look-close" aria-label="Close race">×</button></form></header>
+          <header><h2 id="race-title"></h2><button type="button" class="scb-btn" data-replay hidden>Race again</button><form method="dialog"><button class="look-close" aria-label="Close race">×</button></form></header>
           <p></p><canvas width="840" height="440" aria-label="Side view of the time trial"></canvas>
           <div class="race-readout" data-clock></div><progress max="600" value="0" aria-label="Course distance"></progress>
-          <div role="status"></div>
+          <div role="status" tabindex="-1"></div>
           <button class="btn-primary" data-start>Start race</button><button class="btn-primary" data-action hidden></button>
         </dialog>
         <dialog id="canyon-relay" aria-labelledby="relay-title">

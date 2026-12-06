@@ -578,18 +578,19 @@ function renderMarketTab(): void {
       <div class="wpn-cta">${ctaText}</div>
     `;
 
-    card.addEventListener('click', () => {
+    card.addEventListener('click', async () => {
       if (!canBuy) return;
       sound.unlock();
-      save.gold -= cost;
-      if (!owned) {
-        save.unlockedWeapons = [...getUnlockedWeapons(save), item.kind];
-        save.weaponLevels[item.kind] = 1;
-      } else {
-        save.weaponLevels[item.kind] = lv + 1;
-      }
-      writeSave(save);
-      sound.playAction('coins');
+      if (!owned && !await confirmAction('Unlock ' + item.name + '?', item.tag, 'Unlock for ' + formatCost(cost))) return;
+      card.disabled = true;
+      const purchased = await updateWallet(save, current => {
+        if (current.gold < cost || isWeaponUnlocked(current, item.kind) !== owned || getWeaponLevel(current, item.kind) !== lv) return false;
+        current.gold -= cost;
+        if (!owned) current.unlockedWeapons = [...getUnlockedWeapons(current), item.kind];
+        current.weaponLevels[item.kind] = owned ? lv + 1 : 1;
+        return true;
+      });
+      if (purchased) sound.playAction('coins');
       engine.setSave(save);
       renderHome();
     });

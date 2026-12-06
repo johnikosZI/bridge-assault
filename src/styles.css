@@ -2381,7 +2381,8 @@ a.btn-secondary {
 #world-race::backdrop { background: #07121ede; }
 #world-race header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 #world-race h2 { font-size: 21px; margin:0; }
-#world-race header button { min-height: 44px; }
+#world-race header button, #btn-quit-pause { min-height: 44px; }
+#world-race [data-replay] { margin-left: auto; flex-shrink: 0; }
 #world-race p { margin:8px 0 12px; line-height:1.35; color:#d2deea; }
 #world-race canvas { width:100%; display:block; border-radius:10px; touch-action:none; }
 #world-race progress { width:100%; accent-color:var(--race-color); height:8px; display:block; }
