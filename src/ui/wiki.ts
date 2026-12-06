@@ -34,7 +34,7 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
       const dome = getPaladinDomeDuration(getCommanderLevel(save, 'paladin'));
       const text: Record<PerkId, string> = {
         aegis: `Each pick banks one charge. A hit or a group crossing the defense line spends one charge and costs zero troops. Paladin’s Overdrive instead protects you for ${dome}s and saves your charges while the Dome is active. Gate penalties still apply.`,
-        cryo: 'Your rounds leave blue trails with ice-white tips. A hit slows its target by 25% for 2.5 seconds. Each extra pick adds 10 percentage points of slow (up to 55%) and half a second of chill.',
+        cryo: 'Your rounds leave blue trails with ice-white tips. A hit slows its target by 25% for 2.5 seconds. On Frost bridges, enemies killed while chilled shatter and damage nearby enemies. Each extra pick adds 10 percentage points of slow (up to 55%) and half a second of chill.',
         ricochet: 'Rifle and minigun hits can send a round bouncing toward another target. Extra picks increase the chance of a bounce.',
         reinforce: 'Gain one troop every 12 kills. Extra picks reduce the number of kills needed, down to five.',
         explosive: 'Every eighth shot explodes and damages nearby targets. Extra picks bring the blasts closer together, down to every third shot.',

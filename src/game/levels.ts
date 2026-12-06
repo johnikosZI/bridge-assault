@@ -171,8 +171,8 @@ class StageBuilder {
   }
 
   /** Plain add gate (negative values are red penalty gates). */
-  plus(z: number, lane: Lane, value: number): this {
-    this.gates.push({ z, lane, op: 'add', value: this.gainOf(value), width: laneGateWidth(this.meta.laneCount) });
+  plus(z: number, lane: Lane, value: number, width = laneGateWidth(this.meta.laneCount)): this {
+    this.gates.push({ z, lane, op: 'add', value: this.gainOf(value), width });
     return this;
   }
 
@@ -790,6 +790,7 @@ type BeatId =
   | 'nest'
   | 'wall'
   | 'weave'
+  | 'slalom'
   | 'casc'
   | 'slide'
   | 'saw'
@@ -1068,6 +1069,18 @@ class StageComposer {
     return 36;
   }
 
+  /** The narrow gate commits the squad to the pillar lane. The other lane stays open. */
+  private slalom(): number {
+    const lane = this.nth('slalom') % 2 === 0 ? 'left' : 'right';
+    const gateZ = this.z + 6;
+    this.b.plus(gateZ, lane, 14, 2.4);
+    // Tighten the recovery window across the three two-lane Frost stages.
+    const dodgeSeconds = this.r.id === 15 ? 0.95 : this.r.id === 16 ? 0.8 : 0.65;
+    this.block(gateZ + this.scroll * dodgeSeconds, lane);
+    this.horde(this.z + 32, lane, 2.0);
+    return 40;
+  }
+
   /** Pillar weave: blockers on alternating lanes, a mortar, enemies threaded between them. */
   private weave(): number {
     const [a, b, c] = this.pick();
@@ -1251,6 +1264,8 @@ class StageComposer {
         return this.nest();
       case 'wall':
         return this.wall();
+      case 'slalom':
+        return this.slalom();
       case 'weave':
         return this.weave();
       case 'casc':
@@ -1528,12 +1543,12 @@ const RECIPES: StageRecipe[] = [
   {
     id: 15,
     name: 'Frostbite Viaduct',
-    subtitle: 'Sliding Frost Gates • Ice Pillars • Frost Dreadnought',
+    subtitle: 'Ice Slalom • Sliding Gates • Frost Dreadnought',
     lanes: 2,
     length: 1200,
     opener: 'duel',
     weapons: ['helicopter', 'laser', 'spread', 'drone', 'tank'],
-    beats: 'gate slide cache nest casc duo weave myst cache slide kegs gate rush mul turret cache swarm',
+    beats: 'slalom slide cache nest casc duo weave myst cache slalom kegs gate rush mul turret cache swarm',
     boss: 'Frost Dreadnought',
   },
   {
@@ -1544,7 +1559,7 @@ const RECIPES: StageRecipe[] = [
     length: 1300,
     opener: 'pack',
     weapons: ['sniper', 'drone', 'minigun', 'airstrike', 'laser', 'tesla'],
-    beats: 'cache nest gate slide wall casc saw myst cache weave gate nest slide mul duo cache kegs',
+    beats: 'cache nest slalom slide wall casc saw myst cache weave gate nest slalom mul duo cache kegs',
     midBoss: 'Frost Executioner',
     boss: 'Icicle Matriarch',
   },
@@ -1556,7 +1571,7 @@ const RECIPES: StageRecipe[] = [
     length: 1260,
     opener: 'vanguard',
     weapons: ['tank', 'helicopter', 'tesla', 'spread', 'sniper'],
-    beats: 'gate cache slide necro casc nest rush myst cache weave gate gaunt mul slide swarm cache turret',
+    beats: 'slalom cache slide necro casc nest rush myst cache weave slalom gaunt mul slide swarm cache turret',
     boss: 'Whiteout Stalker',
   },
   {

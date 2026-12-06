@@ -578,8 +578,6 @@ const RICOCHET_RANGE = 16;
 const RICOCHET_SPEED = 62;
 const RICOCHET_DAMAGE = 0.55;
 const CHILL_SECONDS = 2.5;
-/** Slow from the Frost floor alone (Cryo Rounds start at 25%). */
-const ICE_SLOW = 0.15;
 const ICE_SHATTER_RADIUS = 2.8;
 const FIREBALL_RADIUS = 2.3;
 const MAX_ZONES = 4;
@@ -858,7 +856,7 @@ export class BridgeGameEngine {
   private endlessBossKills = 0;
   private ricochetChance = 0;
   private cryoStacks = 0;
-  private chillSlow = ICE_SLOW;
+  private chillSlow = 0;
   private chillSeconds = CHILL_SECONDS;
   private reinforceEvery = 0;
   private reinforceProgress = 0;
@@ -6673,7 +6671,7 @@ export class BridgeGameEngine {
     this.ricochetChance = ricochet > 0 ? Math.min(1, 0.55 + 0.25 * (ricochet - 1)) : 0;
     const cryo = n('cryo');
     this.cryoStacks = cryo;
-    this.chillSlow = cryo > 0 ? Math.min(0.55, 0.25 + 0.1 * (cryo - 1)) : ICE_SLOW;
+    this.chillSlow = cryo > 0 ? Math.min(0.55, 0.25 + 0.1 * (cryo - 1)) : 0;
     this.chillSeconds = CHILL_SECONDS + 0.5 * Math.max(0, cryo - 1);
     const reinforce = n('reinforce');
     this.reinforceEvery = reinforce > 0 ? Math.max(5, 12 - 3 * (reinforce - 1)) : 0;
@@ -6764,7 +6762,7 @@ export class BridgeGameEngine {
   }
 
   private isChilled(e: { chillTimer: number }): boolean {
-    return this.onIce || e.chillTimer > 0;
+    return e.chillTimer > 0;
   }
 
   /** Movement multiplier of a chilled enemy. */
