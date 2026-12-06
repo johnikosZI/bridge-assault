@@ -899,9 +899,16 @@ body {
 }
 
 .upgrade-card:disabled {
-  opacity: .86;
+  background: #191919;
+  border-color: #393939;
+  color: #a0a0a0;
+  opacity: 1;
   cursor: not-allowed;
 }
+
+.upgrade-card:disabled > span { color: inherit; }
+.upgrade-card:disabled .upg-cost { background: #303030; }
+.upgrade-card:disabled .upg-shortfall { color: #c2c2c2; }
 
 .upgrade-card.affordable {
   border-color: rgba(255, 212, 71, 0.6);
