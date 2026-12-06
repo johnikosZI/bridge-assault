@@ -266,12 +266,13 @@
                 <div class="bonus-list">
                   <button id="btn-world-race" class="mode-card" hidden>
                     <span class="mode-card-icon" id="race-icon" aria-hidden="true"></span>
-                    <span class="mode-card-body"><b id="race-name"></b><small id="race-meta"></small></span>
+                    <span class="mode-card-body"><b id="race-name"></b><strong class="race-bonus-state"></strong><small id="race-meta"></small></span>
                   </button>
                   <button id="btn-worlds-slalom" class="mode-card slalom-mode" hidden>
                     <span class="mode-card-icon" aria-hidden="true">⛷️</span>
                     <span class="mode-card-body">
-                      <b>DOWNHILL SLALOM</b>
+                      <b>Downhill Slalom</b>
+                      <strong class="race-bonus-state"></strong>
                       <small id="worlds-slalom-meta"></small>
                     </span>
                   </button>
@@ -350,7 +351,7 @@
         </dialog>
         <dialog id="world-race" aria-labelledby="race-title">
           <header><h2 id="race-title"></h2><button type="button" class="scb-btn" data-replay hidden>Race again</button><form method="dialog"><button class="look-close" aria-label="Close race">×</button></form></header>
-          <p></p><canvas width="840" height="440" aria-label="Side view of the time trial"></canvas>
+          <p></p><strong class="race-bonus-state" data-bonus></strong><canvas width="840" height="440" aria-label="Side view of the time trial"></canvas>
           <div class="race-readout" data-clock></div><progress max="600" value="0" aria-label="Course distance"></progress>
           <div role="status" tabindex="-1"></div>
           <button class="btn-primary" data-start>Start race</button><button class="btn-primary" data-action hidden></button>

@@ -21,7 +21,7 @@ const weaponText: Record<SuperWeaponKind, string> = {
 };
 
 const basics: Entry[] = [
-  { id: 'spore-blooms', icon: '✺', name: 'Spore blooms', text: 'In Toxic Citadel, shoot through an amber cloud to corrode enemies and crack their shields. Move aside before the cloud reaches your squad. The arrow marks where a drifting bloom will go.' },
+  { id: 'spore-blooms', icon: '✺', name: 'Acid pools', text: 'Enter an amber pool to fire double-damage corrosive rounds. Get out within half a second to avoid losing troops. Moving pools shift lanes once. In the Blight Overlord contract, shoot through its vent to break its armor.' },
   { id: 'gates', icon: '✚', name: 'Squad gates', text: 'Steer through a gate to apply the number on its sign. Addition and multiplication change your troop count. Fire rate and damage gates change how your squad shoots.' },
   { id: 'mystery', icon: '🎲', name: 'Mystery gates & jackpots', text: 'Shoot a cycling mystery gate to change its prize. Move your fire away to hold the prize, then cross to collect it. A jackpot sign shows how much gold it pays.' },
   { id: 'caches', icon: '📦', name: 'Weapon caches', text: 'Shoot the barrels until the cache breaks, then steer into the pickup. You carry one weapon or support pickup at a time. Collecting another replaces it, so steer past a cache to keep your current one. Boss perks and commander abilities work alongside your pickup. Crashing into intact barrels costs troops and destroys the reward.' },

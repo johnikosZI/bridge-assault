@@ -1197,6 +1197,10 @@ body {
 }
 .mode-card-icon svg { width: 16px; height: 16px; }
 .mode-card-body { display: grid; gap: 2px; }
+.race-bonus-state { color: #ffda87; font-size: 13px; font-weight: 700; }
+.race-bonus-state[data-state="earned"] { color: #9de8be; }
+.race-bonus-state[data-state="locked"] { color: #b7c6d5; }
+#world-race [data-bonus] { display: block; margin-bottom: 8px; }
 .mode-card-body b { font-size: 14px; }
 .mode-card-body small { color: #b7c6d5; font-size: 12px; }
 #world-mastery:not(:empty) { border-top: 1px solid #2b394b; }

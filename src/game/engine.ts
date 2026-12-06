@@ -397,6 +397,7 @@ interface ZoneEntity {
   announced: boolean;
   fromX: number;
   toX: number;
+  shiftStartZ: number;
   visual: TerrainZoneVisual;
 }
 
@@ -608,7 +609,7 @@ const FIREBALL_RADIUS = 2.3;
 const MAX_ZONES = 4;
 const LAVA_TELEGRAPH = 1.15;
 const LAVA_DAMAGE = 0.16;
-const BLOOM_GRACE_SECONDS = 0.55;
+const BLOOM_GRACE_SECONDS = 0.5;
 const PYLON_Z = -7.5;
 const PYLON_HIT_HALF = 1.5;
 /** A boss whose shield was smashed through the pylons: longer stun, double damage. */
@@ -1058,6 +1059,7 @@ export class BridgeGameEngine {
         kind: 'bloom',
         fromX: 0,
         toX: 0,
+        shiftStartZ: 0,
         x: 0,
         z: 0,
         halfW: 1,
@@ -4383,7 +4385,9 @@ export class BridgeGameEngine {
         p.kind = kind;
         p.ammo = ['bullet', 'gold', 'crit', 'fireball'].includes(kind) ? this.ammo : null;
         p.banked = false;
-        p.bloomed = false;
+        p.bloomed = this.env.biome === 'toxic' && !this.contract && y <= 3.7 && vz < 0 &&
+          this.zones.some(zone => zone.active && zone.kind === 'bloom' && this.squadInBloom(zone));
+        if (p.bloomed) p.damage *= 2;
         if (p.ammo === 'bankshot') p.vx = (x >= 0 ? 1 : -1) * 16;
         p.life = 1.45;
         p.aoeRadius = aoeRadius;
@@ -4440,7 +4444,7 @@ export class BridgeGameEngine {
         p.y = Math.max(1.0, p.y - dt * (p.kind === 'plasma' ? 6 : 3.2));
       }
       p.life -= dt;
-      if (!p.bloomed && this.env.biome === 'toxic' && p.y <= 3.7 && p.vz < 0) {
+      if (!p.bloomed && this.contract?.trophy === 'spore' && p.y <= 3.7 && p.vz < 0) {
         p.bloomed = this.shotCrossesBloom(p, prevX, prevZ);
       }
 
@@ -7372,24 +7376,38 @@ export class BridgeGameEngine {
     v.mesh.visible = true;
   }
 
+  private squadInBloom(zone: ZoneEntity): boolean {
+    return Math.abs(this.playerX - zone.x) <= zone.halfW && zone.z - zone.halfL <= .8 && zone.z + zone.halfL >= -1.2;
+  }
+
   private spawnBloomEncounter(): void {
-    // Reserve a complete clean lane through each encounter, including both ends of a drift.
     if (this.zones.some(zone => zone.active && zone.kind === 'bloom')) return;
-    const bloom = this.freeZone();
-    if (!bloom) return;
+    const pool = this.freeZone();
+    if (!pool) return;
     const lanes = this.layout.laneXs;
     const opening = this.stage.id === 22 && this.distance < 5;
-    const lane = opening ? 0 : Math.floor(Math.random() * lanes.length);
-    const advanced = !opening && (this.isEndless || this.stage.id >= 24);
-    this.armZone(bloom, 'bloom', lanes[lane], opening ? -33 : -52, 1.48, 3.3);
-    if (!advanced || lanes.length < 3) return;
-    const adjacent = lane === 0 ? 1 : lane === lanes.length - 1 ? lane - 1 : Math.random() < .5 ? 0 : 2;
-    if ((this.isEndless || this.stage.id >= 26) && Math.random() < .5) {
+    const late = this.isEndless || this.stage.id >= 26;
+    const halfLength = opening ? 10 : late ? 17 : 13;
+    const z = opening ? -18 : -47;
+    // A stationary outer lane and the two adjoining lanes form one encounter.
+    // When the moving pool changes lanes, its former lane becomes the escape.
+    const fixed = Math.random() < .5 ? 0 : lanes.length - 1;
+    const opposite = lanes.length - 1 - fixed;
+    const lane = opening ? 0 : lanes.length === 3 && Math.random() < .5 ? 1 : opposite;
+    this.armZone(pool, 'bloom', lanes[lane], z, 2.06, halfLength);
+    if (opening) return; // The authored shieldbearer waits behind the first pool.
+    if (lanes.length === 3) {
       const second = this.freeZone();
-      if (second) this.armZone(second, 'bloom', lanes[adjacent], bloom.z - 13, 1.48, 3.3);
-    } else {
-      bloom.toX = lanes[adjacent];
-      bloom.visual.direction.visible = true;
+      if (second) this.armZone(second, 'bloom', lanes[fixed], z - 4, 2.06, halfLength);
+      if (this.stage.id >= 23 || this.isEndless) {
+        pool.toX = lanes[lane === 1 ? opposite : 1];
+        // Start near first contact. The pool changes lanes once in about a third of a second.
+        pool.shiftStartZ = -halfLength - 3 + Math.random() * 9;
+      }
+    }
+    if (!this.knights.some(k => !k.dead && Math.abs(k.x - pool.x) < 1.5 && k.z < z && k.z > z - 32) &&
+        !this.hordes.some(h => !h.dead && Math.abs(h.x - pool.x) < 1.5 && h.z < z && h.z > z - 32)) {
+      this.spawnHordeAt(pool.x, z - halfLength - 8, late ? 10 : 7, this.refHordeHp, 2.6, 12, this.layout.laneCount);
     }
   }
 
@@ -7419,7 +7437,7 @@ export class BridgeGameEngine {
     const anchored = this.getAnchoredBoss();
     if (live && biome === 'toxic' && !this.contract && !anchored) {
       if (this.distance >= this.zoneNextAt) {
-        this.zoneNextAt = this.distance + 82 + Math.random() * 22;
+        this.zoneNextAt = this.distance + (this.stage.id === 22 && this.distance < 5 ? 54 : 84) + Math.random() * 8;
         this.spawnBloomEncounter();
       }
     } else if (live && biome === 'magma' && this.distance > 40) {
@@ -7450,32 +7468,28 @@ export class BridgeGameEngine {
         continue;
       }
       if (zn.fromX !== zn.toX) {
-        // Mark the destination from spawn, finish the move before the cloud reaches the player.
-        const t = THREE.MathUtils.smoothstep(zn.z, -38, -17);
+        const t = THREE.MathUtils.smoothstep(zn.z, zn.shiftStartZ, zn.shiftStartZ + 3.6);
         zn.x = THREE.MathUtils.lerp(zn.fromX, zn.toX, t);
         v.mesh.position.x = zn.x;
-        v.direction.position.x = (zn.toX - zn.x) / (2 * zn.halfW);
-        v.direction.rotation.y = zn.toX > zn.fromX ? 0 : Math.PI;
-        v.direction.visible = t < 1;
       }
       const nearSquad = zn.z + zn.halfL > -12;
       v.mat.opacity = nearSquad ? .72 + .28 * Math.cos(this.animTime * 15) : .84;
-      const aligned = Math.abs(this.playerX - zn.x) <= zn.halfW;
-      if (nearSquad && aligned && !zn.announced && !this.contract && zn.z < 0) {
+      const inside = this.squadInBloom(zn);
+      if (inside && !zn.announced && !this.contract) {
         zn.announced = true;
-        this.popText('BLOOM — MOVE!', '#ffcf76', zn.x, 2, -3, 'zone');
+        this.popText('ACID ROUNDS ×2', '#ffcf76', zn.x, 2, -3, 'zone');
       }
-      if (aligned && zn.z - zn.halfL <= .8 && zn.z + zn.halfL >= -1.2) inBloom = true;
+      if (inside) inBloom = true;
     }
     if (inBloom && live) {
       this.bloomExposure += dt;
       if (this.bloomExposure >= BLOOM_GRACE_SECONDS) {
         this.bloomExposure = 0;
         const exposed = Math.max(0, Math.floor(this.squadCount) - 1);
-        const loss = this.applyTroopDamage(Math.min(exposed, 2));
+        const loss = this.applyTroopDamage(Math.min(exposed, Math.max(2, Math.ceil(this.squadCount * .06))));
         if (loss > 0) {
           sound.playAction('corrosion');
-          this.popText(`SPORES -${loss}`, '#ffca6c', this.playerX, 2.2, 0, 'zone');
+          this.popText(`ACID -${loss}`, '#ffca6c', this.playerX, 2.2, 0, 'zone');
         }
       }
     } else {

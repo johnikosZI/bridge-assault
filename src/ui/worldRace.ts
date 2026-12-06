@@ -1,4 +1,4 @@
-import { canRace, COURSE_METERS, RACES, RaceRun, type RaceBiome } from '../game/races';
+import { canRace, earnedRaceBonus, COURSE_METERS, RACES, RaceRun, type RaceBiome } from '../game/races';
 import { courseBest, recordRaceFinish, SLALOM_REWARD } from '../game/storage';
 import type { SaveData } from '../game/types';
 import { sound } from '../game/audio';
@@ -30,10 +30,15 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
   dialog.style.setProperty('--race-color', race.color);
   const par = 'Pace to beat ' + race.par.toFixed(1) + 's';
   const best = courseBest(save, biome);
-  result.textContent =
-    par +
-    ' · ' +
-    (best === undefined ? (save.raceBest?.[biome] === undefined ? 'First finish +' + SLALOM_REWARD + ' G' : 'Set a course record') : 'Best ' + best.toFixed(1) + 's');
+  const bonus = dialog.querySelector<HTMLElement>('[data-bonus]')!;
+  function showBonus() {
+    const earned = earnedRaceBonus(save, biome);
+    bonus.dataset.state = earned ? 'earned' : 'available';
+    bonus.textContent = earned ? '✓ ' + SLALOM_REWARD + ' G earned · Free replay' : 'Finish once to earn ' + SLALOM_REWARD + ' G';
+  }
+  showBonus();
+  bonus.hidden = false;
+  result.textContent = par + (best === undefined ? '' : ' · Best ' + best.toFixed(1) + 's');
   progress.max = COURSE_METERS;
   action.textContent = race.control;
   function paint() {
@@ -57,6 +62,8 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
       return;
     }
     const { best, reward } = record;
+    showBonus();
+    bonus.hidden = false;
     result.textContent =
       (run.elapsed <= race.par ? 'Beat the pace! ' : 'Finish! ') +
       run.elapsed.toFixed(1) +
@@ -92,6 +99,7 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
     sound.unlock();
     run = new RaceRun(biome);
     playing = true;
+    bonus.hidden = true;
     last = performance.now();
     start.hidden = true;
     replay.hidden = true;

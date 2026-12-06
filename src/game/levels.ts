@@ -1651,7 +1651,7 @@ const RECIPES: StageRecipe[] = [
   {
     id: 22,
     name: 'Plague Viaduct',
-    subtitle: 'Spore Blooms • Shield Walls • Plague Reeve',
+    subtitle: 'Acid Pools • Shield Walls • Plague Reeve',
     lanes: 3,
     length: 1280,
     opener: 'duel',

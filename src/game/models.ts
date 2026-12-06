@@ -2653,7 +2653,6 @@ export interface TerrainZoneVisual {
   /** Unit quad lying on the deck: scale X = width, Z = length. */
   mesh: THREE.Mesh;
   mat: THREE.MeshBasicMaterial;
-  direction: THREE.Mesh;
   setKind: (kind: TerrainZoneKind) => void;
 }
 
@@ -2729,12 +2728,22 @@ function getZoneTexture(kind: TerrainZoneKind): THREE.CanvasTexture {
     }
   } else {
     roundedPath(ctx, 3, 4, W - 6, H - 8, 16);
-    ctx.fillStyle = 'rgba(103, 54, 16, .38)';
+    const acid = ctx.createLinearGradient(0, 0, W, 0);
+    acid.addColorStop(0, 'rgba(255, 170, 44, .78)');
+    acid.addColorStop(.4, 'rgba(135, 80, 12, .64)');
+    acid.addColorStop(1, 'rgba(255, 181, 51, .78)');
+    ctx.fillStyle = acid;
     ctx.fill();
     ctx.strokeStyle = '#ffcb68';
     ctx.lineWidth = 4;
-    ctx.setLineDash([14, 7]);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 221, 121, .65)';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 18; i++) {
+      ctx.beginPath();
+      ctx.ellipse(10 + rnd() * (W - 20), 12 + rnd() * (H - 24), 2 + rnd() * 3, 1 + rnd() * 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -2793,19 +2802,13 @@ export function buildTerrainZoneModel(): TerrainZoneVisual {
     cloud.add(sheet);
   }
   mesh.add(cloud);
-  const direction = new THREE.Mesh(new THREE.ConeGeometry(.12, .30, 3), new THREE.MeshBasicMaterial({color: 0xffde83}));
-  direction.geometry.rotateZ(-Math.PI / 2);
-  direction.scale.y = 3;
-  direction.position.y = 1.0;
-  mesh.add(direction);
   const setKind = (kind: TerrainZoneKind): void => {
     const texture = getZoneTexture(kind);
     cloud.visible = kind === 'bloom';
-    direction.visible = false;
     if (mat.map !== texture) mat.map = texture;
     mat.color.setHex(0xffffff);
   };
-  return { mesh, mat, setKind, direction };
+  return { mesh, mat, setKind };
 }
 
 // ---------------------------------------------------------------------------

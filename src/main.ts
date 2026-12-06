@@ -1,4 +1,4 @@
-import { canRace, RACES } from './game/races';
+import { canRace, earnedRaceBonus, RACES } from './game/races';
 import { playWorldRace } from './ui/worldRace';
 import { createSupplyOrder } from './ui/supplyOrder';
 import { createAppearance } from './ui/appearance';
@@ -814,25 +814,27 @@ function renderWorldsTab(): void {
   slalomButton.hidden = biome !== 'frost';
   raceButton.hidden = biome === 'frost';
   const raceAvailable = canRace(save, biome);
-  const unlockRace = 'Locked · Reach stage ' + world.stageIds[0];
+  const finishedRace = earnedRaceBonus(save, biome);
+  const raceName = biome === 'frost' ? 'Downhill Slalom' : RACES[biome].name;
+  const activeRace = biome === 'frost' ? slalomButton : raceButton;
+  activeRace.disabled = !raceAvailable;
+  const bonusState = activeRace.querySelector<HTMLElement>('.race-bonus-state')!;
+  bonusState.dataset.state = !raceAvailable ? 'locked' : finishedRace ? 'earned' : 'available';
+  bonusState.textContent = !raceAvailable ? 'Locked' : finishedRace ? '✓ ' + SLALOM_REWARD + ' G earned' : SLALOM_REWARD + ' G to earn';
+  let detail = !raceAvailable ? 'Reach stage ' + world.stageIds[0] : finishedRace ? 'Free replay' : 'Finish once to collect';
   if (biome === 'frost') {
-    slalomButton.disabled = !raceAvailable;
-    const best = save.slalomBest;
-    const bonus = best === undefined ? 'First finish +' + SLALOM_REWARD + ' G' : '✓ ' + SLALOM_REWARD + ' G earned · Best ' + best + '/' + SLALOM_GATE_COUNT;
-    worldsSlalomMeta.textContent = raceAvailable
-      ? bonus + (hasAmmo(save, 'cryoAmmo') ? ' · Cryo earned' : ' · 16/16 unlocks Cryo')
-      : unlockRace;
+    if (raceAvailable) {
+      if (finishedRace) detail += ' · Best ' + save.slalomBest + '/' + SLALOM_GATE_COUNT;
+      detail += hasAmmo(save, 'cryoAmmo') ? ' · Cryo earned' : ' · 16/16 unlocks Cryo';
+    }
+    worldsSlalomMeta.textContent = detail;
   } else {
-    const race = RACES[biome];
     const best = courseBest(save, biome);
-    const earned = save.raceBest?.[biome] !== undefined;
-    const record = best === undefined ? 'Set a course record' : 'Best ' + best.toFixed(1) + 's';
-    document.getElementById('race-name')!.textContent = race.name;
+    if (finishedRace && best !== undefined) detail += ' · Best ' + best.toFixed(1) + 's';
+    document.getElementById('race-name')!.textContent = raceName;
     document.getElementById('race-icon')!.textContent = {canyon:'🛤️',magma:'🔥',toxic:'🫧',crimson:'🏇'}[biome];
-    document.getElementById('race-meta')!.textContent = !raceAvailable ? unlockRace
-      : earned ? '✓ ' + SLALOM_REWARD + ' G earned · ' + record : 'First finish +' + SLALOM_REWARD + ' G';
-    raceButton.style.setProperty('--biome', race.color);
-    raceButton.disabled = !raceAvailable;
+    document.getElementById('race-meta')!.textContent = detail;
+    raceButton.style.setProperty('--biome', RACES[biome].color);
     raceButton.onclick = () => playWorldRace(biome, save, renderHome);
   }
   const uniform = UNIFORMS[world.biome];
@@ -851,13 +853,12 @@ function renderWorldsTab(): void {
   reward.onclick = () => appearance.open(world.biome);
   const commander = commanderAtStage(world.id * STAGES_PER_WORLD)!;
   const mastery = MASTERIES.find(m => m.world === world.id)!;
-  const finishedRace = world.biome === 'frost' ? save.slalomBest !== undefined : save.raceBest?.[world.biome] !== undefined;
   const commanderEarned = clearedStage(save, commander.bossStage);
   const rewards = [
     {name: commander.name + ' · Commander', earned: commanderEarned, hint: (save.unlockedCommanders.includes(commander.id) ? 'Already owned · ' : '') + 'Defeat stage ' + commander.bossStage},
     {name: mastery.label, earned: hasAmmo(save, mastery.ammo), hint: world.biome === 'frost' ? 'Clear all 16 slalom gates' : 'Complete ' + mastery.name},
     {name: uniform.name + ' · Uniform', earned: !locked, hint: stars + '/' + maxStars + ' world stars', preview: reward},
-    {name: '500 G · Race bonus', earned: finishedRace, hint: 'Finish the world race once'},
+    {name: raceName + ' · ' + SLALOM_REWARD + ' G', earned: finishedRace, hint: raceAvailable ? 'Finish once to earn' : 'Reach stage ' + world.stageIds[0]},
     ...CONTRACTS.filter(c => world.stageIds.includes(c.stage)).flatMap(c => {
       const names = [c.prize + ' · ' + c.type];
       const trail = TRAILS.find(t => t.trophy === c.trophy && t.id !== 'wake');
