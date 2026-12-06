@@ -579,6 +579,10 @@ const RICOCHET_SPEED = 62;
 const RICOCHET_DAMAGE = 0.55;
 const CHILL_SECONDS = 2.5;
 const ICE_SHATTER_RADIUS = 2.8;
+const ICE_STEERING = 21;
+const ICE_DRAG = 3.1;
+const ICE_MAX_ACCELERATION = 23;
+const ICE_WALL_RESTITUTION = 0.72;
 const FIREBALL_RADIUS = 2.3;
 const MAX_ZONES = 4;
 const LAVA_TELEGRAPH = 1.15;
@@ -2350,12 +2354,14 @@ export class BridgeGameEngine {
     }
     this.onIce = frostFloor;
     if (this.onIce) {
-      // Slick ice: the squad carries momentum and drifts past where the thumb stopped
-      this.slideV += ((this.targetX - this.playerX) * 34 - this.slideV * 5.5) * dt;
+      // Limited grip makes a reversal spend time braking before the squad moves the other way.
+      const acceleration = (this.targetX - this.playerX) * ICE_STEERING - this.slideV * ICE_DRAG;
+      this.slideV += THREE.MathUtils.clamp(acceleration, -ICE_MAX_ACCELERATION, ICE_MAX_ACCELERATION) * dt;
       this.playerX += this.slideV * dt;
-      if (Math.abs(this.playerX) >= clampX) {
+      if (Math.abs(this.playerX) > clampX) {
         this.playerX = THREE.MathUtils.clamp(this.playerX, -clampX, clampX);
-        this.slideV = 0;
+        // Settle gentle contact so holding the rail doesn't cause a string of tiny bounces.
+        this.slideV = Math.abs(this.slideV) < 1 ? 0 : -this.slideV * ICE_WALL_RESTITUTION;
       }
     } else {
       const prevX = this.playerX;
