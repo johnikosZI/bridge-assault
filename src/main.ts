@@ -1,6 +1,7 @@
 import './styles.css';
 import { sound } from './game/audio';
 import { BridgeGameEngine, type FxKind } from './game/engine';
+import { SLALOM_STAGE, SLALOM_GATE_COUNT } from './game/slalom';
 import { STAGES, TUTORIAL_STAGE_ID, WORLDS } from './game/levels';
 import {
   getUnlockedWeapons,
@@ -27,6 +28,7 @@ import {
   loadSave,
   resetSave,
   TUTORIAL_GRADUATION_BONUS,
+  SLALOM_REWARD,
   writeSave,
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
@@ -137,6 +139,9 @@ const worldsProgressMeta = document.getElementById('worlds-progress-meta')!;
 const btnWorldsEndless = document.getElementById('btn-worlds-endless')!;
 const btnWorldsTutorial = document.getElementById('btn-worlds-tutorial')!;
 const worldsEndlessBest = document.getElementById('worlds-endless-best')!;
+const worldsSlalomMeta = document.getElementById('worlds-slalom-meta')!;
+const vicSquadLabel = document.getElementById('vic-squad-label')!;
+const vicKillsLabel = document.getElementById('vic-kills-label')!;
 const worldsTutorialMeta = document.getElementById('worlds-tutorial-meta')!;
 
 const navPlay = document.getElementById('nav-play')!;
@@ -606,6 +611,9 @@ function renderMarketTab(): void {
 function renderWorldsTab(): void {
   const totalStars = getTotalStars(save);
   worldsProgressMeta.textContent = `★ ${totalStars} / ${STAGES.length * 3}`;
+  worldsSlalomMeta.textContent = save.slalomBest === undefined
+    ? `First finish +${SLALOM_REWARD} G`
+    : `Free play · Best ${save.slalomBest}/${SLALOM_GATE_COUNT}`;
   worldsEndlessBest.textContent = `Best ${save.bestEndlessDistance}m`;
   worldsTutorialMeta.textContent = save.tutorialCompleted ? 'Replay' : `+${TUTORIAL_GRADUATION_BONUS} G`;
 
@@ -775,7 +783,7 @@ function playFx(fx: FxKind): void {
 }
 
 function renderCrazyHud(snap: HudSnapshot): void {
-  const live = snap.phase === 'playing';
+  const live = snap.phase === 'playing' && snap.slalomCleared === null;
   const pct = Math.round(snap.overdrive * 100);
   const ready = live && snap.ultimateReady;
   const ultSignature = `${live}|${ready}|${snap.ultimateActive}|${snap.ultimateKind}|${pct}`;
@@ -930,7 +938,10 @@ function handleHud(snap: HudSnapshot): void {
     snap.phase === 'victory' || snap.phase === 'defeat' ? snap.gold : snap.gold + snap.runCoins;
   setText(hudGold, displayedGold.toLocaleString());
 
-  if (snap.isEndless) {
+  if (snap.slalomCleared !== null) {
+    setText(hudStageLabel, 'DOWNHILL SLALOM');
+    setText(hudSquadInline, `${snap.slalomCleared}/${SLALOM_GATE_COUNT} GATES`);
+  } else if (snap.isEndless) {
     const bestLabel =
       snap.distanceMeters > 0 && snap.distanceMeters >= snap.bestEndlessDistance
         ? `NEW ${snap.distanceMeters}m`
@@ -1005,12 +1016,15 @@ function handleHud(snap: HudSnapshot): void {
   }
 
   if (snap.phase === 'victory') {
-    vicSquad.textContent = String(snap.squadCount);
-    vicKills.textContent = String(snap.kills);
+    const skiing = snap.slalomCleared !== null;
+    vicSquadLabel.textContent = skiing ? 'GATES' : 'SQUAD';
+    vicKillsLabel.textContent = skiing ? 'BEST' : 'KILLS';
+    vicSquad.textContent = skiing ? `${snap.slalomCleared}/${SLALOM_GATE_COUNT}` : String(snap.squadCount);
+    vicKills.textContent = skiing ? `${save.slalomBest}/${SLALOM_GATE_COUNT}` : String(snap.kills);
     vicCoins.textContent = `+${snap.runCoins}`;
     vicTag.textContent = snap.isTutorial ? 'BOOT CAMP' : 'STAGE CLEAR';
     vicTitle.textContent = snap.isTutorial ? 'GRADUATED!' : 'VICTORY';
-    const showStars = !snap.isTutorial && !snap.isEndless;
+    const showStars = !skiing && !snap.isTutorial && !snap.isEndless;
     vicStars.classList.toggle('hidden', !showStars);
     if (showStars) {
       vicStars.innerHTML = [1, 2, 3]
@@ -1028,6 +1042,13 @@ function handleHud(snap: HudSnapshot): void {
         : snap.stageId < STAGES.length
           ? `STAGE ${snap.stageId + 1}`
           : 'ENDLESS';
+    if (skiing) {
+      vicTitle.textContent = 'FINISH!';
+      vicTag.textContent = 'DOWNHILL SLALOM';
+      vicNote.classList.remove('hidden');
+      vicNote.textContent = snap.runCoins ? 'First-finish bonus banked' : 'Practice run';
+      btnNextStage.textContent = 'SKI AGAIN';
+    }
   }
 
   if (snap.phase === 'defeat') {
@@ -1088,6 +1109,11 @@ btnPlay.addEventListener('click', () => {
 btnEndlessQuick.addEventListener('click', () => {
   sound.unlock();
   engine.startGame(99);
+  showDragHintBriefly();
+});
+
+document.getElementById('btn-worlds-slalom')!.addEventListener('click', () => {
+  engine.startGame(SLALOM_STAGE.id);
   showDragHintBriefly();
 });
 
@@ -1226,6 +1252,10 @@ btnQuitPause.addEventListener('click', () => {
 });
 
 btnNextStage.addEventListener('click', () => {
+  if (lastSnap?.stageId === SLALOM_STAGE.id) {
+    engine.restartStage();
+    return;
+  }
   const nextId = lastSnap?.isTutorial
     ? 1
     : lastSnap && !lastSnap.isEndless && lastSnap.stageId < STAGES.length

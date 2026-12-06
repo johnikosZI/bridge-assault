@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SLALOM_SLOPE, SLALOM_STAGE, SlalomRun } from './slalom';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
 import { albedoScale, QUALITY, type LitMaterial } from './perf';
@@ -103,6 +104,7 @@ import {
   getBulletDamage,
   getFireRate,
   getStartingSquad,
+  recordSlalomFinish,
   TUTORIAL_GRADUATION_BONUS,
   writeSave,
 } from './storage';
@@ -695,6 +697,7 @@ export class BridgeGameEngine {
   // Active stage entities
   private stage: StageDefinition = STAGES[0];
   private isEndless = false;
+  private slalom: SlalomRun | null = null;
 
   // Boot Camp (tutorial) state
   private isTutorial = false;
@@ -1357,15 +1360,19 @@ export class BridgeGameEngine {
     this.clearStage();
     this.isEndless = stageId === 99;
     this.isTutorial = stageId === TUTORIAL_STAGE_ID;
+    this.slalom = stageId === SLALOM_STAGE.id ? new SlalomRun() : null;
     this.stage = this.isEndless
       ? createEndlessBaseStage()
       : this.isTutorial
         ? TUTORIAL_STAGE
-        : STAGES.find((s) => s.id === stageId) || STAGES[0];
+        : this.slalom ? SLALOM_STAGE : STAGES.find((s) => s.id === stageId) || STAGES[0];
 
     const biome = this.isEndless ? getEndlessBiome(1) : this.stage.biome;
     const laneCount = this.isEndless ? getEndlessLaneCount(1) : this.stage.laneCount;
     this.applyEnvironment(biome, laneCount);
+    this.env.root.rotation.x = this.slalom ? SLALOM_SLOPE : 0;
+    this.playerRoot.visible = !this.slalom;
+    this.defenseLine.root.visible = !this.slalom;
     this.spawnLaneCount = laneCount;
 
     this.distance = 0;
@@ -1453,7 +1460,10 @@ export class BridgeGameEngine {
     this.particleMesh.count = 0;
 
     this.spawnInstant = true;
-    if (this.isEndless) {
+    if (this.slalom) {
+      this.campaignGoal = this.stage.length;
+      this.stageRoot.add(this.slalom.root);
+    } else if (this.isEndless) {
       // Stream the first chunks ahead (infinite streaming continues as distance grows!)
       this.campaignGoal = 1;
       this.streamEndlessChunks();
@@ -2053,6 +2063,7 @@ export class BridgeGameEngine {
     this.turrets = [];
     this.finisher = null;
     this.finishLineGroup = null;
+    this.slalom = null;
     // Every `?` gate is gone, so the cached reel frames can be released (rebuilt lazily per stage)
     disposeMysteryFrameTextures();
   }
@@ -2142,6 +2153,10 @@ export class BridgeGameEngine {
     sound.unlock();
     const targetStage = stageId ?? this.save.selectedStage;
     this.loadStage(targetStage, true);
+    if (this.slalom) {
+      this.showBanner('SKI BETWEEN THE FLAGS!');
+      return;
+    }
     this.showBanner(
       this.isEndless
         ? 'ENDLESS BRIDGE — SURVIVE!'
@@ -2341,6 +2356,7 @@ export class BridgeGameEngine {
   }
 
   private updatePlaying(dt: number): void {
+    if (this.slalom?.finishing) return;
     // Endless: swap biome / widen the bridge in the empty arena right after a boss falls
     if (this.endlessEnvCheck) {
       this.endlessEnvCheck = false;
@@ -2398,7 +2414,9 @@ export class BridgeGameEngine {
     const activeScrollSpeed = this.isEndless
       ? Math.min(13.8, this.stage.scrollSpeed + (this.endlessCurrentWave - 1) * 0.24)
       : this.stage.scrollSpeed;
-    const scrollDz = anchoredBoss || celebrating ? 0 : activeScrollSpeed * edt;
+    // The slope gets faster toward the finish.
+    const speed = this.slalom ? activeScrollSpeed + 4 * (this.distance / this.campaignGoal) : activeScrollSpeed;
+    const scrollDz = anchoredBoss || celebrating ? 0 : speed * edt;
     this.squadAdvancing = scrollDz > 0;
     this.frameScroll = scrollDz;
 
@@ -2417,6 +2435,29 @@ export class BridgeGameEngine {
       if (this.finishLineGroup) {
         this.finishLineGroup.position.z += scrollDz;
       }
+    }
+
+    // Banner countdown
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= dt;
+      if (this.bannerTimer <= 0) {
+        this.bannerText = null;
+      }
+    }
+
+    if (this.slalom) {
+      const result = this.slalom.advance(this.distance, this.playerX, this.slideV);
+      if (result) {
+        const clear = result === 'clear';
+        this.popText(clear ? 'CLEAR!' : 'MISSED', clear ? '#9affbb' : '#ffab89', this.playerX, 2, 0, 'slalom');
+        if (clear) sound.playAction('iceChip');
+      }
+      if (this.distance >= this.campaignGoal) {
+        if (!this.slalom.finishing) void this.finishSlalom(this.slalom);
+      } else {
+        this.updateHudTimer(dt);
+      }
+      return;
     }
 
     // Streaming & wave tracking
@@ -2442,14 +2483,6 @@ export class BridgeGameEngine {
       this.cascadeStreakTimer -= dt;
       if (this.cascadeStreakTimer <= 0) {
         this.cascadeStreakTotal = 0;
-      }
-    }
-
-    // Banner countdown
-    if (this.bannerTimer > 0) {
-      this.bannerTimer -= dt;
-      if (this.bannerTimer <= 0) {
-        this.bannerText = null;
       }
     }
 
@@ -2503,6 +2536,21 @@ export class BridgeGameEngine {
       return;
     }
 
+    this.updateHudTimer(dt);
+  }
+
+  private async finishSlalom(run: SlalomRun): Promise<void> {
+    run.finishing = true;
+    const reward = await recordSlalomFinish(this.save, run.cleared);
+    if (this.slalom !== run) return;
+    this.runCoins = reward;
+    this.phase = 'victory';
+    this.dragging = false;
+    sound.playVictory();
+    this.emitHud();
+  }
+
+  private updateHudTimer(dt: number): void {
     this.hudThrottle += dt;
     if (this.hudThrottle >= 0.065) {
       this.hudThrottle = 0;
@@ -6293,6 +6341,7 @@ export class BridgeGameEngine {
       laneCount: this.env.laneCount,
       isEndless: this.isEndless,
       isTutorial: this.isTutorial,
+      slalomCleared: this.slalom?.cleared ?? null,
       coach: this.phase === 'playing' ? this.coachCard : null,
       graduationBonus: this.graduationBonus,
       endlessWave: this.endlessCurrentWave,
@@ -6412,7 +6461,7 @@ export class BridgeGameEngine {
 
   /** Commander whose passive and ultimate are live (null when none is unlocked/equipped or in Boot Camp). */
   private activeCommanderId(): CommanderId | null {
-    if (this.isTutorial) return null;
+    if (this.isTutorial || this.slalom) return null;
     const id = this.save.selectedCommander;
     if (!id || !this.save.unlockedCommanders.includes(id)) return null;
     return id;

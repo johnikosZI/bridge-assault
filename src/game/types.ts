@@ -198,6 +198,8 @@ export interface SaveData {
   muted: boolean;
   musicMuted?: boolean;
   bestEndlessDistance: number;
+  /** A recorded score, including zero, means the first-finish prize was paid. */
+  slalomBest?: number;
   /** Set once Boot Camp has been cleared (older saves simply lack the field). */
   tutorialCompleted?: boolean;
   /** Super-weapons unlocked in the Marketplace (defaults to helicopter + minigun). */
@@ -232,6 +234,7 @@ export interface HudSnapshot {
   isEndless: boolean;
   /** Boot Camp (stage id 0). */
   isTutorial: boolean;
+  slalomCleared: number | null;
   /** Current Boot Camp coaching card, or null between lessons / outside the tutorial. */
   coach: CoachCard | null;
   /** One-time graduation gold included in `runCoins` on the Boot Camp victory screen (0 on replays). */

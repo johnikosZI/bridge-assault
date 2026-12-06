@@ -1187,6 +1187,12 @@ body {
   cursor: pointer;
 }
 
+.mode-card.slalom-mode {
+  grid-column: 1 / -1;
+  border-color: rgba(110, 212, 255, 0.5);
+  background: #112e48;
+}
+
 .mode-card.endless-mode {
   border-color: rgba(190, 132, 255, 0.48);
   background: rgba(42, 22, 74, 0.9);
