@@ -1,5 +1,6 @@
 :root {
-  --bg-outer: #0b0d12;
+  --bg-outer: #0b0e16;
+  color-scheme: dark;
   --surface: rgba(15, 20, 30, 0.92);
   --surface-soft: rgba(18, 24, 36, 0.86);
   --border: rgba(255, 255, 255, 0.13);
@@ -27,14 +28,17 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 25%, #1d2028 0%, var(--bg-outer) 75%);
+  overscroll-behavior: none;
+  background-color: var(--bg-outer);
   color: var(--text);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
 }
 
 #app {
   width: 100%;
+  height: 100%;
   height: 100dvh;
+  background-image: radial-gradient(circle at 50% 25%, #1d2028 0%, var(--bg-outer) 75%);
   display: flex;
   align-items: center;
   justify-content: center;
