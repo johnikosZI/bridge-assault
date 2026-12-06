@@ -245,37 +245,43 @@
             </div>
 
             <div id="world-tabs" class="world-tabs" role="tablist" aria-label="Campaign worlds"></div>
-            <button id="world-completion" type="button" aria-controls="world-rewards">
+            <button id="world-completion" type="button" aria-controls="world-rewards" aria-expanded="false">
               <span id="world-completion-icon" aria-hidden="true"></span>
               <span><b id="world-completion-title"></b><small id="world-completion-stages"></small></span>
               <strong id="world-completion-stars"></strong>
             </button>
 
             <div class="sheet-scroll">
-              <div id="world-stages-grid" class="world-stages-grid"></div>
-              <details id="world-rewards"><summary><strong>World rewards</strong><span id="reward-count"></span></summary><ul id="reward-list"><li>
+              <section id="world-rewards" aria-label="World rewards" hidden><ul id="reward-list"><li>
               <button id="uniform-reward" aria-haspopup="dialog" aria-controls="appearance">
                 <span class="uniform-thumb"><img id="world-uniform-image" alt="" /></span>
                 <span><small>Squad uniform</small><b id="world-uniform-name"></b><span id="world-uniform-stars"></span></span>
                 <span aria-hidden="true" class="uniform-arrow">›</span>
               </button>
-              </li></ul></details>
+              </li></ul></section>
+              <div id="world-stages-grid" class="world-stages-grid"></div>
 
-              <div class="special-modes-row">
-                <button id="btn-world-race" class="mode-card" hidden>
-                  <span class="mode-card-icon" id="race-icon" aria-hidden="true"></span>
-                  <span class="mode-card-body"><b id="race-name"></b><small id="race-meta"></small></span>
-                </button>
-                <button id="btn-worlds-slalom" class="mode-card slalom-mode" hidden>
-                  <span class="mode-card-icon" aria-hidden="true">⛷️</span>
-                  <span class="mode-card-body">
-                    <b>DOWNHILL SLALOM</b>
-                    <small id="worlds-slalom-meta"></small>
-                  </span>
-                </button>
-              </div>
-              <section id="world-mastery"></section>
-              <section id="world-contracts"></section>
+              <section class="world-extras" aria-labelledby="bonus-heading">
+                <h3 id="bonus-heading">Bonus stages</h3>
+                <div class="bonus-list">
+                  <button id="btn-world-race" class="mode-card" hidden>
+                    <span class="mode-card-icon" id="race-icon" aria-hidden="true"></span>
+                    <span class="mode-card-body"><b id="race-name"></b><small id="race-meta"></small></span>
+                  </button>
+                  <button id="btn-worlds-slalom" class="mode-card slalom-mode" hidden>
+                    <span class="mode-card-icon" aria-hidden="true">⛷️</span>
+                    <span class="mode-card-body">
+                      <b>DOWNHILL SLALOM</b>
+                      <small id="worlds-slalom-meta"></small>
+                    </span>
+                  </button>
+                  <div id="world-mastery"></div>
+                </div>
+              </section>
+              <section class="world-extras" aria-labelledby="contract-heading">
+                <h3 id="contract-heading">Boss contracts</h3>
+                <div id="world-contracts"></div>
+              </section>
             </div>
           </div>
 

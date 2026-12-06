@@ -139,12 +139,12 @@ const btnClaimChest = document.getElementById('btn-claim-chest') as HTMLButtonEl
 
 const worldTabs = document.getElementById('world-tabs')!;
 const worldStagesGrid = document.getElementById('world-stages-grid')!;
-const worldRewards = document.querySelector<HTMLDetailsElement>('#world-rewards')!;
+const worldRewards = document.getElementById('world-rewards')!;
 const worldCompletion = document.getElementById('world-completion')!;
 worldCompletion.addEventListener('click', () => {
-  worldRewards.open = true;
-  worldRewards.querySelector('summary')!.focus({preventScroll: true});
-  worldRewards.scrollIntoView({block: 'start'});
+  worldRewards.hidden = !worldRewards.hidden;
+  worldCompletion.setAttribute('aria-expanded', String(!worldRewards.hidden));
+  if (!worldRewards.hidden) worldRewards.parentElement!.scrollTop = 0;
 });
 const worldsProgressMeta = document.getElementById('worlds-progress-meta')!;
 const worldsSlalomMeta = document.getElementById('worlds-slalom-meta')!;
@@ -638,16 +638,15 @@ function renderChallenges(): void {
   if (mastery.ammo !== 'cryoAmmo') {
     const available = canEnter(save, mastery);
     const card = document.createElement('button');
-    card.className = 'challenge-card';
+    const earned = hasAmmo(save, mastery.ammo);
+    card.className = 'mode-card';
     card.disabled = !available;
-    card.innerHTML = available
-      ? '<b>' + mastery.name + '</b><small>' + mastery.rule + '</small><small>' + mastery.label + (hasAmmo(save, mastery.ammo) ? ' · Earned' : ' · Free challenge') + '</small>'
-      : '<b>Hidden stage</b><small>Clear stage ' + mastery.world * STAGES_PER_WORLD + ' to discover it.</small>';
-    if (hasAmmo(save, mastery.ammo)) {
-      const badge = card.lastElementChild!;
-      badge.classList.add('earned-line');
-      badge.textContent = '✓ Earned · ' + mastery.label;
-    }
+    const name = available ? mastery.name : 'Hidden stage';
+    const detail = available ? (earned ? '✓ Earned · ' : 'Unlock ') + mastery.label
+      : 'Clear stage ' + mastery.world * STAGES_PER_WORLD + ' to discover';
+    card.innerHTML = '<span class="mode-card-icon" aria-hidden="true">' + (available ? SVG.play : SVG.lock)
+      + '</span><span class="mode-card-body"><b>' + name + '</b><small>' + detail + '</small></span>';
+    card.classList.toggle('mastery-earned', earned);
     card.onclick = () => playMasteryRange(mastery, () => {
       if (!hasAmmo(save, mastery.ammo)) {
         save.masteryWins = [...save.masteryWins ?? [], mastery.ammo];
@@ -665,18 +664,35 @@ function renderChallenges(): void {
     const earned = !!save.trophies?.includes(c.trophy);
     const eligible = clearedStage(save, c.stage);
     const row = document.createElement('div');
-    row.className = 'challenge-card';
-    row.innerHTML = '<b>' + c.boss + ' contract</b><small>' + c.twist + '</small><small>Trophy · ' + c.prize + ' ' + c.type.toLowerCase() + '</small>';
-    const trophyLine = row.lastElementChild!;
-    const difficulty = document.createElement('small');
-    difficulty.textContent = 'After stage ' + c.stage + ' · ' + c.hp.toLocaleString() + ' boss HP';
-    row.insertBefore(difficulty, trophyLine);
-    trophyLine.textContent = earned ? '✓ Earned · ' + c.prize : (owned ? 'Contract signed · Win to earn ' : 'Win to earn ') + c.prize;
-    trophyLine.classList.toggle('earned-line', earned);
+    row.className = 'contract-card';
+    const prize = document.createElement('div');
+    prize.className = 'contract-prize';
+    const portrait = document.createElement('span');
+    portrait.className = 'prize-portrait' + (c.type === 'Helm' ? ' helm' : '');
+    const image = document.createElement('img');
+    image.src = uniformPortrait(save.equippedUniform ?? null, c.trophy);
+    image.alt = '';
+    portrait.append(image);
+    const copy = document.createElement('div');
+    copy.innerHTML = earned
+      ? '<small class="earned-line">✓ Earned</small><b>' + c.prize + '</b>'
+      : '<b>' + c.boss + '</b><small>Reward · ' + c.prize + '</small>';
+    prize.append(portrait, copy);
+    row.append(prize);
+    const footer = document.createElement('div');
+    footer.className = 'contract-footer';
+    const info = document.createElement('span');
+    info.textContent = earned ? c.boss : 'Stage ' + c.stage + ' · ' + c.hp.toLocaleString() + ' HP';
+    footer.append(info);
+    if (!earned) {
+      const rule = document.createElement('p');
+      rule.textContent = c.twist;
+      row.append(rule);
+    }
     const start = document.createElement('button');
-    start.className = 'scb-btn contract-start';
+    start.className = earned ? 'contract-rematch' : 'contract-sign';
     start.disabled = !owned && (!eligible || save.gold < c.fee);
-    start.textContent = owned ? 'Free rematch' : eligible ? 'Sign · ' + c.fee + ' G · Free retries' : 'Clear stage ' + c.stage;
+    start.textContent = owned ? 'Free rematch' : eligible ? 'Sign · ' + c.fee + ' G' : 'Clear stage ' + c.stage;
     start.onclick = async () => {
       if (!owned && !await confirmAction('Sign the ' + c.boss + ' contract?', 'Win to earn ' + c.prize + '. Rematches are free.', 'Sign for ' + c.fee + ' G')) return;
       start.disabled = true;
@@ -686,14 +702,16 @@ function renderChallenges(): void {
       }
       engine.startGame(c.id);
     };
-    row.append(start);
+    footer.append(start);
+    row.append(footer);
     if (earned) {
       const equip = document.createElement('button');
-      equip.className = 'scb-btn';
+      equip.className = 'contract-equip';
       equip.disabled = save.equippedTrophy === c.trophy;
-      equip.textContent = equip.disabled ? 'Equipped' : 'Equip ' + c.prize;
+      equip.textContent = equip.disabled ? 'Equipped' : 'Equip';
+      equip.setAttribute('aria-label', c.prize + (equip.disabled ? ' equipped' : ', equip'));
       equip.onclick = () => { equipTrophy(c.trophy); renderChallenges(); };
-      row.append(equip);
+      prize.append(equip);
     }
     contracts.append(row);
   }
@@ -755,7 +773,8 @@ function renderWorldsTab(): void {
     btn.addEventListener('click', () => {
       if (selectedWorldId === w.id) return;
       selectedWorldId = w.id;
-      worldRewards.open = false;
+      worldRewards.hidden = true;
+      worldCompletion.setAttribute('aria-expanded', 'false');
       worldStagesGrid.parentElement!.scrollTop = 0;
       renderWorldsTab();
       worldTabs.querySelector<HTMLButtonElement>('[aria-selected="true"]')!.focus({preventScroll: true});
@@ -826,10 +845,8 @@ function renderWorldsTab(): void {
       hint: save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss + ' contract',
     })),
   ];
-  document.querySelector('#world-rewards summary strong')!.textContent = world.name + ' rewards';
   const collected = rewards.filter(r => r.earned).length + '/' + rewards.length;
-  document.getElementById('reward-count')!.textContent = collected + ' earned';
-  document.getElementById('world-completion-stages')!.append('Rewards ' + collected + ' ›');
+  document.getElementById('world-completion-stages')!.append(collected + ' rewards earned');
   const list = document.getElementById('reward-list')!;
   list.replaceChildren(...rewards.map(r => {
     const li = document.createElement('li');

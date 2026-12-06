@@ -1170,66 +1170,55 @@ body {
   color: var(--muted);
 }
 
-.special-modes-row {
-  display: grid;
-  margin-top: 4px;
+.world-extras { flex: none; }
+.world-extras h3 { margin: 2px 0 7px 2px; font-size: 14px; font-weight: 700; }
+.bonus-list, .contract-card {
+  overflow: hidden; border: 1px solid #344154; border-radius: 14px; background: #141e2b;
 }
-
 .mode-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 12px;
-  border-radius: 15px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
+  display: flex; align-items: center; gap: 11px; width: 100%; min-height: 58px; padding: 10px 13px;
+  border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }
-
-#btn-world-race:enabled { border-color: var(--biome); }
+.mode-card:enabled::after, #world-completion::after {
+  content: ''; width: 7px; height: 7px; flex: none; border: solid #a5b6c6; border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg); margin: 0 4px 0 auto;
+}
 .mode-card:disabled { color: var(--muted); cursor: default; }
-.mode-card:disabled .mode-card-icon { filter: grayscale(1); }
-
-.mode-card.slalom-mode:enabled {
-  border-color: rgba(110, 212, 255, 0.5);
-  background: #112e48;
-}
-
 .mode-card-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.1);
+  width: 32px; height: 32px; flex: none; display: grid; place-items: center;
+  border-radius: 9px; background: #233142; color: #9fb3c7;
 }
+.mode-card-icon svg { width: 16px; height: 16px; }
+.mode-card-body { display: grid; gap: 2px; }
+.mode-card-body b { font-size: 14px; }
+.mode-card-body small { color: #b7c6d5; font-size: 12px; }
+#world-mastery:not(:empty) { border-top: 1px solid #2b394b; }
+.mastery-earned small, .earned-line { color: #90dfb5; }
 
-.mode-card-icon svg {
-  width: 19px;
-  height: 19px;
+#world-contracts { display: grid; gap: 9px; }
+.contract-prize { display: flex; align-items: center; gap: 12px; padding: 12px; }
+.contract-prize b, .contract-prize small { display: block; }
+.contract-prize b { line-height: 1.2; font-size: 17px; }
+.contract-prize small { font-size: 12px; margin: 3px 0; }
+.prize-portrait {
+  width: 56px; height: 56px; position: relative; flex: none; overflow: hidden;
+  background: radial-gradient(ellipse at bottom, #485466, #222d3a); border-radius: 10px;
 }
-
-.mode-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.prize-portrait img { width: 100%; height: 100%; object-fit: contain; }
+.prize-portrait.helm img { position: absolute; width: 240%; height: auto; max-width: none; left: -70%; top: 2%; }
+.contract-card p { margin: 0 12px 12px; color: #c0ccda; font-size: 13px; line-height: 1.4; }
+.contract-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 0 12px; min-height: 48px; border-top: 1px solid #2c3949; color: #b8c6d5; font-size: 13px;
 }
-
-.mode-card-body b {
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
+.contract-card button {
+  min-height: 44px; padding: 0 10px; border: 0; border-radius: 9px; color: #a2dcff;
+  background: transparent; font: inherit; font-weight: 700; cursor: pointer;
 }
-
-.mode-card-body small {
-  font-size: 10.5px;
-  color: var(--muted);
-  font-weight: 700;
-}
+.contract-card .contract-equip { margin-left: auto; padding: 0 15px; color: #0d2332; background: #98d6fa; }
+.contract-card button:disabled { color: #aebdca; background: transparent; cursor: default; }
+.contract-card .contract-rematch { font-weight: 600; }
+.bonus-list button:focus-visible, .contract-card button:focus-visible { outline: 2px solid #9fdcff; outline-offset: -3px; }
 
 /* --- BOTTOM NAVIGATION BAR --- */
 .bottom-nav {
@@ -2288,15 +2277,6 @@ a.btn-secondary {
   color: var(--muted);
 }
 
-.challenge-card {
-  display: grid; gap: 5px; width: 100%; margin: 8px 0; padding: 10px 12px;
-  border: 1px solid #455b72; border-radius: 12px; background: #162637; color: #f4f7ff;
-  text-align: left; font: inherit;
-}
-.challenge-card b, .challenge-card label { font-weight: 800; }
-.challenge-card small { color: #c7d8e8; }
-.challenge-card .scb-btn { justify-self: start; }
-.challenge-card select { max-width: 61%; border-radius: 6px; padding: 5px; color: #172435; }
 #mastery-range { width: min(92vw, 400px); max-height: 94dvh; padding: 16px; overflow: auto; border: 1px solid #688398; border-radius: 14px; color: white; background: #172a3b; }
 #mastery-range::backdrop { background: #081423de; }
 #mastery-range header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -2391,12 +2371,10 @@ a.btn-secondary {
 #world-race .btn-primary { width:100%; min-height:48px; touch-action:none; user-select:none; -webkit-touch-callout:none; }
 
 #world-rewards { padding: 0 12px; border: 1px solid #405768; background: #132333; border-radius: 12px; }
-#world-rewards summary { cursor: pointer; min-height: 44px; line-height: 44px; }
-#reward-count { float: right; font-size: 13px; color: #a8f0c9; font-weight: 750; }
 #reward-list { list-style: none; padding: 0; margin: 0 0 6px; }
 #reward-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-top: 1px solid #344556; font-size: 12px; }
 #reward-list li > span { color: #becbd9; text-align: right; }
-#reward-list li.earned > span, #reward-list li.earned #world-uniform-stars, .challenge-card small.earned-line { color: #a0f6c3; font-weight: 800; }
+#reward-list li.earned > span, #reward-list li.earned #world-uniform-stars { color: #a0f6c3; font-weight: 800; }
 #canyon-relay { width: min(94vw, 420px); max-height: 94dvh; overflow-y: auto; box-sizing: border-box; padding: 16px; border-radius: 16px; color: #ffeedb; border: 1px solid #947058; background: #26272c; }
 #canyon-relay::backdrop { background: #081423de; }
 #canyon-relay header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -2466,7 +2444,8 @@ a.btn-secondary {
   background: #192737; color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }
 #home-commander small { display: block; font-size: 11px; color: var(--muted); }
-#world-contracts .contract-start { width: 100%; min-height: 44px; }
+#world-completion::after { margin-left: 2px; transform: rotate(135deg); }
+#world-completion[aria-expanded=true]::after { transform: rotate(-45deg); }
 .install-chip-main, .bootcamp-chip { min-height: 44px; }
 #btn-close-settings, #wiki-close { width: 44px; height: 44px; }
 @media (max-width: 480px) {
