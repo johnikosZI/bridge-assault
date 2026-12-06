@@ -154,7 +154,7 @@ import type {
   UltimateKind,
 } from './types';
 
-/** `dot` = silent damage-over-time ticks (Pyromancer burn, acid pools). */
+/** `dot` = silent damage-over-time ticks (Pyromancer burn, spore blooms). */
 type DamageSource = 'bullet' | 'pierce' | 'explosive' | 'dot';
 
 /** One-shot screen effects the DOM layer plays on top of the canvas. */
@@ -205,6 +205,7 @@ interface KnightEntity {
   /** Set once the boss has anchored in front of the squad (arrival banner fires once). */
   bossArrived: boolean;
   bossTitle: string;
+  bloomDamage: number;
   speed: number;
   slamPercent: number;
   coinReward: number;
@@ -381,7 +382,7 @@ interface HazardEntity {
   visual: HazardVisual | null;
 }
 
-/** Biome ground decal: lava fissure or acid pool. Pooled, never allocated mid-run. */
+/** Biome ground decal: lava fissure or spore bloom. Pooled, never allocated mid-run. */
 interface ZoneEntity {
   active: boolean;
   kind: TerrainZoneKind;
@@ -389,12 +390,13 @@ interface ZoneEntity {
   z: number;
   halfW: number;
   halfL: number;
-  age: number;
   /** Lava: telegraph countdown, then the fade after the eruption. */
   timer: number;
   erupted: boolean;
   lastInside: number;
   announced: boolean;
+  fromX: number;
+  toX: number;
   visual: TerrainZoneVisual;
 }
 
@@ -427,6 +429,7 @@ interface Projectile {
   ignore: object | null;
   ammo?: AmmoKind | null;
   banked?: boolean;
+  bloomed?: boolean;
 }
 
 interface Particle {
@@ -605,7 +608,7 @@ const FIREBALL_RADIUS = 2.3;
 const MAX_ZONES = 4;
 const LAVA_TELEGRAPH = 1.15;
 const LAVA_DAMAGE = 0.16;
-const ACID_CAMP_SECONDS = 0.7;
+const BLOOM_GRACE_SECONDS = 0.55;
 const PYLON_Z = -7.5;
 const PYLON_HIT_HALF = 1.5;
 /** A boss whose shield was smashed through the pylons: longer stun, double damage. */
@@ -903,7 +906,7 @@ export class BridgeGameEngine {
   private fissureTimer = 6;
   private onIce = false;
   private slideV = 0;
-  private acidCamp = 0;
+  private bloomExposure = 0;
   private pylons: PylonEntity[] = [];
   private pylonBoss: KnightEntity | null = null;
   private closeCallCooldown = 0;
@@ -1052,12 +1055,13 @@ export class BridgeGameEngine {
       this.scene.add(visual.mesh);
       this.zones.push({
         active: false,
-        kind: 'acid',
+        kind: 'bloom',
+        fromX: 0,
+        toX: 0,
         x: 0,
         z: 0,
         halfW: 1,
         halfL: 1,
-        age: 0,
         timer: 0,
         erupted: false,
         lastInside: Infinity,
@@ -1785,6 +1789,7 @@ export class BridgeGameEngine {
       isBoss,
       isMidBoss: isBoss && Boolean(spec.isMidBoss),
       bossArrived: false,
+      bloomDamage: 0,
       bossTitle: recruit ? recruit.name + ' · ' + spec.bossTitle : spec.bossTitle ?? 'Crimson Warlord',
       speed: spec.speed ?? (archetype === 'sawblade' ? 8.5 : 2.2),
       slamPercent: spec.slamPercent ?? 0.24,
@@ -3977,21 +3982,23 @@ export class BridgeGameEngine {
         }
       }
     } else if (this.contract && !attack && (k.bossState === 'special' || k.bossState === 'shielded')) {
-      if (this.contract.trophy === 'spore') {
-        k.x = THREE.MathUtils.lerp(k.x, this.playerX, Math.min(1, dt * 1.5));
+      if (this.contract.trophy === 'spore' && k.bossState === 'shielded') {
+        if (k.bossPhaseTimer <= 0) this.triggerBloomSlam(k);
+        return;
       }
-      if (this.contract.trophy === 'forge' || this.contract.trophy === 'spore') {
+      if (this.contract.trophy === 'forge') {
         k.bossMortarTimer -= dt;
         if (k.bossMortarTimer <= 0) {
-          if (this.contract.trophy === 'forge') this.spawnFissure();
-          else {
-            const pool = this.freeZone();
-            if (pool) this.armZone(pool, 'acid', this.playerX, -5, 1.4, 8);
-          }
+          this.spawnFissure();
           k.bossMortarTimer = 2.2;
         }
       }
       if (k.bossPhaseTimer <= 0) {
+        if (this.contract.trophy === 'spore' && !k.shattered) {
+          k.bossState = 'normal';
+          k.bossPhaseTimer = 3.2;
+          return;
+        }
         this.retractPylons();
         k.bossState = 'vulnerable';
         k.bossPhaseTimer = 3.8;
@@ -4049,7 +4056,12 @@ export class BridgeGameEngine {
       this.spawnPylons(k);
       this.showBanner('BREAK THE PYLONS — WATCH THE FISSURES!');
     } else if (kind === 'spore') {
-      this.showBanner('BAIT THE OVERLORD INTO ITS ACID!');
+      const bloom = this.freeZone();
+      if (bloom) this.armZone(bloom, 'bloom', k.x, -5.8, 1.6, 1.5);
+      k.bossState = 'shielded';
+      k.bloomDamage = 0;
+      k.bossPhaseTimer = 5.2;
+      this.showBanner('FIRE THROUGH THE BLOOM TO BREAK ARMOR!');
     } else if (kind === 'crown') {
       const side = this.playerX < 0 ? -1 : 1;
       const rail = this.layout.clampX - 0.7;
@@ -4059,6 +4071,18 @@ export class BridgeGameEngine {
       k.bossPhaseTimer = 3.2;
       this.showBanner('ROYAL VOLLEY — CROSS BEHIND THE BLASTS!');
     }
+  }
+
+  private triggerBloomSlam(k: KnightEntity): void {
+    for (const zone of this.zones) {
+      if (zone.kind !== 'bloom') continue;
+      zone.active = false;
+      zone.visual.mesh.visible = false;
+    }
+    k.bossState = 'special';
+    k.bossPhaseTimer = 1.3;
+    this.spawnAimedMortar(k.x, k.slamPercent * .85, 1.25, 'SPORE SLAM!', {x:k.x, y:3, z:k.z}, 1.8);
+    this.showBanner(k.shattered ? 'ARMOR BROKEN — DODGE THE SLAM!' : 'SPORE SLAM — CLEAR THE RING!');
   }
 
   private executeKnightSlamImpact(k: KnightEntity): void {
@@ -4359,6 +4383,7 @@ export class BridgeGameEngine {
         p.kind = kind;
         p.ammo = ['bullet', 'gold', 'crit', 'fireball'].includes(kind) ? this.ammo : null;
         p.banked = false;
+        p.bloomed = false;
         if (p.ammo === 'bankshot') p.vx = (x >= 0 ? 1 : -1) * 16;
         p.life = 1.45;
         p.aoeRadius = aoeRadius;
@@ -4398,6 +4423,7 @@ export class BridgeGameEngine {
       if (!p.active) continue;
 
       const prevZ = p.z;
+      const prevX = p.x;
       p.x += p.vx * dt;
       if (p.ammo === 'bankshot' && !p.banked) {
         const rail = this.layout.bridgeWidth / 2 - 0.2;
@@ -4414,6 +4440,9 @@ export class BridgeGameEngine {
         p.y = Math.max(1.0, p.y - dt * (p.kind === 'plasma' ? 6 : 3.2));
       }
       p.life -= dt;
+      if (!p.bloomed && this.env.biome === 'toxic' && p.y <= 3.7 && p.vz < 0) {
+        p.bloomed = this.shotCrossesBloom(p, prevX, prevZ);
+      }
 
       const maxRangeZ = this.isTutorial ? -42 : -74;
       if (p.life <= 0 || p.z < maxRangeZ || Math.abs(p.x) > boundX || this.resolveProjectileHits(p, prevZ)) {
@@ -4470,6 +4499,11 @@ export class BridgeGameEngine {
         this.dummy.scale.set(this.dummy.scale.x * 0.8, this.dummy.scale.y * 0.8, tailLength);
         this.tmpColor.setHex(0x287cff);
       }
+      if (p.bloomed) {
+        this.tmpColor.setHex(0xffbc54);
+        this.dummy.scale.x *= 1.5;
+        this.dummy.scale.z *= 1.4;
+      }
       this.dummy.updateMatrix();
       this.projMesh.setMatrixAt(drawn, this.dummy.matrix);
       this.projMesh.setColorAt(drawn, this.tmpColor);
@@ -4478,6 +4512,22 @@ export class BridgeGameEngine {
     this.dummy.rotation.set(0, 0, 0);
 
     this.commitInstances(this.projMesh, drawn);
+  }
+
+  private shotCrossesBloom(p: Projectile, prevX: number, prevZ: number): boolean {
+    const dz = prevZ - p.z;
+    if (dz <= 0) return false;
+    for (const zone of this.zones) {
+      if (!zone.active || zone.kind !== 'bloom') continue;
+      // Clip this frame's path to the cloud depth before testing lateral travel.
+      const enter = Math.max(0, (prevZ - zone.z - zone.halfL) / dz);
+      const leave = Math.min(1, (prevZ - zone.z + zone.halfL) / dz);
+      if (enter > leave) continue;
+      const x1 = THREE.MathUtils.lerp(prevX, p.x, enter);
+      const x2 = THREE.MathUtils.lerp(prevX, p.x, leave);
+      if (Math.min(x1, x2) <= zone.x + zone.halfW && Math.max(x1, x2) >= zone.x - zone.halfW) return true;
+    }
+    return false;
   }
 
   /** Returns true when the projectile is spent. Railgun rounds keep flying until they pierce 3 targets. */
@@ -4569,6 +4619,18 @@ export class BridgeGameEngine {
       if (!sweptCross(zLo, zHi, k.z, radius) || Math.abs(p.x - k.x) > radius + 0.35) continue;
       if (piercing && p.pierced.includes(k)) continue;
       this.applyHitEffects(k, p);
+      if (p.bloomed) {
+        k.bloomDamage += p.damage;
+        if (k.isBoss && this.contract?.trophy === 'spore' && k.bossState === 'shielded' && k.bloomDamage >= k.maxHp * .025) {
+          k.shattered = true;
+          sound.playShieldShatter();
+          this.triggerBloomSlam(k);
+        } else if (k.visual.towerShield?.visible && k.bloomDamage >= k.maxHp * .08) {
+          k.visual.towerShield.visible = false;
+          this.spawnBurst(k.x, 1.8, k.z, 0xffc776, 16, 7);
+          this.popText('ARMOR CRACKED', '#ffce7b', k.x, 2.4, k.z, 'armor');
+        }
+      }
       if (piercing) {
         p.pierced.push(k);
         // Railgun rounds hit giants extra hard; the Chrono crit already carries its 2x
@@ -4640,7 +4702,7 @@ export class BridgeGameEngine {
       else if (k.bossState === 'vulnerable') dmg *= k.shattered ? SHATTER_DAMAGE : 1.5;
     }
     // Shieldbearer: the tower shield halves standard bullets; piercing & explosive damage bypass it
-    const blocked = k.archetype === 'shieldbearer' && !k.isBoss && source === 'bullet';
+    const blocked = k.archetype === 'shieldbearer' && k.bloomDamage < k.maxHp * .08 && !k.isBoss && source === 'bullet';
     if (blocked) dmg *= 0.5;
 
     const dealt = Math.min(dmg, Math.max(0, k.hp));
@@ -6630,11 +6692,11 @@ export class BridgeGameEngine {
       zn.active = false;
       zn.visual.mesh.visible = false;
     }
-    this.zoneNextAt = 55 + Math.random() * 20;
+    this.zoneNextAt = this.stage.id === 22 ? 0 : 55 + Math.random() * 20;
     this.fissureTimer = 7;
     this.onIce = false;
     this.slideV = 0;
-    this.acidCamp = 0;
+    this.bloomExposure = 0;
     this.retractPylons();
     this.closeCallCooldown = 0;
     this.runBreaches = 0;
@@ -7127,6 +7189,11 @@ export class BridgeGameEngine {
     e: { chillTimer: number; burnTimer: number; burnPool: number; dotColor: number },
     p: Projectile
   ): void {
+    if (p.bloomed) {
+      e.burnPool += p.damage * .45;
+      e.burnTimer = BURN_SECONDS;
+      e.dotColor = 0xffb747;
+    }
     if (p.ammo === 'cryoAmmo') e.chillTimer = this.chillSeconds;
     if (p.ammo === 'ember') {
       e.burnPool += p.damage * 0.5;
@@ -7278,7 +7345,7 @@ export class BridgeGameEngine {
   }
 
   // =========================================================================
-  // GRAND EXPANSION — biome terrain zones (lava fissures and acid pools)
+  // GRAND EXPANSION — biome terrain zones (lava fissures and spore blooms)
   // =========================================================================
 
   private freeZone(): ZoneEntity | null {
@@ -7289,11 +7356,10 @@ export class BridgeGameEngine {
   private armZone(zn: ZoneEntity, kind: TerrainZoneKind, x: number, z: number, halfW: number, halfL: number): void {
     zn.active = true;
     zn.kind = kind;
-    zn.x = x;
+    zn.x = zn.fromX = zn.toX = x;
     zn.z = z;
     zn.halfW = halfW;
     zn.halfL = halfL;
-    zn.age = 0;
     zn.timer = 0;
     zn.erupted = false;
     zn.lastInside = Infinity;
@@ -7306,20 +7372,25 @@ export class BridgeGameEngine {
     v.mesh.visible = true;
   }
 
-  /** Acid pool painted across one lane, far enough ahead to be steered around. */
-  private spawnAcidPool(): void {
-    const zn = this.freeZone();
-    if (!zn) return;
+  private spawnBloomEncounter(): void {
+    // Reserve a complete clean lane through each encounter, including both ends of a drift.
+    if (this.zones.some(zone => zone.active && zone.kind === 'bloom')) return;
+    const bloom = this.freeZone();
+    if (!bloom) return;
     const lanes = this.layout.laneXs;
-    const halfL = 4.5 + Math.random() * 1.5;
-    this.armZone(
-      zn,
-      'acid',
-      lanes[Math.floor(Math.random() * lanes.length)],
-      -62 - halfL,
-      this.layout.laneCount === 3 ? 1.75 : 1.95,
-      halfL
-    );
+    const opening = this.stage.id === 22 && this.distance < 5;
+    const lane = opening ? 0 : Math.floor(Math.random() * lanes.length);
+    const advanced = !opening && (this.isEndless || this.stage.id >= 24);
+    this.armZone(bloom, 'bloom', lanes[lane], opening ? -33 : -52, 1.48, 3.3);
+    if (!advanced || lanes.length < 3) return;
+    const adjacent = lane === 0 ? 1 : lane === lanes.length - 1 ? lane - 1 : Math.random() < .5 ? 0 : 2;
+    if ((this.isEndless || this.stage.id >= 26) && Math.random() < .5) {
+      const second = this.freeZone();
+      if (second) this.armZone(second, 'bloom', lanes[adjacent], bloom.z - 13, 1.48, 3.3);
+    } else {
+      bloom.toX = lanes[adjacent];
+      bloom.visual.direction.visible = true;
+    }
   }
 
   /** Lava fissure: cracks open under the lane the squad is in, then erupts 1.15s later. */
@@ -7345,26 +7416,25 @@ export class BridgeGameEngine {
     const biome = this.env.biome;
     const live = !this.isTutorial && this.victoryTimer < 0;
 
-    // Spawning: patches by distance travelled (none while a boss holds the bridge), fissures on a timer
-    if (live && biome === 'toxic') {
+    const anchored = this.getAnchoredBoss();
+    if (live && biome === 'toxic' && !this.contract && !anchored) {
       if (this.distance >= this.zoneNextAt) {
-        this.zoneNextAt = this.distance + 36 + Math.random() * 24;
-        this.spawnAcidPool();
+        this.zoneNextAt = this.distance + 82 + Math.random() * 22;
+        this.spawnBloomEncounter();
       }
     } else if (live && biome === 'magma' && this.distance > 40) {
       this.fissureTimer -= edt;
       if (this.fissureTimer <= 0) {
         this.fissureTimer = 5.5 + Math.random() * 3.5;
         // Bosses bring their own barrage
-        if (!this.getAnchoredBoss()) this.spawnFissure();
+        if (!anchored) this.spawnFissure();
       }
     }
 
-    let inAcid = false;
+    let inBloom = false;
     for (const zn of this.zones) {
       if (!zn.active) continue;
       zn.z += scrollDz;
-      zn.age += dt;
       const v = zn.visual;
       v.mesh.position.z = zn.z;
       const inX = Math.abs(this.playerX - zn.x) <= zn.halfW;
@@ -7374,55 +7444,42 @@ export class BridgeGameEngine {
         continue;
       }
 
-      if (zn.z - zn.halfL > 9 || (this.contract?.trophy === 'spore' && zn.age > 4.4)) {
+      if (zn.z - zn.halfL > 9 || (!this.contract && anchored)) {
         zn.active = false;
         v.mesh.visible = false;
         continue;
       }
-      v.mat.opacity = Math.min(1, zn.age * 2) * (0.82 + 0.18 * Math.sin(this.animTime * 3 + zn.x));
-      // The squad's ranks reach a little ahead of its centre
-      const under = inX && zn.z - zn.halfL <= 0.8 && zn.z + zn.halfL >= -1.2;
-
-      if (under) inAcid = true;
-      // Steady corrosion for anything wading through
-      const corrode = Math.max(8, this.squadDps() * 0.22) * dt;
-      for (const k of this.knights) {
-        if (k.dead || !this.inZone(zn, k.x, k.z)) continue;
-        k.dotBank += corrode;
-        k.dotColor = 0x8dff6a;
+      if (zn.fromX !== zn.toX) {
+        // Mark the destination from spawn, finish the move before the cloud reaches the player.
+        const t = THREE.MathUtils.smoothstep(zn.z, -38, -17);
+        zn.x = THREE.MathUtils.lerp(zn.fromX, zn.toX, t);
+        v.mesh.position.x = zn.x;
+        v.direction.position.x = (zn.toX - zn.x) / (2 * zn.halfW);
+        v.direction.rotation.y = zn.toX > zn.fromX ? 0 : Math.PI;
+        v.direction.visible = t < 1;
       }
-      for (const h of this.hordes) {
-        if (h.dead || !this.inZone(zn, h.x, h.z)) continue;
-        h.dotBank += corrode * 1.25;
-        h.dotColor = 0x8dff6a;
+      const nearSquad = zn.z + zn.halfL > -12;
+      v.mat.opacity = nearSquad ? .72 + .28 * Math.cos(this.animTime * 15) : .84;
+      const aligned = Math.abs(this.playerX - zn.x) <= zn.halfW;
+      if (nearSquad && aligned && !zn.announced && !this.contract && zn.z < 0) {
+        zn.announced = true;
+        this.popText('BLOOM — MOVE!', '#ffcf76', zn.x, 2, -3, 'zone');
       }
-      if (zn.z > -50 && Math.random() < dt * 3) {
-        this.spawnBurst(
-          zn.x + (Math.random() * 2 - 1) * zn.halfW * 0.8,
-          0.12,
-          zn.z + (Math.random() * 2 - 1) * zn.halfL * 0.9,
-          0x8dff6a,
-          1,
-          2.2
-        );
-      }
+      if (aligned && zn.z - zn.halfL <= .8 && zn.z + zn.halfL >= -1.2) inBloom = true;
     }
-
-    // Camping in acid for more than 0.7s gently eats 1-2 troopers (never the last one)
-    if (inAcid && live) {
-      this.acidCamp += dt;
-      if (this.acidCamp >= ACID_CAMP_SECONDS) {
-        this.acidCamp = 0;
+    if (inBloom && live) {
+      this.bloomExposure += dt;
+      if (this.bloomExposure >= BLOOM_GRACE_SECONDS) {
+        this.bloomExposure = 0;
         const exposed = Math.max(0, Math.floor(this.squadCount) - 1);
-        const loss = this.applyTroopDamage(Math.min(exposed, Math.random() < 0.5 ? 1 : 2));
+        const loss = this.applyTroopDamage(Math.min(exposed, 2));
         if (loss > 0) {
           sound.playAction('corrosion');
-          this.spawnBurst(this.playerX, 0.6, 0.2, 0x8dff6a, 8, 5);
-          this.popText(`ACID -${loss}`, '#8dff6a', this.playerX, 2.2, 0, 'zone');
+          this.popText(`SPORES -${loss}`, '#ffca6c', this.playerX, 2.2, 0, 'zone');
         }
       }
     } else {
-      this.acidCamp = Math.max(0, this.acidCamp - dt * 2);
+      this.bloomExposure = 0;
     }
   }
 

@@ -1320,6 +1320,11 @@ class StageComposer {
   private opening(): number {
     const [a, b] = this.pick();
     const d0 = designDps(this.r.id, 0);
+    if (this.r.id === 22) {
+      this.b.shield(57, 'left', niceHp(d0 * 3.1));
+      this.b.cascade(52, 'right', 12);
+      return 98;
+    }
     this.b.cascade(12, a, 12);
     if (this.r.opener === 'duel') {
       // Closes at half scroll speed: ~10s to reach the squad, ~4s of fire to kill after the cascade
@@ -1646,7 +1651,7 @@ const RECIPES: StageRecipe[] = [
   {
     id: 22,
     name: 'Plague Viaduct',
-    subtitle: 'Shield Walls • Necromancer Covens • Plague Reeve',
+    subtitle: 'Spore Blooms • Shield Walls • Plague Reeve',
     lanes: 3,
     length: 1280,
     opener: 'duel',

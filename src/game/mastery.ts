@@ -90,7 +90,7 @@ export const CONTRACTS = [
   {id: 104, stage: 14, hp: 4600, trophy: 'forge', boss: 'Inferno Titan', prize: 'Furnace Visor', type: 'Helm',
     twist: 'Break the shield pylons while lava fissures chase your firing position.', fee: 750},
   {id: 105, stage: 28, hp: 36000, trophy: 'spore', boss: 'Blight Overlord', prize: 'Spore Filter', type: 'Helm',
-    twist: 'Lure the boss across its own corrosive pools while escaping their trail.', fee: 750},
+    twist: 'Fire through the amber bloom to break its armor. Dodge the marked slam, then hit the exposed boss.', fee: 750},
   {id: 106, stage: 35, hp: 72000, trophy: 'crown', boss: 'Dread Emperor', prize: 'Imperial Crest', type: 'Helm',
     twist: 'Slip behind the sweeping artillery volley, then punish the Emperor during reload.', fee: 750},
 ] as const;

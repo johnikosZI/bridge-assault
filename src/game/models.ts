@@ -2644,15 +2644,16 @@ export function buildCommanderBoss(id: CommanderId, hp: number, scale: number): 
     baseEmissiveIntensity: hero.armorMat.emissiveIntensity, towerShield: null, rushArrow: null, castOrb: null};
 }
 
-// Biome terrain zones: flat decals (lava fissure, acid pool), pooled by the engine
+// Biome terrain zones: lava fissures and airborne spore blooms, pooled by the engine
 // ---------------------------------------------------------------------------
 
-export type TerrainZoneKind = 'lava' | 'acid';
+export type TerrainZoneKind = 'lava' | 'bloom';
 
 export interface TerrainZoneVisual {
   /** Unit quad lying on the deck: scale X = width, Z = length. */
   mesh: THREE.Mesh;
   mat: THREE.MeshBasicMaterial;
+  direction: THREE.Mesh;
   setKind: (kind: TerrainZoneKind) => void;
 }
 
@@ -2727,31 +2728,13 @@ function getZoneTexture(kind: TerrainZoneKind): THREE.CanvasTexture {
       ctx.stroke();
     }
   } else {
-    roundedPath(ctx, 3, 3, W - 6, H - 6, 20);
-    const fill = ctx.createLinearGradient(0, 0, W, H);
-    fill.addColorStop(0, 'rgba(60, 236, 120, 0.72)');
-    fill.addColorStop(0.5, 'rgba(18, 168, 84, 0.66)');
-    fill.addColorStop(1, 'rgba(96, 244, 110, 0.72)');
-    ctx.fillStyle = fill;
+    roundedPath(ctx, 3, 4, W - 6, H - 8, 16);
+    ctx.fillStyle = 'rgba(103, 54, 16, .38)';
     ctx.fill();
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = 'rgba(190, 255, 130, 0.95)';
+    ctx.strokeStyle = '#ffcb68';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([14, 7]);
     ctx.stroke();
-    // Dark sludge blotches and bright bubbles
-    for (let i = 0; i < 9; i++) {
-      ctx.fillStyle = `rgba(6, 96, 48, ${0.3 + rnd() * 0.3})`;
-      ctx.beginPath();
-      ctx.arc(12 + rnd() * (W - 24), 16 + rnd() * (H - 32), 4 + rnd() * 7, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (let i = 0; i < 14; i++) {
-      const r = 1.6 + rnd() * 3.6;
-      ctx.lineWidth = 1.3;
-      ctx.strokeStyle = `rgba(214, 255, 170, ${0.6 + rnd() * 0.4})`;
-      ctx.beginPath();
-      ctx.arc(10 + rnd() * (W - 20), 12 + rnd() * (H - 24), r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -2769,7 +2752,7 @@ export function buildTerrainZoneModel(): TerrainZoneVisual {
     zoneGeo.userData.shared = true;
   }
   const mat = new THREE.MeshBasicMaterial({
-    map: getZoneTexture('acid'),
+    map: getZoneTexture('bloom'),
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -2778,12 +2761,51 @@ export function buildTerrainZoneModel(): TerrainZoneVisual {
   const mesh = new THREE.Mesh(zoneGeo, mat);
   mesh.position.y = 0.03;
   mesh.visible = false;
+  // Two translucent curtains give the cloud height without hiding enemies or their health bars.
+  const cloudCanvas = document.createElement('canvas');
+  cloudCanvas.width = 96;
+  cloudCanvas.height = 96;
+  const ctx = cloudCanvas.getContext('2d')!;
+  const veil = ctx.createRadialGradient(48, 55, 3, 48, 55, 44);
+  veil.addColorStop(0, 'rgba(255, 182, 65, .26)');
+  veil.addColorStop(.7, 'rgba(255, 162, 56, .15)');
+  veil.addColorStop(1, 'rgba(255, 150, 54, 0)');
+  ctx.fillStyle = veil;
+  ctx.fillRect(0, 0, 96, 96);
+  for (let i = 0; i < 11; i++) {
+    const x = 17 + (i * 31) % 62, y = 27 + (i * 13) % 51;
+    const haze = ctx.createRadialGradient(x, y, 0, x, y, 18);
+    haze.addColorStop(0, 'rgba(255, 190, 83, .48)');
+    haze.addColorStop(1, 'rgba(255, 154, 54, 0)');
+    ctx.fillStyle = haze;
+    ctx.fillRect(x - 18, y - 18, 36, 36);
+    ctx.fillStyle = '#ffdf97';
+    ctx.fillRect(x - 1, y - 7, 2, 3);
+  }
+  const cloudTexture = new THREE.CanvasTexture(cloudCanvas);
+  cloudTexture.colorSpace = THREE.SRGBColorSpace;
+  const cloudMat = new THREE.MeshBasicMaterial({map: cloudTexture, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false});
+  const cloud = new THREE.Group();
+  const curtain = new THREE.PlaneGeometry(1, 4.2);
+  for (const z of [-.23, .18]) {
+    const sheet = new THREE.Mesh(curtain, cloudMat);
+    sheet.position.set(0, 2.0, z);
+    cloud.add(sheet);
+  }
+  mesh.add(cloud);
+  const direction = new THREE.Mesh(new THREE.ConeGeometry(.12, .30, 3), new THREE.MeshBasicMaterial({color: 0xffde83}));
+  direction.geometry.rotateZ(-Math.PI / 2);
+  direction.scale.y = 3;
+  direction.position.y = 1.0;
+  mesh.add(direction);
   const setKind = (kind: TerrainZoneKind): void => {
     const texture = getZoneTexture(kind);
+    cloud.visible = kind === 'bloom';
+    direction.visible = false;
     if (mat.map !== texture) mat.map = texture;
     mat.color.setHex(0xffffff);
   };
-  return { mesh, mat, setKind };
+  return { mesh, mat, setKind, direction };
 }
 
 // ---------------------------------------------------------------------------
