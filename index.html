@@ -114,7 +114,6 @@
               <span id="title-gold">0</span>
             </div>
             <div class="home-top-actions">
-              <button id="btn-appearance" class="look-entry" aria-haspopup="dialog" aria-controls="appearance">Appearance</button>
               <button id="btn-title-mute" class="icon-btn" aria-label="Sound"></button>
               <button id="btn-settings" class="icon-btn" aria-label="Settings"></button>
             </div>
@@ -149,6 +148,9 @@
                 <span class="bc-reward">+250 G</span>
               </button>
 
+              <button id="btn-appearance" class="look-entry" aria-haspopup="dialog" aria-controls="appearance">
+                <img id="squad-look-thumb" alt="" width="36" height="36" /><span>Appearance</span><span aria-hidden="true">›</span>
+              </button>
               <!-- Compact Stage Stepper Card -->
               <div class="stage-picker-card">
                 <button id="btn-stage-prev" class="stepper-btn" aria-label="Previous stage"></button>
@@ -304,15 +306,22 @@
         </section>
 
         <dialog id="appearance" aria-labelledby="appearance-title">
-          <header><h2 id="appearance-title">Appearance</h2><form method="dialog"><button class="look-entry">Close</button></form></header>
-          <div class="look-portrait"><img alt="" /></div>
-          <div class="look-controls">
-            <label for="look-uniform">Squad uniform</label><select id="look-uniform" aria-describedby="look-uniform-status"></select>
-            <small id="look-uniform-status"></small>
-            <label for="look-trophy">Leader trophy</label><select id="look-trophy" aria-describedby="look-trophy-status"></select>
-            <small id="look-trophy-status"></small>
-            <button id="apply-look" class="btn-primary">Equip look</button>
+          <header>
+            <h2 id="appearance-title">Appearance</h2>
+            <form method="dialog"><button class="look-close" aria-label="Close appearance" autofocus>×</button></form>
+          </header>
+          <div class="look-content">
+            <div class="look-portrait">
+              <img id="look-preview" alt="" />
+              <div aria-live="polite"><span id="look-state"></span><h3 id="look-name"></h3><p id="look-detail"></p></div>
+            </div>
+            <div class="look-categories" role="group" aria-label="Cosmetic category">
+              <button id="look-uniforms" aria-controls="look-items">Uniforms</button>
+              <button id="look-trophies" aria-controls="look-items">Trophies</button>
+            </div>
+            <div id="look-items" role="group" aria-label="Uniforms"></div>
           </div>
+          <footer><button id="apply-look" class="btn-primary">Equip look</button></footer>
         </dialog>
         <dialog id="mastery-range" aria-labelledby="range-title">
           <form method="dialog"><button class="scb-btn">Close</button></form>

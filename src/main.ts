@@ -738,7 +738,12 @@ function renderWorldsTab(): void {
   reward.style.setProperty('--biome', BIOME_THEMES[world.biome].accentCss);
   document.querySelector<HTMLImageElement>('#world-uniform-image')!.src = uniformPortrait(world.biome, null);
   document.getElementById('world-uniform-name')!.textContent = uniform.name;
-  document.getElementById('world-uniform-stars')!.textContent = stars + '/' + maxStars + ' stars · ' + (stars === maxStars ? 'Unlocked' : 'Preview');
+  const locked = stars < maxStars;
+  reward.classList.toggle('locked', locked);
+  const state = locked ? 'Locked' : save.equippedUniform === world.biome ? 'Equipped' : 'Owned';
+  const progress = document.getElementById('world-uniform-stars')!;
+  progress.innerHTML = locked ? '<i aria-hidden="true">' + SVG.lock + '</i>' : '';
+  progress.append(state + ' · ' + stars + '/' + maxStars + ' stars');
   reward.onclick = () => appearance.open(world.biome);
   const worldStages = STAGES.filter((s) => world.stageIds.includes(s.id));
 
@@ -771,6 +776,7 @@ function renderWorldsTab(): void {
 }
 
 function renderHome(): void {
+  document.querySelector<HTMLImageElement>('#squad-look-thumb')!.src = uniformPortrait(save.equippedUniform ?? null, save.equippedTrophy ?? null);
   titleGold.textContent = save.gold.toLocaleString();
   updateMuteIcons();
   updateMusicButton();
