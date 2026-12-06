@@ -220,7 +220,7 @@ interface KnightEntity {
   announced: boolean;
   appear: number;
   dead: boolean;
-  /** > 0 while chilled (Cryo Rounds, ice patches): slowed, and it shatters if it dies like this. */
+  /** > 0 while chilled (Cryo Rounds): slowed, and it shatters if it dies like this. */
   chillTimer: number;
   /** Damage over time: burn still owed + seconds left to deliver it, and the bank the next tick pays out. */
   burnTimer: number;
@@ -368,7 +368,7 @@ interface HazardEntity {
   visual: HazardVisual | null;
 }
 
-/** Biome ground decal: ice patch, lava fissure or acid pool. Pooled, never allocated mid-run. */
+/** Biome ground decal: lava fissure or acid pool. Pooled, never allocated mid-run. */
 interface ZoneEntity {
   active: boolean;
   kind: TerrainZoneKind;
@@ -578,7 +578,7 @@ const RICOCHET_RANGE = 16;
 const RICOCHET_SPEED = 62;
 const RICOCHET_DAMAGE = 0.55;
 const CHILL_SECONDS = 2.5;
-/** Slow from an ice patch alone (Cryo Rounds start at 25%). */
+/** Slow from the Frost floor alone (Cryo Rounds start at 25%). */
 const ICE_SLOW = 0.15;
 const ICE_SHATTER_RADIUS = 2.8;
 const FIREBALL_RADIUS = 2.3;
@@ -1021,7 +1021,7 @@ export class BridgeGameEngine {
       this.scene.add(visual.mesh);
       this.zones.push({
         active: false,
-        kind: 'ice',
+        kind: 'acid',
         x: 0,
         z: 0,
         halfW: 1,
@@ -2345,6 +2345,12 @@ export class BridgeGameEngine {
       this.targetX = Math.min(clampX, this.targetX + steerSpeed * dt);
     }
     this.targetX = THREE.MathUtils.clamp(this.targetX, -clampX, clampX);
+    const frostFloor = this.env.biome === 'frost';
+    if (frostFloor && !this.onIce) {
+      sound.playAction('iceChip');
+      this.popText('SLICK ICE!', '#9fe8ff', this.playerX, 2.3, 0, 'zone');
+    }
+    this.onIce = frostFloor;
     if (this.onIce) {
       // Slick ice: the squad carries momentum and drifts past where the thumb stopped
       this.slideV += ((this.targetX - this.playerX) * 34 - this.slideV * 5.5) * dt;
@@ -3525,7 +3531,7 @@ export class BridgeGameEngine {
       } else {
         const vulnerable = k.bossState === 'vulnerable';
         // Chilled enemies wear a frosty blue sheen
-        const chilled = !vulnerable && k.chillTimer > 0;
+        const chilled = !vulnerable && this.isChilled(k);
         for (const m of k.visual.flashMaterials) {
           m.emissive.setHex(vulnerable ? 0x664400 : chilled ? 0x2a8fe0 : k.visual.baseEmissive);
           m.emissiveIntensity = vulnerable ? 0.35 : chilled ? 0.8 : k.visual.baseEmissiveIntensity;
@@ -4041,7 +4047,7 @@ export class BridgeGameEngine {
     sound.playExplosion(false);
     this.spawnBurst(h.x, 0.9, h.z, 0xff4030, 16, 7.5);
     if (gold > 0) this.popText(`+${gold}G`, '#ffd84d', h.x, 2.0, h.z);
-    if (h.chillTimer > 0) this.iceShatter(h.x, h.z, 0.9);
+    if (this.isChilled(h)) this.iceShatter(h.x, h.z, 0.9);
   }
 
   // -------------------------------------------------------------------------
@@ -4371,7 +4377,7 @@ export class BridgeGameEngine {
       this.spawnBurst(k.x, 2.1, k.z, 0xffd242, 20, 8.5);
       this.addReinforceKills(k.isBoss ? 25 : 5);
       // Frozen solid: it bursts apart (on the Frost front the shards cut into everything nearby)
-      if (k.chillTimer > 0) this.iceShatter(k.x, k.z, 1.6 * k.scale);
+      if (this.isChilled(k)) this.iceShatter(k.x, k.z, 1.6 * k.scale);
 
       if (!k.isBoss) {
         k.visual.root.visible = false;
@@ -6757,9 +6763,13 @@ export class BridgeGameEngine {
     this.spawnBurst(this.playerX, 1.2, 0.7, 0x3ec8ff, 5, 4.5);
   }
 
+  private isChilled(e: { chillTimer: number }): boolean {
+    return this.onIce || e.chillTimer > 0;
+  }
+
   /** Movement multiplier of a chilled enemy. */
   private pace(e: { chillTimer: number }): number {
-    return e.chillTimer > 0 ? 1 - this.chillSlow : 1;
+    return this.isChilled(e) ? 1 - this.chillSlow : 1;
   }
 
   /** What a round does to the enemy it hits besides damage: Cryo chill, Pyromancer ignite. */
@@ -6898,7 +6908,7 @@ export class BridgeGameEngine {
   }
 
   // =========================================================================
-  // GRAND EXPANSION — biome terrain zones (ice patches, lava fissures, acid pools)
+  // GRAND EXPANSION — biome terrain zones (lava fissures and acid pools)
   // =========================================================================
 
   private freeZone(): ZoneEntity | null {
@@ -6926,15 +6936,15 @@ export class BridgeGameEngine {
     v.mesh.visible = true;
   }
 
-  /** Ice patch / acid pool painted across one lane, far enough ahead to be steered around. */
-  private spawnPatch(kind: 'ice' | 'acid'): void {
+  /** Acid pool painted across one lane, far enough ahead to be steered around. */
+  private spawnAcidPool(): void {
     const zn = this.freeZone();
     if (!zn) return;
     const lanes = this.layout.laneXs;
-    const halfL = kind === 'ice' ? 6.5 + Math.random() * 2 : 4.5 + Math.random() * 1.5;
+    const halfL = 4.5 + Math.random() * 1.5;
     this.armZone(
       zn,
-      kind,
+      'acid',
       lanes[Math.floor(Math.random() * lanes.length)],
       -62 - halfL,
       this.layout.laneCount === 3 ? 1.75 : 1.95,
@@ -6964,14 +6974,12 @@ export class BridgeGameEngine {
     if (this.closeCallCooldown > 0) this.closeCallCooldown -= dt;
     const biome = this.env.biome;
     const live = !this.isTutorial && this.victoryTimer < 0;
-    const wasOnIce = this.onIce;
-    this.onIce = false;
 
     // Spawning: patches by distance travelled (none while a boss holds the bridge), fissures on a timer
-    if (live && (biome === 'frost' || biome === 'toxic')) {
+    if (live && biome === 'toxic') {
       if (this.distance >= this.zoneNextAt) {
         this.zoneNextAt = this.distance + 36 + Math.random() * 24;
-        this.spawnPatch(biome === 'frost' ? 'ice' : 'acid');
+        this.spawnAcidPool();
       }
     } else if (live && biome === 'magma' && this.distance > 40) {
       this.fissureTimer -= edt;
@@ -7005,45 +7013,29 @@ export class BridgeGameEngine {
       // The squad's ranks reach a little ahead of its centre
       const under = inX && zn.z - zn.halfL <= 0.8 && zn.z + zn.halfL >= -1.2;
 
-      if (zn.kind === 'ice') {
-        if (under) this.onIce = true;
-        // Enemies crossing the ice are frosted: slowed, and they shatter when they die
-        for (const k of this.knights) {
-          if (!k.dead && this.inZone(zn, k.x, k.z)) k.chillTimer = Math.max(k.chillTimer, 0.4);
-        }
-        for (const h of this.hordes) {
-          if (!h.dead && this.inZone(zn, h.x, h.z)) h.chillTimer = Math.max(h.chillTimer, 0.4);
-        }
-      } else {
-        if (under) inAcid = true;
-        // Steady corrosion for anything wading through
-        const corrode = Math.max(8, this.squadDps() * 0.22) * dt;
-        for (const k of this.knights) {
-          if (k.dead || !this.inZone(zn, k.x, k.z)) continue;
-          k.dotBank += corrode;
-          k.dotColor = 0x8dff6a;
-        }
-        for (const h of this.hordes) {
-          if (h.dead || !this.inZone(zn, h.x, h.z)) continue;
-          h.dotBank += corrode * 1.25;
-          h.dotColor = 0x8dff6a;
-        }
-        if (zn.z > -50 && Math.random() < dt * 3) {
-          this.spawnBurst(
-            zn.x + (Math.random() * 2 - 1) * zn.halfW * 0.8,
-            0.12,
-            zn.z + (Math.random() * 2 - 1) * zn.halfL * 0.9,
-            0x8dff6a,
-            1,
-            2.2
-          );
-        }
+      if (under) inAcid = true;
+      // Steady corrosion for anything wading through
+      const corrode = Math.max(8, this.squadDps() * 0.22) * dt;
+      for (const k of this.knights) {
+        if (k.dead || !this.inZone(zn, k.x, k.z)) continue;
+        k.dotBank += corrode;
+        k.dotColor = 0x8dff6a;
       }
-    }
-
-    if (this.onIce && !wasOnIce) {
-      sound.playAction('iceChip');
-      this.popText('SLICK ICE!', '#9fe8ff', this.playerX, 2.3, 0, 'zone');
+      for (const h of this.hordes) {
+        if (h.dead || !this.inZone(zn, h.x, h.z)) continue;
+        h.dotBank += corrode * 1.25;
+        h.dotColor = 0x8dff6a;
+      }
+      if (zn.z > -50 && Math.random() < dt * 3) {
+        this.spawnBurst(
+          zn.x + (Math.random() * 2 - 1) * zn.halfW * 0.8,
+          0.12,
+          zn.z + (Math.random() * 2 - 1) * zn.halfL * 0.9,
+          0x8dff6a,
+          1,
+          2.2
+        );
+      }
     }
 
     // Camping in acid for more than 0.7s gently eats 1-2 troopers (never the last one)

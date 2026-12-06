@@ -123,7 +123,7 @@ export function getChronoCritMult(level: number): number {
 }
 
 export function getChronoDuration(level: number): number {
-  return 6.5 + (level - 1) * 1.0;
+  return 3.25 + (level - 1) * 0.5;
 }
 
 function bonus(multiplier: number): string {
@@ -131,7 +131,7 @@ function bonus(multiplier: number): string {
 }
 
 function seconds(duration: number): string {
-  return `${Number(duration.toFixed(1))} s`;
+  return `${Number(duration.toFixed(2))} s`;
 }
 
 export function hasAffordableCommanderItem(save: SaveData): boolean {

@@ -2595,10 +2595,10 @@ export function buildCommanderModel(id: CommanderId): CommanderVisual {
 }
 
 // ---------------------------------------------------------------------------
-// Biome terrain zones: flat decals (ice patch, lava fissure, acid pool), pooled by the engine
+// Biome terrain zones: flat decals (lava fissure, acid pool), pooled by the engine
 // ---------------------------------------------------------------------------
 
-export type TerrainZoneKind = 'ice' | 'lava' | 'acid';
+export type TerrainZoneKind = 'lava' | 'acid';
 
 export interface TerrainZoneVisual {
   /** Unit quad lying on the deck: scale X = width, Z = length. */
@@ -2636,36 +2636,13 @@ function getZoneTexture(kind: TerrainZoneKind): THREE.CanvasTexture {
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
   // Cheap repeatable noise so the decals look the same every session
-  let seed = kind === 'ice' ? 11 : kind === 'lava' ? 29 : 47;
+  let seed = kind === 'lava' ? 29 : 47;
   const rnd = (): number => {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
 
-  if (kind === 'ice') {
-    roundedPath(ctx, 3, 3, W - 6, H - 6, 14);
-    const fill = ctx.createLinearGradient(0, 0, W, H);
-    fill.addColorStop(0, 'rgba(190, 244, 255, 0.72)');
-    fill.addColorStop(0.5, 'rgba(120, 214, 255, 0.5)');
-    fill.addColorStop(1, 'rgba(176, 240, 255, 0.7)');
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(236, 252, 255, 0.95)';
-    ctx.stroke();
-    // Skate scratches and frosty glints
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 16; i++) {
-      const x = 8 + rnd() * (W - 16);
-      const y = 10 + rnd() * (H - 30);
-      ctx.lineWidth = 0.8 + rnd() * 1.4;
-      ctx.strokeStyle = `rgba(255, 255, 255, ${0.35 + rnd() * 0.45})`;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + 6 + rnd() * 16, y + 8 + rnd() * 18);
-      ctx.stroke();
-    }
-  } else if (kind === 'lava') {
+  if (kind === 'lava') {
     // Scorched band with a jagged molten crack running the full length of the lane
     const scorch = ctx.createLinearGradient(0, 0, W, 0);
     scorch.addColorStop(0, 'rgba(40, 6, 0, 0)');
@@ -2743,7 +2720,7 @@ export function buildTerrainZoneModel(): TerrainZoneVisual {
     zoneGeo.userData.shared = true;
   }
   const mat = new THREE.MeshBasicMaterial({
-    map: getZoneTexture('ice'),
+    map: getZoneTexture('acid'),
     transparent: true,
     opacity: 0,
     depthWrite: false,

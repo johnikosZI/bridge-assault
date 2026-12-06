@@ -345,14 +345,28 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
     ctx.fillRect(x, y, r, r);
   }
 
-  // Horizontal mortar grooves / tile seams
-  ctx.strokeStyle = style.groove;
-  ctx.lineWidth = 2;
-  for (let y = 0; y < S; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(S, y);
-    ctx.stroke();
+  if (biome === 'frost') {
+    // Long skate marks run across the continuous sheet of ice.
+    ctx.strokeStyle = 'rgba(240, 252, 255, 0.55)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 38; i++) {
+      const x = Math.random() * S;
+      const y = Math.random() * S;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 8 + Math.random() * 16, y + 22 + Math.random() * 36);
+      ctx.stroke();
+    }
+  } else {
+    // Horizontal mortar grooves / tile seams
+    ctx.strokeStyle = style.groove;
+    ctx.lineWidth = 2;
+    for (let y = 0; y < S; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(S, y);
+      ctx.stroke();
+    }
   }
 
   // Cracks (glowing lava / acid veins on magma & toxic)
