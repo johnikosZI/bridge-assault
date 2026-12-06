@@ -54,7 +54,7 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     icon: '🔥',
     accent: '#ff6a2b',
     passive: () => 'Your bullets ignite enemies.',
-    describeUltimate: () => 'A wall of fire sweeps every lane. Enemies keep burning after it passes.',
+    describeUltimate: () => 'A slow-charging wall of fire sweeps every lane and leaves enemies burning.',
     upgradeStats: [
       { label: 'Burn damage bonus', value: level => bonus(getPyroDamageMult(level)) },
       { label: 'Napalm damage bonus', value: level => bonus(getPyroDamageMult(level)) },

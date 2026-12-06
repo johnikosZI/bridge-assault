@@ -572,6 +572,7 @@ const DOT_TICK = 0.3;
 const DOME_RADIUS = 3.4;
 const DOME_TROOPS = 6;
 const NAPALM_SWEEP_TIME = 2.1;
+const NAPALM_CHARGE_RATE = 0.65;
 const NAPALM_NEAR_Z = 0;
 const NAPALM_FAR_Z = -65;
 const CHRONO_ENEMY_SCALE = 0.32;
@@ -4909,7 +4910,8 @@ export class BridgeGameEngine {
   private addOverdrive(amount: number, raw = false, announceReady = true): void {
     if (this.overdrive >= 100 || this.ultimateBusy() || this.victoryTimer >= 0) return;
     // Overdrive + perk: every stack charges the meter 35% faster
-    const gain = raw ? amount : amount * this.overdriveRate * this.siphonRate * COMBO_CHARGE_BONUS[this.comboTier];
+    const chargeRate = this.ultNext === 'napalm' ? NAPALM_CHARGE_RATE : 1;
+    const gain = raw ? amount : amount * chargeRate * this.overdriveRate * this.siphonRate * COMBO_CHARGE_BONUS[this.comboTier];
     // Boot Camp: the meter visibly charges but holds short of full until the OVERDRIVE lesson
     const cap = this.isTutorial && !this.tutorialUltGranted ? TUTORIAL_OVERDRIVE_CAP : 100;
     if (this.overdrive >= cap) return;
@@ -6825,7 +6827,7 @@ export class BridgeGameEngine {
     this.napalmTimer = 0;
     this.napalmZ = NAPALM_NEAR_Z;
     this.napalmHit.clear();
-    this.napalmDamage = Math.max(520, this.squadDps() * 6) * getPyroDamageMult(this.commanderLevel());
+    this.napalmDamage = Math.max(350, this.squadDps() * 4) * getPyroDamageMult(this.commanderLevel());
     this.firewall.root.visible = true;
     this.firewall.root.position.set(0, 0, NAPALM_NEAR_Z);
     sound.playNapalm(NAPALM_SWEEP_TIME);
