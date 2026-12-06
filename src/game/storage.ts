@@ -23,7 +23,7 @@ const DEFAULT_SAVE: SaveData = {
   slalomBest: undefined,
   raceBest: {},
   switchbackBest: undefined,
-  masteryWins: [], contracts: [], trophies: [], equippedTrophy: null, equippedUniform: null, supplyOrder: null,
+  masteryWins: [], contracts: [], trophies: [], equippedTrophy: null, equippedTrail: null, equippedUniform: null, supplyOrder: null,
   unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
   weaponLevels: {},
   commanderRefundGold: undefined,
@@ -38,10 +38,10 @@ const DEFAULT_SAVE: SaveData = {
 export const TUTORIAL_GRADUATION_BONUS = 250;
 
 // A tab may finish a run while another spends gold or collects a trophy.
-type Wallet = Pick<SaveData, 'gold' | 'supplyOrder' | 'equippedTrophy' | 'equippedUniform'>;
+type Wallet = Pick<SaveData, 'gold' | 'supplyOrder' | 'equippedTrophy' | 'equippedTrail' | 'equippedUniform'>;
 const lastSaved = new WeakMap<SaveData, Wallet>();
 function remember(save: SaveData): SaveData {
-  lastSaved.set(save, { gold: save.gold, supplyOrder: save.supplyOrder, equippedTrophy: save.equippedTrophy, equippedUniform: save.equippedUniform });
+  lastSaved.set(save, { gold: save.gold, supplyOrder: save.supplyOrder, equippedTrophy: save.equippedTrophy, equippedTrail: save.equippedTrail, equippedUniform: save.equippedUniform });
   return save;
 }
 export function loadSave(): SaveData {
@@ -51,6 +51,13 @@ export function loadSave(): SaveData {
   }
   return remember(save);
 }
+function migrateTrail(save: Partial<SaveData>): void {
+  if (save.equippedTrophy === 'wake') {
+    if (save.equippedTrail === undefined) save.equippedTrail = 'wake';
+    save.equippedTrophy = null;
+  }
+}
+
 function readSave(): SaveData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -67,6 +74,7 @@ function readSave(): SaveData {
       };
     }
     const parsed = JSON.parse(raw) as Partial<SaveData>;
+    migrateTrail(parsed);
     const unlocked =
       Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
         ? parsed.unlockedWeapons
@@ -107,11 +115,13 @@ export function writeSave(save: SaveData): void {
     let stored: Partial<SaveData> | undefined;
     try { if (raw) stored = JSON.parse(raw); } catch { /* Replace invalid saves. */ }
     if (stored) {
+      migrateTrail(stored);
       const previous = lastSaved.get(save);
       if (previous && typeof stored.gold === 'number') {
         save.gold = stored.gold + (save.gold - previous.gold);
         if (previous.supplyOrder === save.supplyOrder) save.supplyOrder = stored.supplyOrder ?? null;
         if (previous.equippedUniform === save.equippedUniform) save.equippedUniform = stored.equippedUniform ?? null;
+        if (previous.equippedTrail === save.equippedTrail) save.equippedTrail = stored.equippedTrail ?? null;
         if (previous.equippedTrophy === save.equippedTrophy) save.equippedTrophy = stored.equippedTrophy ?? null;
       }
       // An open tab can finish a run after another tab refunds the retired purchases.

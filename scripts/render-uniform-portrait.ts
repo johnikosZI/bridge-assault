@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { disposeObject3D } from '../src/game/models';
 import { getTrooperGeometry, SOLDIER_HIP_Y, SOLDIER_LEG_X } from '../src/game/soldiers';
+import { SquadTrail } from '../src/game/squadTrail';
 import { SquadTrophy } from '../src/game/trophies';
 import type { BiomeId, Trophy } from '../src/game/types';
 
@@ -33,11 +34,11 @@ export function renderUniformPortrait(uniform: BiomeId | null, trophy: Trophy | 
   const rim = new THREE.DirectionalLight(0x85c6ff, 1.7);
   rim.position.set(2, 2, 2);
   scene.add(rim);
-  const accessory = trophy && new SquadTrophy(trophy);
+  const accessory = trophy === 'wake' ? new SquadTrail('wake') : trophy && new SquadTrophy(trophy);
   if (accessory) {
     scene.add(accessory.root);
-    // Give the trail time to form just as it does while the squad advances.
-    for (let i = 0; i < 12; i++) accessory.update(0.11, 0, 0, 1, true, true);
+    if (accessory instanceof SquadTrail) accessory.update(0, 0, 0, 1, true);
+    else accessory.update(0, 0, 1, true);
   }
   const height = trophy === 'horns' ? 0.82 : 0.68;
   const camera = new THREE.OrthographicCamera(-height * 1.2, height * 1.2, height, -height, 0.01, 20);

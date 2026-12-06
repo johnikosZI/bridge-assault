@@ -5,7 +5,7 @@ const W = 420,
   RIDER = 74,
   FLOOR = 163,
   SCALE = 3.4;
-export function drawRace(ctx: CanvasRenderingContext2D, run: RaceRun) {
+export function drawRace(ctx: CanvasRenderingContext2D, run: RaceRun, trail?: HTMLCanvasElement) {
   const { biome, distance, elapsed } = run;
   const race = RACES[biome];
   function rect(x: number, y: number, w: number, h: number, color: string) {
@@ -148,6 +148,13 @@ export function drawRace(ctx: CanvasRenderingContext2D, run: RaceRun) {
   ctx.save();
   const riderY = biome === 'toxic' ? waterY(run.depth) : biome === 'canyon' ? 120 + (FLOOR - 120) * run.railPosition : FLOOR;
   ctx.translate(RIDER, riderY);
+  if (trail) {
+    ctx.save();
+    ctx.translate(-12, biome === 'toxic' ? 0 : -6);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(trail, -11, 0, 22, 58);
+    ctx.restore();
+  }
   const wheel = (x: number, y: number) => {
     disc(x, y, 5, '#1a2230');
     disc(x, y, 2, '#b7c4c9');

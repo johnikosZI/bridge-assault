@@ -43,12 +43,7 @@ function contractHelm(kind: Exclude<Trophy, 'horns' | 'wake'>, root: THREE.Group
 
 export class SquadTrophy {
   readonly root = new THREE.Group();
-  private readonly tracks: THREE.Mesh[] = [];
-  private nextTrack = 0;
-  private interval = 0;
-  private lastX: number | undefined;
-
-  constructor(readonly kind: Trophy) {
+  constructor(readonly kind: Exclude<Trophy, 'wake'>) {
     if (kind === 'horns') {
       const steel = new THREE.MeshStandardMaterial({color: 0x385779, roughness: 0.34, metalness: 0.54});
       const silver = new THREE.MeshStandardMaterial({color: 0xc5ddec, roughness: 0.3, metalness: 0.4});
@@ -102,52 +97,13 @@ export class SquadTrophy {
       }
       mergeStaticMeshes(this.root);
     } else {
-      if (kind !== 'wake') {
-        contractHelm(kind, this.root);
-        return;
-      }
-      // A split, tapered ice shard with a pale raised spine, repeated in the two tracks.
-      const shape = new THREE.BufferGeometry();
-      shape.setAttribute('position', new THREE.Float32BufferAttribute([
-        0,0,-0.30, -0.082,0,0.06, 0,0.025,0.14, 0.065,0,0.12, 0.018,0,0.28,
-      ], 3));
-      shape.setAttribute('color', new THREE.Float32BufferAttribute([
-        0.22,0.65,0.96, 0.16,0.48,0.78, 0.85,1,1, 0.38,0.88,1, 0.16,0.50,0.85,
-      ], 3));
-      shape.setIndex([0,1,2, 0,2,3, 1,4,2, 2,4,3]);
-      const ice = new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide});
-      for (let i = 0; i < 24; i++) {
-        const track = new THREE.Mesh(shape, ice);
-        track.visible = false;
-        this.tracks.push(track);
-        this.root.add(track);
-      }
+      contractHelm(kind, this.root);
     }
   }
 
-  update(dt: number, x: number, z: number, scale: number, visible: boolean, running: boolean): void {
+  update(x: number, z: number, scale: number, visible: boolean): void {
     this.root.visible = visible;
-    if (this.kind !== 'wake') {
-      this.root.position.set(x, 1.04 * scale, z);
-      this.root.scale.setScalar(scale);
-      return;
-    }
-    for (const track of this.tracks) {
-      if (!track.visible) continue;
-      track.position.z += dt * 4;
-      track.scale.x = Math.max(0, track.scale.x - dt);
-      track.visible = track.scale.x > 0;
-    }
-    this.interval -= dt;
-    const moving = running || Math.abs(x - (this.lastX ?? x)) > 0.002;
-    this.lastX = x;
-    if (!moving || this.interval > 0) return;
-    this.interval = 0.105;
-    for (const side of [-1, 1]) {
-      const track = this.tracks[this.nextTrack++ % this.tracks.length];
-      track.position.set(x + side * 0.24 * scale, 0.08, z + 0.3);
-      track.scale.x = 1;
-      track.visible = true;
-    }
+    this.root.position.set(x, 1.04 * scale, z);
+    this.root.scale.setScalar(scale);
   }
 }

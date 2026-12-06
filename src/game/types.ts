@@ -35,6 +35,7 @@ export type SuperWeaponKind =
 /** Anything that can show up as a pill in the HUD buff row. */
 export type AmmoKind = 'bankshot' | 'ember' | 'cryoAmmo' | 'corrosive' | 'piercing';
 export type CacheReward = SuperWeaponKind | AmmoKind;
+export type TrailId = 'dust' | 'cinder' | 'wake' | 'spores' | 'standard';
 export type Trophy = 'horns' | 'wake' | 'mesa' | 'forge' | 'spore' | 'crown';
 export type BuffKind = CacheReward | 'meteor' | 'overcharge' | 'mech' | 'titan' | 'aegis' | 'chrono';
 
@@ -210,6 +211,7 @@ export interface SaveData {
   trophies?: Trophy[];
   equippedUniform?: BiomeId | null;
   equippedTrophy?: Trophy | null;
+  equippedTrail?: TrailId | null;
   supplyOrder?: CacheReward | null;
   /** Set once Boot Camp has been cleared (older saves simply lack the field). */
   tutorialCompleted?: boolean;

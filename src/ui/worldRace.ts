@@ -2,6 +2,7 @@ import { canRace, COURSE_METERS, RACES, RaceRun, type RaceBiome } from '../game/
 import { courseBest, recordRaceFinish, SLALOM_REWARD } from '../game/storage';
 import type { SaveData } from '../game/types';
 import { sound } from '../game/audio';
+import { ownedTrail, trailSwatch } from '../game/trails';
 import { drawRace } from './raceArt';
 
 export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => void) {
@@ -10,6 +11,8 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
   const canvas = dialog.querySelector('canvas')!;
   const ctx = canvas.getContext('2d')!;
   const race = RACES[biome];
+  const equipped = ownedTrail(save, save.equippedTrail);
+  const trail = equipped && trailSwatch(equipped.id);
   const action = dialog.querySelector<HTMLButtonElement>('[data-action]')!;
   const start = dialog.querySelector<HTMLButtonElement>('[data-start]')!;
   const replay = dialog.querySelector<HTMLButtonElement>('[data-replay]')!;
@@ -36,7 +39,7 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
   function paint() {
     // Layout stays in course coordinates; the canvas backing store resolves fine art on phones.
     ctx.setTransform(2, 0, 0, 2, 0, 0);
-    drawRace(ctx, run);
+    drawRace(ctx, run, trail);
     clock.textContent =
       run.elapsed.toFixed(1) + 's · ' + Math.floor(run.distance) + ' / ' + COURSE_METERS + ' m';
     if (biome === 'canyon') clock.textContent += ' · ' + run.ore + ' ore';

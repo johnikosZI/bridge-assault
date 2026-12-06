@@ -2,6 +2,7 @@ import { canRace, RACES } from './game/races';
 import { playWorldRace } from './ui/worldRace';
 import { createSupplyOrder } from './ui/supplyOrder';
 import { createAppearance } from './ui/appearance';
+import { TRAILS, trailImage } from './game/trails';
 import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
 import './styles.css';
@@ -625,7 +626,8 @@ function renderAmmoCollection(): void {
 
 function equipTrophy(trophy: Trophy): void {
   if (!save.trophies?.includes(trophy)) return;
-  save.equippedTrophy = trophy;
+  if (trophy === 'wake') save.equippedTrail = 'wake';
+  else save.equippedTrophy = trophy;
   writeSave(save);
   engine.setSave(save);
   if (lastSnap) handleHud(lastSnap);
@@ -660,6 +662,8 @@ function renderChallenges(): void {
   contracts.replaceChildren();
 
   for (const c of CONTRACTS.filter(c => Math.ceil(c.stage / STAGES_PER_WORLD) === selectedWorldId)) {
+    const trail = TRAILS.find(t => t.trophy === c.trophy);
+    const pairedTrail = trail && c.trophy !== 'wake' ? trail : undefined;
     const owned = !!save.contracts?.includes(c.trophy);
     const earned = !!save.trophies?.includes(c.trophy);
     const eligible = clearedStage(save, c.stage);
@@ -670,7 +674,7 @@ function renderChallenges(): void {
     const portrait = document.createElement('span');
     portrait.className = 'prize-portrait' + (c.type === 'Helm' ? ' helm' : '');
     const image = document.createElement('img');
-    image.src = uniformPortrait(save.equippedUniform ?? null, c.trophy);
+    image.src = c.trophy === 'wake' ? trailImage('wake') : uniformPortrait(save.equippedUniform ?? null, c.trophy);
     image.alt = '';
     portrait.append(image);
     const copy = document.createElement('div');
@@ -679,6 +683,20 @@ function renderChallenges(): void {
       : '<b>' + c.boss + '</b><small>Reward · ' + c.prize + '</small>';
     prize.append(portrait, copy);
     row.append(prize);
+    if (pairedTrail) {
+      const link = document.createElement('button');
+      link.className = 'contract-trail';
+      const swatch = document.createElement('img');
+      swatch.src = trailImage(pairedTrail.id);
+      swatch.alt = '';
+      const label = document.createElement('span');
+      const status = save.equippedTrail === pairedTrail.id ? 'Equipped trail' : earned ? '✓ Earned trail' : 'Trail reward';
+      label.innerHTML = '<small>' + status + '</small><b>' + pairedTrail.name + '</b>';
+      link.append(swatch, label);
+      link.setAttribute('aria-haspopup', 'dialog');
+      link.onclick = () => appearance.open(save.equippedUniform ?? null, pairedTrail.id);
+      row.append(link);
+    }
     const footer = document.createElement('div');
     footer.className = 'contract-footer';
     const info = document.createElement('span');
@@ -694,7 +712,7 @@ function renderChallenges(): void {
     start.disabled = !owned && (!eligible || save.gold < c.fee);
     start.textContent = owned ? 'Free rematch' : eligible ? 'Sign · ' + c.fee + ' G' : 'Clear stage ' + c.stage;
     start.onclick = async () => {
-      if (!owned && !await confirmAction('Sign the ' + c.boss + ' contract?', 'Win to earn ' + c.prize + '. Rematches are free.', 'Sign for ' + c.fee + ' G')) return;
+      if (!owned && !await confirmAction('Sign the ' + c.boss + ' contract?', 'Win to earn ' + c.prize + (pairedTrail ? ' and ' + pairedTrail.name : '') + '. Rematches are free.', 'Sign for ' + c.fee + ' G')) return;
       start.disabled = true;
       if (!await updateWallet(save, current => openContract(current, c.trophy))) {
         renderHome();
@@ -707,7 +725,7 @@ function renderChallenges(): void {
     if (earned) {
       const equip = document.createElement('button');
       equip.className = 'contract-equip';
-      equip.disabled = save.equippedTrophy === c.trophy;
+      equip.disabled = c.trophy === 'wake' ? save.equippedTrail === 'wake' : save.equippedTrophy === c.trophy;
       equip.textContent = equip.disabled ? 'Equipped' : 'Equip';
       equip.setAttribute('aria-label', c.prize + (equip.disabled ? ' equipped' : ', equip'));
       equip.onclick = () => { equipTrophy(c.trophy); renderChallenges(); };
@@ -840,10 +858,14 @@ function renderWorldsTab(): void {
     {name: mastery.label, earned: hasAmmo(save, mastery.ammo), hint: world.biome === 'frost' ? 'Clear all 16 slalom gates' : 'Complete ' + mastery.name},
     {name: uniform.name + ' · Uniform', earned: !locked, hint: stars + '/' + maxStars + ' world stars', preview: reward},
     {name: '500 G · Race bonus', earned: finishedRace, hint: 'Finish the world race once'},
-    ...CONTRACTS.filter(c => world.stageIds.includes(c.stage)).map(c => ({
-      name: c.prize + ' · ' + c.type, earned: !!save.trophies?.includes(c.trophy),
-      hint: save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss + ' contract',
-    })),
+    ...CONTRACTS.filter(c => world.stageIds.includes(c.stage)).flatMap(c => {
+      const names = [c.prize + ' · ' + c.type];
+      const trail = TRAILS.find(t => t.trophy === c.trophy && t.id !== 'wake');
+      if (trail) names.push(trail.name + ' · Trail');
+      const earned = !!save.trophies?.includes(c.trophy);
+      const hint = save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss + ' contract';
+      return names.map(name => ({name, earned, hint}));
+    }),
   ];
   const collected = rewards.filter(r => r.earned).length + '/' + rewards.length;
   document.getElementById('world-completion-stages')!.append(collected + ' rewards earned');
@@ -1277,9 +1299,10 @@ function handleHud(snap: HudSnapshot): void {
       vicTag.textContent = 'CONTRACT COMPLETE';
       vicTitle.textContent = contract.prize;
       vicNote.classList.remove('hidden');
-      vicNote.textContent = contract.type + ' earned';
-      equip.disabled = save.equippedTrophy === contract.trophy;
-      equip.textContent = equip.disabled ? 'EQUIPPED' : 'EQUIP TROPHY';
+      const pairedTrail = TRAILS.find(t => t.trophy === contract.trophy && t.id !== 'wake');
+      vicNote.textContent = contract.type + ' earned' + (pairedTrail ? ' · ' + pairedTrail.name + ' trail unlocked' : '');
+      equip.disabled = contract.trophy === 'wake' ? save.equippedTrail === 'wake' : save.equippedTrophy === contract.trophy;
+      equip.textContent = equip.disabled ? 'EQUIPPED' : contract.trophy === 'wake' ? 'EQUIP TRAIL' : 'EQUIP HELMET';
       btnNextStage.textContent = 'FREE REMATCH';
     } else {
       const challenge = MASTERIES.find(m => m.ammo !== 'cryoAmmo' && m.world * STAGES_PER_WORLD === snap.stageId);
@@ -1319,7 +1342,8 @@ function handleHud(snap: HudSnapshot): void {
 }
 
 const engine = new BridgeGameEngine(canvasHost, save, handleHud, spawnPopup, playFx);
-const appearance = createAppearance(save, (uniform, trophy) => {
+const appearance = createAppearance(save, (uniform, trophy, trail) => {
+  save.equippedTrail = trail;
   save.equippedUniform = uniform;
   save.equippedTrophy = trophy;
   writeSave(save);

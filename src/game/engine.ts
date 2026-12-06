@@ -1,4 +1,6 @@
 import { ownsUniform } from './uniforms';
+import { SquadTrail } from './squadTrail';
+import { ownedTrail } from './trails';
 import { SquadTrophy } from './trophies';
 import { AMMO_COLORS, AMMO_SECONDS, CONTRACTS, MASTERIES, canOrder, hasAmmo, isAmmo } from './mastery';
 import type { AmmoKind, CacheReward } from './types';
@@ -710,6 +712,7 @@ export class BridgeGameEngine {
   private isEndless = false;
   private ammo: AmmoKind | null = null;
   private ammoTime = 0;
+  private trailVisual: SquadTrail | null = null;
   private trophyVisual: SquadTrophy | null = null;
   private orderedReward: CacheReward | null = null;
   private startingOrder = false;
@@ -1363,12 +1366,16 @@ export class BridgeGameEngine {
     this.soldierBodies.geometry = geometry.body;
     this.soldierLegs.geometry = geometry.leg;
     this.soldierRifles.geometry = geometry.rifle;
+    const oldTrail = this.trailVisual;
+    const oldHelmet = this.trophyVisual;
     this.syncTrophy();
     // A newly selected commander takes the field at once, in any phase
     if (this.applyCommander()) {
       this.ultNext = this.baseUltimate();
       this.updatePlayerSquadVisuals(0);
       if (this.phase !== 'title') this.emitHud();
+    } else if (this.trailVisual !== oldTrail || this.trophyVisual !== oldHelmet) {
+      this.updatePlayerSquadVisuals(0);
     }
     if (this.phase !== 'title') return;
     if (this.unlockSignature() !== this.previewUnlocks) {
@@ -2098,7 +2105,19 @@ export class BridgeGameEngine {
 
   private syncTrophy(): void {
     const equipped = this.save.equippedTrophy;
-    const kind = equipped && this.save.trophies?.includes(equipped) && !this.slalom && !this.isTutorial ? equipped : null;
+    const trail = ownedTrail(this.save, this.save.equippedTrail);
+    if (this.trailVisual?.kind !== trail?.id) {
+      if (this.trailVisual) {
+        this.stageRoot.remove(this.trailVisual.root);
+        disposeObject3D(this.trailVisual.root);
+      }
+      this.trailVisual = trail ? new SquadTrail(trail.id) : null;
+      if (this.trailVisual) {
+        this.trailVisual.root.rotation.x = this.slalom ? SLALOM_SLOPE : 0;
+        this.stageRoot.add(this.trailVisual.root);
+      }
+    }
+    const kind = equipped && equipped !== 'wake' && this.save.trophies?.includes(equipped) ? equipped : null;
     if ((this.trophyVisual?.kind ?? null) === kind) return;
     if (this.trophyVisual) {
       this.stageRoot.remove(this.trophyVisual.root);
@@ -2109,6 +2128,7 @@ export class BridgeGameEngine {
   }
 
   private clearStage(): void {
+    this.trailVisual = null;
     this.trophyVisual = null;
     // Horde meshes go back to the pool instead of being freed with the rest of the stage
     for (const h of this.hordes) this.releaseHordeVisual(h);
@@ -2528,6 +2548,7 @@ export class BridgeGameEngine {
 
     if (this.slalom) {
       const result = this.slalom.advance(this.distance, this.playerX, this.slideV);
+      this.updateSkierCosmetics(dt);
       if (result) {
         const clear = result === 'clear';
         this.popText(clear ? 'CLEAR!' : 'MISSED', clear ? '#9affbb' : '#ffab89', this.playerX, 2, 0, 'slalom');
@@ -6177,7 +6198,13 @@ export class BridgeGameEngine {
   // Squad visuals, particles, camera
   // -------------------------------------------------------------------------
 
+  private updateSkierCosmetics(dt: number): void {
+    this.trailVisual?.update(dt, this.playerX, .72, 1.7, true);
+    this.trophyVisual?.update(this.playerX, -.2, 1.65, true);
+  }
+
   private updatePlayerSquadVisuals(dt: number): void {
+    if (this.slalom) { this.updateSkierCosmetics(dt); return; }
     this.playerRoot.position.x = this.playerX;
     this.squadCounter.update(this.squadCount);
 
@@ -6203,10 +6230,11 @@ export class BridgeGameEngine {
     this.animateCommander(dt, visible, size, spread, stride);
     if (this.trophyVisual) {
       const leader = this.soldierOffsets[0];
-      this.trophyVisual.update(dt, this.playerX + (this.commander ? 0 : leader.ox * spread),
+      this.trophyVisual.update(this.playerX + (this.commander ? 0 : leader.ox * spread),
         this.commander ? this.commanderZ : leader.oz * spread, size * (this.commander ? COMMANDER_SCALE : 1),
-        visible > 0, strideTarget > 0);
+        visible > 0);
     }
+    let rear = 0;
     const d = this.dummy;
     d.scale.setScalar(size);
     const legX = SOLDIER_LEG_X * size;
@@ -6215,6 +6243,7 @@ export class BridgeGameEngine {
       const o = this.soldierOffsets[i];
       const ox = o.ox * spread;
       const oz = o.oz * spread;
+      rear = Math.max(rear, oz);
       const w = this.animTime * 11.5 + o.phase;
       const swing = Math.sin(w) * 0.78 * stride;
       // Body rides highest as the legs pass each other; a slow breathing sway takes over at rest
@@ -6247,6 +6276,8 @@ export class BridgeGameEngine {
     }
     d.rotation.set(0, 0, 0);
     d.scale.setScalar(1);
+
+    this.trailVisual?.update(dt, this.playerX, rear + .16 * size, Math.min(4.2, 1.8 + this.formationRadius), visible > 0);
 
     // Titan armor burns gold
     const glowPulse = tb * (0.82 + 0.18 * Math.sin(this.animTime * 9));
