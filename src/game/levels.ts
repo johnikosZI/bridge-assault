@@ -1082,10 +1082,13 @@ class StageComposer {
     const lane = this.nth('slalom') % 2 === 0 ? 'left' : 'right';
     const gateZ = this.z + 6;
     this.b.plus(gateZ, lane, 14, 2.4);
+    const escape = lane === 'left' ? 'right' : 'left';
+    if (!this.three && this.r.id !== 15) this.b.plus(gateZ, escape, 6, 2.4);
     // Tighten the recovery window across the three two-lane Frost stages.
     const dodgeSeconds = this.r.id === 15 ? 0.95 : this.r.id === 16 ? 0.8 : 0.65;
     this.block(gateZ + this.scroll * dodgeSeconds, lane);
-    this.horde(this.z + 32, lane, 2.0);
+    // Give the escape lane a clear shot at the incoming pack as the squad rounds the pillar.
+    this.horde(this.z + 32, escape, 2.0);
     return 40;
   }
 
@@ -1591,7 +1594,7 @@ const RECIPES: StageRecipe[] = [
     length: 1260,
     opener: 'vanguard',
     weapons: ['tank', 'helicopter', 'tesla', 'spread', 'sniper'],
-    beats: 'slalom cache slide necro casc iceBlock rush myst cache weave slalom gaunt mul slide swarm cache turret',
+    beats: 'cache slalom slide kegs casc iceBlock rush myst cache weave slalom necro mul slide gaunt cache turret',
     boss: 'Whiteout Stalker',
   },
   {
@@ -1785,7 +1788,7 @@ const RECIPES: StageRecipe[] = [
     opener: 'duel',
     weapons: ['airstrike', 'sniper', 'tesla', 'drone', 'laser', 'helicopter', 'tank', 'spread'],
     beats:
-      'cache gaunt gate pincer phalanx casc necro myst cache saw weave gaunt gate kegs mul swarm cache nest slide turret',
+      'cache gate kegs pincer casc phalanx necro myst cache saw weave gaunt gate gaunt mul swarm cache nest slide turret',
     midBoss: 'Legion Commander',
     boss: 'Bastion Warlord',
     hard: 1.06,
@@ -1820,7 +1823,7 @@ const RECIPES: StageRecipe[] = [
   {
     id: 35,
     name: "Emperor's Causeway",
-    subtitle: 'Ultimate 3-Lane Siege • All 9 Weapons • Dread Emperor',
+    subtitle: 'Royal Volley • Crimson Praetorian • Dread Emperor',
     lanes: 3,
     length: 1850,
     opener: 'vanguard',

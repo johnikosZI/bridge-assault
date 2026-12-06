@@ -45,7 +45,7 @@ export const MASTERIES: Mastery[] = [
     ammo: 'corrosive',
     name: 'Spore Garden',
     label: 'Corrosive Ammo',
-    rule: 'Clear all three clusters with just three acid shots.',
+    rule: 'Catch each cluster in one acid burst. Wait for the moving spores to bunch together.',
     effect: 'Acid spreads from the impact to nearby enemies, dealing damage over time.',
     color: 0xa4fb69,
   },

@@ -49,12 +49,14 @@ export function playMasteryRange(trial: Mastery, onWin: () => void): void {
     const x = xs[score % xs.length],
       y = 92 + (score % 3) * 28;
     if (fire) return [{ x, y }];
-    if (acid)
-      return [
-        { x: x - 24, y: y + 6 },
-        { x: x + 24, y: y + 6 },
-        { x, y: y - 19 },
-      ];
+    if (acid) {
+      if (score === 0) return [{x: x - 24, y: y + 6}, {x: x + 24, y: y + 6}, {x, y: y - 19}];
+      // Later clusters leave and re-enter the 38px blast radius. Watch the caps close together.
+      const spread = 19 + 34 * (1 + Math.cos(elapsed * (score === 1 ? 2 : 2.5))) / 2;
+      if (score === 1) return [{x: x - spread, y: y - 7}, {x: x + spread, y: y + 7}, {x, y: y + 21}];
+      const cx = x + 30 * Math.sin(elapsed * 1.5);
+      return [{x: cx - spread, y: y + 12}, {x: cx + spread, y: y + 12}, {x: cx + 5, y: y - spread}];
+    }
     const near = { x, y: 208 };
     const aligned = muzzle.x + ((near.x - muzzle.x) * (muzzle.y - 99)) / (muzzle.y - near.y);
     return [near, { x: aligned + 45 * Math.sin(elapsed * 2.1), y: 99 }];
@@ -98,7 +100,10 @@ export function playMasteryRange(trial: Mastery, onWin: () => void): void {
     if (acid) hit = points.every((p) => Math.hypot(p.x - aim.x, p.y - aim.y) <= 38);
     else hit = points.every((p) => distanceToSegment(p, trace[0], trace[1]) <= 14);
     if (fire && shots === 1) fuse = 10;
-    if (hit) score++;
+    if (hit) {
+      score++;
+      if (acid) elapsed = 0;
+    }
     if (score === goal || (!fire && shots >= 3)) finish();
     else updateStatus();
   }

@@ -205,6 +205,7 @@ interface KnightEntity {
   /** Set once the boss has anchored in front of the squad (arrival banner fires once). */
   bossArrived: boolean;
   bossTitle: string;
+  signatureBiome?: BiomeId;
   bloomDamage: number;
   speed: number;
   slamPercent: number;
@@ -398,6 +399,7 @@ interface ZoneEntity {
   fromX: number;
   toX: number;
   shiftStartZ: number;
+  bossVent: boolean;
   visual: TerrainZoneVisual;
 }
 
@@ -1060,6 +1062,7 @@ export class BridgeGameEngine {
         fromX: 0,
         toX: 0,
         shiftStartZ: 0,
+        bossVent: false,
         x: 0,
         z: 0,
         halfW: 1,
@@ -1792,6 +1795,7 @@ export class BridgeGameEngine {
       isMidBoss: isBoss && Boolean(spec.isMidBoss),
       bossArrived: false,
       bloomDamage: 0,
+      signatureBiome: recruit && !frostAttack ? this.stage.biome : undefined,
       bossTitle: recruit ? recruit.name + ' · ' + spec.bossTitle : spec.bossTitle ?? 'Crimson Warlord',
       speed: spec.speed ?? (archetype === 'sawblade' ? 8.5 : 2.2),
       slamPercent: spec.slamPercent ?? 0.24,
@@ -3968,8 +3972,8 @@ export class BridgeGameEngine {
           this.showBanner(attack.kind === 'charge' ? 'BAIT THE CHARGE INTO THE ICICLE!' : (this.contract ? 'TWIN DISCS — WATCH BOTH RAILS!' : 'BANK SHOT — WATCH THE MARKED RAIL!'));
           return;
         }
-        if (this.contract && !attack) {
-          this.beginWorldContractMove(k);
+        if (k.signatureBiome) {
+          this.beginWorldBossMove(k);
           return;
         }
         k.bossState = 'shielded';
@@ -3983,20 +3987,20 @@ export class BridgeGameEngine {
           this.showBanner('BOSS SHIELDED — SMASH BOTH PYLONS!');
         }
       }
-    } else if (this.contract && !attack && (k.bossState === 'special' || k.bossState === 'shielded')) {
-      if (this.contract.trophy === 'spore' && k.bossState === 'shielded') {
+    } else if (k.signatureBiome && (k.bossState === 'special' || k.bossState === 'shielded')) {
+      if (k.signatureBiome === 'toxic' && k.bossState === 'shielded') {
         if (k.bossPhaseTimer <= 0) this.triggerBloomSlam(k);
         return;
       }
-      if (this.contract.trophy === 'forge') {
+      if (k.signatureBiome === 'magma') {
         k.bossMortarTimer -= dt;
         if (k.bossMortarTimer <= 0) {
           this.spawnFissure();
-          k.bossMortarTimer = 2.2;
+          k.bossMortarTimer = this.contract ? 2.2 : 3.2;
         }
       }
       if (k.bossPhaseTimer <= 0) {
-        if (this.contract.trophy === 'spore' && !k.shattered) {
+        if (k.signatureBiome === 'toxic' && !k.shattered) {
           k.bossState = 'normal';
           k.bossPhaseTimer = 3.2;
           return;
@@ -4040,35 +4044,39 @@ export class BridgeGameEngine {
     }
   }
 
-  private beginWorldContractMove(k: KnightEntity): void {
-    const kind = this.contract!.trophy;
+  private beginWorldBossMove(k: KnightEntity): void {
+    const biome = k.signatureBiome;
     k.bossState = 'special';
     k.bossMortarTimer = 0.2;
     k.bossPhaseTimer = 5.2;
-    if (kind === 'mesa') {
+    if (biome === 'canyon') {
       const bait = this.playerX;
       const side = bait >= 0 ? -1 : 1;
       this.spawnAimedMortar(bait, 0.18, 1.1, 'ROCKFALL!', null, 1.8);
-      this.spawnAimedMortar(bait + side * 3.0, 0.18, 2.2, 'AFTERSHOCK!', null, 1.6);
-      k.bossPhaseTimer = 2.7;
+      this.spawnAimedMortar(bait + side * 3.0, 0.18, this.contract ? 2.2 : 2.65, 'AFTERSHOCK!', null, 1.6);
+      k.bossPhaseTimer = this.contract ? 2.7 : 3.1;
       this.showBanner('ROCKFALL — DODGE THE SECOND RING!');
-    } else if (kind === 'forge') {
+    } else if (biome === 'magma') {
       k.bossState = 'shielded';
       k.bossPhaseTimer = 7;
       this.spawnPylons(k);
       this.showBanner('BREAK THE PYLONS — WATCH THE FISSURES!');
-    } else if (kind === 'spore') {
+    } else if (biome === 'toxic') {
       const bloom = this.freeZone();
-      if (bloom) this.armZone(bloom, 'bloom', k.x, -5.8, 1.6, 1.5);
+      if (bloom) {
+        this.armZone(bloom, 'bloom', k.x, this.contract ? -5.8 : -2.0, 1.6, this.contract ? 1.5 : 3.8);
+        bloom.bossVent = true;
+      }
       k.bossState = 'shielded';
       k.bloomDamage = 0;
       k.bossPhaseTimer = 5.2;
-      this.showBanner('FIRE THROUGH THE BLOOM TO BREAK ARMOR!');
-    } else if (kind === 'crown') {
+      this.showBanner(this.contract ? 'FIRE THROUGH THE BLOOM TO BREAK ARMOR!' : 'DIP INTO ACID TO CRACK THE ARMOR!');
+    } else if (biome === 'crimson') {
       const side = this.playerX < 0 ? -1 : 1;
       const rail = this.layout.clampX - 0.7;
-      for (let i = 0; i < 5; i++) {
-        this.spawnAimedMortar(side * rail * (1 - i / 2), 0.19, 1.05 + i * 0.45, 'ROYAL VOLLEY!', {x:k.x,y:3,z:k.z}, 1.65);
+      const volleys = this.contract ? 5 : 3;
+      for (let i = 0; i < volleys; i++) {
+        this.spawnAimedMortar(side * rail * (1 - 2 * i / (volleys - 1)), 0.19, 1.05 + i * (this.contract ? 0.45 : 0.65), 'ROYAL VOLLEY!', {x:k.x,y:3,z:k.z}, 1.65);
       }
       k.bossPhaseTimer = 3.2;
       this.showBanner('ROYAL VOLLEY — CROSS BEHIND THE BLASTS!');
@@ -4625,7 +4633,7 @@ export class BridgeGameEngine {
       this.applyHitEffects(k, p);
       if (p.bloomed) {
         k.bloomDamage += p.damage;
-        if (k.isBoss && this.contract?.trophy === 'spore' && k.bossState === 'shielded' && k.bloomDamage >= k.maxHp * .025) {
+        if (k.signatureBiome === 'toxic' && k.bossState === 'shielded' && k.bloomDamage >= k.maxHp * .025) {
           k.shattered = true;
           sound.playShieldShatter();
           this.triggerBloomSlam(k);
@@ -7360,6 +7368,7 @@ export class BridgeGameEngine {
   private armZone(zn: ZoneEntity, kind: TerrainZoneKind, x: number, z: number, halfW: number, halfL: number): void {
     zn.active = true;
     zn.kind = kind;
+    zn.bossVent = false;
     zn.x = zn.fromX = zn.toX = x;
     zn.z = z;
     zn.halfW = halfW;
@@ -7462,7 +7471,7 @@ export class BridgeGameEngine {
         continue;
       }
 
-      if (zn.z - zn.halfL > 9 || (!this.contract && anchored)) {
+      if (zn.z - zn.halfL > 9 || (!zn.bossVent && anchored)) {
         zn.active = false;
         v.mesh.visible = false;
         continue;
@@ -7635,7 +7644,7 @@ export class BridgeGameEngine {
         if (hz.visual) hz.visual.root.visible = false;
       }
     }
-    if (this.contract?.trophy === 'forge') {
+    if (k.signatureBiome === 'magma') {
       for (const zone of this.zones) {
         if (zone.active && zone.kind === 'lava' && !zone.erupted) {
           zone.active = false;
