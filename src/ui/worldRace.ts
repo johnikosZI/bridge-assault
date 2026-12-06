@@ -1,0 +1,142 @@
+import { COURSE_METERS, RACES, RaceRun, type RaceBiome } from '../game/races';
+import { recordRaceFinish, SLALOM_REWARD } from '../game/storage';
+import type { SaveData } from '../game/types';
+import { drawRace } from './raceArt';
+
+export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => void) {
+  const dialog = document.querySelector<HTMLDialogElement>('#world-race')!;
+  const canvas = dialog.querySelector('canvas')!;
+  const ctx = canvas.getContext('2d')!;
+  const race = RACES[biome];
+  const action = dialog.querySelector<HTMLButtonElement>('[data-action]')!;
+  const start = dialog.querySelector<HTMLButtonElement>('[data-start]')!;
+  const clock = dialog.querySelector<HTMLElement>('[data-clock]')!;
+  const progress = dialog.querySelector<HTMLProgressElement>('progress')!;
+  const result = dialog.querySelector<HTMLElement>('[role=status]')!;
+  const controller = new AbortController();
+  const options = { signal: controller.signal };
+  let run = new RaceRun(biome),
+    playing = false,
+    raf = 0,
+    last = 0;
+  dialog.querySelector('h2')!.textContent = race.name;
+  dialog.querySelector('p')!.textContent = race.instruction + ' Use the button or Space.';
+  dialog.style.setProperty('--race-color', race.color);
+  const par = 'Pace to beat ' + race.par.toFixed(1) + 's';
+  const best = save.raceBest?.[biome];
+  result.textContent =
+    par +
+    ' · ' +
+    (best === undefined ? 'First finish +' + SLALOM_REWARD + ' G' : 'Best ' + best.toFixed(1) + 's');
+  progress.max = COURSE_METERS;
+  action.textContent = race.control;
+  function paint() {
+    // Layout stays in course coordinates; the canvas backing store resolves fine art on phones.
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    drawRace(ctx, run);
+    clock.textContent =
+      run.elapsed.toFixed(1) + 's · ' + Math.floor(run.distance) + ' / ' + COURSE_METERS + ' m';
+    progress.value = run.distance;
+  }
+  async function finish() {
+    playing = false;
+    run.held = false;
+    action.hidden = true;
+    const { best, reward } = await recordRaceFinish(save, biome, run.elapsed);
+    onSaved();
+    if (controller.signal.aborted) return;
+    result.textContent =
+      (run.elapsed <= race.par ? 'Beat the pace! ' : 'Finish! ') +
+      run.elapsed.toFixed(1) +
+      's · Best ' +
+      best.toFixed(1) +
+      's' +
+      (reward ? ' · +' + reward + ' G' : '');
+    start.textContent = 'Race again';
+    start.hidden = false;
+    start.focus();
+  }
+  function tick(now: number) {
+    if (!playing) return;
+    let remaining = Math.max(0, Math.min((now - last) / 1000, 0.25));
+    last = now;
+    while (remaining > 0 && run.distance < COURSE_METERS) {
+      const step = Math.min(remaining, 1 / 60);
+      run.step(step);
+      remaining -= step;
+    }
+    paint();
+    if (run.distance >= COURSE_METERS) {
+      void finish();
+      return;
+    }
+    raf = requestAnimationFrame(tick);
+  }
+  start.onclick = () => {
+    run = new RaceRun(biome);
+    playing = true;
+    last = performance.now();
+    start.hidden = true;
+    action.hidden = false;
+    action.focus();
+    result.textContent = par;
+    raf = requestAnimationFrame(tick);
+  };
+  const press = (e: PointerEvent) => {
+    if (!playing) return;
+    e.preventDefault();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    run.press();
+  };
+  const release = () => {
+    run.held = false;
+  };
+  for (const target of [action as HTMLElement, canvas]) {
+    target.addEventListener('pointerdown', press, options);
+    target.addEventListener('pointerup', release, options);
+    target.addEventListener('pointercancel', release, options);
+    target.addEventListener('lostpointercapture', release, options);
+  }
+  dialog.addEventListener(
+    'keydown',
+    (e) => {
+      if (playing && e.code === 'Space') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) run.press();
+      }
+    },
+    options
+  );
+  dialog.addEventListener(
+    'keyup',
+    (e) => {
+      if (playing && e.code === 'Space') {
+        e.preventDefault();
+        release();
+      }
+    },
+    options
+  );
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      release();
+      last = performance.now();
+    },
+    options
+  );
+  window.addEventListener('blur', release, options);
+  dialog.onclose = () => {
+    playing = false;
+    cancelAnimationFrame(raf);
+    controller.abort();
+    start.onclick = null;
+  };
+  action.hidden = true;
+  start.hidden = false;
+  start.textContent = 'Start race';
+  paint();
+  dialog.showModal();
+  start.focus();
+}

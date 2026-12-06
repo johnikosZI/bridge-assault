@@ -1,3 +1,5 @@
+import { RACES } from './game/races';
+import { playWorldRace } from './ui/worldRace';
 import { createAppearance } from './ui/appearance';
 import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
@@ -656,14 +658,14 @@ function renderChallenges(): void {
   }
   const contracts = document.getElementById('world-contracts')!;
   contracts.replaceChildren();
-  if (selectedWorldId !== 3) return;
-  for (const c of CONTRACTS) {
+
+  for (const c of CONTRACTS.filter(c => Math.ceil(c.stage / STAGES_PER_WORLD) === selectedWorldId)) {
     const owned = !!save.contracts?.includes(c.trophy);
     const earned = !!save.trophies?.includes(c.trophy);
     const eligible = clearedStage(save, c.stage);
     const row = document.createElement('div');
     row.className = 'challenge-card';
-    row.innerHTML = '<b>' + c.boss + ' contract</b><small>' + c.twist + '</small><small>Trophy · ' + c.prize + (c.trophy === 'wake' ? ' ice tracks' : ' helm') + '</small>';
+    row.innerHTML = '<b>' + c.boss + ' contract</b><small>' + c.twist + '</small><small>Trophy · ' + c.prize + ' ' + c.type.toLowerCase() + '</small>';
     const start = document.createElement('button');
     start.className = 'scb-btn';
     start.disabled = !owned && (!eligible || save.gold < c.fee);
@@ -731,6 +733,19 @@ function renderWorldsTab(): void {
   }
 
   const world = WORLDS.find((w) => w.id === selectedWorldId) ?? WORLDS[0];
+  const raceButton = document.querySelector<HTMLButtonElement>('#btn-world-race')!;
+  const biome = world.biome;
+  document.getElementById('btn-worlds-slalom')!.hidden = biome !== 'frost';
+  raceButton.hidden = biome === 'frost';
+  if (biome !== 'frost') {
+    const race = RACES[biome];
+    const best = save.raceBest?.[biome];
+    document.getElementById('race-name')!.textContent = race.name;
+    document.getElementById('race-icon')!.textContent = {canyon:'🛤️',magma:'🔥',toxic:'🫧',crimson:'🏇'}[biome];
+    document.getElementById('race-meta')!.textContent = best === undefined ? 'Time trial · First finish +' + SLALOM_REWARD + ' G' : 'Free time trial · Best ' + best.toFixed(1) + 's';
+    raceButton.style.borderColor = race.color;
+    raceButton.onclick = () => playWorldRace(biome, save, renderHome);
+  }
   const uniform = UNIFORMS[world.biome];
   const stars = worldStars(save, world);
   const maxStars = world.stageIds.length * 3;
@@ -1121,6 +1136,7 @@ function handleHud(snap: HudSnapshot): void {
     vicTag.textContent = snap.isTutorial ? 'BOOT CAMP' : 'STAGE CLEAR';
     vicTitle.textContent = snap.isTutorial ? 'GRADUATED!' : 'VICTORY';
     const contract = CONTRACTS.find(c => c.id === snap.stageId);
+    vicCoins.parentElement!.classList.toggle('hidden', !!contract && snap.runCoins === 0);
     const equip = document.querySelector<HTMLButtonElement>('#equip-prize')!;
     equip.classList.toggle('hidden', !contract);
     const showStars = !contract && !skiing && !snap.isTutorial && !snap.isEndless;
@@ -1152,7 +1168,7 @@ function handleHud(snap: HudSnapshot): void {
       vicTag.textContent = 'CONTRACT COMPLETE';
       vicTitle.textContent = contract.prize;
       vicNote.classList.remove('hidden');
-      vicNote.textContent = contract.trophy === 'wake' ? 'Icy tracks earned' : 'Horned helm earned';
+      vicNote.textContent = contract.type + ' earned';
       equip.disabled = save.equippedTrophy === contract.trophy;
       equip.textContent = equip.disabled ? 'EQUIPPED' : 'EQUIP TROPHY';
       btnNextStage.textContent = 'FREE REMATCH';
@@ -1161,7 +1177,8 @@ function handleHud(snap: HudSnapshot): void {
       const rematch = CONTRACTS.find(c => c.stage === snap.stageId);
       if (challenge || rematch) {
         vicNote.classList.remove('hidden');
-        vicNote.textContent = challenge ? challenge.name + ' is open in Worlds' : rematch!.boss + ' contract is open in Frostbite Peaks';
+        const unlocks = [challenge?.name, rematch && rematch.boss + ' contract'].filter(Boolean);
+        vicNote.textContent = unlocks.join(' and ') + (unlocks.length === 1 ? ' is' : ' are') + ' open in Worlds';
       }
       if (snap.uniformReward) {
         const existing = challenge || rematch ? vicNote.textContent + ' · ' : '';

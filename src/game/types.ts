@@ -35,7 +35,7 @@ export type SuperWeaponKind =
 /** Anything that can show up as a pill in the HUD buff row. */
 export type AmmoKind = 'bankshot' | 'ember' | 'cryoAmmo' | 'corrosive' | 'piercing';
 export type CacheReward = SuperWeaponKind | AmmoKind;
-export type Trophy = 'horns' | 'wake';
+export type Trophy = 'horns' | 'wake' | 'mesa' | 'forge' | 'spore' | 'crown';
 export type BuffKind = CacheReward | 'meteor' | 'overcharge' | 'mech' | 'titan' | 'aegis' | 'chrono';
 
 export type EnemyArchetype =
@@ -203,6 +203,7 @@ export interface SaveData {
   bestEndlessDistance: number;
   /** A recorded score, including zero, means the first-finish prize was paid. */
   slalomBest?: number;
+  raceBest?: Partial<Record<Exclude<BiomeId, 'frost'>, number>>;
   masteryWins?: AmmoKind[];
   contracts?: Trophy[];
   trophies?: Trophy[];

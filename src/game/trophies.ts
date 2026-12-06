@@ -2,6 +2,45 @@ import * as THREE from 'three';
 import { mergeStaticMeshes } from './perf';
 import type { Trophy } from './types';
 
+// Four silhouettes that read from above: lamp brim, furnace slit, respirator canisters, crown points.
+function contractHelm(kind: Exclude<Trophy, 'horns' | 'wake'>, root: THREE.Group): void {
+  const colors = {
+    mesa: [0xb18246, 0xffdc83], forge: [0x3a3542, 0xff822e],
+    spore: [0x45625b, 0xa7fd64], crown: [0x893349, 0xffcf6f],
+  }[kind];
+  const plate = new THREE.MeshStandardMaterial({color: colors[0], metalness: 0.42, roughness: 0.43});
+  const trim = new THREE.MeshStandardMaterial({color: colors[1], emissive: colors[1], emissiveIntensity: 0.28});
+  function part(geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x,y,z);
+    root.add(mesh);
+    return mesh;
+  }
+  part(new THREE.SphereGeometry(0.19, 20, 12), plate, 0,0,0).scale.y = 0.72;
+  if (kind === 'mesa') {
+    part(new THREE.CylinderGeometry(0.255,0.25,0.035,20), plate, 0,-0.025,0);
+    part(new THREE.CylinderGeometry(0.072,0.08,0.075,12), trim, 0,0.065,-0.16).rotation.x = Math.PI / 2;
+    part(new THREE.BoxGeometry(0.045,0.036,0.30),trim,0,0.12,0);
+  } else if (kind === 'forge') {
+    part(new THREE.BoxGeometry(0.30,0.18,0.075),plate,0,0,-0.14);
+    for (const y of [-0.037, 0.028]) part(new THREE.BoxGeometry(0.24,0.018,0.018),trim,0,y,-0.182);
+    for (const x of [-0.15,0.15]) part(new THREE.BoxGeometry(0.055,0.16,0.12),trim,x,0.09,0.05);
+  } else if (kind === 'spore') {
+    for (const x of [-0.15,0.15]) {
+      part(new THREE.CylinderGeometry(0.067,0.067,0.15,10),plate,x,-0.04,-0.1);
+      part(new THREE.CylinderGeometry(0.07,0.07,0.04,10),trim,x,-0.062,-0.1);
+    }
+    part(new THREE.BoxGeometry(0.23,0.064,0.045),trim,0,0.042,-0.16);
+  } else {
+    part(new THREE.CylinderGeometry(0.20,0.185,0.078,12),trim,0,0.04,0);
+    for (let i=0;i<8;i++) {
+      const a=i*Math.PI/4;
+      part(new THREE.ConeGeometry(0.055, i%2 ? 0.14 : 0.22,4),trim,Math.cos(a)*0.166,0.13,Math.sin(a)*0.166);
+    }
+  }
+  mergeStaticMeshes(root);
+}
+
 export class SquadTrophy {
   readonly root = new THREE.Group();
   private readonly tracks: THREE.Mesh[] = [];
@@ -63,6 +102,10 @@ export class SquadTrophy {
       }
       mergeStaticMeshes(this.root);
     } else {
+      if (kind !== 'wake') {
+        contractHelm(kind, this.root);
+        return;
+      }
       // A split, tapered ice shard with a pale raised spine, repeated in the two tracks.
       const shape = new THREE.BufferGeometry();
       shape.setAttribute('position', new THREE.Float32BufferAttribute([
@@ -84,7 +127,7 @@ export class SquadTrophy {
 
   update(dt: number, x: number, z: number, scale: number, visible: boolean, running: boolean): void {
     this.root.visible = visible;
-    if (this.kind === 'horns') {
+    if (this.kind !== 'wake') {
       this.root.position.set(x, 1.04 * scale, z);
       this.root.scale.setScalar(scale);
       return;

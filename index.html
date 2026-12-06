@@ -246,10 +246,12 @@
               </button>
               <div id="world-stages-grid" class="world-stages-grid"></div>
 
-              <section id="world-mastery"></section>
-              <section id="world-contracts"></section>
               <div class="special-modes-row">
-                <button id="btn-worlds-slalom" class="mode-card slalom-mode">
+                <button id="btn-world-race" class="mode-card" hidden>
+                  <span class="mode-card-icon" id="race-icon" aria-hidden="true"></span>
+                  <span class="mode-card-body"><b id="race-name"></b><small id="race-meta"></small></span>
+                </button>
+                <button id="btn-worlds-slalom" class="mode-card slalom-mode" hidden>
                   <span class="mode-card-icon" aria-hidden="true">⛷️</span>
                   <span class="mode-card-body">
                     <b>DOWNHILL SLALOM</b>
@@ -257,6 +259,8 @@
                   </span>
                 </button>
               </div>
+              <section id="world-mastery"></section>
+              <section id="world-contracts"></section>
             </div>
           </div>
 
@@ -322,6 +326,13 @@
             <div id="look-items" role="group" aria-label="Uniforms"></div>
           </div>
           <footer><button id="apply-look" class="btn-primary">Equip look</button></footer>
+        </dialog>
+        <dialog id="world-race" aria-labelledby="race-title">
+          <header><h2 id="race-title"></h2><form method="dialog"><button class="scb-btn">Close</button></form></header>
+          <p></p><canvas width="840" height="440" aria-label="Side view of the time trial"></canvas>
+          <div class="race-readout" data-clock></div><progress max="600" value="0" aria-label="Course distance"></progress>
+          <div role="status"></div>
+          <button class="btn-primary" data-start>Start race</button><button class="btn-primary" data-action hidden></button>
         </dialog>
         <dialog id="mastery-range" aria-labelledby="range-title">
           <form method="dialog"><button class="scb-btn">Close</button></form>

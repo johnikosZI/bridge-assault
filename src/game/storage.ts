@@ -1,3 +1,4 @@
+import type { RaceBiome } from './races';
 import type { CommanderId, SaveData, SuperWeaponKind } from './types';
 
 export const SLALOM_REWARD = 500;
@@ -19,6 +20,7 @@ const DEFAULT_SAVE: SaveData = {
   bestEndlessDistance: 0,
   tutorialCompleted: false,
   slalomBest: undefined,
+  raceBest: {},
   masteryWins: [], contracts: [], trophies: [], equippedTrophy: null, equippedUniform: null, supplyOrder: null,
   unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
   weaponLevels: {},
@@ -110,6 +112,12 @@ export function writeSave(save: SaveData): void {
         save.stageStars[Number(stage)] = Math.max(stars, save.stageStars[Number(stage)] ?? 0);
       }
       if (typeof stored.slalomBest === 'number') save.slalomBest = Math.max(stored.slalomBest, save.slalomBest ?? 0);
+      const raceBest = {...save.raceBest};
+      for (const [biome, time] of Object.entries(stored.raceBest ?? {})) {
+        const key = biome as RaceBiome;
+        raceBest[key] = Math.min(raceBest[key] ?? Infinity, time);
+      }
+      save.raceBest = raceBest;
       save.masteryWins = [...new Set([...(stored.masteryWins ?? []), ...(save.masteryWins ?? [])])];
       save.contracts = [...new Set([...(stored.contracts ?? []), ...(save.contracts ?? [])])];
       save.trophies = [...new Set([...(stored.trophies ?? []), ...(save.trophies ?? [])])];
@@ -151,6 +159,17 @@ export async function updateWallet<T>(save: SaveData, change: (current: SaveData
     }
   }
   return commit();
+}
+
+export function recordRaceFinish(save: SaveData, biome: RaceBiome, seconds: number) {
+  return updateWallet(save, current => {
+    const previous = current.raceBest?.[biome];
+    const best = Math.min(previous ?? Infinity, seconds);
+    current.raceBest = {...current.raceBest, [biome]: best};
+    const reward = previous === undefined ? SLALOM_REWARD : 0;
+    current.gold += reward;
+    return {best, reward};
+  });
 }
 
 export function recordSlalomFinish(save: SaveData, cleared: number): Promise<number> {

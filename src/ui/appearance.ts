@@ -39,7 +39,7 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
       {id: null, name: 'No trophy', owned: true, detail: 'Standard leader appearance.', image: uniformPortrait(uniform, null)},
       ...CONTRACTS.map(c => ({
         id: c.trophy, name: c.prize, owned: !!save.trophies?.includes(c.trophy),
-        detail: (c.trophy === 'horns' ? 'Helm' : 'Ice tracks') + ' · Win the ' + c.boss + ' contract.',
+        detail: c.type + ' · Win the ' + c.boss + ' contract.',
         image: uniformPortrait(uniform, c.trophy),
       })),
     ];

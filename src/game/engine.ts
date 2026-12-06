@@ -3926,6 +3926,10 @@ export class BridgeGameEngine {
           this.showBanner(attack.kind === 'charge' ? 'BAIT THE CHARGE INTO THE ICICLE!' : (this.contract ? 'TWIN DISCS — WATCH BOTH RAILS!' : 'BANK SHOT — WATCH THE MARKED RAIL!'));
           return;
         }
+        if (this.contract && !attack) {
+          this.beginWorldContractMove(k);
+          return;
+        }
         k.bossState = 'shielded';
         k.bossPhaseTimer = 3.2;
         k.bossMortarTimer = 0.45;
@@ -3936,6 +3940,27 @@ export class BridgeGameEngine {
           this.spawnPylons(k);
           this.showBanner('BOSS SHIELDED — SMASH BOTH PYLONS!');
         }
+      }
+    } else if (this.contract && !attack && (k.bossState === 'special' || k.bossState === 'shielded')) {
+      if (this.contract.trophy === 'spore') {
+        k.x = THREE.MathUtils.lerp(k.x, this.playerX, Math.min(1, dt * 1.5));
+      }
+      if (this.contract.trophy === 'forge' || this.contract.trophy === 'spore') {
+        k.bossMortarTimer -= dt;
+        if (k.bossMortarTimer <= 0) {
+          if (this.contract.trophy === 'forge') this.spawnFissure();
+          else {
+            const pool = this.freeZone();
+            if (pool) this.armZone(pool, 'acid', this.playerX, -5, 1.4, 8);
+          }
+          k.bossMortarTimer = 2.2;
+        }
+      }
+      if (k.bossPhaseTimer <= 0) {
+        this.retractPylons();
+        k.bossState = 'vulnerable';
+        k.bossPhaseTimer = 3.8;
+        this.showBanner('BOSS EXPOSED — OPEN FIRE!');
       }
     } else if (k.bossState === 'shielded') {
       k.x = THREE.MathUtils.lerp(k.x, 0, dt * 2.2);
@@ -3968,6 +3993,36 @@ export class BridgeGameEngine {
         k.bossPhaseTimer = 4.6;
         k.slamCycleTimer = 0.45;
       }
+    }
+  }
+
+  private beginWorldContractMove(k: KnightEntity): void {
+    const kind = this.contract!.trophy;
+    k.bossState = 'special';
+    k.bossMortarTimer = 0.2;
+    k.bossPhaseTimer = 5.2;
+    if (kind === 'mesa') {
+      const bait = this.playerX;
+      const side = bait >= 0 ? -1 : 1;
+      this.spawnAimedMortar(bait, 0.18, 1.1, 'ROCKFALL!', null, 1.8);
+      this.spawnAimedMortar(bait + side * 3.0, 0.18, 2.2, 'AFTERSHOCK!', null, 1.6);
+      k.bossPhaseTimer = 2.7;
+      this.showBanner('ROCKFALL — DODGE THE SECOND RING!');
+    } else if (kind === 'forge') {
+      k.bossState = 'shielded';
+      k.bossPhaseTimer = 7;
+      this.spawnPylons(k);
+      this.showBanner('BREAK THE PYLONS — WATCH THE FISSURES!');
+    } else if (kind === 'spore') {
+      this.showBanner('BAIT THE OVERLORD INTO ITS ACID!');
+    } else if (kind === 'crown') {
+      const side = this.playerX < 0 ? -1 : 1;
+      const rail = this.layout.clampX - 0.7;
+      for (let i = 0; i < 5; i++) {
+        this.spawnAimedMortar(side * rail * (1 - i / 2), 0.19, 1.05 + i * 0.45, 'ROYAL VOLLEY!', {x:k.x,y:3,z:k.z}, 1.65);
+      }
+      k.bossPhaseTimer = 3.2;
+      this.showBanner('ROYAL VOLLEY — CROSS BEHIND THE BLASTS!');
     }
   }
 
@@ -4611,7 +4666,7 @@ export class BridgeGameEngine {
         this.popText(`BOSS SLAIN! +${bonusTroops} · +${gold}G`, '#ffd84d', k.x, 3.0, k.z);
         this.showBanner(`WAVE ${this.endlessCurrentWave} BOSS DEFEATED!`);
       } else {
-        this.popText(`BOSS SLAIN! +${gold}G`, '#ffd84d', k.x, 3.0, k.z);
+        this.popText(this.contract ? 'CONTRACT COMPLETE!' : `BOSS SLAIN! +${gold}G`, '#ffd84d', k.x, 3.0, k.z);
         this.showBanner(`${k.bossTitle.toUpperCase()} DEFEATED!`);
         // A wiped squad cannot claim the win, even if its last volley lands
         if (this.squadCount > 0) this.victoryTimer = FINISHER_REAL * FINISHER_SCALE + 0.32;
@@ -7240,7 +7295,7 @@ export class BridgeGameEngine {
         continue;
       }
 
-      if (zn.z - zn.halfL > 9) {
+      if (zn.z - zn.halfL > 9 || (this.contract?.trophy === 'spore' && zn.age > 4.4)) {
         zn.active = false;
         v.mesh.visible = false;
         continue;
