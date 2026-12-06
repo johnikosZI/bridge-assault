@@ -8,7 +8,6 @@ import { UNIFORMS, worldStars } from './game/uniforms';
 import './styles.css';
 import { MASTERIES, CONTRACTS, canEnter, clearedStage, openContract, hasAmmo } from './game/mastery';
 import { playMasteryRange } from './ui/masteryRange';
-import type { Trophy } from './game/types';
 import { sound } from './game/audio';
 import { BridgeGameEngine, type FxKind } from './game/engine';
 import { SLALOM_STAGE, SLALOM_GATE_COUNT } from './game/slalom';
@@ -624,13 +623,53 @@ function renderAmmoCollection(): void {
   document.getElementById('locked-ammo')!.hidden = !locked.childElementCount;
 }
 
-function equipTrophy(trophy: Trophy): void {
-  if (!save.trophies?.includes(trophy)) return;
-  if (trophy === 'wake') save.equippedTrail = 'wake';
-  else save.equippedTrophy = trophy;
-  writeSave(save);
-  engine.setSave(save);
-  if (lastSnap) handleHud(lastSnap);
+type BossContract = typeof CONTRACTS[number];
+
+function contractRewardRows(contract: BossContract): HTMLElement[] {
+  const trail = TRAILS.find(t => t.trophy === contract.trophy)!;
+  const earned = !!save.trophies?.includes(contract.trophy);
+  const rewards = [
+    {slot: 'Helmet', name: contract.prize, image: uniformPortrait(save.equippedUniform ?? null, contract.trophy),
+      equipped: save.equippedTrophy === contract.trophy, apply: () => { save.equippedTrophy = contract.trophy; }},
+    {slot: 'Trail', name: trail.name, image: trailImage(trail.id),
+      equipped: save.equippedTrail === trail.id, apply: () => { save.equippedTrail = trail.id; }},
+  ];
+  return rewards.map(reward => {
+    const row = document.createElement('div');
+    row.className = 'contract-prize';
+    const portrait = document.createElement('span');
+    portrait.className = 'prize-portrait' + (reward.slot === 'Helmet' ? ' helm' : '');
+    const image = document.createElement('img');
+    image.src = reward.image;
+    image.alt = '';
+    portrait.append(image);
+    const copy = document.createElement('div');
+    const status = document.createElement('small');
+    status.className = earned ? 'earned-line' : '';
+    status.textContent = (earned ? '✓ Earned' : 'Locked') + ' · ' + reward.slot;
+    const name = document.createElement('b');
+    name.textContent = reward.name;
+    copy.append(status, name);
+    row.append(portrait, copy);
+    if (earned) {
+      const equip = document.createElement('button');
+      equip.className = 'contract-equip';
+      equip.disabled = reward.equipped;
+      equip.textContent = reward.equipped ? 'Equipped' : 'Equip';
+      equip.setAttribute('aria-label', reward.name + (reward.equipped ? ' equipped' : ', equip'));
+      equip.onclick = () => {
+        if (!save.trophies?.includes(contract.trophy)) return;
+        reward.apply();
+        writeSave(save);
+        engine.setSave(save);
+        if (lastSnap) handleHud(lastSnap);
+        renderChallenges();
+        sound.playAction('equip');
+      };
+      row.append(equip);
+    }
+    return row;
+  });
 }
 
 function renderChallenges(): void {
@@ -663,48 +702,20 @@ function renderChallenges(): void {
 
   for (const c of CONTRACTS.filter(c => Math.ceil(c.stage / STAGES_PER_WORLD) === selectedWorldId)) {
     const trail = TRAILS.find(t => t.trophy === c.trophy);
-    const pairedTrail = trail && c.trophy !== 'wake' ? trail : undefined;
     const owned = !!save.contracts?.includes(c.trophy);
     const earned = !!save.trophies?.includes(c.trophy);
     const eligible = clearedStage(save, c.stage);
     const row = document.createElement('div');
     row.className = 'contract-card';
-    const prize = document.createElement('div');
-    prize.className = 'contract-prize';
-    const portrait = document.createElement('span');
-    portrait.className = 'prize-portrait' + (c.type === 'Helm' ? ' helm' : '');
-    const image = document.createElement('img');
-    image.src = c.trophy === 'wake' ? trailImage('wake') : uniformPortrait(save.equippedUniform ?? null, c.trophy);
-    image.alt = '';
-    portrait.append(image);
-    const copy = document.createElement('div');
-    copy.innerHTML = earned
-      ? '<small class="earned-line">✓ Earned</small><b>' + c.prize + '</b>'
-      : '<b>' + c.boss + '</b><small>Reward · ' + c.prize + '</small>';
-    prize.append(portrait, copy);
-    row.append(prize);
-    if (pairedTrail) {
-      const link = document.createElement('button');
-      link.className = 'contract-trail';
-      const swatch = document.createElement('img');
-      swatch.src = trailImage(pairedTrail.id);
-      swatch.alt = '';
-      const label = document.createElement('span');
-      const status = save.equippedTrail === pairedTrail.id ? 'Equipped trail' : earned ? '✓ Earned trail' : 'Trail reward';
-      label.innerHTML = '<small>' + status + '</small><b>' + pairedTrail.name + '</b>';
-      link.append(swatch, label);
-      link.setAttribute('aria-haspopup', 'dialog');
-      link.onclick = () => appearance.open(save.equippedUniform ?? null, pairedTrail.id);
-      row.append(link);
-    }
+    row.append(...contractRewardRows(c));
     const footer = document.createElement('div');
     footer.className = 'contract-footer';
     const info = document.createElement('span');
-    info.textContent = earned ? c.boss : 'Stage ' + c.stage + ' · ' + c.hp.toLocaleString() + ' HP';
+    info.textContent = c.boss;
     footer.append(info);
     if (!earned) {
       const rule = document.createElement('p');
-      rule.textContent = c.twist;
+      rule.textContent = 'After stage ' + c.stage + ' · ' + c.hp.toLocaleString() + ' HP. ' + c.twist;
       row.append(rule);
     }
     const start = document.createElement('button');
@@ -712,7 +723,7 @@ function renderChallenges(): void {
     start.disabled = !owned && (!eligible || save.gold < c.fee);
     start.textContent = owned ? 'Free rematch' : eligible ? 'Sign · ' + c.fee + ' G' : 'Clear stage ' + c.stage;
     start.onclick = async () => {
-      if (!owned && !await confirmAction('Sign the ' + c.boss + ' contract?', 'Win to earn ' + c.prize + (pairedTrail ? ' and ' + pairedTrail.name : '') + '. Rematches are free.', 'Sign for ' + c.fee + ' G')) return;
+      if (!owned && !await confirmAction('Sign the ' + c.boss + ' contract?', 'Win to earn ' + c.prize + (trail ? ' and ' + trail.name : '') + '. Rematches are free.', 'Sign for ' + c.fee + ' G')) return;
       start.disabled = true;
       if (!await updateWallet(save, current => openContract(current, c.trophy))) {
         renderHome();
@@ -722,15 +733,6 @@ function renderChallenges(): void {
     };
     footer.append(start);
     row.append(footer);
-    if (earned) {
-      const equip = document.createElement('button');
-      equip.className = 'contract-equip';
-      equip.disabled = c.trophy === 'wake' ? save.equippedTrail === 'wake' : save.equippedTrophy === c.trophy;
-      equip.textContent = equip.disabled ? 'Equipped' : 'Equip';
-      equip.setAttribute('aria-label', c.prize + (equip.disabled ? ' equipped' : ', equip'));
-      equip.onclick = () => { equipTrophy(c.trophy); renderChallenges(); };
-      prize.append(equip);
-    }
     contracts.append(row);
   }
 }
@@ -861,7 +863,7 @@ function renderWorldsTab(): void {
     {name: raceName + ' · ' + SLALOM_REWARD + ' G', earned: finishedRace, hint: raceAvailable ? 'Finish once to earn' : 'Reach stage ' + world.stageIds[0]},
     ...CONTRACTS.filter(c => world.stageIds.includes(c.stage)).flatMap(c => {
       const names = [c.prize + ' · ' + c.type];
-      const trail = TRAILS.find(t => t.trophy === c.trophy && t.id !== 'wake');
+      const trail = TRAILS.find(t => t.trophy === c.trophy);
       if (trail) names.push(trail.name + ' · Trail');
       const earned = !!save.trophies?.includes(c.trophy);
       const hint = save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss + ' contract';
@@ -1188,9 +1190,9 @@ function handleHud(snap: HudSnapshot): void {
   } else {
     setText(
       hudStageLabel,
-      snap.isTutorial ? 'BOOT CAMP' : CONTRACTS.some(c => c.id === snap.stageId) ? snap.stageName.toUpperCase() : `${snap.stageId} · ${snap.stageName.toUpperCase()}`
+      snap.isTutorial ? 'BOOT CAMP' : CONTRACTS.some(c => c.id === snap.stageId) ? 'BOSS CONTRACT' : `${snap.stageId} · ${snap.stageName.toUpperCase()}`
     );
-    setText(hudSquadInline, `${snap.squadCount}`);
+    setText(hudSquadInline, snap.bossHpValue !== null ? `${snap.squadCount} ${snap.squadCount === 1 ? 'troop' : 'troops'}` : String(snap.squadCount));
   }
   setStyle(hudProgressFill, 'width', `${Math.round(snap.progress * 100)}%`);
   setStyle(hudTop, '--biome', BIOME_THEMES[snap.biome].accentCss);
@@ -1211,7 +1213,7 @@ function handleHud(snap: HudSnapshot): void {
     } else {
       setText(bossName, `${prefix}${snap.bossName ?? 'BOSS'}`);
     }
-    setText(bossHpText, String(snap.bossHpValue));
+    setText(bossHpText, snap.bossHpValue.toLocaleString() + ' HP');
     setStyle(bossFill, 'width', `${Math.round(snap.bossHpRatio * 100)}%`);
   } else {
     bossBar.classList.add('hidden');
@@ -1270,7 +1272,16 @@ function handleHud(snap: HudSnapshot): void {
     const contract = CONTRACTS.find(c => c.id === snap.stageId);
     vicCoins.parentElement!.classList.toggle('hidden', !!contract && snap.runCoins === 0);
     const equip = document.querySelector<HTMLButtonElement>('#equip-prize')!;
-    equip.classList.toggle('hidden', !contract && !snap.recruited);
+    equip.classList.toggle('hidden', !snap.recruited);
+    const loot = document.getElementById('victory-contract-rewards')!;
+    loot.hidden = !contract;
+    if (contract) {
+      const key = [contract.id, save.equippedUniform, save.equippedTrophy, save.equippedTrail].join('/');
+      if (loot.dataset.loadout !== key) {
+        loot.replaceChildren(...contractRewardRows(contract));
+        loot.dataset.loadout = key;
+      }
+    }
     const showStars = !contract && !skiing && !snap.isTutorial && !snap.isEndless;
     vicStars.classList.toggle('hidden', !showStars);
     if (showStars) {
@@ -1298,12 +1309,8 @@ function handleHud(snap: HudSnapshot): void {
       btnNextStage.textContent = 'SKI AGAIN';
     } else if (contract) {
       vicTag.textContent = 'CONTRACT COMPLETE';
-      vicTitle.textContent = contract.prize;
-      vicNote.classList.remove('hidden');
-      const pairedTrail = TRAILS.find(t => t.trophy === contract.trophy && t.id !== 'wake');
-      vicNote.textContent = contract.type + ' earned' + (pairedTrail ? ' · ' + pairedTrail.name + ' trail unlocked' : '');
-      equip.disabled = contract.trophy === 'wake' ? save.equippedTrail === 'wake' : save.equippedTrophy === contract.trophy;
-      equip.textContent = equip.disabled ? 'EQUIPPED' : contract.trophy === 'wake' ? 'EQUIP TRAIL' : 'EQUIP HELMET';
+      vicTitle.textContent = contract.boss;
+      vicNote.classList.add('hidden');
       btnNextStage.textContent = 'FREE REMATCH';
     } else {
       const challenge = MASTERIES.find(m => m.ammo !== 'cryoAmmo' && m.world * STAGES_PER_WORLD === snap.stageId);
@@ -1577,9 +1584,7 @@ btnQuitPause.addEventListener('click', async () => {
 });
 
 document.getElementById('equip-prize')!.onclick = () => {
-  const contract = CONTRACTS.find(c => c.id === lastSnap?.stageId);
-  if (contract) equipTrophy(contract.trophy);
-  else if (lastSnap?.recruited && save.unlockedCommanders.includes(lastSnap.recruited)) {
+  if (lastSnap?.recruited && save.unlockedCommanders.includes(lastSnap.recruited)) {
     save.selectedCommander = lastSnap.recruited;
     writeSave(save);
     engine.setSave(save);

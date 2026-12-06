@@ -68,20 +68,11 @@ export const AMMO_SECONDS = 12;
 // Fixed health budgets use the starting squad expected at the source stage, before gates or pickups.
 export const CONTRACTS = [
   {
-    id: 101,
-    stage: 15, hp: 8500,
-    trophy: 'horns',
-    boss: 'Frost Dreadnought',
-    prize: 'Shattered Horns', type: 'Helm',
-    twist: 'A shorter lock and a faster armored charge.',
-    fee: 750,
-  },
-  {
     id: 102,
     stage: 21, hp: 18500,
-    trophy: 'wake',
+    trophy: 'horns',
     boss: 'Glacial Sovereign',
-    prize: 'Sovereign’s Wake', type: 'Ice tracks',
+    prize: 'Shattered Horns', type: 'Helm',
     twist: 'Two staggered ice discs bank off opposite rails.',
     fee: 750,
   },

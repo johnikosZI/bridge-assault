@@ -1,4 +1,6 @@
-# Trail boss contracts
+# Trail boss contracts (archived proposal)
+
+The shipped game has one contract per world. Each win awards both the helmet and the trail. The separate encounters below were an earlier design.
 
 Give each world a dedicated trail rematch. Clearing the world finale opens its trail contract, matching Sovereign’s Wake at Stage 21. Each costs 750 G to sign once. Rematches are free, and defeating the boss awards the trail permanently. Helmets and trails keep their independent equipment slots.
 

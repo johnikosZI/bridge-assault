@@ -12,7 +12,7 @@ interface Trail {
 export const TRAILS: readonly Trail[] = [
   {id: 'dust', trophy: 'mesa', name: 'Prospector’s Dust', edge: '#704423', color: '#e6a952', highlight: '#fff0ac'},
   {id: 'cinder', trophy: 'forge', name: 'Cinder Trail', edge: '#912831', color: '#ff6532', highlight: '#ffdc77'},
-  {id: 'wake', trophy: 'wake', name: 'Sovereign’s Wake', edge: '#17648d', color: '#69d9ff', highlight: '#f1ffff'},
+  {id: 'wake', trophy: 'horns', name: 'Sovereign’s Wake', edge: '#17648d', color: '#69d9ff', highlight: '#f1ffff'},
   {id: 'spores', trophy: 'spore', name: 'Spore Drift', edge: '#456536', color: '#abef68', highlight: '#ecffa8'},
   {id: 'standard', trophy: 'crown', name: 'Crimson Standard', edge: '#732e50', color: '#f66387', highlight: '#ffe29d'},
 ];

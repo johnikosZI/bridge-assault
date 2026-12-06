@@ -41,7 +41,7 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
   function trophies(): LookItem[] {
     return [
       {id: null, name: 'No helmet', owned: true, detail: 'Standard leader appearance.', image: uniformPortrait(uniform, null)},
-      ...CONTRACTS.filter(c => c.trophy !== 'wake').map(c => ({
+      ...CONTRACTS.map(c => ({
         id: c.trophy, name: c.prize, owned: !!save.trophies?.includes(c.trophy),
         detail: c.type + ' · Win the ' + c.boss + ' contract.',
         image: uniformPortrait(uniform, c.trophy),
@@ -129,11 +129,10 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
     currentLoadout();
     refresh();
   };
-  function open(initialUniform = save.equippedUniform ?? null, initialTrail?: TrailId) {
+  function open(initialUniform = save.equippedUniform ?? null) {
     currentLoadout();
     uniform = initialUniform;
-    category = initialTrail ? 'trail' : 'uniform';
-    if (initialTrail) trail = initialTrail;
+    category = 'uniform';
     for (const item of trophies()) new Image().src = item.image;
     dialog.showModal();
     refresh();

@@ -1754,6 +1754,7 @@ export class BridgeGameEngine {
     const recruit = isBoss && !spec.isMidBoss ? commanderAtStage(this.contract?.stage ?? this.stage.id) : undefined;
     const visual = recruit ? buildCommanderBoss(recruit.id, spec.hp, scale)
       : buildEnemyModel(archetype, spec.hp, scale, { isBoss, biome: this.env.biome });
+    if (isBoss) visual.hpBar.sprite.visible = false;
     const x = laneToX(spec.lane, this.spawnLaneCount);
     const z = -(spec.z - currentDistance);
     visual.root.position.set(x, 0, z);
@@ -1796,7 +1797,7 @@ export class BridgeGameEngine {
       bossArrived: false,
       bloomDamage: 0,
       signatureBiome: recruit && !frostAttack ? this.stage.biome : undefined,
-      bossTitle: recruit ? recruit.name + ' · ' + spec.bossTitle : spec.bossTitle ?? 'Crimson Warlord',
+      bossTitle: this.contract?.boss ?? (recruit ? recruit.name + ' · ' + spec.bossTitle : spec.bossTitle ?? 'Crimson Warlord'),
       speed: spec.speed ?? (archetype === 'sawblade' ? 8.5 : 2.2),
       slamPercent: spec.slamPercent ?? 0.24,
       coinReward: spec.coinReward ?? 50,
@@ -4719,7 +4720,7 @@ export class BridgeGameEngine {
 
     const dealt = Math.min(dmg, Math.max(0, k.hp));
     k.hp -= dmg;
-    k.visual.hpBar.update(k.hp);
+    if (!k.isBoss) k.visual.hpBar.update(k.hp);
     if (source !== 'dot') {
       k.flashTimer = 0.08;
       const bossShielded = k.isBoss && (k.bossState === 'shielded' || k.z < BOSS_ANCHOR_Z);

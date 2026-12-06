@@ -51,10 +51,17 @@ export function loadSave(): SaveData {
   }
   return remember(save);
 }
-function migrateTrail(save: Partial<SaveData>): void {
+function migrateFrostRewards(save: Partial<SaveData>): void {
   if (save.equippedTrophy === 'wake') {
     if (save.equippedTrail === undefined) save.equippedTrail = 'wake';
     save.equippedTrophy = null;
+  }
+  // Either retired Frost win owns the pair. Either signature keeps the rematch paid.
+  if (save.trophies?.includes('wake')) {
+    save.trophies = [...new Set(save.trophies.map(t => t === 'wake' ? 'horns' : t))];
+  }
+  if (save.contracts?.includes('wake') || save.trophies?.includes('horns')) {
+    save.contracts = [...new Set([...(save.contracts ?? []).filter(t => t !== 'wake'), 'horns' as const])];
   }
 }
 
@@ -74,7 +81,7 @@ function readSave(): SaveData {
       };
     }
     const parsed = JSON.parse(raw) as Partial<SaveData>;
-    migrateTrail(parsed);
+    migrateFrostRewards(parsed);
     const unlocked =
       Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
         ? parsed.unlockedWeapons
@@ -115,7 +122,7 @@ export function writeSave(save: SaveData): void {
     let stored: Partial<SaveData> | undefined;
     try { if (raw) stored = JSON.parse(raw); } catch { /* Replace invalid saves. */ }
     if (stored) {
-      migrateTrail(stored);
+      migrateFrostRewards(stored);
       const previous = lastSaved.get(save);
       if (previous && typeof stored.gold === 'number') {
         save.gold = stored.gold + (save.gold - previous.gold);
