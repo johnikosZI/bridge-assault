@@ -2434,18 +2434,11 @@ a.btn-secondary {
 #vic-world-complete { margin: 8px 0; color: #ffdc86; font-weight: 800; }
 
 .ammo-collection { padding: 12px; border: 1px solid var(--border); background: var(--surface); border-radius: 12px; margin-bottom: 10px; }
-.ammo-collection header, #commander-refund header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ammo-collection h3, #commander-refund h2 { margin: 0; }
+.ammo-collection header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ammo-collection h3 { margin: 0; }
 #ammo-count, #ammo-list span { font-size: 12px; white-space: nowrap; }
-#ammo-list, #commander-refund ul { list-style: none; margin: 6px 0 0; padding: 0; }
+#ammo-list { list-style: none; margin: 6px 0 0; padding: 0; }
 #ammo-list li { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; padding: 8px 0; border-top: 1px solid var(--border); color: #bac5ce; }
 #ammo-list small { grid-column: 1 / -1; line-height: 1.3; }
 #ammo-list .owned b { color: var(--text); }
 #ammo-list .owned span { color: #9deac4; }
-#review-refund { margin: 0 0 8px; }
-#review-refund[hidden] { display: none; }
-#commander-refund { width: min(92vw, 430px); max-height: 90dvh; overflow: auto; padding: 16px; background: #152432; color: var(--text); border: 1px solid var(--border); border-radius: 16px; }
-#commander-refund::backdrop { background: #081423de; }
-#commander-refund label { display: flex; align-items: center; gap: 9px; padding: 10px 0; border-top: 1px solid var(--border); }
-#commander-refund small { display: block; color: #c0cfdb; margin-top: 3px; }
-#commander-refund [data-refund] { width: 100%; min-height: 44px; }

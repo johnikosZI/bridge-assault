@@ -1,4 +1,3 @@
-import { setupCommanderRefund } from './ui/commanderRefund';
 import { RACES } from './game/races';
 import { playWorldRace } from './ui/worldRace';
 import { createAppearance } from './ui/appearance';
@@ -201,11 +200,6 @@ document.getElementById('nav-icon-worlds')!.innerHTML = SVG.worlds;
 installGuideBody.innerHTML = buildInstallGuideMarkup();
 
 const save = loadSave();
-const renderCommanderRefund = setupCommanderRefund(save, () => {
-  viewedCommander = save.selectedCommander ?? 'vanguard';
-  engine.setSave(save);
-  renderHome();
-});
 const openWiki = createWiki(save);
 let viewedCommander: CommanderId = save.selectedCommander ?? 'vanguard';
 // Clamp legacy saves nicely if selectedStage is out of range
@@ -433,7 +427,6 @@ function setActiveMarketTab(sub: MarketSubTab): void {
 }
 
 function renderMarketTab(): void {
-  renderCommanderRefund();
   renderAmmoCollection();
   renderSupplyOrder();
   const stats = getStatUpgrades();

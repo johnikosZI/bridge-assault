@@ -1,4 +1,3 @@
-import { legacyCandidates } from './commanderRefund';
 import { COMMANDER_CATALOG, grantCommander } from './progression';
 import type { RaceBiome } from './races';
 import type { CommanderId, SaveData, SuperWeaponKind } from './types';
@@ -27,7 +26,6 @@ const DEFAULT_SAVE: SaveData = {
   masteryWins: [], contracts: [], trophies: [], equippedTrophy: null, equippedUniform: null, supplyOrder: null,
   unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
   weaponLevels: {},
-  legacyCommanderCandidates: [],
   commanderRefundGold: undefined,
   unlockedCommanders: [...DEFAULT_UNLOCKED_COMMANDERS],
   commanderLevels: {},
@@ -83,7 +81,6 @@ function readSave(): SaveData {
       ...parsed,
       unlockedWeapons: [...unlocked],
       weaponLevels: { ...(parsed.weaponLevels ?? {}) },
-      legacyCommanderCandidates: parsed.legacyCommanderCandidates ?? legacyCandidates(commanders),
       unlockedCommanders: commanders,
       commanderLevels: { ...(parsed.commanderLevels ?? {}) },
       selectedCommander,
