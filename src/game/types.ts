@@ -59,7 +59,10 @@ export interface GateSpec {
   mystery?: MysteryEffect;
 }
 
+export type FrostBossMove = 'charge' | 'disc';
+
 export interface KnightSpec {
+  frostMove?: FrostBossMove;
   z: number;
   lane: Lane;
   hp: number;
@@ -99,6 +102,7 @@ export interface HazardSpec {
 }
 
 export interface ObstacleSpec {
+  sliding?: boolean;
   z: number;
   lane: Lane;
   width?: number;
@@ -248,7 +252,8 @@ export interface HudSnapshot {
   bossHpRatio: number | null;
   bossHpValue: number | null;
   bossName: string | null;
-  bossState: 'normal' | 'vulnerable' | 'shielded' | null;
+  bossState: 'normal' | 'vulnerable' | 'shielded' | 'special' | null;
+  bossShattered: boolean;
   bossIsMidBoss?: boolean;
   /** OVERDRIVE meter, 0..1. */
   overdrive: number;

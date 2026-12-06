@@ -1522,8 +1522,8 @@ const obstacleBodies = new Map<string, THREE.Group>();
  * The 3D barrier itself: built and merged once per biome + width, then cloned for every blocker
  * (geometry and materials shared; nothing on it is animated per obstacle).
  */
-function getObstacleBody(biome: BiomeId, width: number): THREE.Group {
-  const key = `${biome}|${width}`;
+function getObstacleBody(biome: BiomeId, width: number, sliding: boolean): THREE.Group {
+  const key = `${biome}|${width}|${sliding}`;
   const cached = obstacleBodies.get(key);
   if (cached) return cached;
 
@@ -1532,7 +1532,17 @@ function getObstacleBody(biome: BiomeId, width: number): THREE.Group {
 
   const warnMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
 
-  if (biome === 'canyon') {
+  if (sliding) {
+    const ice = lit({ color: 0x71ceef, emissive: 0x195875, roughness: 0.16, flatShading: true });
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(width, 1.5, 1.8), ice);
+    slab.position.y = 0.78;
+    slab.castShadow = true;
+    body.add(slab);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(width * 0.96, 0.22, 1.72),
+      lit({ color: 0xe9faff, roughness: 0.2 }));
+    cap.position.y = 1.63;
+    body.add(cap);
+  } else if (biome === 'canyon') {
     // Fallen boulders + a spiked timber barricade
     const rockMat = lit({ color: 0x7a6f60, roughness: 0.95, flatShading: true });
     const specs = [
@@ -1682,9 +1692,9 @@ function getObstacleBody(biome: BiomeId, width: number): THREE.Group {
   return body;
 }
 
-export function buildObstacleModel(biome: BiomeId, width: number): ObstacleVisual {
+export function buildObstacleModel(biome: BiomeId, width: number, sliding = false): ObstacleVisual {
   const root = new THREE.Group();
-  const body = getObstacleBody(biome, width).clone(true);
+  const body = getObstacleBody(biome, width, sliding).clone(true);
   root.add(body);
   addContactShadow(root, width / 2 + 0.45, 1.35, 0, 0.1);
 

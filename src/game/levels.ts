@@ -2,6 +2,7 @@ import type {
   BarrelCacheSpec,
   BiomeId,
   EnemyArchetype,
+  FrostBossMove,
   GateOp,
   GateSpec,
   HazardSpec,
@@ -387,6 +388,10 @@ class StageBuilder {
     return this;
   }
 
+  slidingBlock(z: number, lane: Lane): void {
+    this.obstacles.push({ z, lane, width: 2.35, sliding: true });
+  }
+
   // --- CRAZY EXPANSION set-pieces -------------------------------------------------------------
 
   /**
@@ -514,8 +519,9 @@ class StageBuilder {
   }
 
   /** Anchored stage boss, always 20m before the end of the bridge. */
-  boss(hp: number, bossTitle: string, scale: number): this {
+  boss(hp: number, bossTitle: string, scale: number, frostMove?: FrostBossMove): this {
     this.bossSpec = {
+      frostMove,
       z: this.meta.length - 20,
       lane: 'center',
       hp,
@@ -790,6 +796,7 @@ type BeatId =
   | 'nest'
   | 'wall'
   | 'weave'
+  | 'iceBlock'
   | 'slalom'
   | 'casc'
   | 'slide'
@@ -819,6 +826,7 @@ interface StageRecipe {
   /** Title of the mid-way mini-boss, if the stage has one. */
   midBoss?: string;
   boss: string;
+  frostMove?: FrostBossMove;
   /** Extra enemy-density multiplier for gauntlet stages (default 1). */
   hard?: number;
 }
@@ -1264,6 +1272,12 @@ class StageComposer {
         return this.nest();
       case 'wall':
         return this.wall();
+      case 'iceBlock': {
+        const side = this.nth('iceBlock') % 2 === 0 ? 'left' : 'right';
+        this.b.slidingBlock(this.z + 12, side);
+        this.knight(this.z + 32, side, 2.4);
+        return 42;
+      }
       case 'slalom':
         return this.slalom();
       case 'weave':
@@ -1376,7 +1390,7 @@ class StageComposer {
 
     const bossSeconds = 17 + this.world * 0.6;
     const bossScale = 1.55 + (0.4 * (r.id - 1)) / (CAMPAIGN_STAGE_COUNT - 1);
-    this.b.boss(niceHp(designDps(r.id, 1) * bossSeconds * (r.hard ?? 1)), r.boss, Math.round(bossScale * 100) / 100);
+    this.b.boss(niceHp(designDps(r.id, 1) * bossSeconds * (r.hard ?? 1)), r.boss, Math.round(bossScale * 100) / 100, r.frostMove);
     return this.b.build();
   }
 }
@@ -1548,8 +1562,9 @@ const RECIPES: StageRecipe[] = [
     length: 1200,
     opener: 'duel',
     weapons: ['helicopter', 'laser', 'spread', 'drone', 'tank'],
-    beats: 'slalom slide cache nest casc duo weave myst cache slalom kegs gate rush mul turret cache swarm',
+    beats: 'slalom slide cache iceBlock casc duo weave myst cache slalom kegs gate rush mul turret cache swarm',
     boss: 'Frost Dreadnought',
+    frostMove: 'charge',
   },
   {
     id: 16,
@@ -1559,7 +1574,7 @@ const RECIPES: StageRecipe[] = [
     length: 1300,
     opener: 'pack',
     weapons: ['sniper', 'drone', 'minigun', 'airstrike', 'laser', 'tesla'],
-    beats: 'cache nest slalom slide wall casc saw myst cache weave gate nest slalom mul duo cache kegs',
+    beats: 'cache iceBlock slalom slide wall casc saw myst cache weave gate nest slalom mul duo cache kegs',
     midBoss: 'Frost Executioner',
     boss: 'Icicle Matriarch',
   },
@@ -1571,7 +1586,7 @@ const RECIPES: StageRecipe[] = [
     length: 1260,
     opener: 'vanguard',
     weapons: ['tank', 'helicopter', 'tesla', 'spread', 'sniper'],
-    beats: 'slalom cache slide necro casc nest rush myst cache weave slalom gaunt mul slide swarm cache turret',
+    beats: 'slalom cache slide necro casc iceBlock rush myst cache weave slalom gaunt mul slide swarm cache turret',
     boss: 'Whiteout Stalker',
   },
   {
@@ -1582,7 +1597,7 @@ const RECIPES: StageRecipe[] = [
     length: 1340,
     opener: 'duel',
     weapons: ['laser', 'drone', 'sniper', 'helicopter', 'spread', 'airstrike'],
-    beats: 'gate slide cache nest casc pincer weave myst cache phalanx slide gate kegs mul duo cache saw',
+    beats: 'gate slide cache iceBlock casc pincer weave myst cache phalanx slide gate kegs mul duo cache saw',
     midBoss: 'Rime Sentinel',
     boss: 'Glacier Warlord',
   },
@@ -1595,7 +1610,7 @@ const RECIPES: StageRecipe[] = [
     opener: 'pack',
     weapons: ['minigun', 'tank', 'tesla', 'airstrike', 'drone', 'laser'],
     beats:
-      'cache gate nest slide gaunt casc swarm myst cache weave necro gate slide mul rush cache turret wall',
+      'cache gate iceBlock slide gaunt casc swarm myst cache weave necro gate slide mul rush cache turret wall',
     boss: 'Avalanche Brute',
   },
   {
@@ -1607,7 +1622,7 @@ const RECIPES: StageRecipe[] = [
     opener: 'duel',
     weapons: ['sniper', 'helicopter', 'laser', 'spread', 'tank', 'tesla', 'drone'],
     beats:
-      'gate cache slide phalanx casc nest saw myst cache pincer weave gate slide mul gaunt cache kegs swarm',
+      'gate cache slide phalanx casc iceBlock saw myst cache pincer weave gate slide mul gaunt cache kegs swarm',
     midBoss: 'Glacier Stalker',
     boss: 'Crevasse Hydra',
   },
@@ -1620,9 +1635,10 @@ const RECIPES: StageRecipe[] = [
     opener: 'vanguard',
     weapons: ['airstrike', 'tesla', 'minigun', 'laser', 'drone', 'sniper', 'tank', 'helicopter'],
     beats:
-      'cache slide gate nest gaunt casc pincer myst cache weave phalanx slide gate necro mul saw cache kegs swarm turret',
+      'cache slide gate iceBlock gaunt casc pincer myst cache weave phalanx slide gate necro mul saw cache kegs swarm turret',
     midBoss: 'Blizzard Herald',
     boss: 'Glacial Sovereign',
+    frostMove: 'disc',
     hard: 1.05,
   },
 

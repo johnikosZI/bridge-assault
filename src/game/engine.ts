@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
 import { albedoScale, QUALITY, type LitMaterial } from './perf';
 import {
@@ -205,7 +206,8 @@ interface KnightEntity {
   slamRadius: number;
   contactTimer: number;
   flashTimer: number;
-  bossState: 'normal' | 'shielded' | 'vulnerable';
+  bossState: NonNullable<HudSnapshot['bossState']>;
+  frostAttack?: FrostBossAttack;
   bossPhaseTimer: number;
   bossMortarTimer: number;
   chargeState: 'approach' | 'telegraph' | 'rush';
@@ -339,6 +341,7 @@ interface HordeVisualSet {
 }
 
 interface ObstacleEntity {
+  slideFrom?: number;
   biome: BiomeId;
   z: number;
   x: number;
@@ -1690,7 +1693,24 @@ export class BridgeGameEngine {
     const knightWindup = 0.68 - tier * (0.08 / 9);
     const slamWindupTotal = isBoss ? Math.min(0.68, knightWindup + 0.04) : knightWindup;
 
+    const frostAttack = spec.frostMove && new FrostBossAttack(
+      spec.frostMove, visual.torso, this.layout.bridgeWidth / 2 - 0.9, this.layout.rightX,
+      event => {
+        if (event === 'hit') {
+          const loss = this.loseTroops(spec.slamPercent ?? 0.24, 5);
+          if (loss > 0) this.popText(`ICE HIT! -${loss}`, '#ff7061', this.playerX, 2.1, 0);
+        } else if (event === 'locked') {
+          sound.playAction('iceChip');
+          this.showBanner('CHARGE LOCKED — SLIDE CLEAR!');
+        } else {
+          sound.playAction('iceBreak');
+          this.shakeStrength = Math.max(this.shakeStrength, 0.18);
+        }
+      }
+    );
+    if (frostAttack) this.stageRoot.add(frostAttack.root);
     this.knights.push({
+      frostAttack,
       z,
       x,
       hp: spec.hp,
@@ -1940,13 +1960,14 @@ export class BridgeGameEngine {
 
   private spawnObstacleEntity(spec: ObstacleSpec, currentDistance: number): void {
     const width = spec.width ?? (this.spawnLaneCount === 3 ? 3.2 : 3.5);
-    const visual = buildObstacleModel(this.env.biome, width);
+    const visual = buildObstacleModel(this.env.biome, width, spec.sliding);
     const x = laneToX(spec.lane, this.spawnLaneCount);
     const z = -(spec.z - currentDistance);
     visual.root.position.set(x, 0, z);
     this.stageRoot.add(visual.root);
 
     this.obstacles.push({
+      slideFrom: spec.sliding ? x : undefined,
       biome: this.env.biome,
       z,
       x,
@@ -3396,7 +3417,15 @@ export class BridgeGameEngine {
     for (const o of this.obstacles) {
       if (o.hit) continue;
       o.z += scrollDz;
-      o.visual.root.position.z = o.z;
+      if (o.slideFrom !== undefined) {
+        const rail = this.layout.bridgeWidth / 2 - o.width / 2;
+        o.x = slidingBlockX(o.z, o.slideFrom, rail);
+        // Aim the warning tape along the current leg of the skid.
+        o.visual.chevron.rotation.order = 'YXZ';
+        o.visual.chevron.rotation.y = Math.atan((rail + Math.abs(o.slideFrom)) / BLOCK_CROSSING_LENGTH)
+          * Math.sign(o.slideFrom) * (o.z < BLOCK_BANK_Z ? -1 : 1);
+      }
+      o.visual.root.position.set(o.x, 0, o.z);
       o.visual.root.scale.setScalar(this.stepAppear(o, dt));
       if (o.z < -80) continue;
       this.animateObstacle(o);
@@ -3450,8 +3479,8 @@ export class BridgeGameEngine {
             sound.playMaceSlam();
           }
         }
-        // ANCHORED BOSS SHOWDOWN: stays pinned in front of squad, never walks behind!
-        k.z = THREE.MathUtils.lerp(k.z, -11.4, Math.min(1, dt * 3));
+        // The Dreadnought controls its own position during the charge, then retreats to this anchor.
+        if (k.bossState !== 'special') k.z = THREE.MathUtils.lerp(k.z, -11.4, Math.min(1, dt * 3));
         this.updateBossPhases(k, dt);
       } else if (k.isBoss) {
         // Walking in: a boss never uses its archetype's AI
@@ -3521,6 +3550,9 @@ export class BridgeGameEngine {
 
       if (k.archetype === 'charger' && !k.isBoss) {
         this.animateCharger(k, dt);
+      } else if (k.bossState === 'special' && k.frostAttack?.kind === 'charge') {
+        k.visual.torso.rotation.x = 0.55;
+        k.visual.rightArm.rotation.x = -0.5;
       } else if (!caster && !saw) {
         this.updateSlamCycle(k, dt);
       }
@@ -3734,16 +3766,45 @@ export class BridgeGameEngine {
     k.bossPhaseTimer -= dt;
     const sweepLimit = this.layout.clampX - 1.0;
 
+    const attack = k.frostAttack;
+    if (attack && k.bossState === 'special') {
+      const outcome = attack.step(dt, k, this.playerX);
+      if (outcome === 'active') return;
+      attack.hide();
+      k.shattered = outcome === 'shattered';
+      k.bossState = 'normal';
+      k.bossPhaseTimer = 4.6;
+      k.slamCycleTimer = 1.1;
+      if (k.shattered) {
+        k.bossState = 'vulnerable';
+        k.bossPhaseTimer = SHATTER_STUN;
+        sound.playShieldShatter();
+        this.shocks.ring(k.x, k.z, 5, 0x8ceaff, 0.5);
+        this.spawnBurst(k.x, 1.4, k.z, 0xadf4ff, 24, 9);
+        this.showBanner('ARMOR SHATTERED! 2× DAMAGE');
+      } else if (attack.kind === 'disc') {
+        k.bossState = 'vulnerable';
+        k.bossPhaseTimer = 3.4;
+        this.showBanner('SOVEREIGN EXPOSED — 1.5× DAMAGE!');
+      }
+      return;
+    }
     if (k.bossState === 'normal') {
       // Sweep between lanes toward player so player must actively dodge telegraphed slams
       k.x = THREE.MathUtils.lerp(k.x, THREE.MathUtils.clamp(this.playerX, -sweepLimit, sweepLimit), dt * 1.6);
       if (k.bossPhaseTimer <= 0) {
-        k.bossState = 'shielded';
-        k.bossPhaseTimer = 3.2;
-        k.bossMortarTimer = 0.45;
         k.slamWindup = 0;
         k.visual.slamRing.visible = false;
         k.visual.slamFill.visible = false;
+        if (attack) {
+          k.bossState = 'special';
+          attack.begin(k);
+          this.showBanner(attack.kind === 'charge' ? 'BAIT THE CHARGE INTO THE ICICLE!' : 'BANK SHOT — WATCH THE MARKED RAIL!');
+          return;
+        }
+        k.bossState = 'shielded';
+        k.bossPhaseTimer = 3.2;
+        k.bossMortarTimer = 0.45;
         if (this.isTutorial) {
           this.showBanner('BOSS SHIELDED — DODGE MORTARS!');
         } else {
@@ -4347,7 +4408,7 @@ export class BridgeGameEngine {
     let dmg = rawDmg;
     if (k.isBoss) {
       if (k.z < BOSS_ANCHOR_Z) dmg *= BOSS_ENTRY_DAMAGE_SCALE;
-      else if (k.bossState === 'shielded') dmg *= 0.45;
+      else if (k.bossState === 'shielded' || (k.bossState === 'special' && k.frostAttack?.kind === 'charge')) dmg *= 0.45;
       else if (k.bossState === 'vulnerable') dmg *= k.shattered ? SHATTER_DAMAGE : 1.5;
     }
     // Shieldbearer: the tower shield halves standard bullets; piercing & explosive damage bypass it
@@ -4373,6 +4434,7 @@ export class BridgeGameEngine {
 
     if (k.hp <= 0) {
       k.dead = true;
+      k.frostAttack?.hide();
       const gold = k.coinReward + this.comboGold(k.coinReward);
       this.kills += k.isBoss ? 25 : 5;
       this.runCoins += gold;
@@ -6248,6 +6310,7 @@ export class BridgeGameEngine {
       bannerText: this.bannerText,
       bossHpRatio: boss ? Math.max(0, boss.hp / boss.maxHp) : null,
       bossHpValue: boss ? Math.max(0, Math.ceil(boss.hp)) : null,
+      bossShattered: boss?.shattered ?? false,
       bossName: boss ? boss.bossTitle.toUpperCase() : null,
       bossState: boss ? (boss.z < BOSS_ANCHOR_Z ? 'shielded' : boss.bossState) : null,
       bossIsMidBoss: boss ? boss.isMidBoss : false,

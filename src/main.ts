@@ -959,7 +959,7 @@ function handleHud(snap: HudSnapshot): void {
       setText(bossName, `${prefix}${snap.bossName ?? 'BOSS'} · SHIELDED`);
     } else if (snap.bossState === 'vulnerable') {
       bossBar.classList.add('vulnerable');
-      setText(bossName, `${prefix}${snap.bossName ?? 'BOSS'} · EXPOSED 1.5×`);
+      setText(bossName, `${prefix}${snap.bossName ?? 'BOSS'} · EXPOSED ${snap.bossShattered ? 2 : 1.5}×`);
     } else {
       setText(bossName, `${prefix}${snap.bossName ?? 'BOSS'}`);
     }
