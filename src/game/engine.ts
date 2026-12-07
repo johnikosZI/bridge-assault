@@ -1670,7 +1670,13 @@ export class BridgeGameEngine {
     const shootable = Boolean(spec.shootable);
     const moving = Boolean(spec.moving) && moveAmp > 0;
     const maxValue = spec.maxValue ?? 10;
-    const visual = buildGateModel(spec.op, spec.value, width, compact, shootable, moving);
+    let value = spec.value;
+    if (spec.op === 'damage' || spec.op === 'firerate') {
+      // Roll once for both the sign and the reward, centered on the stage's authored bonus.
+      const steps = Math.max(0, Math.floor((value - 15) / 5));
+      value += 5 * (Math.floor(Math.random() * (2 * steps + 1)) - steps);
+    }
+    const visual = buildGateModel(spec.op, value, width, compact, shootable, moving);
     const z = -(spec.z - currentDistance);
     visual.root.position.set(baseX, 0, z);
     this.stageRoot.add(visual.root);
@@ -1681,7 +1687,7 @@ export class BridgeGameEngine {
       baseX,
       width,
       op: spec.op,
-      value: spec.value,
+      value,
       maxValue,
       compact,
       shootable,

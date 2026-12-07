@@ -40,7 +40,7 @@ import {
   writeSave,
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
-import type { BuffKind, CommanderId, HudSnapshot, PerkChoice, UltimateKind } from './game/types';
+import type { BuffKind, CommanderId, HudSnapshot, PerkChoice, SaveData, UltimateKind } from './game/types';
 import { createWiki } from './ui/wiki';
 import { SVG } from './ui/icons';
 import {
@@ -385,32 +385,15 @@ function selectStage(stageId: number, switchToPlay = false): void {
 }
 
 function getStatUpgrades() {
-  return [
-    {
-      key: 'squadLevel' as const,
-      title: 'SQUAD',
-      value: `${getStartingSquad(save)}`,
-      gain: '+3 troops',
-      level: save.squadLevel,
-      cost: getUpgradeCost(save.squadLevel, 300),
-    },
-    {
-      key: 'damageLevel' as const,
-      title: 'DAMAGE',
-      value: `${Math.round(getBulletDamage(save) * 10)}`,
-      gain: '+18% DMG',
-      level: save.damageLevel,
-      cost: getUpgradeCost(save.damageLevel, 350),
-    },
-    {
-      key: 'fireRateLevel' as const,
-      title: 'RATE',
-      value: `${getFireRate(save).toFixed(1)}/s`,
-      gain: '+12% rate',
-      level: save.fireRateLevel,
-      cost: getUpgradeCost(save.fireRateLevel, 400),
-    },
-  ];
+  const stats = [
+    { key: 'squadLevel', title: 'Starting squad', baseCost: 300, format: (s: SaveData) => `${getStartingSquad(s)} troops` },
+    { key: 'damageLevel', title: 'Shot damage', baseCost: 350, format: (s: SaveData) => String(Math.round(getBulletDamage(s) * 10)) },
+    { key: 'fireRateLevel', title: 'Fire rate', baseCost: 400, format: (s: SaveData) => `${getFireRate(s).toFixed(1)}/s` },
+  ] as const;
+  return stats.map(({ key, title, baseCost, format }) => {
+    const level = save[key];
+    return { key, title, level, value: format(save), nextValue: format({ ...save, [key]: level + 1 }), cost: getUpgradeCost(level, baseCost) };
+  });
 }
 
 function setActiveMarketTab(sub: MarketSubTab): void {
@@ -527,9 +510,10 @@ function renderMarketTab(): void {
     btn.disabled = !canBuy;
     btn.innerHTML = `
       <span class="upg-title">${u.title}</span>
+      <span class="upg-lvl">Lv. ${u.level}</span>
       <span class="upg-val">${u.value}</span>
-      <span class="upg-lvl">LV.${u.level}</span>
-      <span class="wpn-next">${u.gain}</span>
+      <span class="upg-lvl upg-next">Next · Lv. ${u.level + 1}</span>
+      <span class="upg-val">${u.nextValue}</span>
       <span class="upg-cost">${formatCost(u.cost)}</span>
       ${canBuy ? '' : `<span class="upg-shortfall">${unlockStatus(u.cost)}</span>`}
     `;
