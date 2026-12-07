@@ -1,12 +1,14 @@
 // Soft toy instruments. All sound starts with a gesture and suspends when play is hidden.
 export function makeSounds(onPlaybackChange) {
   let ctx, master, water, playbackElement, muted = false;
-  let sprayFallback, engine, engineLevel;
+  let sprayFallback, engine, engineLevel, steam;
+  let hissing=false;
   const recordings = new Map();
   // CC0 field recordings, edited for this game:
   // Truck by wesleywestmusic: https://freesound.org/s/680686/
   // Garden hose by deleted_user_7146007: https://freesound.org/s/383713/
   // Duck by squashy555, excerpt by Mikes-MultiMedia: https://freesound.org/s/418509/
+  // Garage door by AlienXXX: https://freesound.org/s/802083/
   async function loadRecording(name) {
     try {
       const response = await fetch('./audio/' + name + '.wav');
@@ -71,10 +73,15 @@ export function makeSounds(onPlaybackChange) {
         water = ctx.createGain();
         water.gain.value = 0;
         water.connect(master);
+        const steamFilter = ctx.createBiquadFilter();
+        steamFilter.type = 'highpass';
+        steamFilter.frequency.value = 3200;
+        noise.connect(steamFilter);
+        steam = gain(steamFilter, 0, master);
         noise.connect(filter);
         sprayFallback = gain(filter, 1, water);
         noise.start();
-        for (const name of ['truck', 'duck', 'hose']) void loadRecording(name);
+        for (const name of ['truck', 'duck', 'hose', 'garage']) void loadRecording(name);
       }
       if (ctx.state !== 'running') void ctx.resume().catch(() => {});
       updateControl();
@@ -120,22 +127,37 @@ export function makeSounds(onPlaybackChange) {
     const level = (.64 + .5 * speed) * (1 - .55 * progress);
     engineLevel.gain.setTargetAtTime(engine.buffer ? level : level * .24, ctx.currentTime, .045);
   }
-  function quack() {
-    if (!ctx || muted) return;
-    const duck = recordings.get('duck');
-    if (!duck) {
-      tone(430,230,.12,0,.42,'triangle');tone(480,250,.14,.16,.32,'triangle');
-      return;
-    }
+  function playRecording(name, volume, rate=1) {
+    const buffer = recordings.get(name);
+    if (!ctx || muted || !buffer) return false;
     const source = ctx.createBufferSource();
-    source.buffer = duck;
-    source.playbackRate.value = .96 + Math.random() * .08;
-    const level = gain(source, .94, master);
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    const level = gain(source, volume, master);
     source.onended = () => { source.disconnect(); level.disconnect(); };
     source.start();
+    return true;
+  }
+  function hiss(active) {
+    if (!steam || active===hissing) return;
+    hissing=active;
+    steam.gain.setTargetAtTime(active ? .17 : 0, ctx.currentTime, active ? .06 : .11);
   }
   return {
-    wake, playing, drive, quack,
+    wake, playing, drive, hiss,
+    quack() {
+      if (playRecording('duck', .94, .96+Math.random()*.08)) return;
+      tone(430,230,.12,0,.42,'triangle');tone(480,250,.14,.16,.32,'triangle');
+    },
+    garage() {
+      if (!playRecording('garage', .8)) tone(174,100,.32,0,.18,'triangle');
+    },
+    patter() {
+      const pitch=620+Math.random()*250;
+      tone(pitch,pitch*.76,.054,0,.22);tone(pitch*1.71,pitch*1.6,.035,.062,.13);
+    },
+    shine() { tone(990,1000,.16,0,.27);tone(1320,1320,.26,.09,.19); },
+    oven() { tone(1060,1054,.66,0,.56);tone(2530,2510,.27,0,.16); },
     spray(active) { if(water) water.gain.setTargetAtTime(active ? .71 : 0,ctx.currentTime,.05); },
     horn() { tone(250,234,.2,0,.38,'triangle');tone(320,305,.22,0,.22,'triangle'); },
     bell() { tone(740,737,.7,0,.6);tone(1480,1470,.4,0,.15); },
@@ -147,6 +169,7 @@ export function makeSounds(onPlaybackChange) {
       updateControl();
     },
     sleep() {
+      hiss(false);
       drive(null);
       playbackElement?.pause();
       if (ctx) void ctx.suspend().catch(() => {});
