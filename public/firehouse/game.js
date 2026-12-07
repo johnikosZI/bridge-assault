@@ -2,20 +2,23 @@ import { makeArt } from './art.js';
 import { makeSounds } from './sounds.js';
 
 const canvas=document.getElementById('playmat'), ctx=canvas.getContext('2d');
-const art=makeArt(ctx), sounds=makeSounds();
+const art=makeArt(ctx);
 const status=document.getElementById('status'), soundButton=document.getElementById('sound');
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let muted=false;
 try { muted=localStorage.getItem('splash-ding-muted')==='yes'; } catch {}
-function setMuted(value) {
-  muted=value;sounds.mute(value);
-  soundButton.setAttribute('aria-pressed',String(value));soundButton.setAttribute('aria-label',value?'Turn sounds on':'Mute sounds');
-}
-setMuted(muted);
-soundButton.addEventListener('click',()=>{
-  setMuted(!muted);
-  try{localStorage.setItem('splash-ding-muted',muted?'yes':'no');}catch{}
-  if(!muted){sounds.wake();sounds.bell();}
+const sounds = makeSounds(playing => {
+  soundButton.setAttribute('aria-pressed', String(playing));
+});
+sounds.mute(muted);
+soundButton.addEventListener('click', () => {
+  muted = sounds.playing();
+  sounds.mute(muted);
+  try { localStorage.setItem('splash-ding-muted', muted ? 'yes' : 'no'); } catch {}
+  if (!muted) {
+    sounds.wake();
+    sounds.bell();
+  }
 });
 
 let w,h,scale,layout,clock=0,frame=0,last=0;
@@ -65,8 +68,11 @@ function down(e){
   owningPointer=e.pointerId;canvas.setPointerCapture(e.pointerId);pressTime=clock;burst=0;prop=null;aim(p);
 }
 canvas.addEventListener('pointerdown',down);
+// Touch browsers may grant audio playback only on release.
+canvas.addEventListener('touchend', sounds.wake, { passive: true });
 canvas.addEventListener('pointermove',e=>{if(e.pointerId===owningPointer)aim(coords(e));});
 canvas.addEventListener('pointerup',e=>{
+  sounds.wake();
   if(e.pointerId!==owningPointer)return;
   owningPointer=null;burst=clock-pressTime<.24?.78:.14;
 });
