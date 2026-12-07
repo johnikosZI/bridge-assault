@@ -13,7 +13,7 @@ const weaponText: Record<SuperWeaponKind, string> = {
   tank: 'A tank joins your squad for a short time. Its shells hit enemies around the point of impact.',
   minigun: 'Your squad fires faster and hits harder for 9 seconds. Each Market upgrade adds 1.5 seconds. Another pickup refreshes the timer.',
   spread: 'For 12 seconds, your squad fires three rounds per volley, covering the lanes to either side. Each Market upgrade adds 1.5 seconds.',
-  laser: 'A sustained beam pierces targets along your lane. Steer to sweep it across the bridge.',
+  laser: 'Sweep a piercing beam across lanes for 4 seconds. Each Market upgrade adds half a second, up to 6 seconds.',
   drone: 'Two drones flank your squad and aim at targets on their own until their timer ends.',
   sniper: 'For 12 seconds, piercing shots pass through blockers and deal extra damage to bosses. Each Market upgrade adds 1.5 seconds.',
   airstrike: 'Calls in a jet that drops eight bombs across the bridge.',
@@ -27,6 +27,8 @@ const basics: Entry[] = [
   { id: 'caches', icon: '📦', name: 'Weapon caches', text: 'Shoot the barrels until the cache breaks, then steer into the pickup. You carry one weapon or support pickup at a time. Collecting another replaces it, so steer past a cache to keep your current one. Boss perks and commander abilities work alongside your pickup. Crashing into intact barrels costs troops and destroys the reward.' },
   { id: 'frost', icon: '❄️', name: 'Frostbite Peaks', text: 'Sliding blocks cross the bridge and bounce once off a rail. Against the Frost Dreadnought, line up with the fallen icicle and dodge when its horns flash. A crash exposes its armor for double damage. Against the Glacial Sovereign, the gold line shows where the disc will bank and the orange line shows its return path.' },
   { id: 'defense', icon: '🚧', name: 'Defense line', text: 'Watch for enemies getting past you in every lane. A group that crosses the line behind your squad costs troops. Aegis can absorb the breach.' },
+  { id: 'artillery', icon: '◎', name: 'Artillery', text: 'Six seconds in one spot draws an artillery strike. Move clear before the purple ring fills. Hits on a charge gate, spinning mystery gate, cache, keg or hostile turret reset the targeting timer.' },
+  { id: 'boss-relief', icon: '✚', name: 'Boss reinforcements', text: 'When a campaign boss stops the bridge, a depleted squad gains up to six troops every five seconds. Relief stops at 24 troops in World 1, with six more per world.' },
   { id: 'overdrive', icon: '⚡', name: 'Overdrive', text: 'When the meter is full, tap the ultimate button to use your commander’s ability.' },
   { id: 'drafts', icon: '🃏', name: 'Perk drafts', text: 'Defeat a mid-boss to choose one of three perks. You can spend gold once per draft to replace all three choices. A reroll costs 50 G on stage 1 and rises by 25 G per stage or Endless wave. Picks last for this run. Picking the same perk again strengthens its effect or adds a shield charge.' },
 ];
@@ -42,6 +44,10 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
         reinforce: 'Gain one troop every 12 kills. Extra picks reduce the number of kills needed, down to five.',
         explosive: 'Every eighth shot explodes and damages nearby targets. Extra picks bring the blasts closer together, down to every third shot.',
         siphon: 'Each pick increases the rate at which your Overdrive meter charges by 35% of its base rate.',
+        crossfire: 'Hug either rail to send an extra shot across the bridge with each volley. Each pick adds 30% of a regular round’s damage to the diagonal shot.',
+        precision: 'Pass through the middle third of a full-size blue gate. Each pick adds eight percentage points to your available Overdrive meter. The small +1 gates do not trigger it.',
+        rescue: 'Earn a Close Call by dodging a marked blast or slam at the last second. Two troops join your squad for each pick.',
+        escort: 'Steer into a pickup from a broken cache. Each pick adds three troops when you collect the weapon or ammo.',
       };
       return PERK_CATALOG.map(p => ({ id: `perk-${p.id}`, icon: p.icon, name: p.name, text: text[p.id] }));
     }

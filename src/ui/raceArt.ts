@@ -1,11 +1,11 @@
 import { COURSE_METERS, VENT_HALF_METERS, RaceRun, RACES, SWITCHES, RACE_MARKS, bubbleHeight, mineHeight } from '../game/races';
 
-const W = 420,
-  H = 220,
+const H = 220,
   RIDER = 74,
   FLOOR = 163,
   SCALE = 3.4;
 export function drawRace(ctx: CanvasRenderingContext2D, run: RaceRun, trail?: HTMLCanvasElement) {
+  const W = ctx.canvas.width / 2;
   const { biome, distance, elapsed } = run;
   const race = RACES[biome];
   function rect(x: number, y: number, w: number, h: number, color: string) {
@@ -31,7 +31,7 @@ export function drawRace(ctx: CanvasRenderingContext2D, run: RaceRun, trail?: HT
   sky.addColorStop(1, race.ground);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
-  disc(335, 44, 24, biome === 'toxic' ? '#83ae87' : race.color);
+  disc(W * 0.8, 44, 24, biome === 'toxic' ? '#83ae87' : race.color);
   const offset = distance * 0.34;
   for (let i = Math.floor(offset / 80) - 1; i <= Math.ceil((W + offset) / 80); i++) {
     const x = i * 80 - offset;
@@ -262,7 +262,7 @@ export function drawRace(ctx: CanvasRenderingContext2D, run: RaceRun, trail?: HT
   if (biome === 'crimson' || biome === 'magma') {
     const x = 42,
       y = 190,
-      w = 336;
+      w = W - 2 * x;
     rect(x, y, w, 11, '#142433');
     if (biome === 'crimson') {
       rect(x + w * 0.54, y, w * 0.32, 11, '#d9ab59');

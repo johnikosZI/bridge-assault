@@ -1,3 +1,4 @@
+import { betterDailyBest, createEndlessRun, veteranUnlocked, type EndlessMode } from './endless';
 import { ownsUniform } from './uniforms';
 import { SquadTrail } from './squadTrail';
 import { ownedTrail } from './trails';
@@ -33,6 +34,7 @@ import {
   createEndlessChunk,
   getEndlessBiome,
   getEndlessLaneCount,
+  seededRandom,
   STAGES,
   TUTORIAL_STAGE,
   TUTORIAL_STAGE_ID,
@@ -74,6 +76,7 @@ import {
   type HelicopterVisual,
   type JetVisual,
   type KnightVisual,
+  type MortarStyle,
   type LaneLayout,
   type LaserBeamVisual,
   type ObstacleVisual,
@@ -88,6 +91,7 @@ import {
   getCommanderLevel,
   getPaladinDomeDuration,
   getPaladinRegenSeconds,
+  STAR_SQUAD_TARGET,
   getPyroDamageMult, commanderAtStage, grantCommander, blightPoison,
   getVanguardFireRateMult,
   getVanguardUltMult,
@@ -501,9 +505,9 @@ const CAM_LOOK_Z = -15.5;
 const BOSS_ANCHOR_Z = -14.0;
 const BOSS_ENTRY_DAMAGE_SCALE = 0.12;
 /** Standing in the same spot this long calls an artillery strike on the squad. */
-const IDLE_LIMIT = 4.2;
+const IDLE_LIMIT = 6;
 const IDLE_REPEAT = 2.3;
-const IDLE_RADIUS = 0.9;
+const IDLE_RADIUS = 0.35;
 const MORTAR_RADIUS = 2.25;
 const ARTILLERY_RADIUS = 1.8;
 const AIRSTRIKE_DURATION = 6;
@@ -520,6 +524,8 @@ const DEFENSE_LINE_Z = 2.8;
 const BREACH_Z = 3.2;
 const CONTACT_SHADOW_Y = 0.035;
 const LINE_CYAN = new THREE.Color(0x4fe3ff);
+// First bridge uses the original sky, then dawn, overcast, midday, amber, sunset and dusk.
+const STAGE_SKIES = [0, 0xd38c76, 0x637384, 0x719db9, 0xc49457, 0x9a586e, 0x493f77];
 const LINE_CRIMSON = new THREE.Color(0xff1f3a);
 const RIFLE_GOLD_TINT = new THREE.Color().setRGB(2.5, 1.9, 0.75);
 const RIFLE_GOLD_GLOW = new THREE.Color(0xffa31a);
@@ -533,7 +539,8 @@ const TESLA_JUMPS = 5;
 const TESLA_JUMP_RANGE = 15;
 const MECH_FALL_TIME = 0.6;
 const MECH_LAND_Z = -4.6;
-const MECH_WALK_Z = -1.5;
+// Escort from just behind the squad so the mech leaves approaching gate labels in view.
+const MECH_WALK_Z = 2.2;
 const ION_CHARGE = 0.5;
 const ION_PASS_OUT = 1.5;
 const ION_PASS_BACK = 1.15;
@@ -619,7 +626,6 @@ const SHATTER_STUN = 5.2;
 const SHATTER_DAMAGE = 2.0;
 /** Stepping out of a slam ring / blast circle this late before impact is a CLOSE CALL. */
 const CLOSE_CALL_WINDOW = 0.3;
-const STAR_SQUAD_TARGET = 25;
 
 /** Swept hit test so fast rounds never tunnel through a target between frames. */
 function sweptCross(z: number, prevZ: number, targetZ: number, radius: number): boolean {
@@ -735,6 +741,9 @@ export class BridgeGameEngine {
   private tutorialUltUsed = false;
   private tutorialFloorCooldown = 0;
   private graduationBonus = 0;
+  private endlessRun = createEndlessRun('classic');
+  private lootRandom = Math.random;
+  private terrainRandom = Math.random;
   private endlessNextWave = 1;
   private endlessSpawnedZ = 0;
   private endlessCurrentWave = 1;
@@ -775,6 +784,7 @@ export class BridgeGameEngine {
   private damageBonus = 1;
   private idleAnchorX = 0;
   private idleTimer = 0;
+  private bossReliefTime = 0;
 
   // Weapon pickups
   private riflePickup: 'minigun' | 'spread' | 'sniper' | null = null;
@@ -788,7 +798,7 @@ export class BridgeGameEngine {
   private tankMaxTime = 10;
   private tankFireTimer = 0;
   private laserTime = 0;
-  private laserMaxTime = 9;
+  private laserMaxTime = DEFAULT_DURATIONS.laser;
   private laserTick = 0;
   private airstrikeActive = false;
   private airstrikeQueued = 0;
@@ -1218,8 +1228,8 @@ export class BridgeGameEngine {
       const dx = e.clientX - this.lastPointerX;
       this.lastPointerX = e.clientX;
       const width = Math.max(260, dom.clientWidth);
-      // A full-width swipe always crosses the whole bridge, 2-lane or 3-lane
-      const sensitivity = (this.layout.bridgeWidth * 1.15) / width;
+      // At the default sensitivity a full-width swipe crosses either bridge layout.
+      const sensitivity = (this.layout.bridgeWidth * 1.15 * (this.save.steeringSensitivity ?? 1)) / width;
       this.targetX = THREE.MathUtils.clamp(
         this.targetX + dx * sensitivity,
         -this.layout.clampX,
@@ -1326,6 +1336,23 @@ export class BridgeGameEngine {
     return true;
   }
 
+  /** Each bridge in a world has its own sky and sun angle, while the deck keeps its biome colors. */
+  private applyStageSky(): void {
+    const theme = this.env.theme;
+    const sky = this.scene.background as THREE.Color;
+    const fog = this.scene.fog as THREE.FogExp2;
+    sky.setHex(theme.sky);
+    fog.color.setHex(theme.fog);
+    this.sun.position.set(14, 28, 16);
+    if (!this.stage.worldId || this.contract || this.isEndless || this.isTutorial || this.slalom) return;
+    const hour = (this.stage.id - 1) % STAGE_SKIES.length;
+    if (hour === 0) return;
+    this.tmpColor.setHex(STAGE_SKIES[hour]);
+    sky.lerp(this.tmpColor, 0.48);
+    fog.color.lerp(this.tmpColor, 0.24);
+    this.sun.position.set(20 * Math.cos(hour * Math.PI / 6), 14 + 12 * Math.sin(hour * Math.PI / 6), 16);
+  }
+
   /**
    * Compiles every shader the game can show while the title screen is still up.
    *
@@ -1343,7 +1370,7 @@ export class BridgeGameEngine {
     warm.add(buildBarrelBarricade(1, 'helicopter').root);
     warm.add(buildGateModel('add', 1, 3.9, true).root, buildGateModel('add', 5, 3.9, false, true, true).root);
     warm.add(buildNukeKegModel(1).root, buildTeslaTurretModel(1).root);
-    warm.add(buildMortarHazardModel(false).root, buildMortarHazardModel(true).root);
+    warm.add(buildMortarHazardModel().root, buildMortarHazardModel('plasma').root);
 
     const horde = this.acquireHordeVisual();
     warm.add(horde.root);
@@ -1405,6 +1432,9 @@ export class BridgeGameEngine {
   loadStage(stageId: number, startPlaying: boolean, orderedReward: CacheReward | null = null): void {
     this.clearStage();
     this.isEndless = stageId === 99;
+    // Separate course drops and terrain from frame-dependent combat and particle randomness.
+    this.lootRandom = Math.random;
+    this.terrainRandom = this.isEndless ? seededRandom(this.endlessRun.seed ^ 0x5a4f4e45) : Math.random;
     this.isTutorial = stageId === TUTORIAL_STAGE_ID;
     this.contract = CONTRACTS.find(c => c.id === stageId && this.save.contracts?.includes(c.trophy));
     this.orderedReward = orderedReward;
@@ -1424,10 +1454,11 @@ export class BridgeGameEngine {
         gates: [], hordes: [], barrels: [], hazards: [], obstacles: [], kegs: [], turrets: [],
         knights: [{...boss, z: 55, hp: this.contract.hp, slamPercent, coinReward: 0}] };
     }
-    const biome = this.isEndless ? getEndlessBiome(1) : this.stage.biome;
-    const laneCount = this.isEndless ? getEndlessLaneCount(1) : this.stage.laneCount;
+    const biome = this.isEndless ? getEndlessBiome(this.endlessRun.firstWave) : this.stage.biome;
+    const laneCount = this.isEndless ? getEndlessLaneCount(this.endlessRun.firstWave) : this.stage.laneCount;
     this.applyEnvironment(biome, laneCount);
     this.env.root.rotation.x = this.slalom ? SLALOM_SLOPE : 0;
+    this.applyStageSky();
     this.playerRoot.visible = !this.slalom;
     this.defenseLine.root.visible = !this.slalom;
     this.spawnLaneCount = laneCount;
@@ -1437,6 +1468,7 @@ export class BridgeGameEngine {
     this.targetX = this.playerX;
     this.idleAnchorX = this.playerX;
     this.idleTimer = 0;
+    this.bossReliefTime = 0;
     this.squadCount = this.isTutorial ? 10 : getStartingSquad(this.save);
     this.runCoins = 0;
     this.kills = 0;
@@ -1499,9 +1531,9 @@ export class BridgeGameEngine {
     this.bannerText = null;
     this.bannerTimer = 0;
     this.fireAccumulator = 0;
-    this.endlessNextWave = 1;
+    this.endlessNextWave = this.endlessRun.firstWave;
     this.endlessSpawnedZ = 0;
-    this.endlessCurrentWave = 1;
+    this.endlessCurrentWave = this.endlessRun.firstWave;
     this.endlessChunks = [];
     this.endlessEnvCheck = false;
     this.cleanupTimer = 0;
@@ -1524,6 +1556,7 @@ export class BridgeGameEngine {
     } else if (this.isEndless) {
       // Stream the first chunks ahead (infinite streaming continues as distance grows!)
       this.campaignGoal = 1;
+      this.refHordeHp = Math.round(24 * Math.pow(1.115, this.endlessCurrentWave - 1));
       this.streamEndlessChunks();
     } else {
       // The FINAL boss (mid-bosses are waypoints, not the goal)
@@ -1589,9 +1622,10 @@ export class BridgeGameEngine {
    * weapon caches can never float behind a boss. Boss chunks also end with a 50m empty arena.
    */
   private streamEndlessChunks(): void {
-    while (!this.isBossAlive() && this.endlessSpawnedZ - this.distance < SPAWN_AHEAD) {
-      const chunk = createEndlessChunk(this.endlessNextWave, this.endlessSpawnedZ);
+    while (!this.finisher && !this.endlessEnvCheck && !this.isBossAlive() && this.endlessSpawnedZ - this.distance < SPAWN_AHEAD) {
+      const chunk = createEndlessChunk(this.endlessNextWave, this.endlessSpawnedZ, this.endlessRun.seed);
       const offset = this.distance;
+      this.lootRandom = seededRandom(this.endlessRun.seed ^ Math.imul(chunk.wave, 0x43414349));
       this.spawnLaneCount = chunk.laneCount;
       this.spawnGateRows(chunk.gates, offset);
       for (const k of chunk.knights) this.spawnKnightEntity(k, offset);
@@ -1674,7 +1708,7 @@ export class BridgeGameEngine {
     if (spec.op === 'damage' || spec.op === 'firerate') {
       // Roll once for both the sign and the reward, centered on the stage's authored bonus.
       const steps = Math.max(0, Math.floor((value - 15) / 5));
-      value += 5 * (Math.floor(Math.random() * (2 * steps + 1)) - steps);
+      value += 5 * (Math.floor(this.lootRandom() * (2 * steps + 1)) - steps);
     }
     const visual = buildGateModel(spec.op, value, width, compact, shootable, moving);
     const z = -(spec.z - currentDistance);
@@ -1731,7 +1765,7 @@ export class BridgeGameEngine {
   }
 
   private jackpotGold(): number {
-    const reward = this.isEndless ? 150 + this.endlessCurrentWave * 60 : this.stage.clearBonusCoins * 0.45;
+    const reward = this.isEndless ? 75 + this.endlessCurrentWave * 30 : this.stage.clearBonusCoins * 0.45;
     return Math.max(150, Math.round(reward / 25) * 25);
   }
 
@@ -1757,7 +1791,7 @@ export class BridgeGameEngine {
     const scale = spec.scale ?? 1.0;
     const archetype: EnemyArchetype = spec.archetype ?? 'knight';
     const isBoss = Boolean(spec.isBoss);
-    const recruit = isBoss && !spec.isMidBoss ? commanderAtStage(this.contract?.stage ?? this.stage.id) : undefined;
+    const recruit = isBoss && !spec.isMidBoss ? commanderAtStage(spec.bossStage ?? this.contract?.stage ?? this.stage.id) : undefined;
     const visual = recruit ? buildCommanderBoss(recruit.id, spec.hp, scale)
       : buildEnemyModel(archetype, spec.hp, scale, { isBoss, biome: this.env.biome });
     if (isBoss) visual.hpBar.sprite.visible = false;
@@ -1802,7 +1836,7 @@ export class BridgeGameEngine {
       isMidBoss: isBoss && Boolean(spec.isMidBoss),
       bossArrived: false,
       bloomDamage: 0,
-      signatureBiome: recruit && !frostAttack ? this.stage.biome : undefined,
+      signatureBiome: recruit && !frostAttack ? (spec.bossStage ? STAGES[spec.bossStage - 1].biome : this.stage.biome) : undefined,
       bossTitle: this.contract?.boss ?? (recruit ? recruit.name + ' · ' + spec.bossTitle : spec.bossTitle ?? 'Crimson Warlord'),
       speed: spec.speed ?? (archetype === 'sawblade' ? 8.5 : 2.2),
       slamPercent: spec.slamPercent ?? 0.24,
@@ -1846,12 +1880,12 @@ export class BridgeGameEngine {
     if (this.orderedReward && this.cachesSpawned === 0) {
       reward = this.orderedReward;
       this.orderedReward = null;
-    } else if (!this.isTutorial && Math.random() < 0.25) {
+    } else if (!this.isTutorial && this.lootRandom() < 0.25) {
       const eligible = MASTERIES.filter(m => hasAmmo(this.save, m.ammo));
-      if (eligible.length) reward = eligible[Math.floor(Math.random() * eligible.length)].ammo;
+      if (eligible.length) reward = eligible[Math.floor(this.lootRandom() * eligible.length)].ammo;
     }
     this.cachesSpawned += 1;
-    const defaultDuration = isAmmo(reward) ? AMMO_SECONDS : reward === spec.reward ? spec.rewardDuration : DEFAULT_DURATIONS[reward];
+    const defaultDuration = isAmmo(reward) ? AMMO_SECONDS : DEFAULT_DURATIONS[reward];
     const visual = buildBarrelBarricade(spec.hp, reward);
     const x = laneToX(spec.lane, this.spawnLaneCount);
     const z = -(spec.z - currentDistance);
@@ -1864,7 +1898,7 @@ export class BridgeGameEngine {
       hp: spec.hp,
       maxHp: spec.hp,
       reward,
-      rewardDuration: defaultDuration ?? 9,
+      rewardDuration: reward === spec.reward ? spec.rewardDuration ?? defaultDuration : defaultDuration,
       coinReward: spec.coinReward ?? 60,
       broken: false,
       destroyedByCrash: false,
@@ -2093,10 +2127,11 @@ export class BridgeGameEngine {
     duration: number,
     label: string,
     from: { x: number; y: number; z: number } | null,
-    radius = MORTAR_RADIUS
+    radius = MORTAR_RADIUS,
+    style: MortarStyle = from ? 'plasma' : 'shell'
   ): void {
     const plasma = from !== null;
-    const visual = buildMortarHazardModel(plasma);
+    const visual = buildMortarHazardModel(style);
     visual.root.position.set(targetX, 0, -0.4);
     // The telegraph ring always matches the real blast radius
     visual.ring.scale.setScalar(radius / MORTAR_RADIUS);
@@ -2252,7 +2287,7 @@ export class BridgeGameEngine {
   // Flow control
   // -------------------------------------------------------------------------
 
-  async startGame(stageId?: number): Promise<void> {
+  async startGame(stageId?: number, endlessMode: EndlessMode = 'classic'): Promise<void> {
     sound.unlock();
     const targetStage = stageId ?? this.save.selectedStage;
     if (targetStage === SLALOM_STAGE.id && !canRace(this.save, 'frost')) return;
@@ -2271,6 +2306,10 @@ export class BridgeGameEngine {
         this.startingOrder = false;
       }
     }
+    if (targetStage === 99) {
+      const mode = endlessMode === 'veteran' && !veteranUnlocked(this.save) ? 'classic' : endlessMode;
+      this.endlessRun = createEndlessRun(mode);
+    }
     this.loadStage(targetStage, true, reward);
     if (this.slalom) {
       this.showBanner('SKI BETWEEN THE FLAGS!');
@@ -2278,7 +2317,7 @@ export class BridgeGameEngine {
     }
     this.showBanner(
       this.isEndless
-        ? 'ENDLESS BRIDGE — SURVIVE!'
+        ? `${this.endlessRun.day ? 'DAILY BRIDGE' : 'ENDLESS BRIDGE'} — WAVE ${this.endlessCurrentWave}`
         : this.isTutorial
           ? 'BOOT CAMP — TRAINING BRIDGE'
           : this.contract ? this.contract.boss.toUpperCase() : `STAGE ${this.stage.id}: ${this.stage.name.toUpperCase()}`
@@ -2287,7 +2326,7 @@ export class BridgeGameEngine {
 
   /** Restarts whatever is loaded right now (campaign stage, Endless or Boot Camp). */
   restartStage(): void {
-    this.startGame(this.isEndless ? 99 : this.stage.id);
+    this.startGame(this.isEndless ? 99 : this.stage.id, this.endlessRun.mode);
   }
 
   setPaused(paused: boolean): void {
@@ -2310,13 +2349,28 @@ export class BridgeGameEngine {
     }
     this.runCoins += this.endlessDistancePay();
     this.save.gold += this.runCoins;
-    this.save.bestEndlessDistance = Math.max(this.save.bestEndlessDistance, Math.round(this.distance));
+    this.recordEndlessDistance();
     writeSave(this.save);
     this.returnToTitle();
   }
 
   returnToTitle(): void {
     this.loadStage(this.save.selectedStage, false);
+  }
+
+  get campaignRetreatGold(): number {
+    if (this.phase !== 'paused' || this.isEndless || this.isTutorial || this.slalom || this.contract) return 0;
+    return Math.floor((this.runCoins + this.fieldPay()) / 2);
+  }
+
+  retreatToTitle(): void {
+    if (this.phase !== 'paused') return;
+    const gold = this.campaignRetreatGold;
+    if (gold > 0) {
+      this.save.gold += gold;
+      writeSave(this.save);
+    }
+    this.returnToTitle();
   }
 
   private showBanner(text: string): void {
@@ -2528,6 +2582,7 @@ export class BridgeGameEngine {
     // An anchored Boss pauses bridge scrolling until it is defeated
     const anchoredBoss = this.getAnchoredBoss();
     const celebrating = this.victoryTimer >= 0;
+    this.updateBossRelief(anchoredBoss, dt);
 
     // Endless smooth scroll speed ramp capped at 13.8 m/s
     const activeScrollSpeed = this.isEndless
@@ -2606,8 +2661,6 @@ export class BridgeGameEngine {
       }
     }
 
-    this.updateIdlePunisher(dt);
-
     // Combat & world updates
     if (this.riflePickup) {
       this.rifleTime = Math.max(0, this.rifleTime - dt);
@@ -2632,6 +2685,7 @@ export class BridgeGameEngine {
     this.updateMysteryEffects(dt, scrollDz);
     this.updateCombo(dt);
     this.updateProjectiles(dt);
+    this.updateIdlePunisher(dt);
     this.updateTutorial(dt);
     this.updatePlayerSquadVisuals(dt);
 
@@ -2693,9 +2747,24 @@ export class BridgeGameEngine {
     this.idleTimer += dt;
     if (this.idleTimer >= IDLE_LIMIT) {
       this.idleTimer = IDLE_LIMIT - IDLE_REPEAT;
-      this.spawnAimedMortar(this.playerX, 0.15, 1.0, 'ARTILLERY!', null, ARTILLERY_RADIUS);
-      this.popText('KEEP MOVING!', '#ffb347', this.playerX, 2.6, 0, 'idle');
+      this.spawnAimedMortar(this.playerX, 0.15, 1.4, 'ARTILLERY!', null, ARTILLERY_RADIUS, 'artillery');
+      this.popText('ARTILLERY · LEAVE THE RING', '#fff1ff', this.playerX, 2.6, 0, 'idle');
     }
+  }
+
+  /** Surviving an anchored campaign boss brings relief to a depleted squad. */
+  private updateBossRelief(boss: KnightEntity | null, dt: number): void {
+    const target = 24 + 6 * ((this.stage.worldId ?? 1) - 1);
+    if (!boss || this.isEndless || this.contract || this.isTutorial || this.squadCount <= 0 || this.squadCount >= target) {
+      this.bossReliefTime = 0;
+      return;
+    }
+    this.bossReliefTime += dt;
+    if (this.bossReliefTime < 5) return;
+    this.bossReliefTime -= 5;
+    const troops = Math.min(6, target - this.squadCount);
+    this.squadCount += troops;
+    this.popText(`+${troops} REINFORCEMENTS`, '#86eeff', this.playerX, 2.5, 0.7, 'reinforce');
   }
 
   private advanceEndlessEnvironment(): void {
@@ -2723,7 +2792,7 @@ export class BridgeGameEngine {
     return this.isTutorial ? 1 : getWeaponDamageMultiplier(this.save, kind);
   }
 
-  /** Cache duration plus the Marketplace upgrade bonus (+1.5s per level) for a timed super-weapon. */
+  /** Cache duration plus the Marketplace upgrade bonus for a timed super-weapon. */
   private weaponDuration(kind: SuperWeaponKind, base: number): number {
     return this.isTutorial ? base : base + getWeaponDurationBonus(this.save, kind);
   }
@@ -2759,6 +2828,7 @@ export class BridgeGameEngine {
 
     const formationRadius = Math.min(1.65, 0.32 + Math.sqrt(this.squadCount) * 0.12);
     const muzzleLimit = this.layout.bridgeWidth / 2 - 0.6;
+    const crossfire = Math.abs(this.playerX) >= this.layout.clampX - 0.65 ? this.perkCounts.crossfire ?? 0 : 0;
 
     for (let i = 0; i < shotsToFire; i++) {
       const spreadX = (Math.random() - 0.5) * formationRadius * 1.5;
@@ -2766,6 +2836,10 @@ export class BridgeGameEngine {
       const startZ = -0.6 - Math.random() * 0.45;
       const bulletKind = this.riflePickup === 'minigun' || titan || fever ? 'gold' : 'bullet';
       this.volleyCount += 1;
+      if (crossfire > 0) {
+        this.spawnProjectile(startX, 0.95, startZ, -Math.sign(this.playerX) * 10, -48,
+          damagePerProjectile * 0.3 * crossfire, 'ricochet', 0);
+      }
       // Chrono passive: every 6th volley is a piercing 2x crit rail round.
       // Blast Crits perk: every Nth volley is a fireball that splashes.
       const crit = this.commanderId === 'chrono' && this.volleyCount % CHRONO_CRIT_EVERY === 0;
@@ -3261,6 +3335,8 @@ export class BridgeGameEngine {
    */
   private rollMysteryGate(gate: GateEntity, dmg: number, hitX: number): void {
     if (gate.triggered || gate.mysteryLocked || this.phase !== 'playing') return;
+    this.idleTimer = 0;
+    this.idleTimer = 0;
     const threshold = Math.max(6, this.squadDps() * MYSTERY_ROLL_FIRE_SECONDS);
     // Banked damage is capped at one roll, so the reel stops the moment the shooting does
     gate.rollAccum = Math.min(threshold, gate.rollAccum + dmg);
@@ -3317,6 +3393,12 @@ export class BridgeGameEngine {
     }
 
     if (positive) {
+      const precision = this.perkCounts.precision ?? 0;
+      if (precision && !gate.compact && Math.abs(this.playerX - gate.x) <= gate.width / 6) {
+        const before = this.overdrive;
+        this.addOverdrive(8 * precision, true);
+        if (this.overdrive > before) this.popText('PRECISION!', '#9affdb', gate.x, 2.8, 0, 'precision');
+      }
       if (gate.compact && gate.op === 'add') {
         this.cascadeStreakTotal += gate.value;
         this.cascadeStreakTimer = 0.75;
@@ -3356,6 +3438,7 @@ export class BridgeGameEngine {
   /** Shootable gates charge up to a hard cap (+5..+10). */
   private chargeGate(g: GateEntity, dmg: number, hitX: number): void {
     if (g.op === 'mystery' || g.value >= g.maxValue) return;
+    this.idleTimer = 0;
     g.damageAccum += dmg;
     g.flashTimer = 0.07;
     if (g.damageAccum >= g.hitsPerStep) {
@@ -3450,7 +3533,7 @@ export class BridgeGameEngine {
     this.spawnBurst(b.x, 0.7, b.z, 0x303236, 12, 7.5);
 
     if (earnedByShooting) {
-      const gold = b.coinReward + this.comboGold(b.coinReward);
+      const gold = this.bounty(b.coinReward);
       this.runCoins += gold;
       this.popText(`+${gold}G`, '#ffd84d', b.x, 2.0, b.z);
       this.addCombo(3);
@@ -3511,12 +3594,16 @@ export class BridgeGameEngine {
     b.collected = true;
     b.visual.root.visible = false;
     const px = this.playerX;
+    const escorts = (this.perkCounts.escort ?? 0) * 3;
+    if (escorts) {
+      this.squadCount += escorts;
+      this.popText(`ESCORT +${escorts}`, '#9affdb', px, 2.4, 0, 'escort');
+    }
     sound.playPowerup();
     this.shakeStrength = Math.max(this.shakeStrength, 0.36);
     this.onFx('flash-gold');
     this.shocks.ring(px, 0, 5.2, 0xffd84d, 0.45);
     this.spawnBurst(px, 1.6, 0, 0xffe44d, 22, 8);
-    // Timed weapons run longer with every Marketplace upgrade level (+1.5s each)
     this.clearPickup();
     if (isAmmo(b.reward)) {
       this.ammo = b.reward;
@@ -3654,6 +3741,8 @@ export class BridgeGameEngine {
             this.shakeStrength = Math.max(this.shakeStrength, 0.4);
             this.shocks.ring(k.x, k.z, 7, 0xff5a3a, 0.5);
             sound.playMaceSlam();
+          } else {
+            this.showBanner(`BOSS! ${k.bossTitle.toUpperCase()}`);
           }
         }
         // The Dreadnought controls its own position during the charge, then retreats to this anchor.
@@ -3771,7 +3860,7 @@ export class BridgeGameEngine {
       // (a dodged sawblade just rolls off the back of the bridge)
       if (!k.isBoss && !saw && k.z > BREACH_Z) {
         const hpRatio = THREE.MathUtils.clamp(k.hp / k.maxHp, 0.25, 1);
-        this.breachDefenseLine(k.x, Math.max(4, Math.round(this.squadCount * (0.12 + 0.16 * hpRatio))));
+        this.breachDefenseLine(k.x, Math.max(4, Math.round(this.squadCount * (0.12 + 0.16 * hpRatio))), k.archetype);
         k.dead = true;
         k.visual.root.visible = false;
       }
@@ -4167,7 +4256,7 @@ export class BridgeGameEngine {
           hz.state = 'falling';
           hz.timer = hz.duration;
           hz.z = -1.2;
-          hz.visual = buildMortarHazardModel(false);
+          hz.visual = buildMortarHazardModel();
           hz.visual.root.position.set(hz.x, 0, hz.z);
           this.stageRoot.add(hz.visual.root);
         }
@@ -4303,7 +4392,7 @@ export class BridgeGameEngine {
 
       // The survivors pour through the defense line and maul the rear of the squad
       if (!h.dead && h.z > BREACH_Z) {
-        this.breachDefenseLine(h.x, Math.max(3, Math.ceil(h.count * 0.55)));
+        this.breachDefenseLine(h.x, Math.max(3, Math.ceil(h.count * 0.55)), 'raiders');
         h.dead = true;
         h.root.visible = false;
       }
@@ -4314,7 +4403,7 @@ export class BridgeGameEngine {
    * An enemy crossed the defense line behind the squad. Costs troops (capped at the squad size, never
    * during the victory beat), flashes the line crimson and retires the enemy via the caller.
    */
-  private breachDefenseLine(x: number, rawLoss: number): void {
+  private breachDefenseLine(x: number, rawLoss: number, enemy: string): void {
     if (this.victoryTimer >= 0 || this.squadCount <= 0) return;
     const loss = this.applyTroopDamage(rawLoss);
     if (loss === 0) {
@@ -4339,7 +4428,7 @@ export class BridgeGameEngine {
       const bx = THREE.MathUtils.clamp(x + i * 0.75, -half, half);
       this.spawnBurst(bx, 0.35, DEFENSE_LINE_Z, i === 0 ? 0xffb3a8 : 0xff2338, i === 0 ? 10 : 7, 7.5);
     }
-    this.popText(`BREACH! -${Math.round(loss)}`, '#ff2f45', x, 1.7, DEFENSE_LINE_Z - 0.6);
+    this.popText(`${enemy.toUpperCase()} BREACH · −${loss} ${loss === 1 ? 'TROOP' : 'TROOPS'}`, '#ff92a0', x, 1.7, DEFENSE_LINE_Z - 0.6);
   }
 
   /** Calm cyan pulse that snaps to a thick crimson flare whenever the line is breached. */
@@ -4363,7 +4452,7 @@ export class BridgeGameEngine {
     h.dead = true;
     h.root.visible = false;
     this.kills += h.maxCount;
-    const gold = h.coinReward + this.comboGold(h.coinReward);
+    const gold = this.bounty(h.coinReward);
     this.runCoins += gold;
     sound.playExplosion(false);
     this.spawnBurst(h.x, 0.9, h.z, 0xff4030, 16, 7.5);
@@ -4744,7 +4833,7 @@ export class BridgeGameEngine {
     if (k.hp <= 0) {
       k.dead = true;
       k.frostAttack?.hide();
-      const gold = k.coinReward + this.comboGold(k.coinReward);
+      const gold = this.bounty(k.coinReward);
       this.kills += k.isBoss ? 25 : 5;
       this.runCoins += gold;
       const bodyColor = k.visual.bodyColor;
@@ -4839,6 +4928,7 @@ export class BridgeGameEngine {
 
   private damageBarrel(b: BarrelEntity, dmg: number, hitX: number): void {
     if (b.broken) return;
+    this.idleTimer = 0;
     b.hp -= dmg;
     b.flashTimer = 0.08;
     b.shakeTimer = 0.09;
@@ -4970,8 +5060,9 @@ export class BridgeGameEngine {
     this.feverTime = 0;
   }
 
-  private comboGold(base: number): number {
-    return Math.round(base * COMBO_GOLD_BONUS[this.comboTier]);
+  private bounty(base: number): number {
+    const total = base + Math.round(base * COMBO_GOLD_BONUS[this.comboTier]);
+    return this.isEndless ? Math.round(total * 0.5) : total;
   }
 
   private updateCombo(dt: number): void {
@@ -5615,6 +5706,7 @@ export class BridgeGameEngine {
 
   private damageKeg(kg: KegEntity, dmg: number, hitX: number): void {
     if (kg.exploded || kg.fuse >= 0) return;
+    this.idleTimer = 0;
     kg.hp -= dmg;
     kg.flashTimer = 0.1;
     kg.visual.hpSprite.update(kg.hp);
@@ -5674,7 +5766,7 @@ export class BridgeGameEngine {
       if (dz <= r + 2) this.lightKeg(other, KEG_CHAIN_FUSE + dz * 0.025);
     }
 
-    this.runCoins += 8 + this.comboGold(8);
+    this.runCoins += this.bounty(8);
     this.addCombo(3);
     this.addOverdrive(7);
     this.popText('KA-BOOM!', '#ffb347', x, 3.0, z);
@@ -5718,6 +5810,7 @@ export class BridgeGameEngine {
 
   private damageTurret(t: TurretEntity, dmg: number, hitX: number): void {
     if (t.captured || t.gone) return;
+    this.idleTimer = 0;
     t.hp -= dmg;
     t.flashTimer = 0.1;
     t.visual.hpSprite.update(t.hp);
@@ -5735,7 +5828,7 @@ export class BridgeGameEngine {
     this.shocks.ring(t.x, t.z, 6, 0x39d4ff, 0.55);
     this.spawnBurst(t.x, t.visual.orbY, t.z, 0x39d4ff, 18, 8);
     this.spawnBurst(t.x, 1.2, t.z, 0xffffff, 8, 6);
-    this.runCoins += 6 + this.comboGold(6);
+    this.runCoins += this.bounty(6);
     this.addCombo(3);
     this.addOverdrive(8);
     this.popText('TURRET CAPTURED!', '#5ee6ff', t.x, 4.4, t.z);
@@ -6113,7 +6206,10 @@ export class BridgeGameEngine {
    * object it talks about, keeps the squad alive and hands over a full OVERDRIVE meter for the finale.
    */
   private updateTutorial(dt: number): void {
-    if (!this.isTutorial) return;
+    if (!this.isTutorial) {
+      if (this.stage.id === 1 && this.save.unlockedStage === 1 && !this.save.tutorialCompleted) this.updateCoachLessons();
+      return;
+    }
 
     // Safety net: Boot Camp can be fumbled but never failed
     this.tutorialFloorCooldown -= dt;
@@ -6134,25 +6230,29 @@ export class BridgeGameEngine {
       this.spawnBurst(this.playerX, 1.6, 0, 0xffd447, 18, 8);
     }
 
+    this.updateCoachLessons();
+  }
+
+  private updateCoachLessons(): void {
     const lessons = this.stage.tutorial ?? [];
-    const finale = lessons.length - 1;
     let index = -1;
     for (let i = 0; i < lessons.length; i++) {
       if (this.distance >= lessons[i].from && this.distance < lessons[i].to) index = i;
     }
     // The OVERDRIVE card waits for the meter, and everything is cleared away once the boss is down
-    if (index === finale && !this.tutorialUltGranted) index = -1;
+    const finalTutorialLesson = this.isTutorial && index === lessons.length - 1;
+    if (finalTutorialLesson && !this.tutorialUltGranted) index = -1;
     if (this.victoryTimer >= 0 || this.finisher) index = -1;
 
-    const ultSpot = index === finale && !this.tutorialUltUsed;
-    const signature = index * 4 + (index === finale ? (this.tutorialUltUsed ? 2 : 1) : 0);
+    const ultSpot = finalTutorialLesson && !this.tutorialUltUsed;
+    const signature = index * 4 + (finalTutorialLesson ? (this.tutorialUltUsed ? 2 : 1) : 0);
     if (signature !== this.coachLesson) {
       this.coachLesson = signature;
       if (index < 0) {
         this.coachCard = null;
       } else {
         const lesson = lessons[index];
-        const mechOut = index === finale && this.tutorialUltUsed;
+        const mechOut = finalTutorialLesson && this.tutorialUltUsed;
         this.coachCard = {
           step: index + 1,
           total: lessons.length,
@@ -6513,6 +6613,10 @@ export class BridgeGameEngine {
         1 + (this.runBreaches === 0 ? 1 : 0) + (this.squadCount >= STAR_SQUAD_TARGET ? 1 : 0);
       if (!this.save.stageStars) this.save.stageStars = {};
       const alreadyOwned = ownsUniform(this.save, this.stage.biome);
+      if (this.earnedStars === 2 && (this.save.stageStars[this.stage.id] ?? 0) <= 2) {
+        this.save.twoStarGoal ??= {};
+        this.save.twoStarGoal[this.stage.id] = this.runBreaches === 0 ? 'defense' : 'squad';
+      }
       this.save.stageStars[this.stage.id] = Math.max(this.save.stageStars[this.stage.id] ?? 0, this.earnedStars);
       if (!alreadyOwned && ownsUniform(this.save, this.stage.biome)) this.uniformReward = this.stage.biome;
       const recruit = commanderAtStage(this.stage.id);
@@ -6530,9 +6634,22 @@ export class BridgeGameEngine {
     this.emitHud();
   }
 
-  /** Endless pays 1 gold per 4 metres survived on top of kill bounties. */
+  private recordEndlessDistance(): void {
+    const metres = Math.round(this.distance);
+    this.save.bestEndlessDistance = Math.max(this.save.bestEndlessDistance, metres);
+    if (this.endlessRun.day) {
+      this.save.dailyEndlessBest = betterDailyBest(this.save.dailyEndlessBest, { day: this.endlessRun.day, metres });
+    }
+  }
+
+  /** Distance starts at zero even when veterans enter at a later wave. */
   private endlessDistancePay(): number {
-    return Math.round(this.distance * 0.25);
+    return Math.floor(this.distance / 8);
+  }
+
+  private fieldPay(): number {
+    const progress = THREE.MathUtils.clamp(this.distance / this.campaignGoal, 0, 1);
+    return Math.round(this.stage.clearBonusCoins * 0.35 * progress);
   }
 
   private handleDefeat(): void {
@@ -6542,13 +6659,12 @@ export class BridgeGameEngine {
       this.runCoins += this.endlessDistancePay();
     } else {
       // Field pay for ground gained, so a failed push still funds the next upgrade
-      const progress = THREE.MathUtils.clamp(this.distance / this.campaignGoal, 0, 1);
-      this.runCoins += Math.round(this.stage.clearBonusCoins * 0.35 * progress);
+      this.runCoins += this.fieldPay();
     }
     if (this.contract) this.runCoins = 0;
     this.save.gold += this.runCoins;
     if (this.isEndless) {
-      this.save.bestEndlessDistance = Math.max(this.save.bestEndlessDistance, Math.round(this.distance));
+      this.recordEndlessDistance();
     }
     writeSave(this.save);
     sound.playDefeat();
@@ -6614,9 +6730,9 @@ export class BridgeGameEngine {
   private emitHud(): void {
     this.syncCombatAudio();
     const boss = this.knights.find((k) => k.isBoss && !k.dead && k.z > -54);
-    const liveBest = this.isEndless
-      ? Math.max(this.save.bestEndlessDistance, Math.round(this.distance))
-      : this.save.bestEndlessDistance;
+    const day = this.isEndless ? this.endlessRun.day : null;
+    const dailyBest = this.save.dailyEndlessBest;
+    const bestDistance = day ? (dailyBest?.day === day ? dailyBest.metres : 0) : this.save.bestEndlessDistance;
 
     let progress: number;
     if (this.isEndless) {
@@ -6639,7 +6755,7 @@ export class BridgeGameEngine {
       graduationBonus: this.graduationBonus,
       endlessWave: this.endlessCurrentWave,
       distanceMeters: Math.round(this.distance),
-      bestEndlessDistance: liveBest,
+      bestEndlessDistance: bestDistance,
       squadCount: Math.max(0, Math.floor(this.squadCount)),
       progress,
       gold: this.save.gold,
@@ -6711,7 +6827,7 @@ export class BridgeGameEngine {
       zn.active = false;
       zn.visual.mesh.visible = false;
     }
-    this.zoneNextAt = this.stage.id === 22 ? 0 : 55 + Math.random() * 20;
+    this.zoneNextAt = this.stage.id === 22 ? 0 : 55 + this.terrainRandom() * 20;
     this.fissureTimer = 7;
     this.onIce = false;
     this.slideV = 0;
@@ -7355,7 +7471,9 @@ export class BridgeGameEngine {
   private closeCall(): void {
     if (this.closeCallCooldown > 0 || this.victoryTimer >= 0 || this.squadCount <= 0) return;
     this.closeCallCooldown = 0.35;
-    this.popText('CLOSE CALL!', '#7dffea', this.playerX, 3.0, 0, 'dodge');
+    const recruits = (this.perkCounts.rescue ?? 0) * 2;
+    this.squadCount += recruits;
+    this.popText(recruits ? `CLOSE CALL! +${recruits} TROOPS` : 'CLOSE CALL!', '#7dffea', this.playerX, 3.0, 0, 'dodge');
     this.addOverdrive(10, true);
     this.addCombo(4);
     sound.playCloseCall();
@@ -7407,9 +7525,9 @@ export class BridgeGameEngine {
     const z = opening ? -18 : -47;
     // A stationary outer lane and the two adjoining lanes form one encounter.
     // When the moving pool changes lanes, its former lane becomes the escape.
-    const fixed = Math.random() < .5 ? 0 : lanes.length - 1;
+    const fixed = this.terrainRandom() < .5 ? 0 : lanes.length - 1;
     const opposite = lanes.length - 1 - fixed;
-    const lane = opening ? 0 : lanes.length === 3 && Math.random() < .5 ? 1 : opposite;
+    const lane = opening ? 0 : lanes.length === 3 && this.terrainRandom() < .5 ? 1 : opposite;
     this.armZone(pool, 'bloom', lanes[lane], z, 2.06, halfLength);
     if (opening) return; // The authored shieldbearer waits behind the first pool.
     if (lanes.length === 3) {
@@ -7418,7 +7536,7 @@ export class BridgeGameEngine {
       if (this.stage.id >= 23 || this.isEndless) {
         pool.toX = lanes[lane === 1 ? opposite : 1];
         // Start near first contact. The pool changes lanes once in about a third of a second.
-        pool.shiftStartZ = -halfLength - 3 + Math.random() * 9;
+        pool.shiftStartZ = -halfLength - 3 + this.terrainRandom() * 9;
       }
     }
     if (!this.knights.some(k => !k.dead && Math.abs(k.x - pool.x) < 1.5 && k.z < z && k.z > z - 32) &&
@@ -7453,13 +7571,13 @@ export class BridgeGameEngine {
     const anchored = this.getAnchoredBoss();
     if (live && biome === 'toxic' && !this.contract && !anchored) {
       if (this.distance >= this.zoneNextAt) {
-        this.zoneNextAt = this.distance + (this.stage.id === 22 && this.distance < 5 ? 54 : 84) + Math.random() * 8;
+        this.zoneNextAt = this.distance + (this.stage.id === 22 && this.distance < 5 ? 54 : 84) + this.terrainRandom() * 8;
         this.spawnBloomEncounter();
       }
     } else if (live && biome === 'magma' && this.distance > 40) {
       this.fissureTimer -= edt;
       if (this.fissureTimer <= 0) {
-        this.fissureTimer = 5.5 + Math.random() * 3.5;
+        this.fissureTimer = 5.5 + this.terrainRandom() * 3.5;
         // Bosses bring their own barrage
         if (!anchored) this.spawnFissure();
       }

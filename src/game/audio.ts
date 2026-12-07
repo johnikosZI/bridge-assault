@@ -73,6 +73,8 @@ class SoundEngine {
   private compressor: DynamicsCompressorNode | null = null;
   private loopBus: GainNode | null = null;
   private masterGain: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private sfxVolume = 1;
   private iosAudioEl: HTMLAudioElement | null = null;
   private iosPlaybackActive = false;
 
@@ -114,6 +116,11 @@ class SoundEngine {
   private musicNextTime = 0;
   private lastShatterAt = 0;
   private lastEmberAt = 0;
+
+  setSfxVolume(volume: number): void {
+    this.sfxVolume = Math.max(0, Math.min(1, volume));
+    if (this.sfxBus && this.ctx) this.sfxBus.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.015);
+  }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
@@ -352,13 +359,16 @@ class SoundEngine {
         this.masterGain.gain.value = this.muted ? 0 : MASTER_VOLUME;
 
         this.loopBus = this.ctx.createGain();
-        this.loopBus.connect(this.compressor);
+        this.sfxBus = this.ctx.createGain();
+        this.sfxBus.gain.value = this.sfxVolume;
+        this.sfxBus.connect(this.compressor);
+        this.loopBus.connect(this.sfxBus);
         this.compressor.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
 
         for (let i = 0; i < VOICE_HARD_CAP; i++) {
           const gain = this.ctx.createGain();
-          gain.connect(this.compressor);
+          gain.connect(this.sfxBus);
           this.voiceGains.push(gain);
         }
         this.shotFallback = this.makeShotFallback(this.ctx);

@@ -133,25 +133,30 @@ export function getWeaponDamageMultiplier(
   return 1 + (lv - 1) * 0.22;
 }
 
-/** Bonus seconds granted to timed vehicles/weapons per upgrade level (+1.5s per level). */
+function durationStep(kind: SuperWeaponKind): number {
+  return kind === 'laser' ? 0.5 : 1.5;
+}
+
+/** Bonus seconds granted by the weapon's purchased upgrades. */
 export function getWeaponDurationBonus(
   save: SaveData & { weaponLevels?: Partial<Record<SuperWeaponKind, number>> },
   kind: SuperWeaponKind
 ): number {
   const lv = getWeaponLevel(save, kind);
-  return (lv - 1) * 1.5;
+  return (lv - 1) * durationStep(kind);
 }
 
 /** Human-readable preview of what the next upgrade level grants (or total at MAX). */
 export function getWeaponUpgradeSummary(item: WeaponCatalogItem, currentLevel: number): string {
   const hasDuration = item.kind !== 'airstrike';
+  const seconds = durationStep(item.kind);
   if (currentLevel >= item.maxLevel) {
     const totalDmg = (item.maxLevel - 1) * 22;
-    const totalDur = ((item.maxLevel - 1) * 1.5).toFixed(1).replace(/\.0$/, '');
+    const totalDur = (item.maxLevel - 1) * seconds;
     return hasDuration ? `Total: +${totalDmg}% DMG · +${totalDur}s` : `Total: +${totalDmg}% DMG`;
   }
   const nextLv = currentLevel + 1;
-  return hasDuration ? `Lv.${nextLv}: +22% DMG · +1.5s` : `Lv.${nextLv}: +22% DMG`;
+  return hasDuration ? `Lv.${nextLv}: +22% DMG · +${seconds}s` : `Lv.${nextLv}: +22% DMG`;
 }
 
 /**

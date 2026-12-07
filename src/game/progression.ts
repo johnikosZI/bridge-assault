@@ -184,6 +184,10 @@ export const PERK_CATALOG: PerkDefinition[] = [
   { id: 'aegis', name: 'Aegis Shield', desc: 'Gain 1 charge. Automatically blocks the next hit or defense-line breach.', icon: '🛡️' },
   { id: 'explosive', name: 'Blast Crits', desc: 'Every 8th shot explodes', icon: '💥' },
   { id: 'siphon', name: 'Overdrive +', desc: '+35% faster ultimate', icon: '⚡' },
+  { id: 'crossfire', name: 'Rail Crossfire', desc: 'Hug either rail to fire a diagonal shot for 30% rifle damage per stack.', icon: '↗️' },
+  { id: 'precision', name: 'Precision Gates', desc: 'Cross the middle of a full-size blue gate for +8% Overdrive.', icon: '🎯' },
+  { id: 'rescue', name: 'Dodge Medics', desc: 'A last-second dodge that earns Close Call recruits 2 troops.', icon: '🚑' },
+  { id: 'escort', name: 'Supply Escorts', desc: 'Collect a weapon or ammo pickup to recruit 3 troops.', icon: '📦' },
 ];
 
 export interface StarChestMilestone {
@@ -198,6 +202,8 @@ export const STAR_CHEST_MILESTONES: StarChestMilestone[] = [
   { stars: 70, gold: 7500 },
   { stars: 100, gold: 15000 },
 ];
+
+export const STAR_SQUAD_TARGET = 25;
 
 export function getTotalStars(save: SaveData): number {
   let total = 0;

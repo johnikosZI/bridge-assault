@@ -1,3 +1,4 @@
+import { endlessDay, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
 import { canRace, earnedRaceBonus, RACES } from './game/races';
 import { playWorldRace } from './ui/worldRace';
 import { createSupplyOrder } from './ui/supplyOrder';
@@ -6,6 +7,11 @@ import { TRAILS, trailImage } from './game/trails';
 import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
 import './styles.css';
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline installation failed', error));
+  });
+}
 import { MASTERIES, CONTRACTS, canEnter, clearedStage, openContract, hasAmmo } from './game/mastery';
 import { playMasteryRange } from './ui/masteryRange';
 import { sound } from './game/audio';
@@ -26,6 +32,7 @@ import {
   getCommanderUpgradeCost, commanderAtStage,
   getNextUnclaimedChest,
   getTotalStars,
+  STAR_SQUAD_TARGET,
 } from './game/progression';
 import {
   getBulletDamage,
@@ -36,7 +43,7 @@ import {
   resetSave,
   updateWallet,
   watchSave,
-  courseBest, SLALOM_REWARD,
+  courseBest, RACE_REPLAY_REWARD, SLALOM_REWARD,
   writeSave,
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
@@ -211,6 +218,38 @@ if (save.selectedStage !== 99 && (save.selectedStage < 1 || save.selectedStage >
 }
 sound.setMuted(save.muted);
 sound.setMusicMuted(Boolean(save.musicMuted));
+const volumeInput = document.querySelector<HTMLInputElement>('#sfx-volume')!;
+const steeringInput = document.querySelector<HTMLInputElement>('#steering-sensitivity')!;
+const hapticsInput = document.querySelector<HTMLInputElement>('#settings-haptics')!;
+hapticsInput.closest('label')!.hidden = typeof navigator.vibrate !== 'function';
+
+function refreshControls(): void {
+  volumeInput.value = String(Math.round((save.sfxVolume ?? 1) * 100));
+  steeringInput.value = String(Math.round((save.steeringSensitivity ?? 1) * 100));
+  document.querySelector<HTMLOutputElement>('#sfx-output')!.value = volumeInput.value + '%';
+  document.querySelector<HTMLOutputElement>('#steering-output')!.value = steeringInput.value + '%';
+  hapticsInput.checked = !!save.haptics;
+  sound.setSfxVolume(save.sfxVolume ?? 1);
+}
+refreshControls();
+volumeInput.oninput = () => {
+  save.sfxVolume = volumeInput.valueAsNumber / 100;
+  refreshControls();
+};
+volumeInput.onchange = () => {
+  writeSave(save);
+  sound.playAction('equip');
+};
+steeringInput.oninput = () => {
+  save.steeringSensitivity = steeringInput.valueAsNumber / 100;
+  refreshControls();
+};
+steeringInput.onchange = () => writeSave(save);
+hapticsInput.onchange = () => {
+  save.haptics = hapticsInput.checked;
+  if (save.haptics) navigator.vibrate?.(25);
+  writeSave(save);
+};
 
 // Mobile audio unlock on all gestures
 const unlockAudio = (): void => {
@@ -721,6 +760,20 @@ function renderChallenges(): void {
   }
 }
 
+function starGoals(stars: number, bonus?: 'defense' | 'squad'): string {
+  const goals = [
+    ['Stage clear', stars > 0],
+    ['No breaches', stars === 3 || (stars === 2 && bonus === 'defense')],
+    [STAR_SQUAD_TARGET + '+ troops', stars === 3 || (stars === 2 && bonus === 'squad')],
+  ] as const;
+  return goals.map(([label, met], index) => {
+    const unknown = stars === 2 && !bonus && index !== 0;
+    const mark = unknown ? '·' : met ? '★' : '☆';
+    const status = unknown ? 'Goal detail unavailable for this save' : met ? 'Earned' : 'Open';
+    return `<span class="star-goal${met ? ' earned' : ''}" aria-label="${label}: ${status}"><b aria-hidden="true">${mark}</b> ${label}</span>`;
+  }).join('');
+}
+
 function renderWorldsTab(): void {
   renderChallenges();
   const totalStars = getTotalStars(save);
@@ -810,13 +863,16 @@ function renderWorldsTab(): void {
   let detail = !raceAvailable ? 'Reach stage ' + world.stageIds[0] : finishedRace ? 'Free replay' : 'Finish once to collect';
   if (biome === 'frost') {
     if (raceAvailable) {
-      if (finishedRace) detail += ' · Best ' + save.slalomBest + '/' + SLALOM_GATE_COUNT;
+      if (finishedRace) detail = 'Perfect replay · ' + RACE_REPLAY_REWARD + ' G · Best ' + save.slalomBest + '/' + SLALOM_GATE_COUNT;
       detail += hasAmmo(save, 'cryoAmmo') ? ' · Cryo earned' : ' · 16/16 unlocks Cryo';
     }
     worldsSlalomMeta.textContent = detail;
   } else {
     const best = courseBest(save, biome);
-    if (finishedRace && best !== undefined) detail += ' · Best ' + best.toFixed(1) + 's';
+    if (finishedRace) {
+      detail = 'Beat ' + RACES[biome].par.toFixed(1) + 's for ' + RACE_REPLAY_REWARD + ' G';
+      if (best !== undefined) detail += ' · Best ' + best.toFixed(1) + 's';
+    }
     document.getElementById('race-name')!.textContent = raceName;
     document.getElementById('race-icon')!.textContent = {canyon:'🛤️',magma:'🔥',toxic:'🫧',crimson:'🏇'}[biome];
     document.getElementById('race-meta')!.textContent = detail;
@@ -884,7 +940,7 @@ function renderWorldsTab(): void {
     card.disabled = locked;
     const starsHtml = locked
       ? ''
-      : `<div class="wsc-stars">${[1, 2, 3].map((n) => `<span class="wsc-star${n <= earned ? ' lit' : ''}">★</span>`).join('')}</div>`;
+      : `<div class="wsc-stars"><strong>Best ${earned}/3</strong>${starGoals(earned, save.twoStarGoal?.[s.id])}</div>`;
     card.innerHTML = `
       <div class="wsc-top">
         <span>STAGE ${s.id}</span>
@@ -986,6 +1042,7 @@ const FLASH_BREACH: Keyframe[] = [
 ];
 
 function playFx(fx: FxKind): void {
+  if (save.haptics) navigator.vibrate?.(fx === 'flash-red' ? 45 : 15);
   if (!canAnimate) {
     // Legacy path: CSS animation re-triggered with a forced reflow
     screenFlash.className = 'screen-flash';
@@ -1161,20 +1218,21 @@ function handleHud(snap: HudSnapshot): void {
     snap.phase === 'victory' || snap.phase === 'defeat' ? snap.gold : snap.gold + snap.runCoins;
   setText(hudGold, displayedGold.toLocaleString());
 
+  hudStageLabel.parentElement!.classList.toggle('endless-stats', snap.isEndless);
   if (snap.slalomCleared !== null) {
     setText(hudStageLabel, 'DOWNHILL SLALOM');
     setText(hudSquadInline, `${snap.slalomCleared}/${SLALOM_GATE_COUNT} GATES`);
   } else if (snap.isEndless) {
     const bestLabel =
       snap.distanceMeters > 0 && snap.distanceMeters >= snap.bestEndlessDistance
-        ? `NEW ${snap.distanceMeters}m`
+        ? 'NEW BEST'
         : `BEST ${snap.bestEndlessDistance}m`;
     setText(hudStageLabel, `WAVE ${snap.endlessWave} · ${snap.distanceMeters}m`);
     setText(hudSquadInline, bestLabel);
   } else {
     setText(
       hudStageLabel,
-      snap.isTutorial ? 'BOOT CAMP' : CONTRACTS.some(c => c.id === snap.stageId) ? 'BOSS CONTRACT' : `${snap.stageId} · ${snap.stageName.toUpperCase()}`
+      snap.isTutorial ? 'BOOT CAMP' : CONTRACTS.some(c => c.id === snap.stageId) ? 'CONTRACT' : `STAGE ${snap.stageId}`
     );
     setText(hudSquadInline, snap.bossHpValue !== null ? `${snap.squadCount} ${snap.squadCount === 1 ? 'troop' : 'troops'}` : String(snap.squadCount));
   }
@@ -1233,6 +1291,7 @@ function handleHud(snap: HudSnapshot): void {
 
   if (snap.bannerText && isPlaying && !snap.coach) {
     setText(eventBanner, snap.bannerText);
+    eventBanner.classList.toggle('boss-arrival', /^(MID-BOSS!|BOSS!)/.test(snap.bannerText));
     eventBanner.classList.remove('hidden');
   } else {
     eventBanner.classList.add('hidden');
@@ -1269,9 +1328,7 @@ function handleHud(snap: HudSnapshot): void {
     const showStars = !contract && !skiing && !snap.isTutorial && !snap.isEndless;
     vicStars.classList.toggle('hidden', !showStars);
     if (showStars) {
-      vicStars.innerHTML = [1, 2, 3]
-        .map((n) => `<span class="vic-star${n <= snap.earnedStars ? ' lit' : ''}">★</span>`)
-        .join('');
+      vicStars.innerHTML = starGoals(snap.earnedStars, snap.runBreaches === 0 ? 'defense' : 'squad');
     }
     vicNote.classList.toggle('hidden', !(snap.isTutorial && snap.graduationBonus > 0));
     if (snap.isTutorial && snap.graduationBonus > 0) {
@@ -1288,7 +1345,8 @@ function handleHud(snap: HudSnapshot): void {
       vicTitle.textContent = 'FINISH!';
       vicTag.textContent = 'DOWNHILL SLALOM';
       vicNote.classList.remove('hidden');
-      vicNote.textContent = snap.runCoins ? 'First-finish bonus banked' : 'Practice run';
+      vicNote.textContent = snap.runCoins === SLALOM_REWARD ? 'First-finish bonus banked'
+        : snap.runCoins ? 'Perfect-run bonus banked' : 'Clear all gates on a replay for ' + RACE_REPLAY_REWARD + ' G';
       if (snap.slalomCleared === SLALOM_GATE_COUNT) vicNote.textContent += ' · Cryo Ammo unlocked';
       btnNextStage.textContent = 'SKI AGAIN';
     } else if (contract) {
@@ -1343,6 +1401,7 @@ const appearance = createAppearance(save, (uniform, trophy, trail) => {
   renderHome();
 });
 watchSave(save, () => {
+  refreshControls();
   appearance.refresh();
   engine.setSave(save);
   if (lastSnap?.phase === 'title') renderHome();
@@ -1397,17 +1456,36 @@ btnStageNext.addEventListener('click', () => {
 btnStageOpenWorlds.addEventListener('click', () => setActiveTab('worlds'));
 
 // Launchers
+const endlessDialog = document.querySelector<HTMLDialogElement>('#endless-launch')!;
+function openEndless(): void {
+  const day = endlessDay();
+  const best = save.dailyEndlessBest;
+  const dailyDetail = document.getElementById('endless-daily-detail')!;
+  dailyDetail.textContent = `Wave 1 · ${day} UTC · ${best?.day === day ? 'Best ' + best.metres + 'm' : 'Shared layout'}`;
+  const canSkip = veteranUnlocked(save);
+  document.querySelector<HTMLButtonElement>('#endless-veteran')!.disabled = !canSkip;
+  document.getElementById('endless-veteran-detail')!.textContent = canSkip
+    ? `Wave ${VETERAN_WAVE} · New layout every run` : `Clear Stage ${STAGES.length} to start at Wave ${VETERAN_WAVE}`;
+  endlessDialog.showModal();
+}
+for (const mode of ['classic', 'daily', 'veteran'] satisfies EndlessMode[]) {
+  document.getElementById('endless-' + mode)!.addEventListener('click', () => {
+    endlessDialog.close();
+    engine.startGame(99, mode);
+    showDragHintBriefly();
+  });
+}
 btnPlay.addEventListener('click', () => {
+  if (save.selectedStage === 99) {
+    openEndless();
+    return;
+  }
   sound.unlock();
   engine.startGame(save.selectedStage);
   showDragHintBriefly();
 });
 
-btnEndlessQuick.addEventListener('click', () => {
-  sound.unlock();
-  engine.startGame(99);
-  showDragHintBriefly();
-});
+btnEndlessQuick.addEventListener('click', openEndless);
 
 document.getElementById('btn-worlds-slalom')!.addEventListener('click', () => {
   engine.startGame(SLALOM_STAGE.id);
@@ -1496,6 +1574,7 @@ btnCancelReset.addEventListener('click', () => {
 btnConfirmReset.addEventListener('click', () => {
   sound.unlock();
   resetSave(save.muted, save);
+  refreshControls();
   setActiveMarketTab('squad');
   viewedCommander = save.selectedCommander ?? 'vanguard';
   sound.setMusicMuted(Boolean(save.musicMuted));
@@ -1559,11 +1638,15 @@ btnRestartPause.addEventListener('click', async () => {
 
 btnQuitPause.addEventListener('click', async () => {
   const endless = lastSnap?.isEndless;
-  if (!await confirmAction('End this run?', endless ? 'Your distance and gold will be saved.' : 'Your progress in this run will be lost.', endless ? 'Save & go home' : 'Go home')) return;
+  const gold = engine.campaignRetreatGold;
+  const detail = endless ? 'Your distance and gold will be saved.' : gold > 0
+    ? `Bank ${gold.toLocaleString()} G, half your earnings so far. This stage will start over.`
+    : 'This round will start over.';
+  if (!await confirmAction('End this run?', detail, endless || gold > 0 ? 'Save & go home' : 'Go home')) return;
   if (endless) {
     engine.retireEndlessRun();
   } else {
-    engine.returnToTitle();
+    engine.retreatToTitle();
   }
 });
 
@@ -1588,6 +1671,10 @@ btnNextStage.addEventListener('click', () => {
       : 99;
   save.selectedStage = nextId;
   writeSave(save);
+  if (nextId === 99) {
+    openEndless();
+    return;
+  }
   engine.startGame(nextId);
   showDragHintBriefly();
 });

@@ -2124,16 +2124,19 @@ interface MortarParts {
   orbMat: THREE.MeshBasicMaterial;
 }
 
-const mortarPartsCache: { shell: MortarParts | null; plasma: MortarParts | null } = { shell: null, plasma: null };
+export type MortarStyle = 'shell' | 'plasma' | 'artillery';
+const mortarPartsCache: Partial<Record<MortarStyle, MortarParts>> = {};
 
 /**
  * Geometry + materials shared by every mortar / plasma marker. Bombardiers, bosses and the idle
  * artillery fire one of these every second or two; building (and later freeing) three geometries and
  * three materials per shot meant constant GPU buffer churn and garbage in the middle of combat.
  */
-function getMortarParts(plasma: boolean): MortarParts {
-  const cached = plasma ? mortarPartsCache.plasma : mortarPartsCache.shell;
+function getMortarParts(style: MortarStyle): MortarParts {
+  const cached = mortarPartsCache[style];
   if (cached) return cached;
+  const plasma = style === 'plasma';
+  const artillery = style === 'artillery';
 
   const flat = (opacity: number, color: number) => {
     const mat = new THREE.MeshBasicMaterial({
@@ -2150,21 +2153,20 @@ function getMortarParts(plasma: boolean): MortarParts {
     ringGeo: new THREE.RingGeometry(1.65, 2.0, 26),
     fillGeo: new THREE.CircleGeometry(1.65, 22),
     orbGeo: new THREE.SphereGeometry(plasma ? 0.46 : 0.52, 10, 8),
-    ringMat: flat(0.92, plasma ? 0xff2a4a : 0xff4c24),
-    fillMat: flat(0.28, plasma ? 0xff1a3a : 0xff3311),
-    orbMat: new THREE.MeshBasicMaterial({ color: plasma ? 0xff5a6e : 0xff9b26 }),
+    ringMat: flat(0.92, artillery ? 0xff93ff : plasma ? 0xff2a4a : 0xff4c24),
+    fillMat: flat(artillery ? 0.52 : 0.28, artillery ? 0xbc44ff : plasma ? 0xff1a3a : 0xff3311),
+    orbMat: new THREE.MeshBasicMaterial({ color: artillery ? 0xffbaff : plasma ? 0xff5a6e : 0xff9b26 }),
   };
   parts.orbMat.userData.shared = true;
   for (const geo of [parts.ringGeo, parts.fillGeo, parts.orbGeo]) geo.userData.shared = true;
 
-  if (plasma) mortarPartsCache.plasma = parts;
-  else mortarPartsCache.shell = parts;
+  mortarPartsCache[style] = parts;
   return parts;
 }
 
-export function buildMortarHazardModel(plasma = false): HazardVisual {
+export function buildMortarHazardModel(style: MortarStyle = 'shell'): HazardVisual {
   const root = new THREE.Group();
-  const parts = getMortarParts(plasma);
+  const parts = getMortarParts(style);
 
   const ring = new THREE.Mesh(parts.ringGeo, parts.ringMat);
   ring.rotation.x = -Math.PI / 2;

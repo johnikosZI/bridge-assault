@@ -11,7 +11,8 @@ export type UltimateKind = 'mech' | 'ion' | 'aegis' | 'napalm' | 'chrono' | 'blo
 
 export type CommanderId = 'vanguard' | 'paladin' | 'pyromancer' | 'chrono' | 'blight';
 
-export type PerkId = 'ricochet' | 'cryo' | 'reinforce' | 'aegis' | 'explosive' | 'siphon';
+export type PerkId = 'ricochet' | 'cryo' | 'reinforce' | 'aegis' | 'explosive' | 'siphon'
+  | 'crossfire' | 'precision' | 'rescue' | 'escort';
 
 export interface PerkChoice {
   id: PerkId;
@@ -66,6 +67,8 @@ export interface GateSpec {
 export type FrostBossMove = 'charge' | 'disc';
 
 export interface KnightSpec {
+  /** Campaign finale represented by this Endless boss. */
+  bossStage?: number;
   frostMove?: FrostBossMove;
   z: number;
   lane: Lane;
@@ -188,7 +191,7 @@ export interface StageDefinition {
   kegs: KegSpec[];
   turrets: TurretSpec[];
   clearBonusCoins: number;
-  /** Boot Camp only: scripted lessons that turn the stage into a guided, defeat-proof tutorial. */
+  /** Distance-based coaching cards for Boot Camp and the first campaign stage. */
   tutorial?: TutorialLesson[];
 }
 
@@ -201,7 +204,11 @@ export interface SaveData {
   fireRateLevel: number;
   muted: boolean;
   musicMuted?: boolean;
+  sfxVolume?: number;
+  steeringSensitivity?: number;
+  haptics?: boolean;
   bestEndlessDistance: number;
+  dailyEndlessBest?: { day: string; metres: number };
   /** A recorded score, including zero, means the first-finish prize was paid. */
   slalomBest?: number;
   switchbackBest?: number;
@@ -228,6 +235,8 @@ export interface SaveData {
   selectedCommander: CommanderId | null;
   /** Best star rating (1..3) earned per campaign stage ID. */
   stageStars: Record<number, number>;
+  /** Which bonus star was earned on a stage's best two-star clear. */
+  twoStarGoal?: Record<number, 'defense' | 'squad'>;
   /** Star milestone chest thresholds already claimed (e.g. 10, 25, 45, 70, 100). */
   claimedStarChests: number[];
 }
@@ -249,7 +258,7 @@ export interface HudSnapshot {
   /** Boot Camp (stage id 0). */
   isTutorial: boolean;
   slalomCleared: number | null;
-  /** Current Boot Camp coaching card, or null between lessons / outside the tutorial. */
+  /** Active coaching card, or null between lessons. */
   coach: CoachCard | null;
   /** One-time graduation gold included in `runCoins` on the Boot Camp victory screen (0 on replays). */
   graduationBonus: number;

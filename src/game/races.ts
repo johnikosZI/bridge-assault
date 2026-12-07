@@ -23,7 +23,7 @@ export const RACES: Record<RaceBiome, Race> = {
     name: 'Switchback Express',
     control: 'Switch track',
     instruction: 'Switch between the two tracks to collect gold ore. Dodge rockslides and chain pickups for speed.',
-    par: 25,
+    par: 21,
     color: '#ffcb72',
     sky: '#514052',
     ground: '#b46d46',
@@ -169,7 +169,8 @@ export class RaceRun {
     }
     if (this.distance < mark) return;
     if (this.biome === 'canyon') {
-      if (Math.abs(this.railPosition - SWITCHES[this.next][1]) <= 0.5) {
+      // Commit to the ore rail before the cart reaches the junction.
+      if (Math.abs(this.railPosition - SWITCHES[this.next][1]) <= 0.3) {
         this.ore++;
         this.chain = Math.min(5, this.chain + 1);
         this.boost = 1.6;

@@ -1,5 +1,5 @@
 import { canRace, earnedRaceBonus, COURSE_METERS, RACES, RaceRun, type RaceBiome } from '../game/races';
-import { courseBest, recordRaceFinish, SLALOM_REWARD } from '../game/storage';
+import { courseBest, recordRaceFinish, RACE_REPLAY_REWARD, SLALOM_REWARD } from '../game/storage';
 import type { SaveData } from '../game/types';
 import { sound } from '../game/audio';
 import { ownedTrail, trailSwatch } from '../game/trails';
@@ -9,6 +9,7 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
   if (!canRace(save, biome)) return;
   const dialog = document.querySelector<HTMLDialogElement>('#world-race')!;
   const canvas = dialog.querySelector('canvas')!;
+  canvas.width = matchMedia('(max-width: 500px) and (orientation: portrait)').matches ? 640 : 840;
   const ctx = canvas.getContext('2d')!;
   const race = RACES[biome];
   const equipped = ownedTrail(save, save.equippedTrail);
@@ -34,7 +35,7 @@ export function playWorldRace(biome: RaceBiome, save: SaveData, onSaved: () => v
   function showBonus() {
     const earned = earnedRaceBonus(save, biome);
     bonus.dataset.state = earned ? 'earned' : 'available';
-    bonus.textContent = earned ? '✓ ' + SLALOM_REWARD + ' G earned · Free replay' : 'Finish once to earn ' + SLALOM_REWARD + ' G';
+    bonus.textContent = earned ? 'Beat ' + race.par.toFixed(1) + 's to earn ' + RACE_REPLAY_REWARD + ' G' : 'First finish · ' + SLALOM_REWARD + ' G';
   }
   showBonus();
   bonus.hidden = false;

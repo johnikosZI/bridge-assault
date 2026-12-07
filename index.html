@@ -67,6 +67,7 @@
             <span id="cryo-status" class="buff-pill hidden"></span>
             <div id="buff-row" class="buff-items"></div>
           </div>
+          <div id="event-banner" class="event-banner hidden"></div>
         </header>
 
         <!-- Boot Camp coaching pill: docked at the very bottom below the defense line so it never blocks enemies or slam rings -->
@@ -75,9 +76,6 @@
           <span id="coach-title" class="coach-title">DRAG TO STEER</span>
           <span id="coach-text" class="coach-text">Collect blue +1 gates to grow your squad.</span>
         </div>
-
-        <!-- Event Banner -->
-        <div id="event-banner" class="event-banner hidden"></div>
 
         <!-- Combo / FEVER Meter -->
         <div id="combo-hud" class="combo-hud hidden">
@@ -175,7 +173,7 @@
                   <span id="play-icon-slot" class="btn-svg"></span>
                   <span id="btn-play-label">PLAY</span>
                 </button>
-                <button id="btn-endless-quick" class="btn-endless-side" aria-label="Endless Mode">
+                <button id="btn-endless-quick" class="btn-endless-side" aria-label="Endless Mode" aria-haspopup="dialog" aria-controls="endless-launch">
                   <span id="endless-icon-slot" class="btn-svg"></span>
                   <span>ENDLESS</span>
                 </button>
@@ -303,6 +301,15 @@
           </nav>
         </section>
 
+        <dialog id="endless-launch" aria-labelledby="endless-title">
+          <header><h2 id="endless-title">Endless Bridge</h2>
+            <form method="dialog"><button class="look-close" aria-label="Close Endless">×</button></form>
+          </header>
+          <button class="endless-option" id="endless-classic"><strong>Classic</strong><small>Wave 1 · New layout every run</small></button>
+          <button class="endless-option" id="endless-daily"><strong>Daily bridge</strong><small id="endless-daily-detail"></small></button>
+          <button class="endless-option" id="endless-veteran"><strong>Veteran</strong><small id="endless-veteran-detail"></small></button>
+        </dialog>
+
         <!-- Settings Modal -->
         <section id="overlay-settings" class="overlay modal hidden">
           <div class="modal-card">
@@ -312,6 +319,13 @@
             </div>
             <div class="modal-actions">
               <button id="btn-settings-music" class="btn-secondary">MUSIC: ON</button>
+              <label class="setting-slider">Sound effects <output id="sfx-output" for="sfx-volume"></output>
+                <input id="sfx-volume" type="range" min="0" max="100" step="5">
+              </label>
+              <label class="setting-slider">Steering sensitivity <output id="steering-output" for="steering-sensitivity"></output>
+                <input id="steering-sensitivity" type="range" min="50" max="150" step="5">
+              </label>
+              <label class="setting-check">Haptics <input id="settings-haptics" type="checkbox"></label>
               <button id="btn-settings-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">RUN GUIDE</button>
               <button id="btn-settings-tutorial" class="btn-secondary">BOOT CAMP TUTORIAL</button>
               <button id="btn-settings-install" class="btn-secondary">ADD TO HOME SCREEN</button>

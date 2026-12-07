@@ -38,13 +38,13 @@ export const ENDLESS_CHUNK_LENGTH = 82;
 /** Distance from an Endless chunk start to its boss (everything else sits >= 36m in front of it). */
 const ENDLESS_BOSS_OFFSET = 86;
 
-export const DEFAULT_DURATIONS: Partial<Record<SuperWeaponKind, number>> = {
+export const DEFAULT_DURATIONS: Record<SuperWeaponKind, number> = {
   helicopter: 9,
   minigun: 9,
   spread: 12,
   sniper: 12,
   tank: 10,
-  laser: 9,
+  laser: 4,
   airstrike: 6,
   drone: 13,
   tesla: 10,
@@ -682,6 +682,10 @@ const stage1 = new StageBuilder({
   //            it only reaches slam range ~11s in; 30 troops drop it in ~9s)
   //   95-176m  a small raider pack, then the 981 Chopper barrel wall, all in that same left lane
   //   176m+    the first nuke keg and horde arrive on the right just as the Chopper lifts off
+  .lesson(0, 26, 'DRAG TO STEER', 'Slide into the blue gates to recruit troops. Your squad fires straight ahead.', ['cascade'])
+  .lesson(26, 54, 'CHARGE THE GATE', 'Keep shooting the red gate to turn its penalty into troops.', ['charge'])
+  .lesson(54, 105, 'DEFEND THE CYAN LINE', 'Shoot enemies before they cross the line behind you. Each breach costs troops.', ['line'])
+  .lesson(105, 160, 'OPEN THE CACHE', 'Aim down the barrel lane. Break the barrels, then collect the weapon.', ['barrel'])
   .cascade(12, 'right', 12)
   .plus(54, 'left', 8)
   .charge(54, 'right', -6, 6, 22)
@@ -846,8 +850,8 @@ const SEC = {
 };
 
 /** Small deterministic PRNG so every stage is identical on every device and every run. */
-function seededRandom(seed: number): () => number {
-  let a = (seed * 2654435761) >>> 0;
+export function seededRandom(seed: number): () => number {
+  let a = Math.imul(seed, 2654435761) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;
@@ -1316,10 +1320,7 @@ class StageComposer {
 
   // --- stage assembly ---
 
-  /**
-   * Opening: the +1 cascade plus one opener at z = 56-68 that the squad can actually kill. Returns
-   * the z where the first act starts (later after a duel, so nothing else competes with it).
-   */
+  /** The opening route offers about twelve troops before the first pack, guard or duel. */
   private opening(): number {
     const [a, b] = this.pick();
     const d0 = designDps(this.r.id, 0);
@@ -1328,7 +1329,33 @@ class StageComposer {
       this.b.cascade(52, 'right', 12);
       return 98;
     }
-    this.b.cascade(12, a, 12);
+    switch ((this.r.id - 1) % STAGES_PER_WORLD) {
+      case 0:
+        this.b.cascade(12, a, 12);
+        break;
+      case 1: // Fire through the powder keg to meet the opening wave.
+        this.b.plus(24, a, 12);
+        this.keg(35, a, d0 * 2);
+        break;
+      case 2: // Follow the moving recruit gate across the deck.
+        this.b.slide(27, a, 'add', 12, 1.15);
+        break;
+      case 3: // Grab the riskier cache or take the guaranteed troops.
+        this.b.plus(34, a, 12);
+        this.b.cache(34, b, niceHp(d0 * 0.9), this.r.weapons[0]);
+        break;
+      case 4: // Read both sides and switch lanes to collect the full opening squad.
+        this.b.plus(16, b, 6);
+        this.b.plus(37, a, 6);
+        break;
+      case 5:
+        this.b.chargeRaw(34, a, -2, 16, d0 / 12);
+        this.b.plus(34, b, 10);
+        break;
+      default: // A choice between immediate bodies and a whole-run firing boost.
+        this.b.plus(26, a, 12);
+        this.buffGate(26, b, this.world);
+    }
     if (this.r.opener === 'duel') {
       // Closes at half scroll speed: ~10s to reach the squad, ~4s of fire to kill after the cascade
       this.b.guard(56 + ((this.r.id * 5) % 7), b, niceHp(d0 * 3.8), this.scroll * 0.5);
@@ -1947,12 +1974,6 @@ export function createEndlessBaseStage(): StageDefinition {
   };
 }
 
-// Deterministic hash for seeded variety per wave without repetitive identical patterns
-function waveRand(seed: number): number {
-  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-}
-
 const ENDLESS_REWARDS: SuperWeaponKind[] = [
   'helicopter',
   'minigun',
@@ -1966,7 +1987,7 @@ const ENDLESS_REWARDS: SuperWeaponKind[] = [
 ];
 
 // Streams one encounter chunk at a time, forever!
-export function createEndlessChunk(wave: number, startZ: number): EndlessChunk {
+export function createEndlessChunk(wave: number, startZ: number, seed: number): EndlessChunk {
   const laneCount = getEndlessLaneCount(wave);
   const biome = getEndlessBiome(wave);
   const hasBoss = wave % 3 === 0;
@@ -1984,8 +2005,9 @@ export function createEndlessChunk(wave: number, startZ: number): EndlessChunk {
 
   // Smooth ~11.5% escalating threat per wave (gentle early, ruthless past Wave 12+)
   const threat = Math.pow(1.115, wave - 1);
-  const r1 = waveRand(wave * 3 + 1);
-  const r2 = waveRand(wave * 7 + 5);
+  const random = seededRandom(seed ^ Math.imul(wave, 0x9e3779b1));
+  const r1 = random();
+  const r2 = random();
   const gateWidth = laneGateWidth(laneCount);
   const slam = Math.min(0.3, 0.22 + wave * 0.005);
 
@@ -1993,21 +2015,23 @@ export function createEndlessChunk(wave: number, startZ: number): EndlessChunk {
   let dangerLane: Lane;
   let thirdLane: Lane | null = null;
   if (laneCount === 2) {
-    cascadeLane = wave % 2 === 1 ? 'right' : 'left';
+    cascadeLane = random() < 0.5 ? 'right' : 'left';
     dangerLane = cascadeLane === 'right' ? 'left' : 'right';
   } else {
     const order: Lane[] = ['left', 'center', 'right'];
-    cascadeLane = order[wave % 3];
-    dangerLane = order[(wave + 1) % 3];
-    thirdLane = order[(wave + 2) % 3];
+    const first = Math.floor(random() * 3);
+    const step = random() < 0.5 ? 1 : 2;
+    cascadeLane = order[first];
+    dangerLane = order[(first + step) % 3];
+    thirdLane = order[(first + 2 * step) % 3];
   }
 
   // 1. Opening Gate Set: alternate crisp +1 cascade vs tactical choice
-  if (wave % 2 === 1) {
+  if (wave === 1 || random() < 0.5) {
     const count = 10 + Math.min(4, Math.floor(wave / 4));
     gates.push(...makePlusOneCascade(startZ + 8, count, cascadeLane, laneCount, 2.15, 1));
   } else {
-    const useMul = wave % 4 === 0;
+    const useMul = wave >= 4 && random() < 0.4;
     gates.push(
       {
         z: startZ + 18,
@@ -2045,8 +2069,8 @@ export function createEndlessChunk(wave: number, startZ: number): EndlessChunk {
     coinReward: Math.round(45 + wave * 10),
   });
 
-  // 3. Barrel Super-Weapon Cache cycling through all 8 weapons (must be shot down to claim!)
-  const reward = ENDLESS_REWARDS[(wave - 1) % ENDLESS_REWARDS.length];
+  // Unlocks may substitute another weapon when the cache spawns.
+  const reward = ENDLESS_REWARDS[Math.floor(random() * ENDLESS_REWARDS.length)];
   barrels.push({
     z: startZ + (hasBoss ? 46 : 52),
     lane: dangerLane,
@@ -2083,15 +2107,17 @@ export function createEndlessChunk(wave: number, startZ: number): EndlessChunk {
       gates.push({ z: startZ + 50, lane: 'center', op: 'add', value: reinforcements, moving: true, moveSpeed: 1.3 });
     }
 
-    // Anchored Boss every 3 waves — nothing else within 36m in front or 50m behind it
+    const bossStage = (ENDLESS_BIOMES.indexOf(biome) + 1) * STAGES_PER_WORLD;
+    const finale = STAGES[bossStage - 1].knights.find(k => k.isBoss && !k.isMidBoss)!;
     knights.push({
+      ...finale,
+      bossStage,
       z: startZ + ENDLESS_BOSS_OFFSET,
       lane: 'center',
       hp: Math.round(3700 * threat),
       archetype: 'knight',
       scale: 1.55 + Math.min(0.3, wave * 0.01),
       isBoss: true,
-      bossTitle: `Wave ${wave} Juggernaut`,
       speed: 1.5,
       slamPercent: Math.min(0.3, slam + 0.01),
       coinReward: Math.round(160 + wave * 30),
@@ -2106,7 +2132,7 @@ export function createEndlessChunk(wave: number, startZ: number): EndlessChunk {
     }
 
     // 6b. Elite archetypes rotate in from Wave 2
-    const elitePick = wave % 4;
+    const elitePick = Math.floor(random() * 4);
     if (wave >= 2 && elitePick === 2) {
       knights.push({
         z: startZ + 70,
@@ -2183,7 +2209,7 @@ export function createEndlessChunk(wave: number, startZ: number): EndlessChunk {
 
   // Tesla turret on alternating curbs from Wave 2
   if (wave >= 2) {
-    turrets.push({ z: startZ + 24, side: wave % 2 === 0 ? 'right' : 'left', hp: Math.round(200 * threat) });
+    turrets.push({ z: startZ + 24, side: random() < 0.5 ? 'right' : 'left', hp: Math.round(200 * threat) });
   }
 
   // Nuke keg 9m in front of the counter-lane horde

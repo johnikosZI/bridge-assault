@@ -1,8 +1,11 @@
+import { betterDailyBest } from './endless';
 import { COMMANDER_CATALOG, grantCommander } from './progression';
-import { canRace, type RaceBiome } from './races';
+import { canRace, RACES, type RaceBiome } from './races';
+import { SLALOM_GATE_COUNT } from './slalom';
 import type { CommanderId, SaveData, SuperWeaponKind } from './types';
 
 export const SLALOM_REWARD = 500;
+export const RACE_REPLAY_REWARD = 100;
 
 const STORAGE_KEY = 'bridge_assault_save_v1';
 
@@ -18,7 +21,12 @@ const DEFAULT_SAVE: SaveData = {
   fireRateLevel: 1,
   muted: false,
   musicMuted: false,
+  sfxVolume: 1,
+  steeringSensitivity: 1,
+  haptics: false,
+  twoStarGoal: undefined,
   bestEndlessDistance: 0,
+  dailyEndlessBest: undefined,
   tutorialCompleted: false,
   slalomBest: undefined,
   raceBest: {},
@@ -144,6 +152,7 @@ export function writeSave(save: SaveData): void {
         }
       }
       save.unlockedStage = Math.max(save.unlockedStage, stored.unlockedStage ?? 1);
+      save.twoStarGoal = { ...stored.twoStarGoal, ...save.twoStarGoal };
       for (const [stage, stars] of Object.entries(stored.stageStars ?? {})) {
         save.stageStars[Number(stage)] = Math.max(stars, save.stageStars[Number(stage)] ?? 0);
       }
@@ -152,6 +161,8 @@ export function writeSave(save: SaveData): void {
           if (save.unlockedStage > cmd.bossStage || save.stageStars[cmd.bossStage] > 0) grantCommander(save, cmd);
         }
       }
+      save.bestEndlessDistance = Math.max(stored.bestEndlessDistance ?? 0, save.bestEndlessDistance);
+      save.dailyEndlessBest = betterDailyBest(stored.dailyEndlessBest, save.dailyEndlessBest);
       if (typeof stored.slalomBest === 'number') save.slalomBest = Math.max(stored.slalomBest, save.slalomBest ?? 0);
       if (stored.switchbackBest !== undefined) save.switchbackBest = Math.min(stored.switchbackBest, save.switchbackBest ?? Infinity);
       const raceBest = {...save.raceBest};
@@ -214,7 +225,7 @@ export function recordRaceFinish(save: SaveData, biome: RaceBiome, seconds: numb
     const best = Math.min(courseBest(current, biome) ?? Infinity, seconds);
     if (biome === 'canyon') current.switchbackBest = best;
     current.raceBest = {...current.raceBest, [biome]: best};
-    const reward = previous === undefined ? SLALOM_REWARD : 0;
+    const reward = previous === undefined ? SLALOM_REWARD : seconds <= RACES[biome].par ? RACE_REPLAY_REWARD : 0;
     current.gold += reward;
     return {best, reward};
   });
@@ -223,7 +234,7 @@ export function recordRaceFinish(save: SaveData, biome: RaceBiome, seconds: numb
 export function recordSlalomFinish(save: SaveData, cleared: number): Promise<number> {
   return updateWallet(save, current => {
     if (!canRace(current, 'frost')) return 0;
-    const reward = current.slalomBest === undefined ? SLALOM_REWARD : 0;
+    const reward = current.slalomBest === undefined ? SLALOM_REWARD : cleared === SLALOM_GATE_COUNT ? RACE_REPLAY_REWARD : 0;
     current.slalomBest = Math.max(current.slalomBest ?? 0, cleared);
     current.gold += reward;
     return reward;
