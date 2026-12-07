@@ -25,6 +25,7 @@ let w,h,scale,layout,clock=0,frame=0,last=0;
 let phase='play',phaseTime=0,fireIndex=0,wet=0,duck=0,duckSide=1,duckLift=0,duckQuackAt=0,bloom=0;
 let owningPointer=null,point=null,pressTime=0,burst=0,spraying=false,prop=null,particleTime=0;
 let stationTouch=null;
+const garageTripSeconds=1.45;
 const splashes=[];
 const positions=[[-7,-247],[-119,-166],[110,-188]];
 function size(){
@@ -128,18 +129,19 @@ function update(dt) {
   }
   if(phase==='cleared' && phaseTime>(fireIndex===0?2.0:1.2)){
     phaseTime=0;
-    if(fireIndex===2){phase='return';sounds.horn();}
+    if(fireIndex===2){phase='return';}
     else{fireIndex++;phase='play';wet=0;}
-  } else if(phase==='return' && phaseTime>1.45){
+  } else if(phase==='return' && phaseTime>=garageTripSeconds){
     phase='home';phaseTime=0;stationTouch=owningPointer!==null?point:null;
     status.textContent='Back at the station. Touch or drag anywhere to play again.';
   }
+  sounds.drive(phase==='return' ? phaseTime/garageTripSeconds : null);
   if(active){particleTime+=dt;if(particleTime>.055){particleTime=0;droplets(point.x,point.y-6,'#d8f9ed',2);}}
   for(let i=splashes.length-1;i>=0;i--){const p=splashes[i];p.age+=dt;if(p.age>p.life){splashes.splice(i,1);continue;}p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=dt*(p.steam?-6:240);}
 }
 function truckPose(){
   const {tx,ty,bx,by}=layout;
-  const r=phase==='home'?1:phase==='return'?Math.min(1,phaseTime/1.45):0;
+  const r=phase==='home'?1:phase==='return'?Math.min(1,phaseTime/garageTripSeconds):0;
   const k=r*r*(3-2*r);
   return {x:tx+(bx-tx)*k+Math.sin(k*Math.PI)*92,y:ty+(by-ty-7)*k,s:1.09-.68*k};
 }
