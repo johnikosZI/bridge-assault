@@ -2,6 +2,20 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
+  plugins: [{
+    name: 'firehouse-directory-index',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        if (url.pathname === '/firehouse') {
+          res.writeHead(302, { Location: '/firehouse/' + url.search }).end();
+          return;
+        }
+        if (url.pathname === '/firehouse/') req.url = '/firehouse/index.html' + url.search;
+        next();
+      });
+    },
+  }],
   server: {
     port: 5173,
     host: true,
