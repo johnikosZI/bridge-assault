@@ -56,14 +56,21 @@ export function makeArt(c) {
     shape('#efd9ad',()=>{c.moveTo(0,h*.784);c.quadraticCurveTo(w*.47,h*.655,w,h*.72);c.lineTo(w,h);c.lineTo(0,h);});
     for(let i=0;i<30;i++){const x=((i*197+11)%997)/997*w,y=h*(.83+(i%7)*.023);line([[x,y],[x+6+i%5,y-1]],'#dec294',2);}
   }
-  function duck(x,y,t,shown){
-    if(shown<=0)return;
-    c.save();c.translate(x,y+Math.sin(t*4)*2+(1-shown)*23);
-    ellipse(0,6,16,12,'#f5c557');ellipse(4,-5,13,13,'#ffdb6c');
-    poly([[13,-5],[25,-1],[13,3]],'#e58744');ellipse(8,-8,2,2,ink);
-    ellipse(-8,6,9,5,'#eab04d');c.restore();
+  function duck(x,y,side,t,reveal,lift) {
+    // The duck faces the barn, even when it comes out on the other side.
+    c.save();c.translate(x,y);c.scale(-side,1);
+    ellipse(0,24,42,7,'rgba(77,107,77,.22)');
+    c.translate(0,(1-reveal)*24-lift+Math.sin(t*3)*2);
+    c.scale(2.35,2.35);c.globalAlpha=reveal;
+    line([[-5,13],[-6,18],[-2,18]],'#cc8043',3);
+    line([[4,13],[5,18],[9,18]],'#cc8043',3);
+    poly([[-11,4],[-23,-4],[-18,10],[-9,13]],'#efb545');
+    ellipse(0,6,17,12,'#f5c557');ellipse(6,-7,12,13,'#ffdf76');
+    poly([[15,-8],[26,-4],[15,0]],'#db7842');ellipse(9,-10,2,2,ink);
+    c.save();c.translate(-5,5);c.rotate(-.25+Math.sin(t*7)*.23);
+    ellipse(-3,0,10,5,'#e8a63c');c.restore();c.restore();
   }
-  function barn(x,y,t,duckShow,home) {
+  function barn(x,y,home) {
     c.save();c.translate(x,y);
     ellipse(5,3,174,15,'#a8b67d');
     box(93,-237,30,80,4,'#a15047');box(88,-240,40,12,4,'#bd7260');
@@ -82,7 +89,6 @@ export function makeArt(c) {
     }else {box(-66,-113,132,109,3,'#3b5754');line([[-60,-10],[63,-10]],'#74958a',4);}
     for(const wx of [-109,109]){box(wx-17,-106,34,45,4,cream);box(wx-13,-102,26,36,2,'#7db4ac');line([[wx,-101],[wx,-66]],cream,3);line([[wx-12,-84],[wx+12,-84]],cream,3);}
     box(-29,-211,58,51,16,cream);box(-24,-207,48,44,12,ink);
-    c.save();c.beginPath();c.roundRect(-24,-207,48,44,12);c.clip();duck(-2,-177,t,duckShow);c.restore();
     for(const side of [-1,1]){const sx=side<0?-47:28;box(sx,-203,19,42,3,'#6aa89c');for(let k=0;k<4;k++)line([[sx+3,-197+k*8],[sx+15,-197+k*8]],'#508a82',2);}
     box(-36,-163,72,6,3,'#f5d9a7');
     box(-67,-143,134,18,5,'#ffebbc');label(home?'FIRE STATION':'CLOVER FARM',0,-134,11,'#87503d');
@@ -130,5 +136,5 @@ export function makeArt(c) {
     line([[-15,-8],[-11,-18]],'#fff0ae',4);c.restore();
   }
   function finish(w,h){c.save();c.globalAlpha=.45;c.fillStyle=grain;c.fillRect(0,0,w,h);c.restore();}
-  return {scene,barn,flowerBox,truck,flame,bell,finish,ellipse,line};
+  return {scene,barn,duck,flowerBox,truck,flame,bell,finish,ellipse,line};
 }
