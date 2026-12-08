@@ -82,6 +82,15 @@ function duckPerch(){
 function coords(e){const b=canvas.getBoundingClientRect();return {x:(e.clientX-b.left)/scale,y:(e.clientY-b.top)/scale};}
 function near(p,x,y,rx,ry){return p && ((p.x-x)/rx)**2+((p.y-y)/ry)**2<=1;}
 function stopInput(){hoseOrigin=null;pullHit=false;pressedPlace=null;owningPointer=null;point=null;burst=0;prop=null;if(spraying)sounds.spray(false);spraying=false;}
+function canSpray(){
+  return ['play','cleared','baked','help','reward'].includes(phase) || (phase==='home' && stationReady && !pressedPlace);
+}
+function putHoseAway(){
+  stopInput();
+  sounds.hiss(false);
+  particleTime=0;
+  splashes.length=0;
+}
 function updateProp(p) {
   const {by,tx,ty,flowerX}=layout;
   if (!['play','cleared','baked','help','reward'].includes(phase)) {prop=null;return;}
@@ -110,7 +119,7 @@ function destinationAt(p){
   return plots.find(tile=>p.y>=tile.top && p.y<=tile.bottom && Math.abs(p.x-tile.x)<=tile.half)?.place;
 }
 function startRound(place){
-  sounds.bell();
+  putHoseAway();sounds.bell();
   location=place;call=album.next(place);missSeconds=0;guideTarget=null;phase='road';phaseTime=0;fireIndex=0;wet=0;
   trip={position:0,speed:0,splash:[0,0,0],aim:0,origin:point};
   helps=[0,0,0];friends=null;returnCelebrate=false;organ.reset();
@@ -119,7 +128,7 @@ function startRound(place){
   announcement('On the road to '+NAMES[place]+'. Drive through the puddles or touch the building.');
 }
 function arrive(){
-  phase='play';phaseTime=0;trip=null;
+  putHoseAway();phase='play';phaseTime=0;trip=null;
   if(isNewPlace() && call===0)startHelp();
   else announcement('The truck is at '+NAMES[location]+'. Spray the fire.');
 }
@@ -156,6 +165,8 @@ function earnSticker(){
   announcement('Call complete at '+NAMES[location]+'.');
 }
 function startFriends(){
+  if(spraying){sounds.spray(false);spraying=false;}
+  splashes.length=0;hoseOrigin=null;
   phase='friends';phaseTime=0;
   friends={x:.5,y:.83,docked:[false,false,false],last:-1,idle:0};
   announcement(FRIENDS[location].action);
@@ -201,7 +212,7 @@ function updateHelp(dt,boost=0,exploring=false){
   }
 }
 function beginReturn(){
-  hoseOrigin=null;pullHit=false;phase='return';phaseTime=0;trip=null;guideTarget=null;missSeconds=0;
+  putHoseAway();phase='return';phaseTime=0;trip=null;guideTarget=null;missSeconds=0;
   for(const spot of mud)spot.remaining=1;
   sounds.garage();
 }
@@ -213,7 +224,7 @@ function park(){
   announcement(parade?(album.complete()?'The whole neighborhood is here for the parade!':'Back at the station for the neighborhood parade!'):'Back at the station. Wash the truck or touch a place to visit.');
 }
 function down(e){
-  if(e.pointerType==='mouse' && e.button!==0)return;
+  if(phase==='return' || phase==='sendoff' || (e.pointerType==='mouse' && e.button!==0))return;
   const p=coords(e),edge=Math.min(p.x,w-p.x,p.y,h-p.y)*scale;
   // A hand holding the bezel must not take over from the finger playing in the scene.
   if(e.pointerType==='touch' && edge<20 && (owningPointer!==null || Math.max(e.width,e.height)>30))return;
@@ -222,7 +233,10 @@ function down(e){
   if(phase==='home'){
     if(owningPointer!==null)return;
     stationReady=true;stationTouch=p;pressedPlace=destinationAt(p);
-  }else if(phase==='road')roadInput(p);
+  }else if(phase==='road'){
+    roadInput(p);
+    if(phase!=='road')return;
+  }
   const truck=truckPose();
   hoseOrigin=['play','help','baked'].includes(phase) && near(p,truck.x,truck.y-63*truck.s,155*truck.s,95*truck.s)?p:null;
   owningPointer=e.pointerId;canvas.setPointerCapture(e.pointerId);pressTime=clock;burst=0;prop=null;aim(p);
@@ -242,7 +256,10 @@ canvas.addEventListener('pointermove',e=>{
     const travel=Math.hypot(p.x-point.x,p.y-point.y);
     rinseMud(point,p,Math.min(.65,travel/180));
   }
-  if(phase==='road' && (!trip.origin || Math.hypot(p.x-trip.origin.x,p.y-trip.origin.y)*scale>12))roadInput(p);
+  if(phase==='road' && (!trip.origin || Math.hypot(p.x-trip.origin.x,p.y-trip.origin.y)*scale>12)){
+    roadInput(p);
+    if(phase!=='road')return;
+  }
   pullAcross(point,p);aim(p);
 });
 canvas.addEventListener('pointerup',e=>{
@@ -266,6 +283,7 @@ for(const event of ['pointercancel','lostpointercapture']){
   canvas.addEventListener(event,e=>{if(e.pointerId===owningPointer)stopInput();});
 }
 canvas.addEventListener('keydown',e=>{
+  if(phase==='return' || phase==='sendoff')return;
   if(phase==='home' && /^[1-5]$/.test(e.key)){sounds.wake();startRound(PLACES[Number(e.key)-1]);return;}
   if(!['Enter',' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
   e.preventDefault();sounds.wake();
@@ -329,7 +347,7 @@ function rinseMud(from,to,amount){
 function update(dt) {
   clock+=dt;phaseTime+=dt;bloom=Math.max(.12,bloom-dt*.055);burst=Math.max(0,burst-dt);
   const active=!!point && (owningPointer!==null || burst>0);
-  const hoseActive=active && phase!=='road';
+  const hoseActive=active && canSpray();
   if(hoseActive!==spraying){sounds.spray(hoseActive);spraying=hoseActive;}
   const target=firePos();
   const outside=['home','play','help','reward','cleared','baked'].includes(phase);
@@ -411,7 +429,7 @@ function update(dt) {
   }
   const driveTime=phase==='return'?phaseTime/garageTripSeconds:phase==='road' && trip.speed>.02?trip.position:null;
   sounds.drive(driveTime);
-  if(hoseActive){particleTime+=dt;if(particleTime>.055){particleTime=0;droplets(point.x,point.y-6,'#d8f9ed',2);}}
+  if(spraying && point){particleTime+=dt;if(particleTime>.055){particleTime=0;droplets(point.x,point.y-6,'#d8f9ed',2);}}
   for(let i=splashes.length-1;i>=0;i--){const p=splashes[i];p.age+=dt;if(p.age>p.life){splashes.splice(i,1);continue;}p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=dt*(p.steam?-6:240);}
 }
 function truckPose(){
@@ -425,7 +443,7 @@ function truckPose(){
 function hose(truck){
   const washing=phase==='home';
   const ox=washing?w/2-206:truck.x-13*truck.s,oy=washing?truck.y-27:truck.y-119*truck.s;
-  const angle=point?Math.atan2(point.y-oy,point.x-ox):-1.4;
+  const angle=point && canSpray()?Math.atan2(point.y-oy,point.x-ox):-1.4;
   art.truck(truck.x,truck.y,truck.s,washing?-1.3:angle,phase==='return'?Math.sin(clock*24)*1.5:0);
   paintBox.draw(truck.x,truck.y,truck.s);
   if(washing || phase==='return')town.mud(truck.x,truck.y,truck.s,mud,reduceMotion?0:clock);
@@ -433,7 +451,7 @@ function hose(truck){
     art.line([[ox-12,oy+32],[ox-14,oy+15],[ox,oy]],'#376f79',13);
     art.ellipse(ox,oy,10,8,'#edbb62');
   }
-  if(!point || !spraying)return;
+  if(!point || !spraying || !canSpray())return;
   const sx=washing?ox:ox+Math.cos(angle)*29*truck.s,sy=washing?oy:oy+Math.sin(angle)*29*truck.s;
   if(hoseOrigin && Math.hypot(point.x-hoseOrigin.x,point.y-hoseOrigin.y)>18){
     const slack=Math.min(65,Math.hypot(point.x-sx,point.y-sy)*.2);
