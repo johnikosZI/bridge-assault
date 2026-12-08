@@ -546,6 +546,19 @@ body {
   padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px 10px;
 }
 
+#btn-update {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #62cff7;
+  border-radius: 13px;
+  background: #14394c;
+  color: #e2f7ff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .home-top-actions {
   display: flex;
   align-items: center;

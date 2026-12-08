@@ -47,6 +47,9 @@ self.addEventListener('install', event => {
     cache.addAll([...assets].map(url => new Request(url, { cache: 'reload' })))
   ));
 });
+${game === 'bridge-assault' ? `self.addEventListener('message', event => {
+  if (event.data === 'APPLY_GAME_UPDATE') event.waitUntil(self.skipWaiting());
+});` : ''}
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {
