@@ -1,16 +1,28 @@
+import { makeOutdoors } from './outdoors.js';
 import { makeArt } from './art.js';
 import { makeTownArt } from './town-art.js';
+import { makeNeighborhoodArt, NEIGHBORHOOD_TARGETS, NEIGHBORHOOD_FIRES } from './neighborhood-art.js';
+import { PLACES, NAMES, openAlbum, mapPlots, makeShiftArt } from './shift.js';
+import { FRIENDS, drawFriends, moveFriend, dockPositions } from './friends.js';
+import { toyPiece } from './toys.js';
+import { makeTruckPaint } from './truck-paint.js';
+import { makeWaterOrgan } from './water-organ.js';
 import { makeSounds } from './sounds.js';
 
 const canvas=document.getElementById('playmat'), ctx=canvas.getContext('2d');
 const art=makeArt(ctx), town=makeTownArt(ctx);
 const status=document.getElementById('status'), soundButton=document.getElementById('sound');
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const district=makeNeighborhoodArt(ctx,reduceMotion), shiftArt=makeShiftArt(ctx,art), album=openAlbum();
+const garageButton=document.getElementById('garage');
 let muted=false;
 try { muted=localStorage.getItem('splash-ding-muted')==='yes'; } catch {}
 const sounds = makeSounds(playing => {
   soundButton.setAttribute('aria-pressed', String(playing));
 });
+const paintBox=makeTruckPaint(ctx);
+const organ=makeWaterOrgan(ctx,art,sounds,paintBox);
+const outdoors=makeOutdoors(ctx,art,sounds,reduceMotion);
 sounds.mute(muted);
 soundButton.addEventListener('click', () => {
   muted = sounds.playing();
@@ -24,13 +36,26 @@ soundButton.addEventListener('click', () => {
 
 let w,h,scale,layout,clock=0,frame=0,last=0;
 let phase='play',phaseTime=0,fireIndex=0,wet=0,duck=0,duckSide=1,duckLift=0,duckQuackAt=0,bloom=0;
+let hoseOrigin=null,pullHit=false;
 let owningPointer=null,point=null,pressTime=0,burst=0,spraying=false,prop=null,particleTime=0;
 let location='farm', flour=1, buns=0, bakerWave=0, nextPatter=0;
-let stationTouch=null, stationReady=false, hoveredPlace=null, hoverTime=0;
+let stationTouch=null, stationReady=false, pressedPlace=null;
 const mud=[{x:-81,y:-17},{x:82,y:-17},{x:-23,y:-62}];
-const departureSeconds=.85;
 const garageTripSeconds=1.45;
 const splashes=[];
+let call=0,plots=[],trip=null,friends=null;
+let helps=[0,0,0],returnCelebrate=false,parade=false,missSeconds=0,guideTarget=null;
+let rewardProp=-1,rewardPause=0;
+const allHelped=[1,1,1],unhelped=[0,0,0];
+const farmToys=[[-135,-34],[0,-175],[128,-62]],bakeryToys=[[-111,-89],[0,-42],[88,-100]];
+const isNewPlace=()=>Object.hasOwn(NEIGHBORHOOD_TARGETS,location);
+function toyTargets(){return NEIGHBORHOOD_TARGETS[location] ?? (location==='farm'?farmToys:bakeryToys);}
+function announcement(message){status.textContent=message;}
+garageButton.addEventListener('click',()=>{
+  sounds.wake();
+  if(phase==='home'){parade=!parade;sounds.bell();return;}
+  if(phase!=='return')beginReturn();
+});
 const positions=[[-7,-247],[-119,-166],[110,-188]];
 function size(){
   const bounds=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);
@@ -38,19 +63,28 @@ function size(){
   scale=Math.min(bounds.width/550,bounds.height/690);
   w=bounds.width/scale;h=bounds.height/scale;
   ctx.setTransform(scale*dpr,0,0,scale*dpr,0,0);ctx.lineCap='round';ctx.lineJoin='round';
+  plots=mapPlots(w,h);
   layout={bx:w*.5,by:h*.575,tx:w*.5,ty:h*.858,flowerX:w*.5-141};
   stopInput();splashes.length=0;
 }
-function firePos(){const [dx,dy]=location==='bakery'?[-58,-44]:positions[fireIndex];return {x:layout.bx+dx,y:layout.by+dy};}
+function fireAnchors(){
+  if(location==='farm')return positions;
+  if(location==='bakery')return [[-58,-44]];
+  return [NEIGHBORHOOD_FIRES[location][call===2?1:0]];
+}
+function firePos(){
+  const anchors=fireAnchors(),[dx,dy]=anchors[(fireIndex+call)%anchors.length];
+  return {x:layout.bx+dx,y:layout.by+dy};
+}
 function duckPerch(){
   return {x:layout.bx+duckSide*Math.min(w*.35,216), y:layout.by-105};
 }
 function coords(e){const b=canvas.getBoundingClientRect();return {x:(e.clientX-b.left)/scale,y:(e.clientY-b.top)/scale};}
 function near(p,x,y,rx,ry){return p && ((p.x-x)/rx)**2+((p.y-y)/ry)**2<=1;}
-function stopInput(){owningPointer=null;point=null;burst=0;prop=null;if(spraying)sounds.spray(false);spraying=false;}
+function stopInput(){hoseOrigin=null;pullHit=false;pressedPlace=null;owningPointer=null;point=null;burst=0;prop=null;if(spraying)sounds.spray(false);spraying=false;}
 function updateProp(p) {
   const {by,tx,ty,flowerX}=layout;
-  if (phase==='home' || phase==='return' || phase==='depart') {prop=null;return;}
+  if (!['play','cleared','baked','help','reward'].includes(phase)) {prop=null;return;}
   const perch=duckPerch();
   let next=null;
   if(near(p,tx+68,ty-86,53,47))next='horn';
@@ -64,31 +98,119 @@ function updateProp(p) {
   prop=next;
 }
 function aim(p){point=p;updateProp(p);}
+// Credit the stroke between reported positions, including a quick sweep and lift on iOS.
+function pullAcross(from,to){
+  if(!hoseOrigin || phase!=='play' || !from || Math.hypot(to.x-hoseOrigin.x,to.y-hoseOrigin.y)<35)return;
+  const fire=firePos(),dx=to.x-from.x,dy=to.y-from.y,length=dx*dx+dy*dy;
+  const u=length?Math.max(0,Math.min(1,((fire.x-from.x)*dx+(fire.y-37-from.y)*dy)/length)):0;
+  if(near({x:from.x+u*dx,y:from.y+u*dy},fire.x,fire.y-37,72,77))pullHit=true;
+}
 function washPose(){return {x:w/2,y:h*.76,s:1.43};}
-function choiceLayout(){return {spread:Math.min(w*.24,158),base:h*.275};}
 function destinationAt(p){
-  const {spread,base}=choiceLayout();
-  for(const [place,side] of [['farm',-1],['bakery',1]]){
-    if(near(p,w/2+side*spread,base-53,114,82))return place;
-  }
-  return null;
+  return plots.find(tile=>p.y>=tile.top && p.y<=tile.bottom && Math.abs(p.x-tile.x)<=tile.half)?.place;
 }
 function startRound(place){
   sounds.bell();
-  location=place;phase='depart';phaseTime=0;fireIndex=0;wet=0;
+  location=place;call=album.next(place);missSeconds=0;guideTarget=null;phase='road';phaseTime=0;fireIndex=0;wet=0;
+  trip={position:0,speed:0,splash:[0,0,0],aim:0,origin:point};
+  helps=[0,0,0];friends=null;returnCelebrate=false;organ.reset();
   flour=1;buns=0;bakerWave=0;duck=0;duckLift=0;bloom=0;prop=null;
-  stationTouch=null;hoveredPlace=null;hoverTime=0;
-  status.textContent=place==='farm'?'The truck is back at Clover Farm.':'The truck is going to the bakery.';
+  stationTouch=null;pressedPlace=null;parade=false;paintBox.save();outdoors.reset();
+  announcement('On the road to '+NAMES[place]+'. Drive through the puddles or touch the building.');
+}
+function arrive(){
+  phase='play';phaseTime=0;trip=null;
+  if(isNewPlace() && call===0)startHelp();
+  else announcement('The truck is at '+NAMES[location]+'. Spray the fire.');
+}
+function roadInput(p){
+  const half=Math.min(w*.37,355);
+  if(near(p,w/2+half*.68,h*.36-57,100,89)){arrive();return;}
+  const truckX=w/2-half+2*half*trip.position;
+  trip.aim=near(p,truckX,h*.71-45,74,67)?1:Math.max(0,Math.min(1,(p.x-w/2+half)/(2*half)));
+
+}
+function updateRoad(dt){
+  const old=trip.position,delta=trip.aim-old;
+  trip.position+=Math.sign(delta)*Math.min(Math.abs(delta),dt*.31);
+  trip.speed=Math.min(1,Math.abs(delta)*12);
+  for(let i=0;i<3;i++){
+    const at=.21+i*.28;
+    trip.splash[i]=Math.max(0,trip.splash[i]-dt*1.4);
+    if((old<at && trip.position>=at)||(old>at && trip.position<=at)){
+      trip.splash[i]=1;sounds.puddle(i);
+    }
+  }
+  if(trip.position>=.94)arrive();
+}
+function startHelp(){
+  phase='help';phaseTime=0;missSeconds=0;guideTarget=null;
+  const task={harbor:'Float the boat, clean the lighthouse, and splash the seal.',garden:'Water the three thirsty flowers.',rail:'Wash the windows to meet the passengers.'};
+  announcement(call===1?'Wash the three bubble piles.':call===2?'Light the three lanterns.':task[location]);
+}
+function earnSticker(){
+  const freshSticker=album.award(location,call);
+  returnCelebrate=freshSticker && album.count()%5===0;
+  rewardProp=-1;rewardPause=0;
+  phase='reward';phaseTime=0;sounds.shine();
+  announcement('Call complete at '+NAMES[location]+'.');
+}
+function startFriends(){
+  phase='friends';phaseTime=0;
+  friends={x:.5,y:.83,docked:[false,false,false],last:-1,idle:0};
+  announcement(FRIENDS[location].action);
+}
+function updateFriends(active,dt){
+  friends.idle=active?0:friends.idle+dt;
+  if(active){
+    const target=moveFriend(friends,point,w,h,dt);
+    if(target>=0 && target!==friends.last){
+      friends.docked[target]=true;
+      sounds.friend(location,target);
+      const dock=dockPositions(w,h)[target];
+      droplets(dock.x,dock.y-55,'#fff3b0',8,true);
+      if(friends.docked.every(Boolean)){phase='sendoff';phaseTime=0;announcement('Everyone is home!');}
+    }
+    friends.last=target;
+  }
+  if(friends.idle>14)beginReturn();
+}
+function updateHelp(dt,boost=0,exploring=false){
+  if(!point)return;
+  const targets=toyTargets();
+  let nearest=-1,dist=Infinity;
+  for(let i=0;i<targets.length;i++){
+    if(helps[i]===1)continue;
+    const [x,y]=targets[i];
+    const d=Math.hypot(point.x-layout.bx-x,point.y-layout.by-y);
+    if(d<dist){dist=d;nearest=i;}
+  }
+  if(nearest<0)return;
+  if(dist>84){
+    if(exploring){missSeconds=0;guideTarget=null;return;}
+    missSeconds+=dt;
+    if(missSeconds<6)return;
+    const [x,y]=targets[nearest];guideTarget={x:layout.bx+x,y:layout.by+y};
+  }else{missSeconds=0;guideTarget=null;}
+  helps[nearest]=Math.min(1,helps[nearest]+dt/3.7+boost);
+  if(helps[nearest]===1){
+    const [x,y]=targets[nearest];
+    sounds.friend(location,nearest);droplets(layout.bx+x,layout.by+y-43,'#fff6cb',12,true);
+    missSeconds=0;guideTarget=null;
+    if(helps.every(n=>n===1))earnSticker();
+  }
 }
 function beginReturn(){
-  phase='return';phaseTime=0;
+  hoseOrigin=null;pullHit=false;phase='return';phaseTime=0;trip=null;guideTarget=null;missSeconds=0;
   for(const spot of mud)spot.remaining=1;
   sounds.garage();
 }
 function park(){
-  phase='home';phaseTime=0;stationTouch=owningPointer!==null?point:null;stationReady=false;
-  hoveredPlace=null;hoverTime=0;
-  status.textContent='Back at the station. Wash the muddy truck or choose the barn or bakery.';
+  for(const spot of mud)spot.remaining=1;
+  outdoors.reset();phase='home';phaseTime=0;stationTouch=owningPointer!==null?point:null;stationReady=false;
+  pressedPlace=null;
+  parade=returnCelebrate;returnCelebrate=false;
+  announcement(parade?(album.complete()?'The whole neighborhood is here for the parade!':'Back at the station for the neighborhood parade!'):'Back at the station. Wash the truck or touch a place to visit.');
 }
 function down(e){
   if(e.pointerType==='mouse' && e.button!==0)return;
@@ -98,10 +220,11 @@ function down(e){
   if(e.pointerType==='touch' && Math.min(e.width,e.height)>68)return;
   e.preventDefault();sounds.wake();
   if(phase==='home'){
-    stationReady=true;
-    const place=destinationAt(p);
-    if(place)startRound(place);
-  }
+    if(owningPointer!==null)return;
+    stationReady=true;stationTouch=p;pressedPlace=destinationAt(p);
+  }else if(phase==='road')roadInput(p);
+  const truck=truckPose();
+  hoseOrigin=['play','help','baked'].includes(phase) && near(p,truck.x,truck.y-63*truck.s,155*truck.s,95*truck.s)?p:null;
   owningPointer=e.pointerId;canvas.setPointerCapture(e.pointerId);pressTime=clock;burst=0;prop=null;aim(p);
 }
 // Pointer events handle play. Cancel Safari's native long-press gesture on the canvas.
@@ -112,30 +235,49 @@ canvas.addEventListener('touchend', sounds.wake, { passive: true });
 canvas.addEventListener('pointermove',e=>{
   if(e.pointerId!==owningPointer)return;
   const p=coords(e);
-  if(phase==='home' && stationTouch && Math.hypot(p.x-stationTouch.x,p.y-stationTouch.y)*scale>12)stationReady=true;
+  if(phase==='home' && stationTouch && Math.hypot(p.x-stationTouch.x,p.y-stationTouch.y)*scale>12){
+    stationReady=true;pressedPlace=null;
+  }
   if(phase==='home' && stationReady && point){
     const travel=Math.hypot(p.x-point.x,p.y-point.y);
     rinseMud(point,p,Math.min(.65,travel/180));
   }
-  aim(p);
+  if(phase==='road' && (!trip.origin || Math.hypot(p.x-trip.origin.x,p.y-trip.origin.y)*scale>12))roadInput(p);
+  pullAcross(point,p);aim(p);
 });
 canvas.addEventListener('pointerup',e=>{
   sounds.wake();
   if(e.pointerId!==owningPointer)return;
+  const end=coords(e);
+  pullAcross(point,end);
+  if(hoseOrigin)aim(end);
   if(phase==='home' && stationReady){
-    const p=coords(e), place=destinationAt(p), truck=washPose();
-    if(place)startRound(place);
-    else if(clock-pressTime<.24 && !near(p,truck.x,truck.y-64,235,132))
-      startRound(p.x<w/2?'farm':'bakery');
+    const p=end;
+    if(pressedPlace && destinationAt(p)===pressedPlace && Math.hypot(p.x-stationTouch.x,p.y-stationTouch.y)*scale<=12)startRound(pressedPlace);
+    pressedPlace=null;
   }
-  owningPointer=null;burst=clock-pressTime<.24?.78:.14;
+  if(phase==='help' && clock-pressTime<.24)updateHelp(0,.14);
+  paintBox.save();
+  owningPointer=null;
+  burst=hoseOrigin ? .95 : (clock-pressTime<.24 ? .78 : .14);
+  hoseOrigin=null;
 });
 for(const event of ['pointercancel','lostpointercapture']){
   canvas.addEventListener(event,e=>{if(e.pointerId===owningPointer)stopInput();});
 }
 canvas.addEventListener('keydown',e=>{
+  if(phase==='home' && /^[1-5]$/.test(e.key)){sounds.wake();startRound(PLACES[Number(e.key)-1]);return;}
   if(!['Enter',' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
   e.preventDefault();sounds.wake();
+  if(phase==='road'){arrive();return;}
+  if(phase==='friends'){
+    const target=dockPositions(w,h)[Math.max(0,friends.docked.indexOf(false))];
+    aim(target);burst=.8;return;
+  }
+  if(phase==='help'){
+    const [x,y]=toyTargets()[helps.findIndex(n=>n<1)];
+    aim({x:layout.bx+x,y:layout.by+y});burst=.85;return;
+  }
   if(phase==='home'){
     if(e.key==='ArrowLeft')startRound('farm');
     else if(e.key==='ArrowRight')startRound('bakery');
@@ -155,14 +297,15 @@ function droplets(x,y,color,count,steam=false) {
   for(let i=0;i<count;i++)splashes.push({x:x+(Math.random()-.5)*18,y,vx:(Math.random()-.5)*(steam?45:135),vy:-(steam?40:60)-Math.random()*75,r:(steam?8:3)+Math.random()*(steam?10:4),age:0,life:steam?.72:.42,color,steam});
 }
 function updateWash(dt,active){
-  const place=active && stationReady && owningPointer!==null ? destinationAt(point):null;
-  hoverTime=place && hoveredPlace===place ? hoverTime+dt : 0;
-  hoveredPlace=place;
-  if(place && hoverTime>.24){startRound(place);return;}
   if(!active || !stationReady)return;
   const truck=washPose();
   const local={x:(point.x-truck.x)/truck.s,y:(point.y-truck.y)/truck.s};
+  if(near(point,truck.x,truck.y-250,40,38)){
+    paintBox.rinse();
+    return;
+  }
   if(!near(local,0,-58,158,92))return;
+  paintBox.coat(local.x,local.y);
   if(clock>=nextPatter){sounds.patter();nextPatter=clock+.19;}
   rinseMud(point,point,dt*1.75);
 }
@@ -186,23 +329,54 @@ function rinseMud(from,to,amount){
 function update(dt) {
   clock+=dt;phaseTime+=dt;bloom=Math.max(.12,bloom-dt*.055);burst=Math.max(0,burst-dt);
   const active=!!point && (owningPointer!==null || burst>0);
-  if(active!==spraying){sounds.spray(active);spraying=active;}
+  const hoseActive=active && phase!=='road';
+  if(hoseActive!==spraying){sounds.spray(hoseActive);spraying=hoseActive;}
   const target=firePos();
-  const onFire=phase==='play' && active && near(point,target.x,target.y-37,78,88);
+  const outside=['home','play','help','reward','cleared','baked'].includes(phase);
+  let ground=false;
+  if(outside && active && point.y>layout.by+15){
+    const truck=truckPose();
+    ground=!near(point,truck.x,truck.y-59*truck.s,153*truck.s,87*truck.s);
+    if(phase==='home' && ((Math.abs(point.x-w/2)<225 && point.y>truck.y-290 && point.y<truck.y+18) || organ.keyAt(point,w,h)>=0))ground=false;
+  }
+  const exploring=outdoors.update(outside && active?point:null,ground,w,h,clock,dt);
+  let onFire=false;
+  if(phase==='play' && active){
+    const direct=near(point,target.x,target.y-37,83,90);
+    missSeconds=direct || exploring?0:missSeconds+dt;
+    guideTarget=missSeconds>=7?{x:target.x,y:target.y-37}:null;
+    onFire=direct || guideTarget!==null;
+  }
   sounds.hiss(onFire);
-  if(phase==='home')updateWash(dt,active);
-  if(phase==='depart' && phaseTime>=departureSeconds){phase='play';phaseTime=0;}
-  if(onFire){
+  if(phase==='home'){organ.update(active && stationReady?point:null,w,h,clock,dt,reduceMotion);updateWash(dt,active);}
+  if(phase==='road')updateRoad(dt);
+  if(phase==='help' && active)updateHelp(dt,0,exploring);
+  if(phase==='reward'){
+    rewardPause+=dt;
+    const target=active?toyTargets().findIndex(([x,y])=>near(point,layout.bx+x,layout.by+y,72,64)):-1;
+    if(target>=0 && target!==rewardProp && phaseTime>.45){
+      rewardPause=0;
+      const [x,y]=toyTargets()[target];
+      sounds.friend(location,target);droplets(layout.bx+x,layout.by+y-40,'#fff2a2',9,true);
+    }
+    rewardProp=target;
+    if(rewardPause>3.5)startFriends();
+  }
+  if(phase==='friends')updateFriends(active,dt);
+  if(phase==='sendoff' && phaseTime>1.5)beginReturn();
+  if(phase==='play' && (onFire || pullHit)){
     const f=target;
+    if(pullHit)wet=1;
+    pullHit=false;
     wet=Math.min(1,wet+dt/.99);
     if(wet>=1){
-      droplets(f.x,f.y-30,'#fff6db',14,true);phase='cleared';phaseTime=0;
+      guideTarget=null;missSeconds=0;droplets(f.x,f.y-30,'#fff6db',14,true);phase='cleared';phaseTime=0;
       status.textContent='Fire out!';
       if(location==='farm')sounds.clear();
-      if(location==='bakery'){
+      if(location==='bakery' && call===0){
         phase='baked';sounds.oven();
         status.textContent='The buns are ready! Splash the floury window.';
-      }else if(fireIndex===0){
+      }else if(location==='farm' && fireIndex===0){
         duckSide=point.x<layout.bx?1:-1;
         duck=.01;duckQuackAt=clock+.95;
       }
@@ -216,7 +390,7 @@ function update(dt) {
     if(flour===0)bakerWave+=dt;
     if(phase==='baked'){
       buns=Math.min(1,buns+dt*1.6);
-      if((flour===0 && bakerWave>2.2 && buns===1 && phaseTime>2.2) || phaseTime>9)beginReturn();
+      if((flour===0 && bakerWave>2.2 && buns===1 && phaseTime>2.2) || phaseTime>9)earnSticker();
     }
   }
   if(duck>0 && duck<1){
@@ -227,16 +401,17 @@ function update(dt) {
     const lift=active && prop==='duck'?74:0;
     duckLift=reduceMotion?lift:duckLift+(lift-duckLift)*(1-Math.exp(-dt*13));
   }
-  if(phase==='cleared' && phaseTime>(fireIndex===0?2.0:1.2)){
+  if(phase==='cleared' && phaseTime>(location==='farm' && fireIndex===0?2:1.1)){
     phaseTime=0;
-    if(fireIndex===2)beginReturn();
-    else{fireIndex++;phase='play';wet=0;}
+    if(fireIndex+1<fireAnchors().length){fireIndex++;phase='play';wet=0;}
+    else if(location==='farm' && call===0)earnSticker();
+    else startHelp();
   } else if(phase==='return' && phaseTime>=garageTripSeconds){
     park();
   }
-  const driveTime=phase==='return'?phaseTime/garageTripSeconds:phase==='depart'?phaseTime/departureSeconds:null;
+  const driveTime=phase==='return'?phaseTime/garageTripSeconds:phase==='road' && trip.speed>.02?trip.position:null;
   sounds.drive(driveTime);
-  if(active){particleTime+=dt;if(particleTime>.055){particleTime=0;droplets(point.x,point.y-6,'#d8f9ed',2);}}
+  if(hoseActive){particleTime+=dt;if(particleTime>.055){particleTime=0;droplets(point.x,point.y-6,'#d8f9ed',2);}}
   for(let i=splashes.length-1;i>=0;i--){const p=splashes[i];p.age+=dt;if(p.age>p.life){splashes.splice(i,1);continue;}p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=dt*(p.steam?-6:240);}
 }
 function truckPose(){
@@ -244,16 +419,15 @@ function truckPose(){
   if(phase==='home')return wash;
   let progress=0;
   if(phase==='return')progress=Math.min(1,phaseTime/garageTripSeconds);
-  if(phase==='depart')progress=1-Math.min(1,phaseTime/departureSeconds);
   const k=progress*progress*(3-2*progress);
-  const side=phase==='depart' && location==='farm'?-1:1;
-  return {x:tx+Math.sin(k*Math.PI)*68*side,y:ty+(wash.y-ty)*k,s:1.09+(wash.s-1.09)*k};
+  return {x:tx+Math.sin(k*Math.PI)*68,y:ty+(wash.y-ty)*k,s:1.09+(wash.s-1.09)*k};
 }
 function hose(truck){
   const washing=phase==='home';
   const ox=washing?w/2-206:truck.x-13*truck.s,oy=washing?truck.y-27:truck.y-119*truck.s;
   const angle=point?Math.atan2(point.y-oy,point.x-ox):-1.4;
   art.truck(truck.x,truck.y,truck.s,washing?-1.3:angle,phase==='return'?Math.sin(clock*24)*1.5:0);
+  paintBox.draw(truck.x,truck.y,truck.s);
   if(washing || phase==='return')town.mud(truck.x,truck.y,truck.s,mud,reduceMotion?0:clock);
   if(washing){
     art.line([[ox-12,oy+32],[ox-14,oy+15],[ox,oy]],'#376f79',13);
@@ -261,48 +435,101 @@ function hose(truck){
   }
   if(!point || !spraying)return;
   const sx=washing?ox:ox+Math.cos(angle)*29*truck.s,sy=washing?oy:oy+Math.sin(angle)*29*truck.s;
+  if(hoseOrigin && Math.hypot(point.x-hoseOrigin.x,point.y-hoseOrigin.y)>18){
+    const slack=Math.min(65,Math.hypot(point.x-sx,point.y-sy)*.2);
+    const midX=(sx+point.x)/2+slack, midY=(sy+point.y)/2+slack;
+    for(const [width,color] of [[13,'#805b43'],[9,'#efb95e'],[2,'#ffe4a4']]){
+      ctx.beginPath();ctx.moveTo(sx,sy);ctx.quadraticCurveTo(midX,midY,point.x,point.y);
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+    }
+    art.ellipse(point.x,point.y-7,10,8,'#568789');
+    for(let i=0;i<3;i++){
+      const reach=24+Math.sin(clock*9+i)*4;
+      art.line([[point.x,point.y-12],[point.x+(i-1)*11,point.y-reach]],'#d9faf7',4);
+    }
+    return;
+  }
   const mx=(sx+point.x)/2,my=(sy+point.y)/2-Math.min(48,Math.abs(point.y-sy)*.1);
-  for(const [width,col] of [[12,'#58b3c8'],[7,'#a7eced'],[2,'#eafbfa']]){
+  for(const [width,col] of [[12,'#58b3c8'],[7,washing && paintBox.color?paintBox.color:'#a7eced'],[2,'#eafbfa']]){
     ctx.beginPath();ctx.moveTo(sx,sy);ctx.quadraticCurveTo(mx,my,point.x,point.y);ctx.strokeStyle=col;ctx.lineWidth=width;ctx.stroke();
+  }
+  if(guideTarget){
+    ctx.save();ctx.setLineDash([6,10]);ctx.lineDashOffset=-clock*35;
+    art.line([[point.x,point.y],[guideTarget.x,guideTarget.y]],'#cefcff',6);
+    ctx.restore();
   }
   art.ellipse(point.x,point.y,12,6,'#bcefeb');
   for(let i=0;i<4;i++){const a=-2.65+i*.65;const d=15+Math.sin(clock*18+i)*3;
     art.ellipse(point.x+Math.cos(a)*d,point.y+Math.sin(a)*d,3,5,'#e0faf2');}
 }
+// The five little landmarks are picture buttons. Paint each picture once per discovery.
+const postcards=new Map();
+function miniature(place,x,y,scale){
+  const discovered=album.pages[place]!==0;
+  let card=postcards.get(place);
+  if(!card || card.discovered!==discovered){
+    const image=document.createElement('canvas');
+    image.width=450;image.height=345;
+    const brush=image.getContext('2d');
+    brush.translate(225,315);brush.lineCap='round';brush.lineJoin='round';
+    if(place==='farm'){
+      const farm=makeArt(brush);
+      farm.barn(0,0,false);farm.duck(-110,-10,-1,0,1,0);
+    }else if(place==='bakery')makeTownArt(brush).bakery(0,0,1,0,1);
+    else makeNeighborhoodArt(brush,true)(place,0,0,discovered?allHelped:unhelped,0);
+    card={image,discovered};postcards.set(place,card);
+  }
+  ctx.drawImage(card.image,x-225*scale,y-315*scale,450*scale,345*scale);
+}
 function approachRoads(){
-  const {spread,base}=choiceLayout();
-  ctx.fillStyle='#accb93';
-  ctx.beginPath();ctx.moveTo(0,base+5);
-  ctx.bezierCurveTo(w*.25,base-20,w*.65,base+6,w,base-15);
+  const base=plots[0].bottom+29;
+  ctx.fillStyle='#accb93';ctx.beginPath();ctx.moveTo(0,base-17);
+  ctx.bezierCurveTo(w*.25,base-45,w*.65,base-26,w,base-38);
   ctx.lineTo(w,h*.61);ctx.lineTo(0,h*.61);ctx.fill();
-  for(const side of [-1,1]){
-    const x=w/2+side*spread;
-    ctx.beginPath();ctx.moveTo(x-9,base);ctx.lineTo(x+9,base);
-    ctx.bezierCurveTo(x+side*20+12,base+61,w/2+side*80+25,h*.46,w/2+42,h*.59);
-    ctx.lineTo(w/2-42,h*.59);
-    ctx.bezierCurveTo(w/2+side*80-25,h*.46,x+side*20-12,base+61,x-9,base);
+  for(const tile of plots){
+    ctx.beginPath();ctx.moveTo(tile.x-7,tile.y);ctx.lineTo(tile.x+7,tile.y);
+    ctx.bezierCurveTo(tile.x+20,tile.y+50,w/2+35,h*.48,w/2+34,h*.59);
+    ctx.lineTo(w/2-34,h*.59);
+    ctx.bezierCurveTo(w/2-28,h*.48,tile.x-12,tile.y+50,tile.x-7,tile.y);
     ctx.fillStyle='#e9cc9f';ctx.fill();
   }
 }
-function drawDestinations(t){
-  const {spread,base}=choiceLayout();
-  for(const [place,side] of [['farm',-1],['bakery',1]]){
-    const x=w/2+side*spread;
-    ctx.save();ctx.translate(x,base);
-    art.ellipse(0,2,100,13,'#8eb985');
-    const size=hoveredPlace===place?.60:.53;
-    ctx.scale(size,size);
-    if(place==='farm'){
-      art.barn(0,0,false);
-      art.duck(-110,-10,-1,t,1,0);
-    }else town.bakery(0,0,1,0,t);
-    ctx.restore();
+function drawDestinations(){
+  for(const tile of plots){
+    const {place,x,y}=tile;
+    ctx.beginPath();ctx.roundRect(x-tile.half,tile.top,tile.half*2,tile.bottom-tile.top,14);
+    ctx.fillStyle=pressedPlace===place?'#fff0b4':'#f5ecd1';ctx.fill();
+    ctx.strokeStyle='#879f89';ctx.lineWidth=2;ctx.stroke();
+    art.ellipse(x,y,tile.half*.83,9,'#90b683');
+    miniature(place,x,y,tile.scale*(pressedPlace===place?1.06:1));
+    for(let i=0;i<3;i++)shiftArt.sticker(x+(i-1)*18,y+11,7,i,album.pages[place]&(1<<i));
+  }
+}
+function lessonProps(t){
+  for(const [i,[dx,dy]] of toyTargets().entries()){
+    const x=layout.bx+dx,y=layout.by+dy;
+    if(call===1)shiftArt.foam(x,y,1-helps[i],t);
+    if(call===2)shiftArt.lantern(x,y,helps[i],t);
+    if(i===helps.findIndex(n=>n<1)){
+      const r=10+3*Math.sin(t*2+i);
+      ctx.beginPath();ctx.ellipse(x,y+20,r+10,5,0,0,Math.PI*2);
+      ctx.strokeStyle='#fff3ab';ctx.lineWidth=3;ctx.stroke();
+    }
   }
 }
 function paint(){
   const {bx,by,flowerX}=layout;
   const t=reduceMotion?0:clock;
   art.scene(w,h,t);
+  if(phase!=='home' && phase!=='return')shiftArt.sky(w,h,call,t);
+  garageButton.classList.toggle('parade-bell',phase==='home');
+  garageButton.hidden=phase==='home' && !album.complete();
+  const label=phase==='home'?'Ring the parade bell':'Park at the firehouse';
+  if(garageButton.getAttribute('aria-label')!==label)garageButton.setAttribute('aria-label',label);
+  if(phase==='road'){
+    shiftArt.road(w,h,trip,(x,y,s)=>miniature(location,x,y,s),paintBox,t);
+    art.finish(w,h);return;
+  }
   if(phase==='home' || phase==='return'){
     approachRoads();
     const floor=washPose().y;
@@ -315,15 +542,30 @@ function paint(){
       for(let y=bottom;y>-205;y-=19)art.line([[-171,y],[171,y]],'#547f85',3);
       ctx.restore();
     }
-    if(phase==='home')drawDestinations(t);
+    if(phase==='home')drawDestinations();
+  }else if(isNewPlace()){
+    district(location,bx,by,call>0?allHelped:helps,t);
   }else if(location==='bakery'){
     town.bakery(bx,by,buns,flour,reduceMotion?0:bakerWave);
   }else{
     art.barn(bx,by,false);
     art.flowerBox(flowerX,by-1,bloom,t);
   }
+  if(!['return','friends','sendoff'].includes(phase))outdoors.draw(w,h);
+  if(phase==='help')lessonProps(t);
   if(phase==='play'){const f=firePos();art.flame(f.x,f.y,1-wet*.70,t);}
+  if(phase==='friends'||phase==='sendoff')drawFriends(ctx,art,location,w,h,friends,t);
   hose(truckPose());
+  if(phase==='home')organ.draw(w,h);
+  if(phase==='reward')shiftArt.sticker(bx,Math.max(55,by-315),42,call,true);
+  if(phase==='home' && parade){
+    shiftArt.bunting(w,h,t);
+    const width=Math.min(w*.85,640),y=h*.83;
+    for(let i=0;i<PLACES.length;i++){
+      const x=bx-width/2+((i+.5)*width/5+t*24)%width;
+      toyPiece(ctx,PLACES[i],false,x,y+Math.sin(t*3+i)*4,45,t);
+    }
+  }
   if(duck>0 && (phase==='play' || phase==='cleared')){
     const perch=duckPerch();
     art.duck(perch.x,perch.y,duckSide,t,duck,duckLift);
@@ -333,11 +575,15 @@ function paint(){
 }
 function loop(now){const dt=last?Math.min(.06,(now-last)/1000):0;last=now;update(dt);paint();frame=requestAnimationFrame(loop);}
 new ResizeObserver(size).observe(canvas);
-size();frame=requestAnimationFrame(loop);
+size();
+if(Object.values(album.pages).some(Boolean))park();
+frame=requestAnimationFrame(loop);
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){cancelAnimationFrame(frame);stopInput();sounds.sleep();}
+  if(document.hidden){paintBox.save();cancelAnimationFrame(frame);stopInput();sounds.sleep();}
   else{last=0;frame=requestAnimationFrame(loop);}
 });
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{});});
 }
+
+window.addEventListener('pagehide',()=>paintBox.save());

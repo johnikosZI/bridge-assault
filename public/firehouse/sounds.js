@@ -9,6 +9,7 @@ export function makeSounds(onPlaybackChange) {
   // Garden hose by deleted_user_7146007: https://freesound.org/s/383713/
   // Duck by squashy555, excerpt by Mikes-MultiMedia: https://freesound.org/s/418509/
   // Garage door by AlienXXX: https://freesound.org/s/802083/
+  // Wooden train whistle by timgormly: https://freesound.org/s/162803/
   async function loadRecording(name) {
     try {
       const response = await fetch('./audio/' + name + '.wav');
@@ -81,7 +82,7 @@ export function makeSounds(onPlaybackChange) {
         noise.connect(filter);
         sprayFallback = gain(filter, 1, water);
         noise.start();
-        for (const name of ['truck', 'duck', 'hose', 'garage']) void loadRecording(name);
+        for (const name of ['truck', 'duck', 'hose', 'garage', 'whistle']) void loadRecording(name);
       }
       if (ctx.state !== 'running') void ctx.resume().catch(() => {});
       updateControl();
@@ -148,6 +149,20 @@ export function makeSounds(onPlaybackChange) {
     quack() {
       if (playRecording('duck', .94, .96+Math.random()*.08)) return;
       tone(430,230,.12,0,.42,'triangle');tone(480,250,.14,.16,.32,'triangle');
+    },
+    pipe(key) {
+      const hz=[262,330,392,440,523][key];tone(hz,hz,.43,0,.46,'triangle');tone(hz*2,hz*2,.26,0,.15);
+    },
+    sunshine() {tone(523,540,.24,0,.28);tone(659,680,.25,.11,.21);tone(784,800,.33,.23,.19);},
+    pop(key) {tone(620+key*75,250,.09,0,.32);},
+    puddle(key) {tone(165+key*64,76,.14,0,.38);tone(790,320,.09,.06,.17);},
+    friend(place,index) {
+      const rate=[.93,1,1.09][index];
+      if(place==='rail' && playRecording('whistle',.62,rate))return;
+      if(place==='farm' && playRecording('duck',.85,rate))return;
+      const base={farm:410,bakery:800,harbor:208,garden:740,rail:495}[place]*rate;
+      tone(base,base*1.02,.30,0,.38,place==='harbor'?'triangle':'sine');
+      tone(base*1.5,base*1.49,.28,.10,.21);
     },
     garage() {
       if (!playRecording('garage', .8)) tone(174,100,.32,0,.18,'triangle');
