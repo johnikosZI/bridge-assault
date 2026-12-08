@@ -58,7 +58,7 @@ All five crossings reached their ammo chests on a 390 × 844 mobile WebKit viewp
 
 Successful runs took 104–117 seconds of gameplay. Each squad advanced 348 metres, backed up 74–120 metres while firing at the pursuing army, then advanced when the wave broke or the squad reached its rally point. Each retreat stayed inside the destination world. The checks tracked movement during troop exchanges, pickups while backpedalling, and progress through all three legs. Choosing the smaller gain at every fork lost on all five routes with the same steering strategy.
 
-An untouched pack of 18 raiders breached for 10 troops in each lane, matching the campaign. Switching lanes just before contact also charged for the survivors exactly once. A lethal breach ended the crossing. At the right rail, a squad of 1,140 collected a ×2 pad. Its combat count reached 2,280 while its 96 visible soldiers kept the same proportions.
+An untouched pack of 18 raiders cost 18 troops in each lane. Switching lanes just before contact charged one troop per surviving raider. Two packs reaching the line together with 18 and 1 survivors took an 80-troop squad to 62, then 61. A lethal breach ended the crossing. At the right rail, a squad of 1,140 collected a ×2 pad. Its combat count reached 2,280 while its 96 visible soldiers kept the same proportions.
 
 Chromium checks followed each bridge across the border into its destination. A separate saved-game check kept previously opened worlds and converted an older perfect slalom score into Cryo Ammo.
 
