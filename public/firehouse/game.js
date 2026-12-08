@@ -184,8 +184,7 @@ function startRound(place,chosen){
   putHoseAway();sounds.bell();
   startedIn=album.generation;location=place;call=chosen;missSeconds=0;guideTarget=null;phase='road';phaseTime=0;fireIndex=0;wet=0;
   jobStep();
-  currentJob.querySelector('strong').textContent=jobName(place,call);
-  currentJob.setAttribute('aria-label','Choose a job. Current job '+(call+1)+'. '+jobName(place,call));
+  currentJob.setAttribute('aria-label','Choose level. Current level '+(call+1)+'. '+jobName(place,call));
   trip={position:0,speed:0,splash:[0,0,0],aim:0,dragging:false};
   soaking.clear();focusHelp=0;helps=[0,0,0];friends=null;organ.reset();
   flour=1;buns=0;bakerWave=0;duck=0;duckLift=0;bloom=0;prop=null;
@@ -193,7 +192,7 @@ function startRound(place,chosen){
   announcement('On the road to '+NAMES[place]+'. Drive through the puddles or touch the building.');
 }
 function jobStep(step){
-  currentJob.querySelector('small').textContent='Job '+(call+1)+' of 3'+(step?' · '+step:'');
+  currentJob.querySelector('small').textContent=(call+1)+' · '+(step||jobName(location,call));
 }
 function arrive(){
   putHoseAway();phase='play';phaseTime=0;trip=null;
@@ -246,12 +245,16 @@ function earnSticker(){
 function startFriends(){
   putHoseAway();
   phase='friends';phaseTime=0;
-  friends={x:.5,y:.83,docked:[false,false,false],last:-1,age:0,touched:false};
+  friends={x:.5,y:.83,docked:[false,false,false],last:-1,age:0,touched:false,finishedAt:null};
   caption.textContent=FRIENDS[location].action;
   announcement(caption.textContent);
 }
 function updateFriends(active,dt){
   friends.age+=dt;
+  if(friends.finishedAt!==null){
+    if(friends.age-friends.finishedAt>=1.25)beginReturn();
+    return;
+  }
   if(active && point){
     friends.touched=true;
     const target=moveFriend(friends,point,w,h,dt);
@@ -261,7 +264,8 @@ function updateFriends(active,dt){
       const dock=dockPositions(w,h)[target];
       droplets(dock.x,dock.y-55,'#fff3b0',8,true);
       if(friends.docked.every(Boolean)){
-        caption.textContent='Everyone is home! Choose Map to visit another place.';
+        friends.finishedAt=friends.age;
+        caption.textContent='Everyone is home! Back to the map.';
         announcement(caption.textContent);
       }
     }
@@ -693,6 +697,10 @@ function loop(now){const dt=last?Math.min(.06,(now-last)/1000):0;last=now;if(!jo
 new ResizeObserver(size).observe(canvas);
 size();
 park();
+if(window.location.pathname.endsWith('/levels.html')){
+  const place=new URLSearchParams(window.location.search).get('place');
+  if(PLACES.includes(place))chooseJob(place);
+}
 frame=requestAnimationFrame(loop);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){paintBox.save();cancelAnimationFrame(frame);stopInput();sounds.sleep();}

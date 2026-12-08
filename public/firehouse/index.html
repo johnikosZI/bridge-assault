@@ -68,11 +68,11 @@
   </style>
 </head>
 <body><main>
-  <canvas id="playmat" tabindex="0" role="application" aria-label="Splash and Ding fire truck. Drag the hose from the truck across a flame, touch to spray, or use the arrow keys and Space. At the station, wash the truck, play the five pipes, or touch a building and choose a picture job. In the job picker, keys 1 to 3 choose a job. Keys 1 to 5 select the farm, bakery, harbor, greenhouse and railway. The Map button takes you back to the five buildings."></canvas>
+  <canvas id="playmat" tabindex="0" role="application" aria-label="Splash and Ding fire truck. Drag the hose from the truck across a flame, touch to spray, or use the arrow keys and Space. At the station, wash the truck, play the five pipes, or touch a building and choose a level. In the level picker, keys 1 to 3 choose a level. Keys 1 to 5 select the farm, bakery, harbor, greenhouse and railway. The Map button takes you back to the five buildings."></canvas>
   <button id="garage" type="button" aria-label="Choose a place on the map" hidden><img src="./town-map.svg" alt=""><small>Map</small><span aria-hidden="true"></span></button>
-  <button id="current-job" aria-haspopup="dialog" type="button" hidden><small></small><strong></strong> ▾</button>
+  <button id="current-job" aria-haspopup="dialog" type="button" hidden><strong>Choose level ▾</strong><small></small></button>
   <dialog id="job-select" aria-labelledby="job-place" aria-describedby="job-prompt">
-    <h2 id="job-place"></h2><p id="job-prompt">Choose a job</p>
+    <h2 id="job-place"></h2><p id="job-prompt">Choose a level</p>
     <div class="jobs"></div>
     <button type="button" class="back">Back</button>
   </dialog>

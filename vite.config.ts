@@ -11,7 +11,7 @@ export default defineConfig({
           res.writeHead(302, { Location: '/firehouse/' + url.search }).end();
           return;
         }
-        if (url.pathname === '/firehouse/') req.url = '/firehouse/index.html' + url.search;
+        if (url.pathname === '/firehouse/' || url.pathname === '/firehouse/levels.html') req.url = '/firehouse/index.html' + url.search;
         next();
       });
     },

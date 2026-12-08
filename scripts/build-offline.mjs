@@ -22,6 +22,20 @@ async function writeOfflineWorker(dist, game, exclude) {
   for (const path of files) hash.update(path).update(await readFile(new URL(path, dist)));
   const version = hash.digest('hex').slice(0, 16);
   // Each active client keeps a complete release, including audio and squad portraits.
+  // The firehouse HTML names its versioned bundle. Prefer the deployed picker
+  // on a new visit, while retaining the installed shell and bundle for offline use.
+  const latestFirehousePage = game === 'splash-ding' ? `
+  if (request.mode === 'navigate' && (isHome || url.href === new URL('levels.html', index).href)) {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request, { cache: 'no-cache' });
+        if (response.ok) return response;
+      } catch {}
+      const cache = await caches.open(cacheName);
+      return await cache.match(index.href) || Response.error();
+    })());
+    return;
+  }` : '';
   const worker = `
 const prefix = '${game}:' + self.registration.scope + ':';
 const cacheName = prefix + '${version}';
@@ -47,6 +61,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   url.search = '';
   const isHome = request.mode === 'navigate' && (url.href === self.registration.scope || url.href === index.href);
+  ${latestFirehousePage}
   if (!isHome && !assets.has(url.href)) return;
   event.respondWith(caches.open(cacheName).then(async cache =>
     await cache.match(isHome ? index.href : url.href) || fetch(request)

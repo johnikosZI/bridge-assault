@@ -16,7 +16,7 @@ export function makeJobPicker(dialog,onPick){
     const picture=document.createElement('canvas');
     picture.width=240;picture.height=156;picture.setAttribute('aria-hidden','true');
     const label=document.createElement('strong'),number=document.createElement('small');
-    number.textContent='Job '+(call+1);
+    number.textContent='Level '+(call+1);
     button.append(number,picture,label);
     row.append(button);
     button.addEventListener('click',()=>{dialog.close();onPick(place,call);});
@@ -43,7 +43,7 @@ export function makeJobPicker(dialog,onPick){
       label.textContent=jobName(place,i);
       const earned=Boolean(stickers&(1<<i));
       button.classList.toggle('earned',earned);
-      button.setAttribute('aria-label','Job '+(i+1)+'. '+label.textContent+(earned?'. Sticker earned. Play again.':'.'));
+      button.setAttribute('aria-label','Level '+(i+1)+'. '+label.textContent+(earned?'. Sticker earned. Play again.':'.'));
       draw();
     });
     dialog.showModal();
