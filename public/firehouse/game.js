@@ -104,6 +104,8 @@ function down(e){
   }
   owningPointer=e.pointerId;canvas.setPointerCapture(e.pointerId);pressTime=clock;burst=0;prop=null;aim(p);
 }
+// Pointer events handle play. Cancel Safari's native long-press gesture on the canvas.
+canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
 canvas.addEventListener('pointerdown',down);
 // Touch browsers may grant audio playback only on release.
 canvas.addEventListener('touchend', sounds.wake, { passive: true });
