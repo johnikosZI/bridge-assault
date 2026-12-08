@@ -266,6 +266,8 @@ export interface HudSnapshot {
   distanceMeters: number;
   bestEndlessDistance: number;
   squadCount: number;
+  fireRateGainPct: number;
+  damageGainPct: number;
   progress: number;
   gold: number;
   runCoins: number;

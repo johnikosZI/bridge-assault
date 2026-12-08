@@ -21,7 +21,7 @@ import { playMasteryRange } from './ui/masteryRange';
 import { sound } from './game/audio';
 import { BridgeGameEngine, type FxKind } from './game/engine';
 import { SLALOM_STAGE, SLALOM_GATE_COUNT } from './game/slalom';
-import { STAGES, STAGES_PER_WORLD, TUTORIAL_STAGE_ID, WORLDS } from './game/levels';
+import { mobHealth, STAGES, STAGES_PER_WORLD, TUTORIAL_STAGE_ID, WORLDS } from './game/levels';
 import {
   getUnlockedWeapons,
   getWeaponLevel,
@@ -41,6 +41,7 @@ import {
 import {
   getBulletDamage,
   getFireRate,
+  TUTORIAL_GRADUATION_BONUS,
   getStartingSquad,
   getUpgradeCost,
   loadSave,
@@ -67,6 +68,9 @@ const popupLayer = document.getElementById('popup-layer')!;
 const hudTop = document.getElementById('hud-top')!;
 const hudGold = document.getElementById('hud-gold')!;
 const hudStageLabel = document.getElementById('hud-stage-label')!;
+const runStatGains = document.getElementById('run-stat-gains')!;
+const hudFireRateGain = document.getElementById('hud-fire-rate-gain')!;
+const hudDamageGain = document.getElementById('hud-damage-gain')!;
 const hudSquadInline = document.getElementById('hud-squad-inline')!;
 const hudProgressFill = document.getElementById('hud-progress-fill')!;
 const bossBar = document.getElementById('boss-bar')!;
@@ -119,7 +123,10 @@ const btnInstallDismiss = document.getElementById('btn-install-dismiss')!;
 const installGuideBody = document.getElementById('install-guide-body')!;
 const btnCloseInstall = document.getElementById('btn-close-install')!;
 
-const btnTutorialQuick = document.getElementById('btn-tutorial-quick')!;
+const recruitBrief = document.getElementById('recruit-brief')!;
+const squadBrief = document.getElementById('squad-brief')!;
+const btnMarketPlay = document.getElementById('btn-market-play')!;
+const btnVictoryMarket = document.getElementById('btn-victory-market')!;
 const btnStagePrev = document.getElementById('btn-stage-prev') as HTMLButtonElement;
 const btnStageNext = document.getElementById('btn-stage-next') as HTMLButtonElement;
 const btnStageOpenWorlds = document.getElementById('btn-stage-open-worlds')!;
@@ -399,6 +406,7 @@ function toggleMusic(): void {
 }
 
 function setActiveTab(tab: HomeTab): void {
+  if (recruitStep(save) === 'purchase') tab = 'market';
   activeTab = tab;
   tabPlay.classList.toggle('hidden', tab !== 'play');
   tabMarket.classList.toggle('hidden', tab !== 'market');
@@ -414,7 +422,7 @@ function setActiveTab(tab: HomeTab): void {
     if (currentStage?.worldId) selectedWorldId = currentStage.worldId;
     renderWorldsTab();
   } else if (tab === 'market') {
-    renderMarketTab();
+    setActiveMarketTab(activeMarketTab);
   }
 }
 
@@ -427,7 +435,20 @@ function selectStage(stageId: number, switchToPlay = false): void {
   renderHome();
 }
 
-function getStatUpgrades() {
+function recruitStep(current: SaveData): 'training' | 'purchase' | null {
+  if (current.unlockedStage > 1 || current.squadLevel > 1 || current.damageLevel > 1 || current.fireRateLevel > 1) return null;
+  if (!current.tutorialCompleted) return 'training';
+  // A graduate from an older save may already have spent the reward in the Market.
+  return current.gold >= TUTORIAL_GRADUATION_BONUS ? 'purchase' : null;
+}
+
+function openSquadMarket(): void {
+  activeMarketTab = 'squad';
+  setActiveTab('market');
+  armoryGrid.querySelector<HTMLButtonElement>('button:enabled')?.focus({ preventScroll: true });
+}
+
+function getStatUpgrades(guided: boolean) {
   const stats = [
     { key: 'squadLevel', title: 'Starting squad', baseCost: 300, format: (s: SaveData) => `${getStartingSquad(s)} troops` },
     { key: 'damageLevel', title: 'Shot damage', baseCost: 350, format: (s: SaveData) => String(Math.round(getBulletDamage(s) * 10)) },
@@ -435,11 +456,13 @@ function getStatUpgrades() {
   ] as const;
   return stats.map(({ key, title, baseCost, format }) => {
     const level = save[key];
-    return { key, title, level, value: format(save), nextValue: format({ ...save, [key]: level + 1 }), cost: getUpgradeCost(level, baseCost) };
+    const cost = guided && key === 'squadLevel' ? TUTORIAL_GRADUATION_BONUS : getUpgradeCost(level, baseCost);
+    return { key, title, level, value: format(save), nextValue: format({ ...save, [key]: level + 1 }), cost };
   });
 }
 
 function setActiveMarketTab(sub: MarketSubTab): void {
+  if (recruitStep(save) === 'purchase') sub = 'squad';
   activeMarketTab = sub;
   mtabCommanders.classList.toggle('active', sub === 'commanders');
   mtabSquad.classList.toggle('active', sub === 'squad');
@@ -458,7 +481,9 @@ function setActiveMarketTab(sub: MarketSubTab): void {
 function renderMarketTab(): void {
   renderAmmoCollection();
   supplyOrder.render();
-  const stats = getStatUpgrades();
+  const step = recruitStep(save);
+  const guided = step === 'purchase';
+  const stats = getStatUpgrades(guided);
   const unlocked = getUnlockedWeapons(save);
   if (activeMarketTab === 'commanders') {
     marketUnlockedCount.textContent = `${save.unlockedCommanders.length} / ${COMMANDER_CATALOG.length} RECRUITED`;
@@ -545,8 +570,15 @@ function renderMarketTab(): void {
     commanderGrid.prepend(card);
   }
 
+  squadBrief.classList.toggle('hidden', !guided && !(save.selectedStage === 1 && save.squadLevel > 1));
+  squadBrief.textContent = guided ? 'Spend your graduation gold on Starting squad. This upgrade adds three troops to every campaign stage.'
+    : `Your squad will start Stage 1 with ${getStartingSquad(save)} troops.`;
+  btnMarketPlay.classList.toggle('hidden', !!step || save.selectedStage === 99);
+  btnMarketPlay.textContent = 'PLAY STAGE ' + save.selectedStage;
+  armoryGrid.classList.toggle('guided', guided);
   armoryGrid.innerHTML = '';
   for (const u of stats) {
+    if (guided && u.key !== 'squadLevel') continue;
     const canBuy = save.gold >= u.cost;
     const btn = document.createElement('button');
     btn.className = `upgrade-card${canBuy ? ' affordable' : ''}`;
@@ -557,18 +589,22 @@ function renderMarketTab(): void {
       <span class="upg-val">${u.value}</span>
       <span class="upg-lvl upg-next">Next · Lv. ${u.level + 1}</span>
       <span class="upg-val">${u.nextValue}</span>
-      <span class="upg-cost">${formatCost(u.cost)}</span>
+      <span class="upg-cost">${guided ? 'Buy · ' : ''}${formatCost(u.cost)}</span>
       ${canBuy ? '' : `<span class="upg-shortfall">${unlockStatus(u.cost)}</span>`}
     `;
-    btn.addEventListener('click', () => {
-      if (save.gold < u.cost) return;
+    btn.addEventListener('click', async () => {
       sound.unlock();
-      save.gold -= u.cost;
-      save[u.key] += 1;
-      writeSave(save);
-      sound.playAction('coins');
+      btn.disabled = true;
+      const purchased = await updateWallet(save, current => {
+        if (current[u.key] !== u.level || current.gold < u.cost || (recruitStep(current) === 'purchase') !== guided) return false;
+        current.gold -= u.cost;
+        current[u.key]++;
+        return true;
+      });
+      if (purchased) sound.playAction('coins');
       engine.setSave(save);
       renderHome();
+      if (guided && purchased) btnMarketPlay.focus();
     });
     armoryGrid.appendChild(btn);
   }
@@ -742,7 +778,7 @@ function renderChallenges(): void {
     footer.append(info);
     if (!earned) {
       const rule = document.createElement('p');
-      rule.textContent = 'After stage ' + c.stage + ' · ' + c.hp.toLocaleString() + ' HP. ' + c.twist;
+      rule.textContent = 'After stage ' + c.stage + ' · ' + mobHealth(c.hp).toLocaleString() + ' HP. ' + c.twist;
       row.append(rule);
     }
     const start = document.createElement('button');
@@ -975,9 +1011,11 @@ function renderHome(): void {
   // iPhone install chip
   installChip.classList.toggle('hidden', !shouldShowInstallChip());
 
-  // Show compact Boot Camp chip ONLY for brand-new recruits who haven't cleared Tutorial or Stage 1
-  const showQuickBootCamp = !save.tutorialCompleted && save.unlockedStage <= 1;
-  btnTutorialQuick.classList.toggle('hidden', !showQuickBootCamp);
+  const step = recruitStep(save);
+  overlayTitle.classList.toggle('first-purchase', step === 'purchase');
+  recruitBrief.classList.toggle('hidden', step !== 'training');
+  document.getElementById('campaign-picker')!.classList.toggle('hidden', !!step);
+  btnEndlessQuick.classList.toggle('hidden', !!step && !save.bestEndlessDistance);
 
   // Selected stage card
   const isEndlessSelected = save.selectedStage === 99;
@@ -985,7 +1023,12 @@ function renderHome(): void {
   const theme = BIOME_THEMES[chosen.biome];
   overlayTitle.style.setProperty('--biome', isEndlessSelected ? '#c58bff' : theme.accentCss);
 
-  if (isEndlessSelected) {
+  if (step === 'training') {
+    homeWorldPill.textContent = 'TRAINING BRIDGE';
+    document.getElementById('recruit-detail')!.textContent =
+      `Learn to steer and grow your squad. Graduate with ${TUTORIAL_GRADUATION_BONUS} G for your first upgrade.`;
+    btnPlayLabel.textContent = 'START BOOT CAMP';
+  } else if (isEndlessSelected) {
     homeWorldPill.textContent = `ENDLESS · BEST ${save.bestEndlessDistance}m`;
     spNum.textContent = 'ENDLESS';
     spLanes.textContent = '∞';
@@ -1008,7 +1051,8 @@ function renderHome(): void {
     btnStageNext.disabled = chosen.id >= Math.min(save.unlockedStage, STAGES.length);
   }
 
-  if (activeTab === 'market') renderMarketTab();
+  if (step === 'purchase' && (activeTab !== 'market' || activeMarketTab !== 'squad')) openSquadMarket();
+  else if (activeTab === 'market') renderMarketTab();
   if (activeTab === 'worlds') renderWorldsTab();
 }
 
@@ -1221,6 +1265,9 @@ function handleHud(snap: HudSnapshot): void {
   const displayedGold =
     snap.phase === 'victory' || snap.phase === 'defeat' ? snap.gold : snap.gold + snap.runCoins;
   setText(hudGold, displayedGold.toLocaleString());
+  runStatGains.classList.toggle('hidden', snap.slalomCleared !== null);
+  setText(hudFireRateGain, `+${snap.fireRateGainPct}%`);
+  setText(hudDamageGain, `+${snap.damageGainPct}%`);
 
   hudStageLabel.parentElement!.classList.toggle('endless-stats', snap.isEndless);
   if (snap.slalomCleared !== null) {
@@ -1345,6 +1392,21 @@ function handleHud(snap: HudSnapshot): void {
         : snap.stageId < STAGES.length
           ? `STAGE ${snap.stageId + 1}`
           : 'ENDLESS';
+    const firstPurchase = snap.isTutorial && recruitStep(save) === 'purchase';
+    const campaignClear = !skiing && !contract && !snap.isTutorial && !snap.isEndless;
+    btnVictoryMarket.classList.toggle('hidden', !campaignClear && !firstPurchase);
+    btnVictoryMarket.classList.toggle('btn-primary', firstPurchase);
+    btnVictoryMarket.classList.toggle('btn-secondary', !firstPurchase);
+    btnVictoryMarket.textContent = firstPurchase ? 'BUY FIRST UPGRADE' : 'BUY UPGRADES';
+    btnNextStage.classList.toggle('hidden', firstPurchase);
+    btnVictoryCamp.classList.toggle('hidden', firstPurchase);
+    if (firstPurchase) {
+      vicNote.classList.remove('hidden');
+      vicNote.textContent = `Spend your ${TUTORIAL_GRADUATION_BONUS} G graduation bonus on three extra starting troops.`;
+    } else if (campaignClear && snap.stageId === 1) {
+      vicNote.classList.remove('hidden');
+      vicNote.textContent = 'Visit the Market to upgrade your squad before Stage 2.';
+    }
     if (skiing) {
       vicTitle.textContent = 'FINISH!';
       vicTag.textContent = 'DOWNHILL SLALOM';
@@ -1479,7 +1541,10 @@ for (const mode of ['classic', 'daily', 'veteran'] satisfies EndlessMode[]) {
     showDragHintBriefly();
   });
 }
-btnPlay.addEventListener('click', () => {
+function playSelectedMission(): void {
+  const step = recruitStep(save);
+  if (step === 'training') return startTutorial();
+  if (step === 'purchase') return openSquadMarket();
   if (save.selectedStage === 99) {
     openEndless();
     return;
@@ -1487,7 +1552,9 @@ btnPlay.addEventListener('click', () => {
   sound.unlock();
   engine.startGame(save.selectedStage);
   showDragHintBriefly();
-});
+}
+btnPlay.addEventListener('click', playSelectedMission);
+btnMarketPlay.addEventListener('click', playSelectedMission);
 
 btnEndlessQuick.addEventListener('click', openEndless);
 
@@ -1503,7 +1570,6 @@ const startTutorial = () => {
   showDragHintBriefly();
 };
 
-btnTutorialQuick.addEventListener('click', startTutorial);
 btnSettingsTutorial.addEventListener('click', startTutorial);
 
 // Install Guide & Settings
@@ -1662,6 +1728,12 @@ document.getElementById('equip-prize')!.onclick = () => {
     sound.playAction('equip');
   }
 };
+
+function visitMarketAfterRun(): void {
+  engine.returnToTitle();
+  openSquadMarket();
+}
+btnVictoryMarket.addEventListener('click', visitMarketAfterRun);
 
 btnNextStage.addEventListener('click', () => {
   if (lastSnap?.stageId === SLALOM_STAGE.id || CONTRACTS.some(c => c.id === lastSnap?.stageId)) {

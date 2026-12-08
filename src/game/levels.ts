@@ -38,6 +38,11 @@ export const ENDLESS_CHUNK_LENGTH = 82;
 /** Distance from an Endless chunk start to its boss (everything else sits >= 36m in front of it). */
 const ENDLESS_BOSS_OFFSET = 86;
 
+/** Applied at spawn, after stage and wave scaling, including summoned enemies. */
+export function mobHealth(baseHp: number): number {
+  return baseHp * 1.2;
+}
+
 export const DEFAULT_DURATIONS: Record<SuperWeaponKind, number> = {
   helicopter: 9,
   minigun: 9,

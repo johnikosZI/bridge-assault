@@ -350,6 +350,16 @@ body {
   letter-spacing: 0.04em;
 }
 
+#run-stat-gains {
+  align-self: flex-start;
+  gap: 10px;
+  border-color: #47607a;
+  background: rgba(13, 23, 36, 0.92);
+  color: #d8e7f7;
+  font-variant-numeric: tabular-nums;
+}
+#run-stat-gains b { color: #82ddff; }
+
 #btn-aegis-info {
   min-height: 44px;
   cursor: pointer;
@@ -426,6 +436,7 @@ body {
 .guide-filters { margin-bottom: 7px; }
 .guide-filters button { flex: 1 0 auto; padding: 5px 7px; font-size: 12px; }
 #overlay-settings .modal-card,
+#overlay-victory .modal-card,
 #overlay-pause .modal-card { max-height: 100%; overflow-y: auto; }
 
 .event-banner {
@@ -656,43 +667,23 @@ body {
   height: 12px;
 }
 
-/* Subtle Boot Camp chip for brand new players */
-.bootcamp-chip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 9px 12px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 212, 71, 0.65);
-  background: rgba(34, 27, 11, 0.92);
-  color: #fff6dc;
-  font-family: inherit;
-  cursor: pointer;
+.recruit-brief {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
 }
 
-.bc-badge {
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: var(--gold);
-  color: #241400;
-  font-size: 10px;
-  font-weight: 950;
-  letter-spacing: 0.06em;
-}
-
-.bc-title {
-  flex: 1;
-  text-align: left;
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.bc-reward {
-  font-size: 12px;
-  font-weight: 900;
-  color: var(--gold);
-}
+.recruit-brief strong { color: var(--gold); }
+.recruit-brief span, .squad-brief { font-size: 14px; line-height: 1.4; }
+.squad-brief { margin: 0 0 10px; }
+#btn-market-play { width: 100%; margin-top: 12px; }
+.play-cta-row:has(#btn-endless-quick.hidden) { grid-template-columns: 1fr; }
+.first-purchase .market-subtabs, .first-purchase .bottom-nav { display: none; }
+.armory-grid.guided { grid-template-columns: 1fr; }
+.armory-grid.guided .upgrade-card { border-color: var(--gold); }
 
 /* Stage Picker Card */
 .stage-picker-card {
@@ -2493,7 +2484,7 @@ a.btn-secondary {
 #home-commander small { display: block; font-size: 11px; color: var(--muted); }
 #world-completion::after { margin-left: 2px; transform: rotate(135deg); }
 #world-completion[aria-expanded=true]::after { transform: rotate(-45deg); }
-.install-chip-main, .bootcamp-chip { min-height: 44px; }
+.install-chip-main { min-height: 44px; }
 #btn-close-settings, #wiki-close { width: 44px; height: 44px; }
 @media (max-width: 480px) {
   .ult-btn { width: 58px; height: 58px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }

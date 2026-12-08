@@ -61,6 +61,10 @@
           </div>
 
           <div class="buff-row">
+            <div id="run-stat-gains" class="buff-pill" role="group" aria-label="Upgrades this run">
+              <span>Fire rate <b id="hud-fire-rate-gain">+0%</b></span>
+              <span>Damage <b id="hud-damage-gain">+0%</b></span>
+            </div>
             <button id="btn-aegis-info" class="buff-pill hidden" aria-controls="game-wiki" aria-haspopup="dialog">
               <span aria-hidden="true">🛡️</span><span id="aegis-status"></span><span aria-hidden="true">ⓘ</span>
             </button>
@@ -139,13 +143,6 @@
                 <button id="btn-install-dismiss" class="install-chip-close" aria-label="Dismiss"></button>
               </div>
 
-              <!-- Recommended Boot Camp chip for brand-new recruits only -->
-              <button id="btn-tutorial-quick" class="bootcamp-chip hidden">
-                <span class="bc-badge">NEW</span>
-                <span class="bc-title">Boot Camp</span>
-                <span class="bc-reward">+250 G</span>
-              </button>
-
               <div class="squad-actions">
                 <button id="btn-appearance" class="look-entry" aria-haspopup="dialog" aria-controls="appearance">
                   <img id="squad-look-thumb" alt="" width="36" height="36" /><span>Customize squad</span><span aria-hidden="true">›</span>
@@ -155,7 +152,11 @@
                 </button>
               </div>
               <!-- Compact Stage Stepper Card -->
-              <div class="stage-picker-card">
+              <div id="recruit-brief" class="recruit-brief hidden">
+                <strong>First mission · Boot Camp</strong>
+                <span id="recruit-detail"></span>
+              </div>
+              <div id="campaign-picker" class="stage-picker-card">
                 <button id="btn-stage-prev" class="stepper-btn" aria-label="Previous stage"></button>
                 <button id="btn-stage-open-worlds" class="stage-picker-center">
                   <span class="sp-top">
@@ -200,7 +201,9 @@
               </div>
 
               <div id="mpanel-squad" class="market-panel">
+                <p id="squad-brief" class="squad-brief hidden" role="status"></p>
                 <div class="armory-grid" id="armory-grid"></div>
+                <button id="btn-market-play" class="btn-primary hidden"></button>
               </div>
 
               <div id="mpanel-weapons" class="market-panel hidden">
@@ -455,6 +458,7 @@
             <div class="modal-actions">
               <button id="equip-prize" class="btn-secondary hidden">EQUIP TROPHY</button>
               <button id="btn-next-stage" class="btn-primary">NEXT</button>
+              <button id="btn-victory-market" class="btn-secondary hidden">BUY UPGRADES</button>
               <button id="btn-victory-camp" class="btn-secondary">HOME</button>
             </div>
           </div>

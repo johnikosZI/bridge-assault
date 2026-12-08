@@ -34,6 +34,7 @@ import {
   createEndlessChunk,
   getEndlessBiome,
   getEndlessLaneCount,
+  mobHealth,
   seededRandom,
   STAGES,
   TUTORIAL_STAGE,
@@ -1792,8 +1793,9 @@ export class BridgeGameEngine {
     const archetype: EnemyArchetype = spec.archetype ?? 'knight';
     const isBoss = Boolean(spec.isBoss);
     const recruit = isBoss && !spec.isMidBoss ? commanderAtStage(spec.bossStage ?? this.contract?.stage ?? this.stage.id) : undefined;
-    const visual = recruit ? buildCommanderBoss(recruit.id, spec.hp, scale)
-      : buildEnemyModel(archetype, spec.hp, scale, { isBoss, biome: this.env.biome });
+    const hp = mobHealth(spec.hp);
+    const visual = recruit ? buildCommanderBoss(recruit.id, hp, scale)
+      : buildEnemyModel(archetype, hp, scale, { isBoss, biome: this.env.biome });
     if (isBoss) visual.hpBar.sprite.visible = false;
     const x = laneToX(spec.lane, this.spawnLaneCount);
     const z = -(spec.z - currentDistance);
@@ -1828,8 +1830,8 @@ export class BridgeGameEngine {
       frostAttack,
       z,
       x,
-      hp: spec.hp,
-      maxHp: spec.hp,
+      hp,
+      maxHp: hp,
       scale,
       archetype,
       isBoss,
@@ -1928,7 +1930,7 @@ export class BridgeGameEngine {
     x: number,
     z: number,
     count: number,
-    hpPerEnemy: number,
+    baseHpPerEnemy: number,
     speed: number,
     coinReward: number,
     laneCount: 2 | 3
@@ -1962,6 +1964,7 @@ export class BridgeGameEngine {
 
     this.stageRoot.add(root);
 
+    const hpPerEnemy = mobHealth(baseHpPerEnemy);
     const horde: HordeEntity = {
       z,
       x,
@@ -6757,6 +6760,8 @@ export class BridgeGameEngine {
       distanceMeters: Math.round(this.distance),
       bestEndlessDistance: bestDistance,
       squadCount: Math.max(0, Math.floor(this.squadCount)),
+      fireRateGainPct: Math.round((this.fireRateBonus - 1) * 100),
+      damageGainPct: Math.round((this.damageBonus - 1) * 100),
       progress,
       gold: this.save.gold,
       runCoins: this.runCoins,
