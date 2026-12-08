@@ -1,5 +1,5 @@
 import { endlessDay, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
-import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, crossingAfter, crossingById } from './game/crossings';
+import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, nextAfterBoss, crossingAfter, crossingById } from './game/crossings';
 import { createSupplyOrder } from './ui/supplyOrder';
 import { createAppearance } from './ui/appearance';
 import { TRAILS, trailImage } from './game/trails';
@@ -1368,12 +1368,15 @@ function handleHud(snap: HudSnapshot): void {
       vicNote.classList.add('hidden');
       btnNextStage.textContent = 'FREE REMATCH';
     } else {
-      const challenge = crossingAfter(snap.stageId);
+      const challenge = crossingById(nextAfterBoss(save, snap.stageId) ?? 0);
       if (challenge) btnNextStage.textContent = 'PLAY CROSSING';
       const rematch = CONTRACTS.find(c => c.stage === snap.stageId);
       if (challenge || rematch) {
         vicNote.classList.remove('hidden');
-        vicNote.textContent = challenge ? 'Cross ' + challenge.name + ' for the ' + challenge.prize.label + ' chest.' : rematch!.boss + ' contract is open in Worlds.';
+        vicNote.textContent = [
+          challenge && 'Cross ' + challenge.name + ' for the ' + challenge.prize.label + ' chest.',
+          rematch && rematch.boss + ' contract is open in Worlds.',
+        ].filter(Boolean).join(' ');
       }
       if (snap.uniformReward) {
         const existing = challenge || rematch ? vicNote.textContent + ' · ' : '';
@@ -1464,7 +1467,10 @@ btnStagePrev.addEventListener('click', () => {
   const selected = save.selectedStage;
   const crossing = crossingById(selected);
   if (crossing) selectStage(crossing.prize.world * STAGES_PER_WORLD);
-  else if (selected === 99) selectStage(Math.min(save.unlockedStage, STAGES.length));
+  else if (selected === 99) {
+    const last = CROSSINGS[CROSSINGS.length - 1];
+    selectStage(canCross(save, last) ? last.id : Math.min(save.unlockedStage, STAGES.length));
+  }
   else if (selected > 1) selectStage(crossingAfter(selected - 1)?.id ?? selected - 1);
 });
 btnStageNext.addEventListener('click', () => {
@@ -1691,7 +1697,7 @@ btnNextStage.addEventListener('click', () => {
   }
   const completed = lastSnap?.stageId ?? 0;
   const crossing = crossingById(completed);
-  const nextId = crossing ? beyondCrossing(crossing) : crossingAfter(completed)?.id
+  const nextId = crossing ? beyondCrossing(crossing) : nextAfterBoss(save, completed)
     ?? (lastSnap?.isTutorial ? 1 : completed < STAGES.length ? completed + 1 : 99);
   save.selectedStage = nextId;
   writeSave(save);
