@@ -2,7 +2,6 @@ import { STAGES_PER_WORLD, WORLDS } from './levels';
 import { MASTERIES, clearedStage, type Mastery } from './mastery';
 import type { GateSpec, Lane, SaveData, StageDefinition } from './types';
 
-type Flank = Exclude<Lane, 'center'>;
 type Pad = number | '×2' | '×3' | '×5';
 type GatePair = readonly [left: Pad, right: Pad];
 type Guard = readonly [metres: number, lane: Lane, troops: number];
@@ -119,25 +118,39 @@ export interface Crossing extends StageDefinition {
   destination: { name: string; biome: StageDefinition['biome'] };
   start: number;
   guards: Guard[];
+  reliefGuards: Guard[];
+  retreatGates: GateSpec[];
+  finalGates: GateSpec[];
   wave: number;
 }
-export const CROSSING_BORDER = 56;
+export const CROSSING_BORDER = 154;
+export const WAVE_RELEASE = 220;
+export const RALLY_POINT = 100;
+
+function fork(z: number, [left, right]: GatePair): GateSpec[] {
+  return [left, right].map((pad, index) => ({
+    z,
+    lane: index === 0 ? 'left' : 'right',
+    op: typeof pad === 'number' ? 'add' : 'mul',
+    value: typeof pad === 'number' ? pad : Number(pad.slice(1)),
+    width: 3.8,
+  }));
+}
+
 export const CROSSINGS: Crossing[] = MASTERIES.map((prize, index) => {
   const route = routes[index];
-  const gates: GateSpec[] = [];
-  const lanes: Flank[] = ['left', 'right'];
-  route.forks.forEach((pair, i) =>
-    lanes.forEach((lane, side) => {
-      const n = pair[side];
-      gates.push({
-        z: [17, 49, 77, 113][i],
-        lane,
-        op: typeof n === 'number' ? 'add' : 'mul',
-        value: typeof n === 'number' ? n : Number(n.slice(1)),
-        width: 3.8,
-      });
-    }),
-  );
+  const near: Lane = index % 2 ? 'right' : 'left';
+  const far: Lane = near === 'left' ? 'right' : 'left';
+  const levy = 12 + 4 * index;
+  const ration: GatePair = near === 'left' ? [levy, levy * 2] : [levy * 2, levy];
+  const gates = [
+    ...fork(17, route.forks[0]),
+    ...fork(49, route.forks[1]),
+    ...fork(83, ration),
+    ...fork(116, route.forks[2]),
+    ...fork(158, ration),
+    ...fork(192, [levy * 2, levy * 3]),
+  ];
   return {
     id: 201 + index,
     worldId: prize.world,
@@ -145,16 +158,56 @@ export const CROSSINGS: Crossing[] = MASTERIES.map((prize, index) => {
     biome: WORLDS[index].biome,
     destination: WORLDS[index + 1] ?? { name: 'Imperial Treasury', biome: 'crimson' },
     subtitle: 'Break the red army and reach the ammo chest.',
-    length: 148,
+    length: 348,
     scrollSpeed: 5.2 + index * 0.18,
     laneCount: 3,
     clearBonusCoins: 0,
     prize,
     start: route.start,
-    guards: route.guards,
+    guards: [
+      ...route.guards,
+      [126, far, 4 * levy],
+      [144, near, 5 * levy],
+      [175, 'center', 6 * levy],
+      [201, far, 7 * levy],
+    ],
+    retreatGates: [
+      ...fork(201, ration),
+      ...fork(171, route.forks[3]),
+      ...fork(135, [levy * 4, levy * 2]),
+      ...fork(112, ration),
+    ],
+    finalGates: [
+      ...fork(124, ration),
+      ...fork(165, [levy * 2, levy]),
+      ...fork(207, ration),
+      ...fork(247, [levy, levy * 3]),
+      ...fork(288, ration),
+      ...fork(321, [levy * 3, levy]),
+    ],
+    reliefGuards: [
+      [140, far, 5 * levy],
+      [180, near, 8 * levy],
+      [222, 'center', 7 * levy],
+      [235, far, 6 * levy],
+      [264, near, 9 * levy],
+      [279, far, 6 * levy],
+      [309, 'center', 9 * levy],
+      [332, near, 8 * levy],
+    ],
     wave: route.wave,
     gates,
-    obstacles: route.rocks.map(([z, lane]) => ({ z, lane, width: 3.2, damagePercent: 0.25 })),
+    obstacles: route.rocks
+      .concat([
+        [130, near],
+        [150, 'center'],
+        [184, far],
+        [212, 'center'],
+        [238, near],
+        [271, 'center'],
+        [303, far],
+      ])
+      .map(([z, lane]) => ({ z, lane, width: 3.2, damagePercent: 0.25 })),
     knights: [],
     hordes: [],
     barrels: [],
@@ -178,7 +231,11 @@ export function bankCrossing(save: SaveData, c: Crossing): void {
   const next = beyondCrossing(c);
   const newlyOpened = next !== 99 && save.unlockedStage < next;
   if (newlyOpened) save.unlockedStage = next;
-  if (newlyOpened || save.selectedStage === c.id || (next === 99 && save.selectedStage === c.prize.world * STAGES_PER_WORLD)) {
+  if (
+    newlyOpened ||
+    save.selectedStage === c.id ||
+    (next === 99 && save.selectedStage === c.prize.world * STAGES_PER_WORLD)
+  ) {
     save.selectedStage = next;
   }
 }

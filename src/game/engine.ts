@@ -658,6 +658,7 @@ export class BridgeGameEngine {
   private camTargetY = 16.2;
   private camTargetZ = 15.2;
   private camTargetFov = 53;
+  private retreatFraming = 0;
   private camFollow = 0.1;
 
   private stageRoot = new THREE.Group();
@@ -1470,6 +1471,7 @@ export class BridgeGameEngine {
     this.spawnLaneCount = laneCount;
 
     this.distance = 0;
+    this.retreatFraming = 0;
     this.playerX = laneCount === 2 && (this.stage.id === 1 || this.isEndless) ? 2.0 : 0;
     this.targetX = this.playerX;
     this.idleAnchorX = this.playerX;
@@ -2621,11 +2623,12 @@ export class BridgeGameEngine {
     const activeScrollSpeed = this.isEndless
       ? Math.min(13.8, this.stage.scrollSpeed + (this.endlessCurrentWave - 1) * 0.24)
       : this.stage.scrollSpeed;
-    const scrollDz = anchoredBoss || celebrating || this.crossing?.holding ? 0 : activeScrollSpeed * edt;
-    this.squadAdvancing = scrollDz > 0;
+    const stride = activeScrollSpeed * edt;
+    const scrollDz = this.crossing ? this.crossing.scrollStep(this.distance, stride) : anchoredBoss || celebrating ? 0 : stride;
+    this.squadAdvancing = scrollDz !== 0;
     this.frameScroll = scrollDz;
 
-    if (scrollDz > 0) {
+    if (scrollDz !== 0) {
       this.distance += scrollDz;
       if (this.arrivalEnv) {
         this.advanceCrossingScenery(this.arrivalEnv, scrollDz);
@@ -2659,6 +2662,15 @@ export class BridgeGameEngine {
       this.updateGates(dt, scrollDz);
       this.updateObstacles(dt, scrollDz);
       const battle = this.crossing.advance(dt, this.distance, this.playerX, this.squadCount, this.animTime);
+      if (battle.nextGates) {
+        for (const gate of this.gates) {
+          gate.visual.root.removeFromParent();
+          disposeObject3D(gate.visual.root);
+        }
+        this.gates = [];
+        this.spawnGateRows(battle.nextGates, this.distance);
+        this.showBanner(this.crossing.leg === 'retreat' ? 'FALL BACK · KEEP FIRING!' : 'PUSH THROUGH TO THE CHEST!');
+      }
       this.squadCount -= battle.lost;
       this.kills += battle.kills;
       if (battle.fired) sound.playShot('normal');
@@ -3337,7 +3349,7 @@ export class BridgeGameEngine {
         if (Math.abs(this.playerX - gate.x) <= halfW) {
           this.triggerGate(this.pickClosestSibling(gate));
         }
-      } else if (gate.z > 4.5) {
+      } else if (this.crossing?.leg === 'retreat' ? gate.z < -4.5 : gate.z > 4.5) {
         gate.triggered = true;
         gate.visual.root.visible = false;
       }
@@ -6433,6 +6445,7 @@ export class BridgeGameEngine {
     const strideTarget = this.phase === 'playing' && this.squadAdvancing ? 1 : 0;
     this.strideBlend += (strideTarget - this.strideBlend) * Math.min(1, dt * 9);
     const stride = this.strideBlend;
+    const backpedalling = this.crossing?.leg === 'retreat';
     const stepPhase = this.animTime * 11.5 / Math.PI;
     if (strideTarget && !this.perkDraft && visible && Math.floor(stepPhase) !== Math.floor(stepPhase - dt * 11.5 / Math.PI)) {
       sound.playAction('stride');
@@ -6455,7 +6468,7 @@ export class BridgeGameEngine {
       const oz = o.oz * spread;
       rear = Math.max(rear, oz);
       const w = this.animTime * 11.5 + o.phase;
-      const swing = Math.sin(w) * 0.78 * stride;
+      const swing = Math.sin(w) * (backpedalling ? -0.78 : 0.78) * stride;
       // Body rides highest as the legs pass each other; a slow breathing sway takes over at rest
       const bob =
         Math.abs(Math.cos(w)) * 0.055 * stride + Math.sin(this.animTime * 2.4 + o.phase * 4) * 0.012 * (1 - stride);
@@ -6463,7 +6476,7 @@ export class BridgeGameEngine {
 
       // Upper body + rifle share one matrix: lean into the run, shoulders counter-rotate with the stride
       d.position.set(ox, y, oz);
-      d.rotation.set(-0.14 * stride, swing * 0.09, 0);
+      d.rotation.set((backpedalling ? 0.09 : -0.14) * stride, swing * 0.09, 0);
       d.updateMatrix();
       this.soldierBodies.setMatrixAt(i, d.matrix);
       this.soldierRifles.setMatrixAt(i, d.matrix);
@@ -6610,8 +6623,9 @@ export class BridgeGameEngine {
 
     this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, camX, Math.min(1, dt * 6)) + sx;
     this.camera.position.y = this.camY + sy;
-    this.camera.position.z = this.camZ;
-    this.camera.lookAt(camX * 0.35, CAM_LOOK_Y, CAM_LOOK_Z);
+    this.retreatFraming = THREE.MathUtils.lerp(this.retreatFraming, this.crossing?.leg === 'retreat' ? 1 : 0, ease);
+    this.camera.position.z = this.camZ + 5 * this.retreatFraming;
+    this.camera.lookAt(camX * 0.35, CAM_LOOK_Y, CAM_LOOK_Z + 11 * this.retreatFraming);
   }
 
   // -------------------------------------------------------------------------
@@ -6771,7 +6785,7 @@ export class BridgeGameEngine {
       const chunk = this.currentEndlessChunk();
       progress = chunk ? THREE.MathUtils.clamp((this.distance - chunk.startZ) / chunk.length, 0, 1) : 0;
     } else {
-      progress = THREE.MathUtils.clamp(this.distance / this.campaignGoal, 0, 1);
+      progress = this.crossing?.progress(this.distance) ?? THREE.MathUtils.clamp(this.distance / this.campaignGoal, 0, 1);
     }
 
     this.onHud({
