@@ -5,7 +5,7 @@ import { createAppearance } from './ui/appearance';
 import { TRAILS, trailImage } from './game/trails';
 import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
-import { registerGameUpdates } from './ui/gameUpdates';
+import { checkPublishedBuild, registerGameUpdates } from './ui/gameUpdates';
 import './styles.css';
 // Game canvases use pointer events. Keep native tap and scroll behavior on menu controls.
 document.getElementById('game-shell')!.addEventListener('touchstart', event => {
@@ -1568,7 +1568,10 @@ btnCloseInstall.addEventListener('click', () => {
   }
 });
 
+const build = import.meta.env.VITE_GAME_BUILD || 'local';
+document.getElementById('game-build')!.textContent = build;
 btnSettings.addEventListener('click', () => {
+  void checkPublishedBuild(build, document.getElementById('build-status')!);
   sound.unlock();
   overlaySettings.classList.remove('hidden');
 });
