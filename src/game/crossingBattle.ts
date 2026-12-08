@@ -215,7 +215,7 @@ export class CrossingBattle {
       const z = guard.root.position.z;
       const guardRadius = 0.18 * Math.sqrt(guard.count);
       const aligned = guard.wall || Math.abs(this.formationX - guard.x) <= this.halfWidth + guardRadius;
-      if (aligned && z >= (guard.wall ? -12 : -24) && z < -2 && this.volley <= 0) {
+      if (aligned && z >= (guard === this.wave ? -12 : -24) && z < -2 && this.volley <= 0) {
         this.volley = 0.24;
         fired = true;
         const hit = Math.min(guard.count, Math.ceil((troops - lost) / (guard.wall ? 95 : 32)));

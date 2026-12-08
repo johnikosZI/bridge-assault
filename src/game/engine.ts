@@ -164,7 +164,11 @@ type DamageSource = 'bullet' | 'pierce' | 'explosive' | 'dot';
 /** One-shot screen effects the DOM layer plays on top of the canvas. */
 export type FxKind = 'flash-white' | 'flash-gold' | 'flash-cyan' | 'flash-red';
 
+const GATE_PICKUP_FLASH = 0.42;
+
 interface GateEntity {
+  rowZ: number;
+  pickupFlash: number;
   z: number;
   x: number;
   baseX: number;
@@ -1719,6 +1723,8 @@ export class BridgeGameEngine {
     this.stageRoot.add(visual.root);
 
     const gate: GateEntity = {
+      rowZ: spec.z,
+      pickupFlash: 0,
       z,
       x: baseX,
       baseX,
@@ -2213,7 +2219,7 @@ export class BridgeGameEngine {
 
   private retireExpiredEntities(): void {
     this.gates = this.gates.filter((g) => {
-      if (g.triggered || g.z > 10) {
+      if ((g.triggered && g.pickupFlash <= 0) || g.z > 10) {
         this.stageRoot.remove(g.visual.root);
         disposeObject3D(g.visual.root);
         return false;
@@ -2688,10 +2694,11 @@ export class BridgeGameEngine {
         this.spawnBurst(this.crossing.formationX, 1, -3, 0xffc45a, 24, 8);
       }
       this.squadCount -= battle.lost;
-      for (const guard of battle.breaches) this.breachRaiders(guard.x, guard.count);
+      for (const guard of battle.breaches) this.breachDefenseLine(guard.x, guard.count, 'raiders');
       this.kills += battle.kills;
       if (battle.fired) sound.playShot('normal');
       if (battle.lost) {
+        this.popText(`CLASH −${battle.lost}`, '#ff9292', this.crossing.formationX, 2.4, 0, 'clash');
         sound.playAction('bodyImpact');
         this.spawnBurst(this.playerX, 0.8, -1, 0xff5852, 4, 3.5);
       }
@@ -2704,7 +2711,8 @@ export class BridgeGameEngine {
         this.dragging = false;
         sound.playVictory();
         this.emitHud();
-      } else this.updateHudTimer(dt);
+      } else if (battle.lost || battle.breaches.length) this.emitHud();
+      else this.updateHudTimer(dt);
       return;
     }
 
@@ -3337,7 +3345,17 @@ export class BridgeGameEngine {
   private updateGates(dt: number, scrollDz: number): void {
     this.rollableGates.length = 0;
     for (const gate of this.gates) {
-      if (gate.triggered) continue;
+      if (gate.triggered) {
+        if (gate.pickupFlash > 0) {
+          gate.pickupFlash = Math.max(0, gate.pickupFlash - dt);
+          gate.z += scrollDz;
+          gate.visual.root.position.z = gate.z;
+          gate.visual.root.position.y = 0.35 * (1 - gate.pickupFlash / GATE_PICKUP_FLASH);
+          gate.visual.root.scale.setScalar(1 + 0.15 * Math.sin(Math.PI * gate.pickupFlash / GATE_PICKUP_FLASH));
+          gate.visual.root.visible = gate.pickupFlash > 0;
+        }
+        continue;
+      }
       if (gate.op === 'mystery' && !gate.mysteryLocked && gate.z > -76) this.rollableGates.push(gate);
       gate.z += scrollDz;
       gate.visual.root.position.z = gate.z;
@@ -3383,7 +3401,7 @@ export class BridgeGameEngine {
     let bestDist = Math.abs(this.playerX - gate.x);
     for (const other of this.gates) {
       if (other === gate || other.triggered || other.compact) continue;
-      if (Math.abs(other.z - gate.z) >= 0.5) continue;
+      if (other.rowZ !== gate.rowZ) continue;
       const d = Math.abs(this.playerX - other.x);
       if (d < bestDist && d <= other.width * 0.5 + 0.35) {
         best = other;
@@ -3430,17 +3448,24 @@ export class BridgeGameEngine {
   }
 
   private triggerGate(gate: GateEntity): void {
+    if (gate.triggered) return;
     gate.triggered = true;
-    gate.visual.root.visible = false;
+    gate.pickupFlash = GATE_PICKUP_FLASH;
+    gate.visual.frameMat.color.setHex(0xffffff);
+    gate.visual.frameMat.emissive.setHex(0xffeaaa);
+    gate.visual.frameMat.emissiveIntensity = 1.8;
+    this.shocks.ring(gate.x, gate.z, gate.width * 0.65, 0xffe69a, GATE_PICKUP_FLASH);
 
-    if (gate.op === 'mystery') {
-      this.claimMystery(gate);
+    if (!gate.compact) {
       for (const other of this.gates) {
-        if (!other.triggered && !other.compact && Math.abs(other.z - gate.z) < 0.5) {
+        if (!other.triggered && !other.compact && other.rowZ === gate.rowZ) {
           other.triggered = true;
           other.visual.root.visible = false;
         }
       }
+    }
+    if (gate.op === 'mystery') {
+      this.claimMystery(gate);
       return;
     }
 
@@ -3471,7 +3496,7 @@ export class BridgeGameEngine {
         sound.playGateCue('small', 'latch');
         this.spawnBurst(gate.x, 1.0, 0, 0x3ec8ff, 5, 5.5);
         // Single cumulative climbing popup in dedicated slot so labels never overlap!
-        this.popText(`+${this.cascadeStreakTotal}`, '#4ee2ff', this.playerX, 2.1, 0, 'cascade');
+        this.popText(`+${this.cascadeStreakTotal}`, '#4ee2ff', gate.x, 2.1, gate.z, 'cascade');
       } else {
         const isBig = gate.op === 'mul' || gate.value >= 10 || gate.op !== 'add';
         sound.playGateCue(isBig ? 'big' : 'small', 'latch');
@@ -3488,16 +3513,6 @@ export class BridgeGameEngine {
       this.shakeStrength = Math.max(this.shakeStrength, 0.14);
       this.spawnBurst(gate.x, 1.0, 0, 0xff3b3b, 14, 6.5);
       this.popText(label, '#ff5c5c', gate.x, 1.9, 0);
-    }
-
-    // Disable sibling choices on non-compact gate rows (pairs and 3-way rows)
-    if (!gate.compact) {
-      for (const other of this.gates) {
-        if (!other.triggered && !other.compact && Math.abs(other.z - gate.z) < 0.5) {
-          other.triggered = true;
-          other.visual.root.visible = false;
-        }
-      }
     }
   }
 
@@ -4503,7 +4518,10 @@ export class BridgeGameEngine {
       const bx = THREE.MathUtils.clamp(x + i * 0.75, -half, half);
       this.spawnBurst(bx, 0.35, DEFENSE_LINE_Z, i === 0 ? 0xffb3a8 : 0xff2338, i === 0 ? 10 : 7, 7.5);
     }
-    this.popText(`${enemy.toUpperCase()} BREACH · −${loss} ${loss === 1 ? 'TROOP' : 'TROOPS'}`, '#ff92a0', x, 1.7, DEFENSE_LINE_Z - 0.6);
+    const label = this.crossing
+      ? `BREACH · ${this.squadCount + loss} − ${loss} = ${this.squadCount}`
+      : `${enemy.toUpperCase()} BREACH · −${loss} ${loss === 1 ? 'TROOP' : 'TROOPS'}`;
+    this.popText(label, '#ff92a0', x, 1.7, DEFENSE_LINE_Z - 0.6);
   }
 
   /** Calm cyan pulse that snaps to a thick crimson flare whenever the line is breached. */

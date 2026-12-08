@@ -50,7 +50,7 @@ const routes: Route[] = [
     wave: 425,
   },
   {
-    start: 36,
+    start: 40,
     forks: [
       [56, '×2'],
       ['×3', 35],
@@ -90,7 +90,7 @@ const routes: Route[] = [
     wave: 690,
   },
   {
-    start: 50,
+    start: 64,
     forks: [
       [80, '×3'],
       ['×2', 110],
