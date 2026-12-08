@@ -5,6 +5,7 @@ import { createAppearance } from './ui/appearance';
 import { TRAILS, trailImage } from './game/trails';
 import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
+import { registerGameUpdates } from './ui/gameUpdates';
 import './styles.css';
 // Game canvases use pointer events. Keep native tap and scroll behavior on menu controls.
 document.getElementById('game-shell')!.addEventListener('touchstart', event => {
@@ -12,7 +13,8 @@ document.getElementById('game-shell')!.addEventListener('touchstart', event => {
 }, { passive: false });
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline installation failed', error));
+    const button = document.querySelector<HTMLButtonElement>('#btn-update')!;
+    void registerGameUpdates(button, () => lastSnap?.phase === 'title').catch(error => console.warn('Offline installation failed', error));
   });
 }
 import { MASTERIES, CONTRACTS, clearedStage, openContract, hasAmmo } from './game/mastery';
