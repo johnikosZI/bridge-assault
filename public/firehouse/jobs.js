@@ -1,0 +1,51 @@
+import {makeArt} from './art.js';
+import {makeShiftArt, NAMES} from './shift.js';
+import {toyPiece} from './toys.js';
+
+const sunnyJobs={farm:'Put out the fires',bakery:'Bake the buns',harbor:'Float the boat',garden:'Water the flowers',rail:'Wash the train'};
+export function jobName(place,call){
+  return [sunnyJobs[place],'Wash the bubbles','Clean the lanterns'][call];
+}
+
+export function makeJobPicker(dialog,onPick){
+  const row=dialog.querySelector('.jobs'),title=dialog.querySelector('h2');
+  let place;
+  const cards=[0,1,2].map(call=>{
+    const button=document.createElement('button');
+    button.type='button';
+    const picture=document.createElement('canvas');
+    picture.width=240;picture.height=156;picture.setAttribute('aria-hidden','true');
+    const label=document.createElement('strong'),number=document.createElement('small');
+    number.textContent='Job '+(call+1);
+    button.append(number,picture,label);
+    row.append(button);
+    button.addEventListener('click',()=>{dialog.close();onPick(place,call);});
+    const c=picture.getContext('2d');
+    c.scale(2,2);
+    const art=makeArt(c),shift=makeShiftArt(c,art);
+    return {button,label,draw(){
+      c.clearRect(0,0,120,78);
+      if(call===1){shift.foam(60,40,.85,0);}
+      else if(call===2){shift.lantern(60,45,1,0);}
+      else if(place==='garden'){art.flowerBox(60,58,1,0);}
+      else if(place==='farm'){art.flame(60,67,.66,0);}
+      else{toyPiece(c,place,false,60,39,70);}
+    }};
+  });
+  dialog.querySelector('.back').addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('keydown',e=>{
+    if(!e.repeat && /^[1-3]$/.test(e.key)){e.preventDefault();cards[Number(e.key)-1].button.click();}
+  });
+  return function show(destination,stickers){
+    place=destination;
+    title.textContent=NAMES[place].replace(/^the /,'').replace(/^./,ch=>ch.toUpperCase());
+    cards.forEach(({button,label,draw},i)=>{
+      label.textContent=jobName(place,i);
+      const earned=Boolean(stickers&(1<<i));
+      button.classList.toggle('earned',earned);
+      button.setAttribute('aria-label','Job '+(i+1)+'. '+label.textContent+(earned?'. Sticker earned. Play again.':'.'));
+      draw();
+    });
+    dialog.showModal();
+  };
+}

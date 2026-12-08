@@ -48,13 +48,34 @@
     #family .actions {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:16px;}
     #family button {position:static;width:auto;height:auto;min-height:44px;border-radius:12px;padding:0 12px;font:700 15px system-ui;color:#335950;border:2px solid #668778;background:#fff7dd;}
     #family button:disabled {opacity:.48;}
+    #job-select {width:min(490px,94vw);padding:16px;border:3px solid #577d73;border-radius:22px;background:#fff3d5;color:#345651;max-height:90dvh;overflow:auto;text-align:center;}
+    #job-select::backdrop {background:#24454075;}
+    #job-select h2 {margin:0;font-size:clamp(20px,4vw,29px);}
+    #job-select p {margin:3px 0 12px;font-weight:650;}
+    .jobs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;}
+    .jobs button {position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px;border:2px solid #718d79;border-radius:14px;background:#fffaf0;color:#335752;font:inherit;cursor:pointer;box-shadow:0 3px 0 #9ba483;}
+    .jobs button:nth-child(2){background:#e4f3ee;}
+    .jobs button:nth-child(3){background:#e9e4f5;}
+    .jobs small {font-weight:750;}
+    .jobs canvas {width:min(100%,120px);height:auto;pointer-events:none;}
+    .jobs strong {font-size:clamp(14px,2.8vw,17px);line-height:1.15;}
+    .jobs .earned::after {content:'✓';position:absolute;right:3px;top:3px;border-radius:50%;background:#36705e;color:white;font-size:13px;width:19px;height:19px;}
+    #job-select .back {margin-top:14px;min-height:44px;padding:5px 18px;border:2px solid #789483;border-radius:14px;background:#fffaeb;color:#365e52;font:700 16px system-ui;cursor:pointer;}
+    #current-job {right:auto;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 179px);height:auto;min-height:46px;padding:4px 10px;border-radius:14px;font-size:14px;line-height:1.12;}
+    #current-job small {display:block;color:#4c6a60;font-size:11px;margin-bottom:2px;}
     :focus-visible { outline:4px solid #225757;outline-offset:-4px; }
     .sr { position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden; }
   </style>
 </head>
 <body><main>
-  <canvas id="playmat" tabindex="0" role="application" aria-label="Splash and Ding fire truck. Drag the hose from the truck across a flame, touch to spray, or use the arrow keys and Space. At the station, wash the truck, play the five pipes, or touch a building. Keys 1 to 5 visit the farm, bakery, harbor, greenhouse and railway. The Map button takes you back to the five buildings."></canvas>
+  <canvas id="playmat" tabindex="0" role="application" aria-label="Splash and Ding fire truck. Drag the hose from the truck across a flame, touch to spray, or use the arrow keys and Space. At the station, wash the truck, play the five pipes, or touch a building and choose a picture job. In the job picker, keys 1 to 3 choose a job. Keys 1 to 5 select the farm, bakery, harbor, greenhouse and railway. The Map button takes you back to the five buildings."></canvas>
   <button id="garage" type="button" aria-label="Choose a place on the map" hidden><img src="./town-map.svg" alt=""><small>Map</small><span aria-hidden="true"></span></button>
+  <button id="current-job" aria-haspopup="dialog" type="button" hidden><small></small><strong></strong> ▾</button>
+  <dialog id="job-select" aria-labelledby="job-place" aria-describedby="job-prompt">
+    <h2 id="job-place"></h2><p id="job-prompt">Choose a job</p>
+    <div class="jobs"></div>
+    <button type="button" class="back">Back</button>
+  </dialog>
   <button id="bonus" type="button" hidden><canvas aria-hidden="true" width="104" height="100"></canvas><span><small></small><strong></strong></span></button>
   <p id="friend-caption" hidden></p>
   <button id="parents" type="button" aria-haspopup="dialog" hidden>Parents</button>

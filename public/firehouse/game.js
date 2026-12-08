@@ -1,3 +1,4 @@
+import { jobName, makeJobPicker } from './jobs.js';
 import { makeOutdoors } from './outdoors.js';
 import { makeArt } from './art.js';
 import { makeTownArt } from './town-art.js';
@@ -19,6 +20,22 @@ const bonusButton=document.getElementById('bonus'),caption=document.getElementBy
 const bonusBrush=bonusButton.querySelector('canvas').getContext('2d');
 bonusBrush.scale(2,2);
 const bonusArt=makeShiftArt(bonusBrush,makeArt(bonusBrush));
+const jobDialog=document.getElementById('job-select'),currentJob=document.getElementById('current-job');
+const showJobs=makeJobPicker(jobDialog,(place,chosen)=>{
+  const atStation=phase==='home',onRoad=phase==='road';
+  if(atStation || chosen!==call || phase==='reward' || phase==='friends'){
+    const ride=trip;
+    startRound(place,chosen);
+    if(onRoad)trip=ride;
+    else if(!atStation)arrive();
+  }
+  canvas.focus({preventScroll:true});
+});
+function chooseJob(place){
+  putHoseAway();sounds.drive(null);
+  showJobs(place,album.pages[place]);
+}
+currentJob.addEventListener('click',()=>chooseJob(location));
 const parentsButton=document.getElementById('parents'),family=document.getElementById('family');
 const resetCode=document.getElementById('reset-code'),resetButton=document.getElementById('reset-album');
 function showCount(){document.getElementById('album-count').textContent=album.count()+' of 15 stickers collected.';}
@@ -163,19 +180,28 @@ function washPose(){return {x:w/2,y:h*.76,s:1.43};}
 function destinationAt(p){
   return plots.find(tile=>p.y>=tile.top && p.y<=tile.bottom && Math.abs(p.x-tile.x)<=tile.half)?.place;
 }
-function startRound(place){
+function startRound(place,chosen){
   putHoseAway();sounds.bell();
-  startedIn=album.generation;location=place;call=album.next(place);missSeconds=0;guideTarget=null;phase='road';phaseTime=0;fireIndex=0;wet=0;
+  startedIn=album.generation;location=place;call=chosen;missSeconds=0;guideTarget=null;phase='road';phaseTime=0;fireIndex=0;wet=0;
+  jobStep();
+  currentJob.querySelector('strong').textContent=jobName(place,call);
+  currentJob.setAttribute('aria-label','Choose a job. Current job '+(call+1)+'. '+jobName(place,call));
   trip={position:0,speed:0,splash:[0,0,0],aim:0,dragging:false};
-  soaking.clear();focusHelp=0;helps=[0,0,0];friends=null;returnCelebrate=false;organ.reset();
+  soaking.clear();focusHelp=0;helps=[0,0,0];friends=null;organ.reset();
   flour=1;buns=0;bakerWave=0;duck=0;duckLift=0;bloom=0;prop=null;
   stationTouch=null;pressedPlace=null;parade=false;paintBox.save();outdoors.reset();
   announcement('On the road to '+NAMES[place]+'. Drive through the puddles or touch the building.');
 }
+function jobStep(step){
+  currentJob.querySelector('small').textContent='Job '+(call+1)+' of 3'+(step?' · '+step:'');
+}
 function arrive(){
   putHoseAway();phase='play';phaseTime=0;trip=null;
   if(isNewPlace() && call===0)startHelp();
-  else announcement('The truck is at '+NAMES[location]+'. Spray the fire.');
+  else{
+    if(call>0 || location==='bakery')jobStep('Spray the fire first');
+    announcement('The truck is at '+NAMES[location]+'. Spray the fire.');
+  }
 }
 function roadInput(p,dragging=false){
   const half=roadHalf(w);
@@ -200,14 +226,15 @@ function updateRoad(dt){
   if(trip.position>=.94)arrive();
 }
 function startHelp(){
-  phase='help';phaseTime=0;missSeconds=0;guideTarget=null;
+  jobStep();phase='help';phaseTime=0;missSeconds=0;guideTarget=null;
   const task={harbor:'Float the boat, clean the lighthouse, and splash the seal.',garden:'Water the three thirsty flowers.',rail:'Wash the windows to meet the passengers.'};
   announcement(call===1?'Wash the three bubble piles.':call===2?'Wash the soot off the three star lanterns.':task[location]);
 }
 function earnSticker(){
+  jobStep();
   const freshSticker=album.award(location,call,startedIn);
   if(freshSticker===null){restartAtStation();return;}
-  returnCelebrate=freshSticker && album.count()%5===0;
+  if(freshSticker && album.count()%5===0)returnCelebrate=true;
   bonusBrush.clearRect(0,0,52,50);
   toyPiece(bonusBrush,location,false,22,29,40,0);
   bonusArt.sticker(41,11,10,call,true);
@@ -280,6 +307,7 @@ function beginReturn(){
 function restartAtStation(){
   putHoseAway();sounds.drive(null);soaking.clear();friends=null;trip=null;
   returnCelebrate=false;guideTarget=null;organ.reset();park();
+  if(jobDialog.open)jobDialog.close();
   if(family.open){showCount();resetCode.value='';resetButton.disabled=true;}
 }
 function park(){
@@ -336,7 +364,7 @@ canvas.addEventListener('pointerup',e=>{
   if(hoseOrigin)aim(end);
   if(phase==='home' && stationReady){
     const p=end;
-    if(pressedPlace && destinationAt(p)===pressedPlace && Math.hypot(p.x-stationTouch.x,p.y-stationTouch.y)*scale<=12)startRound(pressedPlace);
+    if(pressedPlace && destinationAt(p)===pressedPlace && Math.hypot(p.x-stationTouch.x,p.y-stationTouch.y)*scale<=12)chooseJob(pressedPlace);
     pressedPlace=null;
   }
   if(phase==='help' && clock-pressTime<.24)updateHelp(0,.14);
@@ -350,7 +378,7 @@ for(const event of ['pointercancel','lostpointercapture']){
 }
 canvas.addEventListener('keydown',e=>{
   if(phase==='return')return;
-  if(phase==='home' && /^[1-5]$/.test(e.key)){sounds.wake();startRound(PLACES[Number(e.key)-1]);return;}
+  if(phase==='home' && /^[1-5]$/.test(e.key)){sounds.wake();chooseJob(PLACES[Number(e.key)-1]);return;}
   if(!['Enter',' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
   e.preventDefault();sounds.wake();
   if(phase==='reward' && (e.key==='Enter'||e.key===' ')){startFriends();return;}
@@ -368,12 +396,12 @@ canvas.addEventListener('keydown',e=>{
     aim({x:layout.bx+x,y:layout.by+y});burst=.85;return;
   }
   if(phase==='home'){
-    if(e.key==='ArrowLeft')startRound('farm');
-    else if(e.key==='ArrowRight')startRound('bakery');
-    else if(e.key==='Enter')startRound(location==='farm'?'bakery':'farm');
+    if(e.key==='ArrowLeft')chooseJob('farm');
+    else if(e.key==='ArrowRight')chooseJob('bakery');
+    else if(e.key==='Enter')chooseJob(location==='farm'?'bakery':'farm');
     else if(e.key===' '){
       const spot=mud.find(s=>s.remaining>0);
-      if(!spot)startRound(location==='farm'?'bakery':'farm');
+      if(!spot)chooseJob(location==='farm'?'bakery':'farm');
       else{const truck=washPose();stationReady=true;aim({x:truck.x+spot.x*truck.s,y:truck.y+spot.y*truck.s});burst=.8;}
     }
     return;
@@ -456,7 +484,7 @@ function update(dt) {
       status.textContent='Fire out!';
       if(location==='farm')sounds.clear();
       if(location==='bakery' && call===0){
-        phase='baked';sounds.oven();
+        phase='baked';jobStep('Wash the window');sounds.oven();
         status.textContent='The buns are ready! Splash the floury window.';
       }else if(location==='farm' && fireIndex===0){
         duckSide=point.x<layout.bx?1:-1;
@@ -604,6 +632,7 @@ function paint(){
   const t=reduceMotion?0:clock;
   art.scene(w,h,t);
   if(phase!=='home' && phase!=='return')shiftArt.sky(w,h,call,t);
+  currentJob.hidden=phase==='home' || phase==='return';
   bonusButton.hidden=phase!=='reward';
   caption.hidden=phase!=='friends';
   parentsButton.hidden=phase!=='home';
@@ -660,7 +689,7 @@ function paint(){
   for(const p of splashes){ctx.globalAlpha=1-p.age/p.life;art.ellipse(p.x,p.y,p.r*(p.steam?1+p.age:1),p.r,p.color);}
   ctx.globalAlpha=1;art.finish(w,h);
 }
-function loop(now){const dt=last?Math.min(.06,(now-last)/1000):0;last=now;update(dt);paint();frame=requestAnimationFrame(loop);}
+function loop(now){const dt=last?Math.min(.06,(now-last)/1000):0;last=now;if(!jobDialog.open)update(dt);paint();frame=requestAnimationFrame(loop);}
 new ResizeObserver(size).observe(canvas);
 size();
 park();
