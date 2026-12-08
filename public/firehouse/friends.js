@@ -1,11 +1,11 @@
 import { toyPiece } from './toys.js';
 // Free-play reward for a finished call. The same drag carries a different toy at each stop.
 export const FRIENDS = {
-  farm:   {color:'#8dcdb4', action:'Bring the ducklings to their nests.'},
-  bakery: {color:'#ebb78f', action:'Deliver warm buns to the picnic baskets.'},
-  harbor: {color:'#87cbd6', action:'Sail the boat to the three buoys.'},
-  garden: {color:'#b6cf85', action:'Fly the butterfly to the flowers.'},
-  rail:   {color:'#aac5cf', action:'Take the little train to its platforms.'}
+  farm:   {color:'#8dcdb4', invite:'Help the ducklings', action:'Tap a nest or drag the duck to it.'},
+  bakery: {color:'#ebb78f', invite:'Deliver the buns', action:'Tap a basket or drag a bun to it.'},
+  harbor: {color:'#87cbd6', invite:'Sail the boat', action:'Tap a buoy or drag the boat to it.'},
+  garden: {color:'#b6cf85', invite:'Fly the butterfly', action:'Tap a flower or drag the butterfly to it.'},
+  rail:   {color:'#aac5cf', invite:'Drive the train', action:'Tap a platform or drag the train to it.'}
 };
 export function dockPositions(w,h){
   const stride=Math.min(w*.29,208);

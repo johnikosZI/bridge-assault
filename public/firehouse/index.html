@@ -17,7 +17,7 @@
     html,body,main { width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none; }
     main { position:relative;height:100dvh; }
     canvas { display:block;width:100%;height:100%;touch-action:none; }
-    button { position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));height:46px;width:46px;border-radius:50%;background:#fff5d9ed;color:#335a58;border:2px solid #517b7555;cursor:pointer;font:700 21px ui-rounded,system-ui; }
+    main > button { position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));height:46px;width:46px;border-radius:50%;background:#fff5d9ed;color:#335a58;border:2px solid #517b7555;cursor:pointer;font:700 21px ui-rounded,system-ui; }
     #garage { left:max(12px,env(safe-area-inset-left));right:auto;width:auto;min-width:72px;height:54px;border-radius:17px;padding:3px 10px;line-height:1; }
     #garage img {width:39px;height:27px;display:block;margin:auto;}
     #garage small {display:block;font-size:13px;}
@@ -31,6 +31,23 @@
     #garage span {display:inline-block;width:24px;height:22px;background:linear-gradient(#527c78 0 24%,#f1d193 24% 36%,#527c78 36% 48%,#f1d193 48% 60%,#527c78 60% 72%,#f1d193 72% 84%,#527c78 84%);clip-path:polygon(0 29%,50% 0,100% 29%,100% 100%,0 100%);vertical-align:middle;}
     #garage.parade-bell span {background:#d5a248;clip-path:polygon(4% 80%,14% 67%,20% 30%,34% 15%,43% 12%,45% 4%,56% 4%,58% 12%,68% 15%,81% 31%,86% 68%,96% 81%,96% 87%,61% 87%,57% 97%,45% 97%,39% 87%,4% 87%);}
     button[aria-pressed="false"] { color:#766f60;text-decoration:line-through; }
+    #bonus {left:50%;right:auto;top:var(--bonus-y,24%);transform:translate(-50%,-50%);width:max-content;max-width:88%;height:auto;min-height:74px;border:3px solid #396957;border-radius:20px;background:#fff2cc;box-shadow:0 4px 0 #60846d;padding:8px 14px;align-items:center;gap:9px;}
+    #bonus:not([hidden]) {display:flex;}
+    #bonus canvas {width:52px;height:50px;}
+    #bonus span {display:grid;gap:3px;text-align:left;}
+    #bonus small {font-size:13px;color:#52665b;}
+    #bonus strong {font-size:19px;}
+    #bonus::after {content:'➜';color:#396957;}
+    #friend-caption {position:absolute;left:50%;top:var(--caption-y,35%);transform:translate(-50%,-100%);width:max-content;max-width:89%;margin:0;padding:5px 12px;border-radius:12px;background:#fff3d8;color:#355855;text-align:center;font-weight:750;pointer-events:none;}
+    #parents {right:calc(max(12px,env(safe-area-inset-right)) + 54px);width:auto;padding:0 12px;border-radius:16px;font-size:15px;}
+    #family {width:min(350px,88vw);box-sizing:border-box;border:3px solid #537b71;border-radius:20px;background:#fff5de;color:#344f4c;padding:22px;max-height:90dvh;overflow:auto;}
+    #family::backdrop {background:rgba(31,53,55,.5);}
+    #family h2 {margin:0 0 8px;}
+    #family label {display:block;font-weight:650;}
+    #family input {margin-top:6px;width:100%;min-height:44px;font:inherit;font-size:17px;padding:7px;border-radius:8px;border:2px solid #9eac9b;background:white;color:#284a47;user-select:text;-webkit-user-select:text;}
+    #family .actions {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:16px;}
+    #family button {position:static;width:auto;height:auto;min-height:44px;border-radius:12px;padding:0 12px;font:700 15px system-ui;color:#335950;border:2px solid #668778;background:#fff7dd;}
+    #family button:disabled {opacity:.48;}
     :focus-visible { outline:4px solid #225757;outline-offset:-4px; }
     .sr { position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden; }
   </style>
@@ -38,6 +55,18 @@
 <body><main>
   <canvas id="playmat" tabindex="0" role="application" aria-label="Splash and Ding fire truck. Drag the hose from the truck across a flame, touch to spray, or use the arrow keys and Space. At the station, wash the truck, play the five pipes, or touch a building. Keys 1 to 5 visit the farm, bakery, harbor, greenhouse and railway. The Map button takes you back to the five buildings."></canvas>
   <button id="garage" type="button" aria-label="Choose a place on the map" hidden><img src="./town-map.svg" alt=""><small>Map</small><span aria-hidden="true"></span></button>
+  <button id="bonus" type="button" hidden><canvas aria-hidden="true" width="104" height="100"></canvas><span><small></small><strong></strong></span></button>
+  <p id="friend-caption" hidden></p>
+  <button id="parents" type="button" aria-haspopup="dialog" hidden>Parents</button>
+  <dialog id="family" aria-labelledby="family-title">
+    <h2 id="family-title">Sticker album</h2>
+    <p id="album-count"></p>
+    <p>Collect all 15 for the neighborhood parade. Every place can be played again.</p>
+    <label for="reset-code">To start a fresh sticker album on this device, type RESET.</label>
+    <input id="reset-code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <p id="reset-error" role="alert" hidden>Progress could not be reset. Check that this browser allows local storage and try again.</p>
+    <div class="actions"><button id="close-family" type="button" autofocus>Back to map</button><button id="reset-album" type="button" disabled>Reset album</button></div>
+  </dialog>
   <button id="sound" type="button" aria-label="Sound" aria-pressed="false">♫</button>
   <span class="sr" id="status" role="status" aria-live="polite">The fire truck is ready.</span>
 </main><script type="module" src="./game.js"></script></body>

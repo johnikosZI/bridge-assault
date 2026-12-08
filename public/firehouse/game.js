@@ -13,8 +13,30 @@ const canvas=document.getElementById('playmat'), ctx=canvas.getContext('2d');
 const art=makeArt(ctx), town=makeTownArt(ctx);
 const status=document.getElementById('status'), soundButton=document.getElementById('sound');
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const district=makeNeighborhoodArt(ctx,reduceMotion), shiftArt=makeShiftArt(ctx,art), album=openAlbum();
+const district=makeNeighborhoodArt(ctx,reduceMotion), shiftArt=makeShiftArt(ctx,art), album=openAlbum(restartAtStation);
 const garageButton=document.getElementById('garage'),mapPicture=garageButton.querySelector('img');
+const bonusButton=document.getElementById('bonus'),caption=document.getElementById('friend-caption');
+const bonusBrush=bonusButton.querySelector('canvas').getContext('2d');
+bonusBrush.scale(2,2);
+const bonusArt=makeShiftArt(bonusBrush,makeArt(bonusBrush));
+const parentsButton=document.getElementById('parents'),family=document.getElementById('family');
+const resetCode=document.getElementById('reset-code'),resetButton=document.getElementById('reset-album');
+function showCount(){document.getElementById('album-count').textContent=album.count()+' of 15 stickers collected.';}
+parentsButton.addEventListener('click',()=>{
+  putHoseAway();showCount();resetCode.value='';resetButton.disabled=true;
+  document.getElementById('reset-error').hidden=true;
+  family.showModal();
+});
+document.getElementById('close-family').addEventListener('click',()=>family.close());
+resetCode.addEventListener('input',()=>{resetButton.disabled=resetCode.value.trim().toUpperCase()!=='RESET';});
+resetButton.addEventListener('click',()=>{
+  if(resetButton.disabled)return;
+  if(album.reset())family.close();
+  else document.getElementById('reset-error').hidden=false;
+});
+bonusButton.addEventListener('click',()=>{
+  if(phase==='reward'){sounds.wake();startFriends();canvas.focus({preventScroll:true});}
+});
 let muted=false;
 try { muted=localStorage.getItem('splash-ding-muted')==='yes'; } catch {}
 const sounds = makeSounds(playing => {
@@ -47,7 +69,7 @@ let call=0,plots=[],trip=null,friends=null;
 const helpSeconds=1.6;
 const soaking=new Set();
 let focusHelp=0,helps=[0,0,0],returnCelebrate=false,parade=false,missSeconds=0,guideTarget=null;
-let rewardProp=-1,rewardPause=0;
+let startedIn=album.generation;
 const allHelped=[1,1,1],unhelped=[0,0,0];
 const farmToys=[[-135,-34],[0,-175],[128,-62]],bakeryToys=[[-111,-89],[0,-42],[88,-100]];
 const isNewPlace=()=>Object.hasOwn(NEIGHBORHOOD_TARGETS,location);
@@ -66,6 +88,8 @@ function size(){
   w=bounds.width/scale;h=bounds.height/scale;
   ctx.setTransform(scale*dpr,0,0,scale*dpr,0,0);ctx.lineCap='round';ctx.lineJoin='round';
   plots=mapPlots(w,h);
+  bonusButton.style.setProperty('--bonus-y',Math.max(112,(h*.575-315)*scale)+'px');
+  caption.style.setProperty('--caption-y',(h*.55-136)*scale+'px');
   garageButton.style.setProperty('--board-map-top',Math.min(bounds.height-64,(h*.55+125)*scale)+'px');
   layout={bx:w*.5,by:h*.575,tx:w*.5,ty:h*.858,flowerX:w*.5-141};
   stopInput();splashes.length=0;
@@ -141,7 +165,7 @@ function destinationAt(p){
 }
 function startRound(place){
   putHoseAway();sounds.bell();
-  location=place;call=album.next(place);missSeconds=0;guideTarget=null;phase='road';phaseTime=0;fireIndex=0;wet=0;
+  startedIn=album.generation;location=place;call=album.next(place);missSeconds=0;guideTarget=null;phase='road';phaseTime=0;fireIndex=0;wet=0;
   trip={position:0,speed:0,splash:[0,0,0],aim:0,dragging:false};
   soaking.clear();focusHelp=0;helps=[0,0,0];friends=null;returnCelebrate=false;organ.reset();
   flour=1;buns=0;bakerWave=0;duck=0;duckLift=0;bloom=0;prop=null;
@@ -181,17 +205,23 @@ function startHelp(){
   announcement(call===1?'Wash the three bubble piles.':call===2?'Wash the soot off the three star lanterns.':task[location]);
 }
 function earnSticker(){
-  const freshSticker=album.award(location,call);
+  const freshSticker=album.award(location,call,startedIn);
+  if(freshSticker===null){restartAtStation();return;}
   returnCelebrate=freshSticker && album.count()%5===0;
-  rewardProp=-1;rewardPause=0;
+  bonusBrush.clearRect(0,0,52,50);
+  toyPiece(bonusBrush,location,false,22,29,40,0);
+  bonusArt.sticker(41,11,10,call,true);
+  bonusButton.querySelector('small').textContent=album.complete()?'15 of 15 stickers':freshSticker?'Sticker earned!':'Call complete!';
+  bonusButton.querySelector('strong').textContent=FRIENDS[location].invite;
   phase='reward';phaseTime=0;sounds.shine();
-  announcement('Call complete at '+NAMES[location]+'.');
+  announcement('Call complete at '+NAMES[location]+'. Choose '+FRIENDS[location].invite+' or Map.');
 }
 function startFriends(){
   putHoseAway();
   phase='friends';phaseTime=0;
   friends={x:.5,y:.83,docked:[false,false,false],last:-1,age:0,touched:false};
-  announcement(FRIENDS[location].action);
+  caption.textContent=FRIENDS[location].action;
+  announcement(caption.textContent);
 }
 function updateFriends(active,dt){
   friends.age+=dt;
@@ -203,7 +233,10 @@ function updateFriends(active,dt){
       sounds.friend(location,target);
       const dock=dockPositions(w,h)[target];
       droplets(dock.x,dock.y-55,'#fff3b0',8,true);
-      if(friends.docked.every(Boolean))announcement('Everyone is home!');
+      if(friends.docked.every(Boolean)){
+        caption.textContent='Everyone is home! Choose Map to visit another place.';
+        announcement(caption.textContent);
+      }
     }
     friends.last=target;
   }
@@ -243,6 +276,11 @@ function beginReturn(){
   putHoseAway();phase='return';phaseTime=0;trip=null;guideTarget=null;missSeconds=0;
   for(const spot of mud)spot.remaining=1;
   sounds.garage();
+}
+function restartAtStation(){
+  putHoseAway();sounds.drive(null);soaking.clear();friends=null;trip=null;
+  returnCelebrate=false;guideTarget=null;organ.reset();park();
+  if(family.open){showCount();resetCode.value='';resetButton.disabled=true;}
 }
 function park(){
   for(const spot of mud)spot.remaining=1;
@@ -315,6 +353,7 @@ canvas.addEventListener('keydown',e=>{
   if(phase==='home' && /^[1-5]$/.test(e.key)){sounds.wake();startRound(PLACES[Number(e.key)-1]);return;}
   if(!['Enter',' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
   e.preventDefault();sounds.wake();
+  if(phase==='reward' && (e.key==='Enter'||e.key===' ')){startFriends();return;}
   if(phase==='road'){arrive();return;}
   if(phase==='baked'){
     aim({x:layout.bx+80,y:layout.by-100});burst=.85;return;
@@ -404,17 +443,6 @@ function update(dt) {
   if(phase==='help'){
     for(const i of soaking)waterHelp(i,dt/helpSeconds);
     if(phase==='help' && active)updateHelp(dt,0,exploring);
-  }
-  if(phase==='reward'){
-    rewardPause+=dt;
-    const target=active?toyTargets().findIndex(([x,y])=>near(point,layout.bx+x,layout.by+y,72,64)):-1;
-    if(target>=0 && target!==rewardProp && phaseTime>.45){
-      rewardPause=0;
-      const [x,y]=toyTargets()[target];
-      sounds.friend(location,target);droplets(layout.bx+x,layout.by+y-40,'#fff2a2',9,true);
-    }
-    rewardProp=target;
-    if(rewardPause>3.5)startFriends();
   }
   if(phase==='friends')updateFriends(active,dt);
 
@@ -576,6 +604,9 @@ function paint(){
   const t=reduceMotion?0:clock;
   art.scene(w,h,t);
   if(phase!=='home' && phase!=='return')shiftArt.sky(w,h,call,t);
+  bonusButton.hidden=phase!=='reward';
+  caption.hidden=phase!=='friends';
+  parentsButton.hidden=phase!=='home';
   garageButton.classList.toggle('parade-bell',phase==='home');
   garageButton.hidden=phase==='home' && !album.complete();
   garageButton.classList.toggle('board-map',phase==='friends');
@@ -614,7 +645,6 @@ function paint(){
   if(phase==='friends')drawFriends(ctx,art,location,w,h,friends,t);
   if(phase!=='friends')hose(truckPose());
   if(phase==='home')organ.draw(w,h);
-  if(phase==='reward')shiftArt.sticker(bx,Math.max(55,by-315),42,call,true);
   if(phase==='home' && parade){
     shiftArt.bunting(w,h,t);
     const width=Math.min(w*.85,640),y=h*.83;

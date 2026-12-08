@@ -3,36 +3,53 @@ export const PLACES = ['farm','bakery','harbor','garden','rail'];
 export const NAMES = { farm:'Clover Farm', bakery:'the bakery', harbor:'the harbor', garden:'the greenhouse', rail:'the railway' };
 const key='splash-ding-neighborhood-v1';
 
-export function openAlbum(){
+export function openAlbum(onReset){
   const pages=Object.fromEntries(PLACES.map(place=>[place,0]));
+  let generation='';
+  const nextReplay={};
   function refresh(){
     try{
       const saved=JSON.parse(localStorage.getItem(key));
+      if(!saved)return false;
+      const savedGeneration=typeof saved.generation==='string'?saved.generation:'';
+      const changed=savedGeneration!==generation;
+      generation=savedGeneration;
       for(const place of PLACES){
+        if(changed){pages[place]=0;delete nextReplay[place];}
         const mask=saved?.[place];
         if(Number.isInteger(mask) && mask>=0 && mask<=7)pages[place]|=mask;
       }
-    }catch{}
+      return changed;
+    }catch{return false;}
   }
   refresh();
-  window.addEventListener('storage',e=>{if(e.key===key)refresh();});
-  const nextReplay={};
+  window.addEventListener('storage',e=>{if(e.key===key && refresh())onReset();});
+  function reset(){
+    const empty=Object.fromEntries(PLACES.map(place=>[place,0]));
+    try{
+      localStorage.setItem(key,JSON.stringify({...empty,generation:crypto.getRandomValues(new Uint32Array(4)).join('-')}));
+    }catch{return false;}
+    refresh();
+    onReset();
+    return true;
+  }
   function next(place){
     for(let call=0;call<3;call++)if(!(pages[place] & (1<<call)))return call;
     return nextReplay[place]??0;
   }
-  function award(place,call){
+  function award(place,call,startedIn){
     refresh();
+    if(startedIn!==generation)return null;
     const mask=1<<call, fresh=!(pages[place]&mask);
     pages[place]|=mask;
     if(pages[place]===7)nextReplay[place]=(call+1)%3;
     if(fresh){
-      try {localStorage.setItem(key,JSON.stringify(pages));} catch {}
+      try {localStorage.setItem(key,JSON.stringify(generation?{...pages,generation}:pages));} catch {}
     }
     return fresh;
   }
   const count=()=>PLACES.reduce((n,p)=>n+(pages[p]&1)+((pages[p]>>1)&1)+((pages[p]>>2)&1),0);
-  return {pages,next,award,count,complete:()=>PLACES.every(p=>pages[p]===7)};
+  return {pages,next,award,count,reset,get generation(){return generation;},complete:()=>PLACES.every(p=>pages[p]===7)};
 }
 
 // Keep the station compact, with extra finger room on tall phone screens.
