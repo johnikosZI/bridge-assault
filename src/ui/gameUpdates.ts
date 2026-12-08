@@ -1,3 +1,21 @@
+/** The installed number comes from the cached page. The published number must come from the network. */
+export async function checkPublishedBuild(build: string, status: HTMLElement): Promise<void> {
+  if (build === 'local') return;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 8000);
+  status.textContent = ' · Checking…';
+  try {
+    const response = await fetch(`./build.txt?t=${Date.now()}`, { cache: 'no-store', signal: controller.signal });
+    const published = (await response.text()).trim();
+    if (!response.ok || !/^\d+$/.test(published)) throw new Error('Build number unavailable');
+    status.textContent = published === build ? ' · Up to date' : ` · Latest is ${published}`;
+  } catch {
+    status.textContent = navigator.onLine ? ' · Couldn’t check for updates' : ' · Offline';
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 /** A release is ready only after its worker has cached the complete game. */
 export async function registerGameUpdates(button: HTMLButtonElement, atHome: () => boolean): Promise<void> {
   const workers = navigator.serviceWorker;
