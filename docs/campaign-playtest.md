@@ -56,6 +56,8 @@ Each time below is the first observed victory for that stage in the final verifi
 
 All five crossings reached their ammo chests on a 390 × 844 mobile WebKit viewport with automated steering. Each test began with its world boss unlocked and checked the handoff from the boss victory screen. The next campaign world opened on reaching the chest. Crimson ended in the Imperial Treasury with Piercing Ammo. Clearing a crossing, losing, and replaying preserved the gold balance.
 
+Successful runs took 100–114 seconds of gameplay. Each squad advanced 220 metres, backed up 120 metres while firing at the pursuing army, then pushed through to the chest. The checks tracked movement during troop exchanges, firing while backpedalling, and collecting all four retreat pads. The progress bar advanced through all three legs.
+
 Chromium checks followed each bridge across the border into its destination. A separate saved-game check kept previously opened worlds and converted an older perfect slalom score into Cryo Ammo.
 
 ## Other modes
