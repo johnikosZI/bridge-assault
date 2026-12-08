@@ -35,7 +35,11 @@ export function makeWaterOrgan(c,art,sounds,paint){
       c.fillStyle=colors[i];c.beginPath();c.roundRect(x-29,y-height+down,58,height+21-down,13);c.fill();
       art.ellipse(x,y-height+6+down,29,10,'#fff0c9');
       art.ellipse(x,y-height+6+down,20,5,colors[i]);
-      if(colors[i]===paint.color)art.ellipse(x,y-height+5+down,7,3,'#fff9c9');
+      if(colors[i]===paint.color){
+        c.beginPath();c.ellipse(x,y-height+6+down,32,12,0,0,Math.PI*2);
+        c.lineWidth=4;c.strokeStyle='#355f65';c.stroke();
+        art.ellipse(x,y-height+6+down,10,4,'#fff9c9');
+      }
       art.line([[x-17,y-height+21+down],[x-17,y+9]],'#fff0ce',3);
     }
     for(const b of bubbles){

@@ -35,17 +35,20 @@ export function openAlbum(){
   return {pages,next,award,count,complete:()=>PLACES.every(p=>pages[p]===7)};
 }
 
-// A single shelf keeps all five picture buttons together, above the wash bay.
+// Keep the station compact, with extra finger room on tall phone screens.
 export function mapPlots(w,h){
-  const stride=Math.min((w-20)/5,113);
-  const half=stride*.46, height=Math.min(79,stride*.78);
-  const top=h*.16+53;
-  return PLACES.map((place,i)=>({
-    place,x:w/2+(i-2)*stride,y:top+height-17,top,bottom:top+height,half,
-    scale:Math.min((half*2-12)/410,(height-24)/302)
-  }));
+  const columns=w<=580 && h>w*1.35?3:5;
+  const stride=columns===3?120:Math.min((w-20)/5,113);
+  const half=stride*.46,height=columns===3?82:Math.min(79,stride*.78);
+  return PLACES.map((place,i)=>{
+    const row=Math.floor(i/columns),count=Math.min(columns,5-row*columns);
+    const top=h*.16+53+row*(height+6);
+    return {place,x:w/2+(i%columns-(count-1)/2)*stride,y:top+height-17,top,bottom:top+height,half,
+      scale:Math.min((half*2-12)/410,(height-24)/302)};
+  });
 }
 
+export function roadHalf(w){return Math.min(w*.37,355,w/2-105);}
 const colors=['#f3be57','#88cbd1','#a89bdb'];
 const ink='#476466';
 export function makeShiftArt(c,art){
@@ -101,20 +104,30 @@ export function makeShiftArt(c,art){
   }
   function lantern(x,y,progress,t){
     c.save();c.translate(x,y);
-    if(progress>0){
+    if(progress===1){
       const glow=c.createRadialGradient(0,-15,1,0,-15,62);
       glow.addColorStop(0,'rgba(255,229,121,'+(.62*progress)+')');glow.addColorStop(1,'rgba(255,229,121,0)');
       c.fillStyle=glow;c.fillRect(-65,-80,130,130);
     }
     stroke([[-13,-23],[-12,-38],[0,-44],[12,-38],[13,-23]],ink,4);
     oval(0,0,24,25,'#42757d');oval(0,0,19,22,'#a8cfcc');
-    if(progress>0){c.save();c.globalAlpha=progress;oval(0,-1,18,21,'#ffe591');star(0,-3,12,'#fff9cb');c.restore();}
-    else star(0,0,9+Math.sin(t*2)*1.2,'#eaf3d9');
+    oval(0,-1,18,21,progress===1?'#ffe591':'#b6b5a3');
+    star(0,-3,12,progress===1?'#fff9cb':'#e8dcab');
+    if(progress<1){
+      c.save();
+      c.beginPath();c.ellipse(0,0,19,22,0,0,Math.PI*2);c.clip();
+      const left=1-progress;
+      for(let i=0;i<9;i++){
+        const dx=(i%3-1)*12,dy=(Math.floor(i/3)-1)*14;
+        oval(dx,dy,4+15*left,4+13*left,i%2?'#585a58':'#74726b');
+      }
+      c.restore();
+    }
     stroke([[-21,24],[21,24]],ink,7);stroke([[-21,-23],[21,-23]],ink,6);c.restore();
   }
   // A toy road. Moving the engine with a finger rings the bridge bell and splashes its wheels.
   function road(w,h,ride,drawPlace,paint,t){
-    const half=Math.min(w*.37,355),ground=h*.71;
+    const half=roadHalf(w),ground=h*.71;
     drawPlace(w/2+half*.68,h*.36,.48);
     c.fillStyle='#caa984';c.fillRect(0,ground-10,w,84);
     c.fillStyle='#efd6ae';c.fillRect(0,ground-4,w,60);
@@ -137,6 +150,22 @@ export function makeShiftArt(c,art){
     c.lineTo(right+32,ground-100);c.lineTo(right+14,ground-85);c.lineTo(right-29,ground-85);c.closePath();c.fill();
     stroke([[right-12,ground-100],[right+9,ground-100],[right+2,ground-106]],'#fff2cf',4);
   }
+  // A hanging drop points to the object. The outer ring fills where a finger cannot cover it.
+  function waterCue(x,y,p,t){
+    c.save();c.translate(x,y);
+    const bounce=p>0?0:Math.sin(t*3)*2;
+    c.translate(0,bounce);
+    c.fillStyle='#fff2cd';c.strokeStyle='#315859';c.lineWidth=3;
+    c.beginPath();c.moveTo(-8,-26);c.lineTo(0,-13);c.lineTo(8,-26);c.fill();c.stroke();
+    oval(0,-46,23,23,'#fff2cd');oval(0,-46,20,20,'#315859');
+    if(p>0){
+      c.beginPath();c.arc(0,-46,19,-Math.PI/2,-Math.PI/2+p*Math.PI*2);
+      c.strokeStyle='#73eee1';c.lineWidth=6;c.stroke();
+    }
+    c.beginPath();c.moveTo(0,-58);c.bezierCurveTo(-2,-53,-10,-47,-9,-42);
+    c.bezierCurveTo(-8,-30,9,-30,9,-43);c.quadraticCurveTo(8,-49,0,-58);c.fillStyle='#98e8ec';c.fill();
+    oval(-3,-43,2,3,'#f2ffff');c.restore();
+  }
   function bunting(w,h,t){
     const top=h*.095;
     for(let i=0;i<13;i++){
@@ -147,5 +176,5 @@ export function makeShiftArt(c,art){
       if(i<12)stroke([[x,y],[w*(i+1)/12,top+Math.sin((i+1)*Math.PI/12)*23]],'#876e56',2);
     }
   }
-  return {sticker,sky,foam,lantern,road,bunting,star};
+  return {sticker,sky,foam,lantern,road,bunting,star,waterCue};
 }

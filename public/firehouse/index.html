@@ -18,7 +18,16 @@
     main { position:relative;height:100dvh; }
     canvas { display:block;width:100%;height:100%;touch-action:none; }
     button { position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));height:46px;width:46px;border-radius:50%;background:#fff5d9ed;color:#335a58;border:2px solid #517b7555;cursor:pointer;font:700 21px ui-rounded,system-ui; }
-    #garage { left:max(12px,env(safe-area-inset-left));right:auto; }
+    #garage { left:max(12px,env(safe-area-inset-left));right:auto;width:auto;min-width:72px;height:54px;border-radius:17px;padding:3px 10px;line-height:1; }
+    #garage img {width:39px;height:27px;display:block;margin:auto;}
+    #garage small {display:block;font-size:13px;}
+    #garage.next-place {border:3px solid #396957;background:#fff0b9;box-shadow:0 3px 0 #60846d;}
+    #garage.board-map {left:50%;top:var(--board-map-top);transform:translateX(-50%);height:56px;display:flex;align-items:center;gap:7px;padding:5px 16px;}
+    #garage.board-map img {width:53px;height:36px;}
+    #garage.board-map small {font-size:17px;}
+    #garage.board-map::after {content:'➜';font-size:22px;}
+    #garage.parade-bell {min-width:46px;width:46px;height:46px;border-radius:50%;}
+    #garage.parade-bell img,#garage.parade-bell small,#garage:not(.parade-bell) span {display:none;}
     #garage span {display:inline-block;width:24px;height:22px;background:linear-gradient(#527c78 0 24%,#f1d193 24% 36%,#527c78 36% 48%,#f1d193 48% 60%,#527c78 60% 72%,#f1d193 72% 84%,#527c78 84%);clip-path:polygon(0 29%,50% 0,100% 29%,100% 100%,0 100%);vertical-align:middle;}
     #garage.parade-bell span {background:#d5a248;clip-path:polygon(4% 80%,14% 67%,20% 30%,34% 15%,43% 12%,45% 4%,56% 4%,58% 12%,68% 15%,81% 31%,86% 68%,96% 81%,96% 87%,61% 87%,57% 97%,45% 97%,39% 87%,4% 87%);}
     button[aria-pressed="false"] { color:#766f60;text-decoration:line-through; }
@@ -27,8 +36,8 @@
   </style>
 </head>
 <body><main>
-  <canvas id="playmat" tabindex="0" role="application" aria-label="Splash and Ding fire truck. Drag the hose from the truck across a flame, touch to spray, or use the arrow keys and Space. At the station, wash the truck, play the five pipes, or touch a building. Keys 1 to 5 visit the farm, bakery, harbor, greenhouse and railway. The garage button takes you home."></canvas>
-  <button id="garage" type="button" aria-label="Park at the firehouse"><span aria-hidden="true"></span></button>
+  <canvas id="playmat" tabindex="0" role="application" aria-label="Splash and Ding fire truck. Drag the hose from the truck across a flame, touch to spray, or use the arrow keys and Space. At the station, wash the truck, play the five pipes, or touch a building. Keys 1 to 5 visit the farm, bakery, harbor, greenhouse and railway. The Map button takes you back to the five buildings."></canvas>
+  <button id="garage" type="button" aria-label="Choose a place on the map" hidden><img src="./town-map.svg" alt=""><small>Map</small><span aria-hidden="true"></span></button>
   <button id="sound" type="button" aria-label="Sound" aria-pressed="false">♫</button>
   <span class="sr" id="status" role="status" aria-live="polite">The fire truck is ready.</span>
 </main><script type="module" src="./game.js"></script></body>

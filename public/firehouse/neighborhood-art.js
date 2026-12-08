@@ -174,7 +174,7 @@ export function makeNeighborhoodArt(c, still=false) {
     ellipse(F[0], F[1], 13, 5.5, '#6f8496', lerp(.25, -.9, r) + (done ? Math.sin(t * 10) * .45 : 0));
     // Dry sand, the reason to spray.
     if (rem > 0) {
-      c.globalAlpha = clamp(rem * 1.5);
+      c.globalAlpha = .32 + .68 * rem;
       const k = .5 + .5 * rem;
       for (let i = 0; i < 4; i++) {
         const p = quad(T, C, N, .12 + i * .25);
@@ -185,7 +185,7 @@ export function makeNeighborhoodArt(c, still=false) {
       c.globalAlpha = 1;
     }
     // Ball: waits by the rock, then rides the nose.
-    const k = ease((wash - .45) / .55), top = [no[0], no[1] - 14];
+    const k = ease(elapsed('sealBall', done, t)*2.8), top = [no[0], no[1] - 14];
     const bxy = [lerp(-58, top[0], k), lerp(26, top[1], k) - Math.sin(Math.PI * k) * 30 - (done ? Math.abs(Math.sin(t * 4.2)) * 16 : 0)];
     beachBall(bxy[0], bxy[1], 12, t * 2.2 * k);
     if (done) shine(34, -44, 7, t, 2);
@@ -199,7 +199,7 @@ export function makeNeighborhoodArt(c, still=false) {
 
   function harbor(p, t) {
     const fill = clamp(p[0]), lit = clamp(p[1]), wash = clamp(p[2]);
-    const glow = clamp((lit - .55) / .45), grime = 1 - lit;
+    const glow = lit === 1 ? 1 : 0, grime = 1 - lit;
     ellipse(0, 5, 208, 11, '#a8b67d');
 
     // Light beams sweep behind everything, like a slowly turning bar.
@@ -357,7 +357,7 @@ export function makeNeighborhoodArt(c, still=false) {
     };
     leaf(.3, -1, .55 + .45 * pop(p / .4)); leaf(.55, 1, pop((p - .3) / .35));
     // Bud, then bloom.
-    const open = pop((p - .5) / .5), R = 27 * open;
+    const open = p === 1 ? 1 : ease((p - .42) / .58) * .64, R = 27 * open;
     c.save(); c.translate(Tp[0], Tp[1]);
     if (open < .25) {
       c.rotate(droop * 2.1);
@@ -370,7 +370,7 @@ export function makeNeighborhoodArt(c, still=false) {
         shape(kind.col, () => c.ellipse(Math.cos(an) * R * kind.len, Math.sin(an) * R * kind.len, R * .5, R * kind.wid, an, 0, TAU), kind.edge, 1.5);
       }
       ellipse(0, 0, R * .4, R * .4, kind.mid);
-      if (open > .8) {
+      if (p === 1) {
         ellipse(-R * .14, -R * .06, 1.7, 2.1, kind.face); ellipse(R * .14, -R * .06, 1.7, 2.1, kind.face);
         c.beginPath(); c.arc(0, R * .02, R * .17, .15 * Math.PI, .85 * Math.PI); c.strokeStyle = kind.face; c.lineWidth = 1.8; c.stroke();
       }
@@ -541,7 +541,7 @@ export function makeNeighborhoodArt(c, still=false) {
     if (!clean) { c.save(); c.globalAlpha = .4 + .6 * p; c.translate(cx, -72); passenger(i, t, false); c.restore(); }
     c.globalAlpha = .4; line([[cx - 20, -72], [cx - 8, -90]], '#ffffff', 4); line([[cx - 13, -68], [cx - 4, -81]], '#ffffff', 3); c.globalAlpha = 1;
     if (rem > 0) {
-      c.globalAlpha = rem * .78; c.fillStyle = '#f4faf7'; c.fillRect(cx - 28, -95, 56, 45);
+      c.globalAlpha = .24 + rem * .54; c.fillStyle = '#f4faf7'; c.fillRect(cx - 28, -95, 56, 45);
       const k = .45 + .55 * rem;
       for (let b = 0; b < 13; b++) bubble(cx - 25 + hash(i * 20 + b) * 50, -92 + hash(i * 20 + b + 40) * 40, (4 + hash(i * 20 + b + 80) * 6.5) * k, clamp(rem * 3));
     }

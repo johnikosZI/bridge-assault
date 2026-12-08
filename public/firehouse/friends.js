@@ -38,15 +38,26 @@ export function drawFriends(c,art,place,w,h,friends,t){
   c.quadraticCurveTo(w/2-65,top+41,w/2,docks[1].y);
   c.quadraticCurveTo(w/2+65,top+41,docks[2].x,docks[2].y);
   c.strokeStyle='#fff0be';c.lineWidth=17;c.stroke();
+  const next=friends.docked.indexOf(false);
   for(let i=0;i<3;i++){
     const {x,y}=docks[i],done=friends.docked[i];
+    if(i===next){
+      const wave=Math.sin(t*3)*4;
+      c.beginPath();c.ellipse(x,y+6,50+wave,29+wave,0,0,Math.PI*2);
+      c.strokeStyle='#376d72';c.lineWidth=5;c.stroke();
+      c.strokeStyle='#fff3b8';c.lineWidth=2;c.stroke();
+    }
     art.ellipse(x,y+9,45,24,done?'#f6cf7c':'#f5e8bb');
     toyPiece(c,place,true,x,y-7,60,t);
     if(done)toyPiece(c,place,false,x+23,y-29,39,t);
     else art.ellipse(x,y+24,5+Math.sin(t*3+i),4,'#fff6cf');
   }
   // Lift the character above the spray, where a hand cannot cover its arrival.
-  const x=left+friends.x*width,y=top+friends.y*240;
+  let x=left+friends.x*width,y=top+friends.y*240;
+  if(!friends.touched && friends.age<1.8 && t!==0){
+    const peek=Math.sin(Math.PI*Math.min(1,friends.age/1.8))**2*.48;
+    x+=(docks[0].x-x)*peek;y+=(docks[0].y-y)*peek;
+  }
   art.ellipse(x,y+5,20,6,'#6e9ca0');
   toyPiece(c,place,false,x,y-51+Math.sin(t*3)*3,75,t);
   c.restore();
