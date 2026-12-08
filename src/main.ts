@@ -1,6 +1,5 @@
 import { endlessDay, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
-import { canRace, earnedRaceBonus, RACES } from './game/races';
-import { playWorldRace } from './ui/worldRace';
+import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, crossingAfter, crossingById } from './game/crossings';
 import { createSupplyOrder } from './ui/supplyOrder';
 import { createAppearance } from './ui/appearance';
 import { TRAILS, trailImage } from './game/trails';
@@ -16,11 +15,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     void navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline installation failed', error));
   });
 }
-import { MASTERIES, CONTRACTS, canEnter, clearedStage, openContract, hasAmmo } from './game/mastery';
-import { playMasteryRange } from './ui/masteryRange';
+import { MASTERIES, CONTRACTS, clearedStage, openContract, hasAmmo } from './game/mastery';
 import { sound } from './game/audio';
 import { BridgeGameEngine, type FxKind } from './game/engine';
-import { SLALOM_STAGE, SLALOM_GATE_COUNT } from './game/slalom';
 import { mobHealth, STAGES, STAGES_PER_WORLD, TUTORIAL_STAGE_ID, WORLDS } from './game/levels';
 import {
   getUnlockedWeapons,
@@ -48,7 +45,6 @@ import {
   resetSave,
   updateWallet,
   watchSave,
-  courseBest, RACE_REPLAY_REWARD, SLALOM_REWARD,
   writeSave,
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
@@ -165,7 +161,6 @@ worldCompletion.addEventListener('click', () => {
   if (!worldRewards.hidden) worldRewards.parentElement!.scrollTop = 0;
 });
 const worldsProgressMeta = document.getElementById('worlds-progress-meta')!;
-const worldsSlalomMeta = document.getElementById('worlds-slalom-meta')!;
 const vicSquadLabel = document.getElementById('vic-squad-label')!;
 const vicKillsLabel = document.getElementById('vic-kills-label')!;
 
@@ -224,7 +219,7 @@ const supplyOrder = createSupplyOrder(save, renderHome);
 const openWiki = createWiki(save);
 let viewedCommander: CommanderId = save.selectedCommander ?? 'vanguard';
 // Clamp legacy saves nicely if selectedStage is out of range
-if (save.selectedStage !== 99 && (save.selectedStage < 1 || save.selectedStage > STAGES.length)) {
+if (!crossingById(save.selectedStage) && save.selectedStage !== 99 && (save.selectedStage < 1 || save.selectedStage > STAGES.length)) {
   save.selectedStage = Math.min(save.unlockedStage, STAGES.length);
 }
 sound.setMuted(save.muted);
@@ -418,7 +413,7 @@ function setActiveTab(tab: HomeTab): void {
   navWorlds.classList.toggle('active', tab === 'worlds');
 
   if (tab === 'worlds') {
-    const currentStage = STAGES.find((s) => s.id === save.selectedStage);
+    const currentStage = crossingById(save.selectedStage) ?? STAGES.find((s) => s.id === save.selectedStage);
     if (currentStage?.worldId) selectedWorldId = currentStage.worldId;
     renderWorldsTab();
   } else if (tab === 'market') {
@@ -574,7 +569,7 @@ function renderMarketTab(): void {
   squadBrief.textContent = guided ? 'Spend your graduation gold on Starting squad. This upgrade adds three troops to every campaign stage.'
     : `Your squad will start Stage 1 with ${getStartingSquad(save)} troops.`;
   btnMarketPlay.classList.toggle('hidden', !!step || save.selectedStage === 99);
-  btnMarketPlay.textContent = 'PLAY STAGE ' + save.selectedStage;
+  btnMarketPlay.textContent = crossingById(save.selectedStage) ? 'PLAY CROSSING' : 'PLAY STAGE ' + save.selectedStage;
   armoryGrid.classList.toggle('guided', guided);
   armoryGrid.innerHTML = '';
   for (const u of stats) {
@@ -676,8 +671,7 @@ function renderAmmoCollection(): void {
       name.textContent = '✓ ' + m.label;
       detail.textContent = m.effect;
     } else {
-      detail.textContent = 'World ' + m.world + ' · ' + m.name +
-        (m.ammo === 'cryoAmmo' ? ' · 16/16 gates' : '');
+      detail.textContent = 'World ' + m.world + ' · Open the chest in ' + m.name;
     }
     item.append(name, detail);
     (owned ? earned : locked).append(item);
@@ -736,30 +730,15 @@ function contractRewardRows(contract: BossContract): HTMLElement[] {
 }
 
 function renderChallenges(): void {
-  const mastery = MASTERIES.find(m => m.world === selectedWorldId)!;
-  const box = document.getElementById('world-mastery')!;
-  box.replaceChildren();
-  if (mastery.ammo !== 'cryoAmmo') {
-    const available = canEnter(save, mastery);
-    const card = document.createElement('button');
-    const earned = hasAmmo(save, mastery.ammo);
-    card.className = 'mode-card';
-    card.disabled = !available;
-    const name = available ? mastery.name : 'Hidden stage';
-    const detail = available ? (earned ? '✓ Earned · ' : 'Unlock ') + mastery.label
-      : 'Clear stage ' + mastery.world * STAGES_PER_WORLD + ' to discover';
-    card.innerHTML = '<span class="mode-card-icon" aria-hidden="true">' + (available ? SVG.play : SVG.lock)
-      + '</span><span class="mode-card-body"><b>' + name + '</b><small>' + detail + '</small></span>';
-    card.classList.toggle('mastery-earned', earned);
-    card.onclick = () => playMasteryRange(mastery, () => {
-      if (!hasAmmo(save, mastery.ammo)) {
-        save.masteryWins = [...save.masteryWins ?? [], mastery.ammo];
-        writeSave(save);
-        renderHome();
-      }
-    });
-    box.append(card);
-  }
+  const crossing = CROSSINGS[selectedWorldId - 1];
+  const card = document.querySelector<HTMLButtonElement>('#world-crossing')!;
+  card.disabled = !canCross(save, crossing);
+  card.querySelector('b')!.textContent = crossing.name;
+  const ammo = crossing.prize;
+  card.querySelector('small')!.textContent = card.disabled
+    ? 'Clear stage ' + ammo.world * STAGES_PER_WORLD + ' to enter'
+    : crossing.destination.name + ' · ' + (hasAmmo(save, ammo.ammo) ? '✓ ' : '') + ammo.label;
+  card.onclick = () => { void engine.startGame(crossing.id); showDragHintBriefly(); };
   const contracts = document.getElementById('world-contracts')!;
   contracts.replaceChildren();
 
@@ -887,38 +866,6 @@ function renderWorldsTab(): void {
   else if (tab.left < rail.left) worldTabs.scrollLeft -= rail.left - tab.left;
 
   const world = WORLDS.find((w) => w.id === selectedWorldId) ?? WORLDS[0];
-  const raceButton = document.querySelector<HTMLButtonElement>('#btn-world-race')!;
-  const biome = world.biome;
-  const slalomButton = document.querySelector<HTMLButtonElement>('#btn-worlds-slalom')!;
-  slalomButton.hidden = biome !== 'frost';
-  raceButton.hidden = biome === 'frost';
-  const raceAvailable = canRace(save, biome);
-  const finishedRace = earnedRaceBonus(save, biome);
-  const raceName = biome === 'frost' ? 'Downhill Slalom' : RACES[biome].name;
-  const activeRace = biome === 'frost' ? slalomButton : raceButton;
-  activeRace.disabled = !raceAvailable;
-  const bonusState = activeRace.querySelector<HTMLElement>('.race-bonus-state')!;
-  bonusState.dataset.state = !raceAvailable ? 'locked' : finishedRace ? 'earned' : 'available';
-  bonusState.textContent = !raceAvailable ? 'Locked' : finishedRace ? '✓ ' + SLALOM_REWARD + ' G earned' : SLALOM_REWARD + ' G to earn';
-  let detail = !raceAvailable ? 'Reach stage ' + world.stageIds[0] : finishedRace ? 'Free replay' : 'Finish once to collect';
-  if (biome === 'frost') {
-    if (raceAvailable) {
-      if (finishedRace) detail = 'Perfect replay · ' + RACE_REPLAY_REWARD + ' G · Best ' + save.slalomBest + '/' + SLALOM_GATE_COUNT;
-      detail += hasAmmo(save, 'cryoAmmo') ? ' · Cryo earned' : ' · 16/16 unlocks Cryo';
-    }
-    worldsSlalomMeta.textContent = detail;
-  } else {
-    const best = courseBest(save, biome);
-    if (finishedRace) {
-      detail = 'Beat ' + RACES[biome].par.toFixed(1) + 's for ' + RACE_REPLAY_REWARD + ' G';
-      if (best !== undefined) detail += ' · Best ' + best.toFixed(1) + 's';
-    }
-    document.getElementById('race-name')!.textContent = raceName;
-    document.getElementById('race-icon')!.textContent = {canyon:'🛤️',magma:'🔥',toxic:'🫧',crimson:'🏇'}[biome];
-    document.getElementById('race-meta')!.textContent = detail;
-    raceButton.style.setProperty('--biome', RACES[biome].color);
-    raceButton.onclick = () => playWorldRace(biome, save, renderHome);
-  }
   const uniform = UNIFORMS[world.biome];
   const stars = worldStars(save, world);
   const maxStars = world.stageIds.length * 3;
@@ -938,9 +885,8 @@ function renderWorldsTab(): void {
   const commanderEarned = clearedStage(save, commander.bossStage);
   const rewards = [
     {name: commander.name + ' · Commander', earned: commanderEarned, hint: (save.unlockedCommanders.includes(commander.id) ? 'Already owned · ' : '') + 'Defeat stage ' + commander.bossStage},
-    {name: mastery.label, earned: hasAmmo(save, mastery.ammo), hint: world.biome === 'frost' ? 'Clear all 16 slalom gates' : 'Complete ' + mastery.name},
+    {name: mastery.label, earned: hasAmmo(save, mastery.ammo), hint: 'Open the chest in ' + mastery.name},
     {name: uniform.name + ' · Uniform', earned: !locked, hint: stars + '/' + maxStars + ' world stars', preview: reward},
-    {name: raceName + ' · ' + SLALOM_REWARD + ' G', earned: finishedRace, hint: raceAvailable ? 'Finish once to earn' : 'Reach stage ' + world.stageIds[0]},
     ...CONTRACTS.filter(c => world.stageIds.includes(c.stage)).flatMap(c => {
       const names = [c.prize + ' · ' + c.type];
       const trail = TRAILS.find(t => t.trophy === c.trophy);
@@ -1019,7 +965,8 @@ function renderHome(): void {
 
   // Selected stage card
   const isEndlessSelected = save.selectedStage === 99;
-  const chosen = STAGES.find((s) => s.id === save.selectedStage) ?? STAGES[0];
+  const crossing = crossingById(save.selectedStage);
+  const chosen = crossing ?? STAGES.find((s) => s.id === save.selectedStage) ?? STAGES[0];
   const theme = BIOME_THEMES[chosen.biome];
   overlayTitle.style.setProperty('--biome', isEndlessSelected ? '#c58bff' : theme.accentCss);
 
@@ -1038,17 +985,18 @@ function renderHome(): void {
     btnStagePrev.disabled = false;
     btnStageNext.disabled = true;
   } else {
-    const world = WORLDS.find((w) => w.stageIds.includes(chosen.id));
+    const world = WORLDS.find((w) => w.id === chosen.worldId);
     homeWorldPill.textContent = world
       ? `WORLD ${world.id} · ${world.name.toUpperCase()}`
       : theme.label.toUpperCase();
-    spNum.textContent = `STAGE ${chosen.id}`;
+    if (crossing) homeWorldPill.textContent = world!.name + ' → ' + crossing.destination.name;
+    spNum.textContent = crossing ? 'WORLD CROSSING' : `STAGE ${chosen.id}`;
     spLanes.textContent = `${chosen.laneCount} lanes`;
     spLanes.className = `sp-lanes${chosen.laneCount === 3 ? ' lanes-3' : ''}`;
     spName.textContent = chosen.name;
-    btnPlayLabel.textContent = 'PLAY';
+    btnPlayLabel.textContent = crossing ? 'PLAY CROSSING' : 'PLAY';
     btnStagePrev.disabled = chosen.id <= 1;
-    btnStageNext.disabled = chosen.id >= Math.min(save.unlockedStage, STAGES.length);
+    btnStageNext.disabled = !nextPickerStage();
   }
 
   if (step === 'purchase' && (activeTab !== 'market' || activeMarketTab !== 'squad')) openSquadMarket();
@@ -1110,7 +1058,7 @@ function playFx(fx: FxKind): void {
 }
 
 function renderCrazyHud(snap: HudSnapshot): void {
-  const live = snap.phase === 'playing' && snap.slalomCleared === null;
+  const live = snap.phase === 'playing' && !crossingById(snap.stageId);
   const pct = Math.round(snap.overdrive * 100);
   const ready = live && snap.ultimateReady;
   const ultSignature = `${live}|${ready}|${snap.ultimateActive}|${snap.ultimateKind}|${pct}`;
@@ -1265,14 +1213,16 @@ function handleHud(snap: HudSnapshot): void {
   const displayedGold =
     snap.phase === 'victory' || snap.phase === 'defeat' ? snap.gold : snap.gold + snap.runCoins;
   setText(hudGold, displayedGold.toLocaleString());
-  runStatGains.classList.toggle('hidden', snap.slalomCleared !== null);
+  const crossing = crossingById(snap.stageId);
+  runStatGains.classList.toggle('hidden', !!crossing);
   setText(hudFireRateGain, `+${snap.fireRateGainPct}%`);
   setText(hudDamageGain, `+${snap.damageGainPct}%`);
 
+  hudGold.parentElement!.classList.toggle('hidden', !!crossing);
   hudStageLabel.parentElement!.classList.toggle('endless-stats', snap.isEndless);
-  if (snap.slalomCleared !== null) {
-    setText(hudStageLabel, 'DOWNHILL SLALOM');
-    setText(hudSquadInline, `${snap.slalomCleared}/${SLALOM_GATE_COUNT} GATES`);
+  if (crossing) {
+    setText(hudStageLabel, snap.distanceMeters >= CROSSING_BORDER ? crossing.destination.name.toUpperCase() : WORLDS[crossing.prize.world - 1].name.toUpperCase());
+    setText(hudSquadInline, snap.squadCount + ' troops');
   } else if (snap.isEndless) {
     const bestLabel =
       snap.distanceMeters > 0 && snap.distanceMeters >= snap.bestEndlessDistance
@@ -1349,11 +1299,10 @@ function handleHud(snap: HudSnapshot): void {
   }
 
   if (snap.phase === 'victory') {
-    const skiing = snap.slalomCleared !== null;
-    vicSquadLabel.textContent = skiing ? 'GATES' : 'SQUAD';
-    vicKillsLabel.textContent = skiing ? 'BEST' : 'KILLS';
-    vicSquad.textContent = skiing ? `${snap.slalomCleared}/${SLALOM_GATE_COUNT}` : String(snap.squadCount);
-    vicKills.textContent = skiing ? `${save.slalomBest}/${SLALOM_GATE_COUNT}` : String(snap.kills);
+    vicSquadLabel.textContent = 'SQUAD';
+    vicKillsLabel.textContent = 'KILLS';
+    vicSquad.textContent = String(snap.squadCount);
+    vicKills.textContent = String(snap.kills);
     vicCoins.textContent = `+${snap.runCoins}`;
     const worldAward = document.getElementById('vic-world-complete')!;
     worldAward.classList.toggle('hidden', !snap.uniformReward);
@@ -1364,7 +1313,7 @@ function handleHud(snap: HudSnapshot): void {
     vicTag.textContent = snap.isTutorial ? 'BOOT CAMP' : 'STAGE CLEAR';
     vicTitle.textContent = snap.isTutorial ? 'GRADUATED!' : 'VICTORY';
     const contract = CONTRACTS.find(c => c.id === snap.stageId);
-    vicCoins.parentElement!.classList.toggle('hidden', !!contract && snap.runCoins === 0);
+    vicCoins.parentElement!.classList.toggle('hidden', !!crossing || (!!contract && snap.runCoins === 0));
     const equip = document.querySelector<HTMLButtonElement>('#equip-prize')!;
     equip.classList.toggle('hidden', !snap.recruited);
     const loot = document.getElementById('victory-contract-rewards')!;
@@ -1376,7 +1325,7 @@ function handleHud(snap: HudSnapshot): void {
         loot.dataset.loadout = key;
       }
     }
-    const showStars = !contract && !skiing && !snap.isTutorial && !snap.isEndless;
+    const showStars = !contract && !crossing && !snap.isTutorial && !snap.isEndless;
     vicStars.classList.toggle('hidden', !showStars);
     if (showStars) {
       vicStars.innerHTML = starGoals(snap.earnedStars, snap.runBreaches === 0 ? 'defense' : 'squad');
@@ -1393,7 +1342,7 @@ function handleHud(snap: HudSnapshot): void {
           ? `STAGE ${snap.stageId + 1}`
           : 'ENDLESS';
     const firstPurchase = snap.isTutorial && recruitStep(save) === 'purchase';
-    const campaignClear = !skiing && !contract && !snap.isTutorial && !snap.isEndless;
+    const campaignClear = !crossing && !contract && !snap.isTutorial && !snap.isEndless;
     btnVictoryMarket.classList.toggle('hidden', !campaignClear && !firstPurchase);
     btnVictoryMarket.classList.toggle('btn-primary', firstPurchase);
     btnVictoryMarket.classList.toggle('btn-secondary', !firstPurchase);
@@ -1407,26 +1356,24 @@ function handleHud(snap: HudSnapshot): void {
       vicNote.classList.remove('hidden');
       vicNote.textContent = 'Visit the Market to upgrade your squad before Stage 2.';
     }
-    if (skiing) {
-      vicTitle.textContent = 'FINISH!';
-      vicTag.textContent = 'DOWNHILL SLALOM';
+    if (crossing) {
+      vicTag.textContent = 'AMMO CHEST';
+      vicTitle.textContent = crossing.prize.label;
       vicNote.classList.remove('hidden');
-      vicNote.textContent = snap.runCoins === SLALOM_REWARD ? 'First-finish bonus banked'
-        : snap.runCoins ? 'Perfect-run bonus banked' : 'Clear all gates on a replay for ' + RACE_REPLAY_REWARD + ' G';
-      if (snap.slalomCleared === SLALOM_GATE_COUNT) vicNote.textContent += ' · Cryo Ammo unlocked';
-      btnNextStage.textContent = 'SKI AGAIN';
+      vicNote.textContent = crossing.prize.effect;
+      btnNextStage.textContent = beyondCrossing(crossing) === 99 ? 'ENDLESS' : 'ENTER ' + WORLDS[crossing.prize.world].name.toUpperCase();
     } else if (contract) {
       vicTag.textContent = 'CONTRACT COMPLETE';
       vicTitle.textContent = contract.boss;
       vicNote.classList.add('hidden');
       btnNextStage.textContent = 'FREE REMATCH';
     } else {
-      const challenge = MASTERIES.find(m => m.ammo !== 'cryoAmmo' && m.world * STAGES_PER_WORLD === snap.stageId);
+      const challenge = crossingAfter(snap.stageId);
+      if (challenge) btnNextStage.textContent = 'PLAY CROSSING';
       const rematch = CONTRACTS.find(c => c.stage === snap.stageId);
       if (challenge || rematch) {
         vicNote.classList.remove('hidden');
-        const unlocks = [challenge?.name, rematch && rematch.boss + ' contract'].filter(Boolean);
-        vicNote.textContent = unlocks.join(' and ') + (unlocks.length === 1 ? ' is' : ' are') + ' open in Worlds';
+        vicNote.textContent = challenge ? 'Cross ' + challenge.name + ' for the ' + challenge.prize.label + ' chest.' : rematch!.boss + ' contract is open in Worlds.';
       }
       if (snap.uniformReward) {
         const existing = challenge || rematch ? vicNote.textContent + ' · ' : '';
@@ -1453,6 +1400,7 @@ function handleHud(snap: HudSnapshot): void {
       ? `${snap.distanceMeters}m`
       : `${Math.round(snap.progress * 100)}%`;
     defKills.textContent = String(snap.kills);
+    defCoins.parentElement!.classList.toggle('hidden', !!crossing);
     defCoins.textContent = `+${snap.runCoins}`;
   }
 }
@@ -1503,20 +1451,25 @@ mtabCommanders.addEventListener('click', () => setActiveMarketTab('commanders'))
 mtabSquad.addEventListener('click', () => setActiveMarketTab('squad'));
 mtabWeapons.addEventListener('click', () => setActiveMarketTab('weapons'));
 
-// Home Stage Stepper
+// Place each crossing directly between its world boss and the next world in the stepper.
+function nextPickerStage(): number | undefined {
+  const crossing = crossingById(save.selectedStage);
+  const after = crossingAfter(save.selectedStage);
+  if (after && canCross(save, after)) return after.id;
+  const next = crossing ? beyondCrossing(crossing) : save.selectedStage + 1;
+  if (next === 99 && crossing && hasAmmo(save, crossing.prize.ammo)) return next;
+  return next <= save.unlockedStage ? next : undefined;
+}
 btnStagePrev.addEventListener('click', () => {
-  if (save.selectedStage === 99) {
-    selectStage(Math.min(save.unlockedStage, STAGES.length));
-  } else if (save.selectedStage > 1) {
-    selectStage(save.selectedStage - 1);
-  }
+  const selected = save.selectedStage;
+  const crossing = crossingById(selected);
+  if (crossing) selectStage(crossing.prize.world * STAGES_PER_WORLD);
+  else if (selected === 99) selectStage(Math.min(save.unlockedStage, STAGES.length));
+  else if (selected > 1) selectStage(crossingAfter(selected - 1)?.id ?? selected - 1);
 });
-
 btnStageNext.addEventListener('click', () => {
-  const maxUnlocked = Math.min(save.unlockedStage, STAGES.length);
-  if (save.selectedStage < maxUnlocked) {
-    selectStage(save.selectedStage + 1);
-  }
+  const next = nextPickerStage();
+  if (next) selectStage(next);
 });
 
 btnStageOpenWorlds.addEventListener('click', () => setActiveTab('worlds'));
@@ -1558,10 +1511,6 @@ btnMarketPlay.addEventListener('click', playSelectedMission);
 
 btnEndlessQuick.addEventListener('click', openEndless);
 
-document.getElementById('btn-worlds-slalom')!.addEventListener('click', () => {
-  engine.startGame(SLALOM_STAGE.id);
-  showDragHintBriefly();
-});
 
 const startTutorial = () => {
   sound.unlock();
@@ -1736,15 +1685,14 @@ function visitMarketAfterRun(): void {
 btnVictoryMarket.addEventListener('click', visitMarketAfterRun);
 
 btnNextStage.addEventListener('click', () => {
-  if (lastSnap?.stageId === SLALOM_STAGE.id || CONTRACTS.some(c => c.id === lastSnap?.stageId)) {
+  if (CONTRACTS.some(c => c.id === lastSnap?.stageId)) {
     engine.restartStage();
     return;
   }
-  const nextId = lastSnap?.isTutorial
-    ? 1
-    : lastSnap && !lastSnap.isEndless && lastSnap.stageId < STAGES.length
-      ? lastSnap.stageId + 1
-      : 99;
+  const completed = lastSnap?.stageId ?? 0;
+  const crossing = crossingById(completed);
+  const nextId = crossing ? beyondCrossing(crossing) : crossingAfter(completed)?.id
+    ?? (lastSnap?.isTutorial ? 1 : completed < STAGES.length ? completed + 1 : 99);
   save.selectedStage = nextId;
   writeSave(save);
   if (nextId === 99) {

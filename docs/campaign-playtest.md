@@ -52,10 +52,14 @@ Each time below is the first observed victory for that stage in the final verifi
 | 34 | Throne Approach | 18 | 3:07 |
 | 35 | Emperor's Causeway | 18 | 3:17 |
 
-## Optional modes
+## World crossings
 
-All five races reached the finish. Active inputs beat the pace in all four timed races, and a perfect Frost slalom awarded Cryo Ammo. Each of the six live boss contracts cleared twice at stage-appropriate upgrades without a commander ultimate. All five ammo rewards were exercised, including the seven-chamber mirror relay and the three moving plate pairs in Armor Alley.
+All five crossings reached their ammo chests on a 390 × 844 mobile WebKit viewport with automated steering. Each test began with its world boss unlocked and checked the handoff from the boss victory screen. The next campaign world opened on reaching the chest. Crimson ended in the Imperial Treasury with Piercing Ammo. Clearing a crossing, losing, and replaying preserved the gold balance.
 
-Spore Garden's first cluster teaches splash placement. The second contracts, and the third drifts while contracting. Three immediate taps failed the revised challenge. Three well-timed taps earned Corrosive Ammo, and the unlock survived a reload.
+Chromium checks followed each bridge across the border into its destination. A separate saved-game check kept previously opened worlds and converted an older perfect slalom score into Cryo Ammo.
+
+## Other modes
+
+The earlier campaign pass also cleared the boss contracts twice at stage-appropriate upgrades without a commander ultimate.
 
 Boot Camp reached graduation from level-one stats. Endless reached wave four in a separate run. Real-device touch comfort and player preference still need human playtesting.

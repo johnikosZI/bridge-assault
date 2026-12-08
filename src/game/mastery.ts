@@ -1,6 +1,3 @@
-import { STAGES_PER_WORLD } from './levels';
-import { canRace } from './races';
-import { SLALOM_GATE_COUNT } from './slalom';
 import type { AmmoKind, CacheReward, SaveData, Trophy } from './types';
 
 export interface Mastery {
@@ -8,7 +5,6 @@ export interface Mastery {
   ammo: AmmoKind;
   name: string;
   label: string;
-  rule: string;
   effect: string;
   color: number;
 }
@@ -16,45 +12,40 @@ export const MASTERIES: Mastery[] = [
   {
     world: 1,
     ammo: 'bankshot',
-    name: 'Detonator Relay',
+    name: 'Prospector’s Pass',
     label: 'Bankshot Ammo',
-    rule: 'Rotate mirrors to send a bank shot into the TNT in all seven mine chambers.',
     effect: 'Squad rounds angle out and rebound from a rail.',
     color: 0xffce60,
   },
   {
     world: 2,
     ammo: 'ember',
-    name: 'Fuse Run',
+    name: 'Cinder Lock',
     label: 'Ember Ammo',
-    rule: 'Ignite all eight beacons in order before the fuse burns out.',
     effect: 'Squad rounds burn targets for three seconds.',
     color: 0xff7540,
   },
   {
     world: 3,
     ammo: 'cryoAmmo',
-    name: 'Downhill Slalom',
+    name: 'Glacier Narrows',
     label: 'Cryo Ammo',
-    rule: 'Clear all 16 gates in a single run.',
     effect: 'Squad rounds chill enemies. Chilled kills shatter on Frost bridges.',
     color: 0x6ddbff,
   },
   {
     world: 4,
     ammo: 'corrosive',
-    name: 'Spore Garden',
+    name: 'Spore Causeway',
     label: 'Corrosive Ammo',
-    rule: 'Catch each cluster in one acid burst. Wait for the moving spores to bunch together.',
     effect: 'Acid spreads from the impact to nearby enemies, dealing damage over time.',
     color: 0xa4fb69,
   },
   {
     world: 5,
     ammo: 'piercing',
-    name: 'Armor Alley',
+    name: 'The Last Standard',
     label: 'Piercing Ammo',
-    rule: 'Pierce each moving pair of plates with a single shot. Three shots total.',
     effect: 'Squad rounds pass through the first target and can hit a second.',
     color: 0xff91ba,
   },
@@ -89,16 +80,10 @@ export function isAmmo(kind: CacheReward): kind is AmmoKind {
   return MASTERIES.some((m) => m.ammo === kind);
 }
 export function hasAmmo(save: SaveData, kind: AmmoKind): boolean {
-  return kind === 'cryoAmmo'
-    ? (save.slalomBest ?? 0) >= SLALOM_GATE_COUNT
-    : !!save.masteryWins?.includes(kind);
+  return !!save.masteryWins?.includes(kind);
 }
 export function clearedStage(save: SaveData, id: number): boolean {
   return (save.stageStars[id] ?? 0) > 0 || save.unlockedStage > id;
-}
-export function canEnter(save: SaveData, m: Mastery): boolean {
-  if (m.ammo === 'cryoAmmo') return canRace(save, 'frost');
-  return clearedStage(save, m.world * STAGES_PER_WORLD) || hasAmmo(save, m.ammo);
 }
 export function canOrder(save: SaveData, kind: CacheReward): boolean {
   return isAmmo(kind) ? hasAmmo(save, kind) : save.unlockedWeapons.includes(kind);

@@ -1206,7 +1206,7 @@ body {
 
 .world-extras { flex: none; }
 .world-extras h3 { margin: 2px 0 7px 2px; font-size: 14px; font-weight: 700; }
-.bonus-list, .contract-card {
+#world-crossing, .contract-card {
   overflow: hidden; border: 1px solid #344154; border-radius: 14px; background: #141e2b;
 }
 .mode-card {
@@ -1224,14 +1224,9 @@ body {
 }
 .mode-card-icon svg { width: 16px; height: 16px; }
 .mode-card-body { display: grid; gap: 2px; }
-.race-bonus-state { color: #ffda87; font-size: 13px; font-weight: 700; }
-.race-bonus-state[data-state="earned"] { color: #9de8be; }
-.race-bonus-state[data-state="locked"] { color: #b7c6d5; }
-#world-race [data-bonus] { display: block; margin-bottom: 8px; }
 .mode-card-body b { font-size: 14px; }
 .mode-card-body small { color: #b7c6d5; font-size: 12px; }
-#world-mastery:not(:empty) { border-top: 1px solid #2b394b; }
-.mastery-earned small, .earned-line { color: #90dfb5; }
+.earned-line { color: #90dfb5; }
 
 #world-contracts { display: grid; gap: 9px; }
 .contract-prize { display: flex; align-items: center; gap: 12px; padding: 12px; }
@@ -1264,7 +1259,7 @@ body {
 .contract-card .contract-equip { margin-left: auto; padding: 0 15px; color: #0d2332; background: #98d6fa; }
 .contract-card button:disabled { color: #aebdca; background: transparent; cursor: default; }
 .contract-card .contract-rematch { font-weight: 600; }
-.bonus-list button:focus-visible, .contract-card button:focus-visible { outline: 2px solid #9fdcff; outline-offset: -3px; }
+#world-crossing:focus-visible, .contract-card button:focus-visible { outline: 2px solid #9fdcff; outline-offset: -3px; }
 
 /* --- BOTTOM NAVIGATION BAR --- */
 .bottom-nav {
@@ -2311,14 +2306,6 @@ a.btn-secondary {
   color: var(--muted);
 }
 
-#mastery-range { width: min(92vw, 400px); max-height: 94dvh; padding: 16px; overflow: auto; border: 1px solid #688398; border-radius: 14px; color: white; background: #172a3b; }
-#mastery-range::backdrop { background: #081423de; }
-#mastery-range header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#mastery-range [data-retry] { min-height: 44px; }
-#mastery-range h2, #mastery-range p { margin: 0 0 6px; }
-#mastery-range canvas { display: block; width: auto; max-width: 100%; height: auto; max-height: 56dvh; margin: 8px auto; touch-action: none; }
-#mastery-range [role=status] { font-weight: 700; margin-bottom: 6px; }
-#mastery-range [hidden] { display: none; }
 
 .look-entry {
   display: inline-flex; align-items: center; align-self: flex-start; gap: 7px;
@@ -2392,42 +2379,14 @@ a.btn-secondary {
   #appearance footer { padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
 }
 
-#btn-worlds-slalom[hidden] { display: none; }
 
-#btn-world-race[hidden], #world-race [hidden] { display: none; }
-#world-race { width: min(94vw, 520px); max-height: 92dvh; overflow-y: auto; padding: 16px; border: 1px solid #506478; border-radius: 16px; color: #f1f5fb; background: #142331; }
-#world-race::backdrop { background: #07121ede; }
-#world-race header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-#world-race h2 { font-size: 21px; margin:0; }
-#world-race header button, #btn-quit-pause { min-height: 44px; }
-#world-race [data-replay] { margin-left: auto; flex-shrink: 0; }
-#world-race p { margin:8px 0 12px; line-height:1.35; color:#d2deea; }
-#world-race canvas { width:100%; display:block; border-radius:10px; touch-action:none; }
-#world-race progress { width:100%; accent-color:var(--race-color); height:8px; display:block; }
-.race-readout { margin-top:8px; font-weight:750; font-variant-numeric:tabular-nums; }
-#world-race [role=status] { color:var(--race-color); font-size:14px; margin:8px 0; }
-#world-race .btn-primary { width:100%; min-height:48px; touch-action:none; user-select:none; -webkit-touch-callout:none; }
+#btn-quit-pause { min-height: 44px; }
 
 #world-rewards { padding: 0 12px; border: 1px solid #405768; background: #132333; border-radius: 12px; }
 #reward-list { list-style: none; padding: 0; margin: 0 0 6px; }
 #reward-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-top: 1px solid #344556; font-size: 12px; }
 #reward-list li > span { color: #becbd9; text-align: right; }
 #reward-list li.earned > span, #reward-list li.earned #world-uniform-stars { color: #a0f6c3; font-weight: 800; }
-#canyon-relay { width: min(94vw, 420px); max-height: 94dvh; overflow-y: auto; box-sizing: border-box; padding: 16px; border-radius: 16px; color: #ffeedb; border: 1px solid #947058; background: #26272c; }
-#canyon-relay::backdrop { background: #081423de; }
-#canyon-relay header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-#canyon-relay h2 { margin: 0; }
-#canyon-relay p { margin: 8px 0; line-height: 1.35; }
-#canyon-relay [data-room] { font-size: 13px; color: #f5ca85; }
-.relay-board { display: grid; grid-template-columns: repeat(var(--relay-size, 5),minmax(0,1fr)); grid-template-rows: repeat(var(--relay-size, 5),minmax(0,1fr)); position: relative; width: min(100%, 49dvh); aspect-ratio: 1; margin: 9px auto; overflow: hidden; border-radius: 10px; background: #342f31; }
-.relay-board canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
-.relay-cell { display: grid; place-items: center; border: 1px solid #554444; color: #f4dfaa; font: bold 22px system-ui; }
-.relay-mirror { background: #725631; font-size: 36px; color: #fff1a9; border-radius: 8px; cursor: pointer; }
-.relay-launch { color: #a7ffc7; background: #365047; }
-.relay-charge { background: #963e34; color: #fff0ca; font-size: 16px; }
-.relay-charge.detonated { color: #3b270f; background: #ffd56f; }
-.relay-rock { color: #be8676; background: #453736; }
-#canyon-relay [data-fire] { width: 100%; min-height: 44px; }
 
 #reward-list #uniform-reward { margin: 0; border: 0; border-radius: 6px; background: transparent; gap: 8px; }
 #reward-list .uniform-thumb { width: 44px; height: 44px; border-radius: 6px; }

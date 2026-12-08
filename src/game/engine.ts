@@ -1,13 +1,13 @@
 import { betterDailyBest, createEndlessRun, veteranUnlocked, type EndlessMode } from './endless';
-import { ownsUniform } from './uniforms';
+import { ownsUniform, UNIFORMS } from './uniforms';
 import { SquadTrail } from './squadTrail';
 import { ownedTrail } from './trails';
 import { SquadTrophy } from './trophies';
 import { AMMO_COLORS, AMMO_SECONDS, CONTRACTS, MASTERIES, canOrder, hasAmmo, isAmmo } from './mastery';
 import type { AmmoKind, CacheReward } from './types';
 import * as THREE from 'three';
-import { canRace } from './races';
-import { SLALOM_SLOPE, SLALOM_STAGE, SlalomRun } from './slalom';
+import { bankCrossing, canCross, crossingAfter, crossingById, CROSSING_BORDER, type Crossing } from './crossings';
+import { CrossingBattle, buildCrossingPad } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
 import { albedoScale, QUALITY, type LitMaterial } from './perf';
@@ -116,7 +116,6 @@ import {
   getBulletDamage,
   getFireRate,
   getStartingSquad,
-  recordSlalomFinish,
   updateWallet,
   TUTORIAL_GRADUATION_BONUS,
   writeSave,
@@ -646,6 +645,7 @@ export class BridgeGameEngine {
   private sun: THREE.DirectionalLight;
   private rim: THREE.DirectionalLight;
   private env!: BridgeEnvironment;
+  private arrivalEnv: BridgeEnvironment | null = null;
   private layout: LaneLayout = getLaneLayout(2);
   /** Lane layout used for entities being spawned right now (stage or Endless chunk). */
   private spawnLaneCount: 2 | 3 = 2;
@@ -730,7 +730,7 @@ export class BridgeGameEngine {
   private orderedReward: CacheReward | null = null;
   private startingOrder = false;
   private contract: typeof CONTRACTS[number] | undefined;
-  private slalom: SlalomRun | null = null;
+  private crossing: CrossingBattle | null = null;
 
   // Boot Camp (tutorial) state
   private isTutorial = false;
@@ -1306,13 +1306,17 @@ export class BridgeGameEngine {
   }
 
   /** Swaps bridge deck, chasm, scenery, fog and lighting whenever the biome or lane count changes. */
-  private applyEnvironment(biome: BiomeId, laneCount: 2 | 3): boolean {
-    if (this.env && this.env.biome === biome && this.env.laneCount === laneCount) return false;
+  private applyEnvironment(biome: BiomeId, laneCount: 2 | 3, course?: Crossing): boolean {
+    if (!this.arrivalEnv && !course && this.env && this.env.biome === biome && this.env.laneCount === laneCount) return false;
     if (this.env) {
       this.scene.remove(this.env.root);
       disposeObject3D(this.env.root);
     }
-    this.env = buildBridgeEnvironment(biome, laneCount);
+    this.env = buildBridgeEnvironment(biome, laneCount, course ? {from: -48, to: CROSSING_BORDER, fadeIntoNext: true} : undefined);
+    this.arrivalEnv = course ? buildBridgeEnvironment(course.destination.biome, laneCount, {
+      from: CROSSING_BORDER, to: course.length + 108, treasury: course.biome === course.destination.biome,
+    }) : null;
+    if (this.arrivalEnv) this.env.root.add(this.arrivalEnv.root);
     this.scene.add(this.env.root);
 
     const theme = this.env.theme;
@@ -1345,7 +1349,7 @@ export class BridgeGameEngine {
     sky.setHex(theme.sky);
     fog.color.setHex(theme.fog);
     this.sun.position.set(14, 28, 16);
-    if (!this.stage.worldId || this.contract || this.isEndless || this.isTutorial || this.slalom) return;
+    if (!this.stage.worldId || this.contract || this.isEndless || this.isTutorial || this.crossing) return;
     const hour = (this.stage.id - 1) % STAGE_SKIES.length;
     if (hour === 0) return;
     this.tmpColor.setHex(STAGE_SKIES[hour]);
@@ -1421,7 +1425,7 @@ export class BridgeGameEngine {
       this.loadStage(this.isEndless ? 99 : this.stage.id, false);
       return;
     }
-    this.squadCount = getStartingSquad(save);
+    this.squadCount = this.crossing?.course.start ?? getStartingSquad(save);
     this.updatePlayerSquadVisuals(0);
     this.emitHud();
   }
@@ -1439,12 +1443,14 @@ export class BridgeGameEngine {
     this.isTutorial = stageId === TUTORIAL_STAGE_ID;
     this.contract = CONTRACTS.find(c => c.id === stageId && this.save.contracts?.includes(c.trophy));
     this.orderedReward = orderedReward;
-    this.slalom = stageId === SLALOM_STAGE.id ? new SlalomRun() : null;
+    const course = crossingById(stageId);
+    const uniform = this.save.equippedUniform;
+    this.crossing = course ? new CrossingBattle(course, uniform && ownsUniform(this.save, uniform) ? UNIFORMS[uniform].palette : undefined) : null;
     this.stage = this.isEndless
       ? createEndlessBaseStage()
       : this.isTutorial
         ? TUTORIAL_STAGE
-        : this.slalom ? SLALOM_STAGE : STAGES.find((s) => s.id === stageId) || STAGES[0];
+        : course ?? STAGES.find((s) => s.id === stageId) ?? STAGES[0];
 
     if (this.contract) {
       const source = STAGES[this.contract.stage - 1];
@@ -1457,11 +1463,10 @@ export class BridgeGameEngine {
     }
     const biome = this.isEndless ? getEndlessBiome(this.endlessRun.firstWave) : this.stage.biome;
     const laneCount = this.isEndless ? getEndlessLaneCount(this.endlessRun.firstWave) : this.stage.laneCount;
-    this.applyEnvironment(biome, laneCount);
-    this.env.root.rotation.x = this.slalom ? SLALOM_SLOPE : 0;
+    this.applyEnvironment(biome, laneCount, course);
     this.applyStageSky();
-    this.playerRoot.visible = !this.slalom;
-    this.defenseLine.root.visible = !this.slalom;
+    this.playerRoot.scale.setScalar(course ? 0.78 : 1);
+    this.defenseLine.root.visible = !course;
     this.spawnLaneCount = laneCount;
 
     this.distance = 0;
@@ -1470,7 +1475,7 @@ export class BridgeGameEngine {
     this.idleAnchorX = this.playerX;
     this.idleTimer = 0;
     this.bossReliefTime = 0;
-    this.squadCount = this.isTutorial ? 10 : getStartingSquad(this.save);
+    this.squadCount = course?.start ?? (this.isTutorial ? 10 : getStartingSquad(this.save));
     this.runCoins = 0;
     this.kills = 0;
     this.fireRateBonus = 1;
@@ -1551,10 +1556,8 @@ export class BridgeGameEngine {
     this.particleMesh.count = 0;
 
     this.spawnInstant = true;
-    if (this.slalom) {
-      this.campaignGoal = this.stage.length;
-      this.stageRoot.add(this.slalom.root);
-    } else if (this.isEndless) {
+    if (this.crossing) this.stageRoot.add(this.crossing.root);
+    if (this.isEndless) {
       // Stream the first chunks ahead (infinite streaming continues as distance grows!)
       this.campaignGoal = 1;
       this.refHordeHp = Math.round(24 * Math.pow(1.115, this.endlessCurrentWave - 1));
@@ -1567,8 +1570,8 @@ export class BridgeGameEngine {
       for (const hz of this.stage.hazards) this.queueHazard(hz);
       this.streamCampaignEntities();
 
-      this.finishLineGroup = buildCastleFinish(this.layout.bridgeWidth, this.stage.biome);
-      this.finishLineGroup.position.set(0, 0, -(this.stage.length - 2));
+      this.finishLineGroup = buildCastleFinish(this.layout.bridgeWidth, course?.destination.biome ?? this.stage.biome);
+      this.finishLineGroup.position.set(0, 0, -(this.stage.length + (course ? 7 : -2)));
       this.stageRoot.add(this.finishLineGroup);
     }
     this.spawnInstant = false;
@@ -1711,7 +1714,7 @@ export class BridgeGameEngine {
       const steps = Math.max(0, Math.floor((value - 15) / 5));
       value += 5 * (Math.floor(this.lootRandom() * (2 * steps + 1)) - steps);
     }
-    const visual = buildGateModel(spec.op, value, width, compact, shootable, moving);
+    const visual = this.crossing ? buildCrossingPad(spec.op, value, width) : buildGateModel(spec.op, value, width, compact, shootable, moving);
     const z = -(spec.z - currentDistance);
     visual.root.position.set(baseX, 0, z);
     this.stageRoot.add(visual.root);
@@ -2084,7 +2087,8 @@ export class BridgeGameEngine {
 
   private spawnObstacleEntity(spec: ObstacleSpec, currentDistance: number): void {
     const width = spec.width ?? (this.spawnLaneCount === 3 ? 3.2 : 3.5);
-    const visual = buildObstacleModel(this.env.biome, width, spec.sliding);
+    const biome = this.arrivalEnv && spec.z >= CROSSING_BORDER ? this.arrivalEnv.biome : this.env.biome;
+    const visual = buildObstacleModel(biome, width, spec.sliding);
     const x = laneToX(spec.lane, this.spawnLaneCount);
     const z = -(spec.z - currentDistance);
     visual.root.position.set(x, 0, z);
@@ -2092,7 +2096,7 @@ export class BridgeGameEngine {
 
     this.obstacles.push({
       slideFrom: spec.sliding ? x : undefined,
-      biome: this.env.biome,
+      biome,
       z,
       x,
       width,
@@ -2169,7 +2173,6 @@ export class BridgeGameEngine {
       }
       this.trailVisual = trail ? new SquadTrail(trail.id) : null;
       if (this.trailVisual) {
-        this.trailVisual.root.rotation.x = this.slalom ? SLALOM_SLOPE : 0;
         this.stageRoot.add(this.trailVisual.root);
       }
     }
@@ -2204,7 +2207,7 @@ export class BridgeGameEngine {
     this.turrets = [];
     this.finisher = null;
     this.finishLineGroup = null;
-    this.slalom = null;
+    this.crossing = null;
     // Every `?` gate is gone, so the cached reel frames can be released (rebuilt lazily per stage)
     disposeMysteryFrameTextures();
   }
@@ -2293,7 +2296,9 @@ export class BridgeGameEngine {
   async startGame(stageId?: number, endlessMode: EndlessMode = 'classic'): Promise<void> {
     sound.unlock();
     const targetStage = stageId ?? this.save.selectedStage;
-    if (targetStage === SLALOM_STAGE.id && !canRace(this.save, 'frost')) return;
+    const course = crossingById(targetStage);
+    if (course && !canCross(this.save, course)) return;
+    if (STAGES.some(s => s.id === targetStage) && targetStage > this.save.unlockedStage) return;
     if (this.startingOrder) return;
     let reward: CacheReward | null = null;
     if (this.save.supplyOrder && STAGES.find(s => s.id === targetStage)?.barrels.length) {
@@ -2314,8 +2319,8 @@ export class BridgeGameEngine {
       this.endlessRun = createEndlessRun(mode);
     }
     this.loadStage(targetStage, true, reward);
-    if (this.slalom) {
-      this.showBanner('SKI BETWEEN THE FLAGS!');
+    if (course) {
+      this.showBanner('GROW YOUR SQUAD · BREAK THE RED ARMY');
       return;
     }
     this.showBanner(
@@ -2362,7 +2367,7 @@ export class BridgeGameEngine {
   }
 
   get campaignRetreatGold(): number {
-    if (this.phase !== 'paused' || this.isEndless || this.isTutorial || this.slalom || this.contract) return 0;
+    if (this.phase !== 'paused' || this.isEndless || this.isTutorial || this.crossing || this.contract) return 0;
     return Math.floor((this.runCoins + this.fieldPay()) / 2);
   }
 
@@ -2531,8 +2536,32 @@ export class BridgeGameEngine {
     return null;
   }
 
+  private get squadBiome(): BiomeId {
+    return this.arrivalEnv && this.distance >= CROSSING_BORDER ? this.arrivalEnv.biome : this.env.biome;
+  }
+
+  private advanceCrossingScenery(arrival: BridgeEnvironment, scrollDz: number): void {
+    this.env.root.position.z = this.distance;
+    const origin = this.env.theme, dest = arrival.theme;
+    const t = THREE.MathUtils.smoothstep(this.distance, CROSSING_BORDER - 22, CROSSING_BORDER + 22);
+    const tint = (color: THREE.Color, from: number, to: number) => color.setHex(from).lerp(this.tmpColor.setHex(to), t);
+    tint(this.scene.background as THREE.Color, origin.sky, dest.sky);
+    const fog = this.scene.fog as THREE.FogExp2;
+    tint(fog.color, origin.fog, dest.fog);
+    fog.density = THREE.MathUtils.lerp(origin.fogDensity, dest.fogDensity, t);
+    tint(this.hemi.color, origin.hemiSky, dest.hemiSky);
+    tint(this.hemi.groundColor, origin.hemiGround, dest.hemiGround);
+    tint(this.sun.color, origin.sun, dest.sun);
+    tint(this.rim.color, origin.rim, dest.rim);
+    this.hemi.intensity = THREE.MathUtils.lerp(origin.hemiIntensity, dest.hemiIntensity, t);
+    this.sun.intensity = THREE.MathUtils.lerp(origin.sunIntensity, dest.sunIntensity, t);
+    this.rim.intensity = THREE.MathUtils.lerp(origin.rimIntensity, dest.rimIntensity, t);
+    if (this.distance - scrollDz < CROSSING_BORDER && this.distance >= CROSSING_BORDER) {
+      this.showBanner(this.crossing!.course.destination.name.toUpperCase());
+    }
+  }
+
   private updatePlaying(dt: number): void {
-    if (this.slalom?.finishing) return;
     // Endless: swap biome / widen the bridge in the empty arena right after a boss falls
     if (this.endlessEnvCheck) {
       this.endlessEnvCheck = false;
@@ -2560,7 +2589,8 @@ export class BridgeGameEngine {
       this.targetX = Math.min(clampX, this.targetX + steerSpeed * dt);
     }
     this.targetX = THREE.MathUtils.clamp(this.targetX, -clampX, clampX);
-    const frostFloor = this.env.biome === 'frost';
+    if (this.crossing && this.distance >= this.stage.length - 14) this.targetX = 0;
+    const frostFloor = this.squadBiome === 'frost';
     if (frostFloor && !this.onIce) {
       sound.playAction('iceChip');
       this.popText('SLICK ICE!', '#9fe8ff', this.playerX, 2.3, 0, 'zone');
@@ -2591,21 +2621,23 @@ export class BridgeGameEngine {
     const activeScrollSpeed = this.isEndless
       ? Math.min(13.8, this.stage.scrollSpeed + (this.endlessCurrentWave - 1) * 0.24)
       : this.stage.scrollSpeed;
-    // The slope gets faster toward the finish.
-    const speed = this.slalom ? activeScrollSpeed + 4 * (this.distance / this.campaignGoal) : activeScrollSpeed;
-    const scrollDz = anchoredBoss || celebrating ? 0 : speed * edt;
+    const scrollDz = anchoredBoss || celebrating || this.crossing?.holding ? 0 : activeScrollSpeed * edt;
     this.squadAdvancing = scrollDz > 0;
     this.frameScroll = scrollDz;
 
     if (scrollDz > 0) {
       this.distance += scrollDz;
-      this.env.bridgeTexture.offset.y += scrollDz * this.env.deckScrollFactor;
-      this.env.chasmTexture.offset.y += scrollDz * (this.env.chasmTexture.repeat.y / 280) * 0.55;
+      if (this.arrivalEnv) {
+        this.advanceCrossingScenery(this.arrivalEnv, scrollDz);
+      } else {
+        this.env.bridgeTexture.offset.y += scrollDz * this.env.deckScrollFactor;
+        this.env.chasmTexture.offset.y += scrollDz * (this.env.chasmTexture.repeat.y / 280) * 0.55;
 
-      for (const chunk of this.env.propChunks) {
-        chunk.position.z += scrollDz;
-        if (chunk.position.z > 32) {
-          chunk.position.z -= this.env.propChunks.length * this.env.chunkLength;
+        for (const chunk of this.env.propChunks) {
+          chunk.position.z += scrollDz;
+          if (chunk.position.z > 32) {
+            chunk.position.z -= this.env.propChunks.length * this.env.chunkLength;
+          }
         }
       }
 
@@ -2622,19 +2654,28 @@ export class BridgeGameEngine {
       }
     }
 
-    if (this.slalom) {
-      const result = this.slalom.advance(this.distance, this.playerX, this.slideV);
-      this.updateSkierCosmetics(dt);
-      if (result) {
-        const clear = result === 'clear';
-        this.popText(clear ? 'CLEAR!' : 'MISSED', clear ? '#9affbb' : '#ffab89', this.playerX, 2, 0, 'slalom');
-        if (clear) sound.playAction('iceChip');
+    if (this.crossing) {
+      this.streamCampaignEntities();
+      this.updateGates(dt, scrollDz);
+      this.updateObstacles(dt, scrollDz);
+      const battle = this.crossing.advance(dt, this.distance, this.playerX, this.squadCount, this.animTime);
+      this.squadCount -= battle.lost;
+      this.kills += battle.kills;
+      if (battle.fired) sound.playShot('normal');
+      if (battle.lost) {
+        sound.playAction('bodyImpact');
+        this.spawnBurst(this.playerX, 0.8, -1, 0xff5852, 4, 3.5);
       }
-      if (this.distance >= this.campaignGoal) {
-        if (!this.slalom.finishing) void this.finishSlalom(this.slalom);
-      } else {
-        this.updateHudTimer(dt);
-      }
+      this.updatePlayerSquadVisuals(dt);
+      if (this.squadCount <= 0) this.handleDefeat();
+      else if (battle.chestOpened) {
+        bankCrossing(this.save, this.crossing.course);
+        writeSave(this.save);
+        this.phase = 'victory';
+        this.dragging = false;
+        sound.playVictory();
+        this.emitHud();
+      } else this.updateHudTimer(dt);
       return;
     }
 
@@ -2715,17 +2756,6 @@ export class BridgeGameEngine {
     }
 
     this.updateHudTimer(dt);
-  }
-
-  private async finishSlalom(run: SlalomRun): Promise<void> {
-    run.finishing = true;
-    const reward = await recordSlalomFinish(this.save, run.cleared);
-    if (this.slalom !== run) return;
-    this.runCoins = reward;
-    this.phase = 'victory';
-    this.dragging = false;
-    sound.playVictory();
-    this.emitHud();
   }
 
   private updateHudTimer(dt: number): void {
@@ -5131,6 +5161,7 @@ export class BridgeGameEngine {
   triggerUltimate(): boolean {
     if (
       this.phase !== 'playing' ||
+      !!this.crossing ||
       this.perkDraft !== null ||
       this.overdrive < 100 ||
       this.victoryTimer >= 0 ||
@@ -6382,14 +6413,9 @@ export class BridgeGameEngine {
   // Squad visuals, particles, camera
   // -------------------------------------------------------------------------
 
-  private updateSkierCosmetics(dt: number): void {
-    this.trailVisual?.update(dt, this.playerX, .72, 1.7, true);
-    this.trophyVisual?.update(this.playerX, -.2, 1.65, true);
-  }
-
   private updatePlayerSquadVisuals(dt: number): void {
-    if (this.slalom) { this.updateSkierCosmetics(dt); return; }
-    this.playerRoot.position.x = this.playerX;
+    this.playerRoot.position.x = this.crossing?.formationX ?? this.playerX;
+    if (this.crossing) this.playerRoot.scale.x = .78 * this.crossing.formationWidth;
     this.squadCounter.update(this.squadCount);
 
     // TITAN SQUAD: troopers swell into 1.6x golden juggernauts (fewer are drawn so they never overlap)
@@ -6624,11 +6650,14 @@ export class BridgeGameEngine {
       if (!alreadyOwned && ownsUniform(this.save, this.stage.biome)) this.uniformReward = this.stage.biome;
       const recruit = commanderAtStage(this.stage.id);
       if (recruit && grantCommander(this.save, recruit)) this.recruited = recruit.id;
-      const nextUnlock = Math.min(STAGES.length, this.stage.id + 1);
-      if (nextUnlock > this.save.unlockedStage) {
-        this.save.unlockedStage = nextUnlock;
+      const crossing = crossingAfter(this.stage.id);
+      if (crossing) {
+        this.save.selectedStage = crossing.id;
+      } else {
+        const next = this.stage.id + 1;
+        this.save.unlockedStage = Math.max(this.save.unlockedStage, next);
+        this.save.selectedStage = next;
       }
-      this.save.selectedStage = this.stage.id < STAGES.length ? this.stage.id + 1 : 99;
     }
     writeSave(this.save);
     sound.playVictory();
@@ -6749,11 +6778,10 @@ export class BridgeGameEngine {
       phase: this.phase,
       stageId: this.stage.id,
       stageName: this.stage.name,
-      biome: this.env.biome,
+      biome: this.squadBiome,
       laneCount: this.env.laneCount,
       isEndless: this.isEndless,
       isTutorial: this.isTutorial,
-      slalomCleared: this.slalom?.cleared ?? null,
       coach: this.phase === 'playing' ? this.coachCard : null,
       graduationBonus: this.graduationBonus,
       endlessWave: this.endlessCurrentWave,
@@ -6879,7 +6907,7 @@ export class BridgeGameEngine {
 
   /** Commander whose passive and ultimate are live (null when none is unlocked/equipped or in Boot Camp). */
   private activeCommanderId(): CommanderId | null {
-    if (this.isTutorial || this.slalom) return null;
+    if (this.isTutorial || this.crossing) return null;
     const id = this.save.selectedCommander;
     if (!id || !this.save.unlockedCommanders.includes(id)) return null;
     return id;

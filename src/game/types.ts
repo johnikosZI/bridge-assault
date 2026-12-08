@@ -209,10 +209,8 @@ export interface SaveData {
   haptics?: boolean;
   bestEndlessDistance: number;
   dailyEndlessBest?: { day: string; metres: number };
-  /** A recorded score, including zero, means the first-finish prize was paid. */
+  /** Pre-crossing saves used a perfect 16-gate slalom to award Cryo Ammo. */
   slalomBest?: number;
-  switchbackBest?: number;
-  raceBest?: Partial<Record<Exclude<BiomeId, 'frost'>, number>>;
   masteryWins?: AmmoKind[];
   contracts?: Trophy[];
   trophies?: Trophy[];
@@ -257,7 +255,6 @@ export interface HudSnapshot {
   isEndless: boolean;
   /** Boot Camp (stage id 0). */
   isTutorial: boolean;
-  slalomCleared: number | null;
   /** Active coaching card, or null between lessons. */
   coach: CoachCard | null;
   /** One-time graduation gold included in `runCoins` on the Boot Camp victory screen (0 on replays). */

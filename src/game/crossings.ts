@@ -1,0 +1,184 @@
+import { STAGES_PER_WORLD, WORLDS } from './levels';
+import { MASTERIES, clearedStage, type Mastery } from './mastery';
+import type { GateSpec, Lane, SaveData, StageDefinition } from './types';
+
+type Flank = Exclude<Lane, 'center'>;
+type Pad = number | '×2' | '×3' | '×5';
+type GatePair = readonly [left: Pad, right: Pad];
+type Guard = readonly [metres: number, lane: Lane, troops: number];
+interface Route {
+  start: number;
+  forks: GatePair[];
+  guards: Guard[];
+  rocks: readonly [number, Lane][];
+  wave: number;
+}
+
+const routes: Route[] = [
+  {
+    start: 24,
+    forks: [
+      [32, '×2'],
+      ['×3', 36],
+      [45, '×2'],
+      ['×5', 95],
+    ],
+    guards: [
+      [36, 'left', 18],
+      [68, 'right', 35],
+      [94, 'center', 55],
+    ],
+    rocks: [[82, 'left']],
+    wave: 540,
+  },
+  {
+    start: 32,
+    forks: [
+      ['×2', 48],
+      [30, '×3'],
+      ['×2', 70],
+      [40, '×2'],
+    ],
+    guards: [
+      [32, 'right', 25],
+      [62, 'center', 45],
+      [90, 'left', 60],
+    ],
+    rocks: [
+      [41, 'left'],
+      [103, 'right'],
+    ],
+    wave: 325,
+  },
+  {
+    start: 36,
+    forks: [
+      [56, '×2'],
+      ['×3', 35],
+      [75, '×2'],
+      ['×2', 65],
+    ],
+    guards: [
+      [37, 'left', 38],
+      [62, 'right', 45],
+      [88, 'left', 65],
+      [88, 'right', 45],
+    ],
+    rocks: [
+      [70, 'center'],
+      [105, 'left'],
+    ],
+    wave: 360,
+  },
+  {
+    start: 42,
+    forks: [
+      ['×3', 72],
+      [80, '×2'],
+      ['×3', 90],
+      [70, '×2'],
+    ],
+    guards: [
+      [34, 'left', 55],
+      [57, 'right', 60],
+      [76, 'center', 75],
+      [98, 'right', 95],
+    ],
+    rocks: [
+      [42, 'right'],
+      [87, 'left'],
+    ],
+    wave: 500,
+  },
+  {
+    start: 50,
+    forks: [
+      [80, '×3'],
+      ['×2', 110],
+      [130, '×3'],
+      ['×2', 140],
+    ],
+    guards: [
+      [36, 'right', 65],
+      [60, 'left', 85],
+      [81, 'right', 90],
+      [97, 'left', 100],
+      [97, 'center', 80],
+    ],
+    rocks: [
+      [43, 'center'],
+      [72, 'left'],
+      [105, 'right'],
+    ],
+    wave: 620,
+  },
+];
+
+export interface Crossing extends StageDefinition {
+  prize: Mastery;
+  destination: { name: string; biome: StageDefinition['biome'] };
+  start: number;
+  guards: Guard[];
+  wave: number;
+}
+export const CROSSING_BORDER = 56;
+export const CROSSINGS: Crossing[] = MASTERIES.map((prize, index) => {
+  const route = routes[index];
+  const gates: GateSpec[] = [];
+  const lanes: Flank[] = ['left', 'right'];
+  route.forks.forEach((pair, i) =>
+    lanes.forEach((lane, side) => {
+      const n = pair[side];
+      gates.push({
+        z: [17, 49, 77, 113][i],
+        lane,
+        op: typeof n === 'number' ? 'add' : 'mul',
+        value: typeof n === 'number' ? n : Number(n.slice(1)),
+        width: 3.8,
+      });
+    }),
+  );
+  return {
+    id: 201 + index,
+    worldId: prize.world,
+    name: prize.name,
+    biome: WORLDS[index].biome,
+    destination: WORLDS[index + 1] ?? { name: 'Imperial Treasury', biome: 'crimson' },
+    subtitle: 'Break the red army and reach the ammo chest.',
+    length: 148,
+    scrollSpeed: 5.2 + index * 0.18,
+    laneCount: 3,
+    clearBonusCoins: 0,
+    prize,
+    start: route.start,
+    guards: route.guards,
+    wave: route.wave,
+    gates,
+    obstacles: route.rocks.map(([z, lane]) => ({ z, lane, width: 3.2, damagePercent: 0.25 })),
+    knights: [],
+    hordes: [],
+    barrels: [],
+    hazards: [],
+    kegs: [],
+    turrets: [],
+  };
+});
+
+export const crossingById = (id: number) => CROSSINGS.find((c) => c.id === id);
+export const crossingAfter = (stage: number) =>
+  CROSSINGS.find((c) => c.prize.world * STAGES_PER_WORLD === stage);
+export const canCross = (save: SaveData, c: Crossing) => clearedStage(save, c.prize.world * STAGES_PER_WORLD);
+export const beyondCrossing = (c: Crossing) =>
+  c.prize.world === WORLDS.length ? 99 : c.prize.world * STAGES_PER_WORLD + 1;
+
+/** Previously unlocked worlds remain accessible. New boss clears lead straight to their crossing. */
+export function bankCrossing(save: SaveData, c: Crossing): void {
+  if (!canCross(save, c)) return;
+  save.masteryWins = [...new Set([...(save.masteryWins ?? []), c.prize.ammo])];
+  const next = beyondCrossing(c);
+  const newlyOpened = next !== 99 && save.unlockedStage < next;
+  if (newlyOpened) save.unlockedStage = next;
+  if (newlyOpened || save.selectedStage === c.id || (next === 99 && save.selectedStage === c.prize.world * STAGES_PER_WORLD)) {
+    save.selectedStage = next;
+  }
+}

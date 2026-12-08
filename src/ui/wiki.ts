@@ -39,7 +39,7 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
       const dome = getPaladinDomeDuration(getCommanderLevel(save, 'paladin'));
       const text: Record<PerkId, string> = {
         aegis: `Each pick banks one charge. A hit or a group crossing the defense line spends one charge and costs zero troops. Paladin’s Overdrive instead protects you for ${dome}s and saves your charges while the Dome is active. Gate penalties still apply.`,
-        cryo: 'Clear all 16 Slalom gates to unlock Cryo Ammo for caches and this perk for drafts. Collected Cryo rounds start with a 25% slow for 2.5 seconds. Each perk pick adds 10 percentage points of slow (up to 55%) and half a second of chill.',
+        cryo: 'Open the chest in Glacier Narrows to unlock Cryo Ammo for caches and this perk for drafts. Collected Cryo rounds start with a 25% slow for 2.5 seconds. Each perk pick adds 10 percentage points of slow (up to 55%) and half a second of chill.',
         ricochet: 'Rifle and minigun hits can send a round bouncing toward another target. Extra picks increase the chance of a bounce.',
         reinforce: 'Gain one troop every 12 kills. Extra picks reduce the number of kills needed, down to five.',
         explosive: 'Every eighth shot explodes and damages nearby targets. Extra picks bring the blasts closer together, down to every third shot.',
@@ -52,7 +52,7 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
       return PERK_CATALOG.map(p => ({ id: `perk-${p.id}`, icon: p.icon, name: p.name, text: text[p.id] }));
     }
     case 'Weapons':
-      return WEAPON_CATALOG.map<Entry>(w => ({ id: w.kind, icon: w.icon, name: w.name, text: weaponText[w.kind] })).concat(MASTERIES.map(m => ({ id: m.ammo, icon: '◆', name: m.label, text: m.effect + ' Collect from a cache for 12 seconds. ' + (hasAmmo(save, m.ammo) ? 'Mastered.' : m.name + ' · ' + m.rule) })));
+      return WEAPON_CATALOG.map<Entry>(w => ({ id: w.kind, icon: w.icon, name: w.name, text: weaponText[w.kind] })).concat(MASTERIES.map(m => ({ id: m.ammo, icon: '◆', name: m.label, text: m.effect + ' Collect from a cache for 12 seconds. ' + (hasAmmo(save, m.ammo) ? 'Mastered.' : 'Open the chest in ' + m.name + '.') })));
     case 'Commanders':
       return COMMANDER_CATALOG.map(c => {
         const level = getCommanderLevel(save, c.id);
