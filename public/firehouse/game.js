@@ -35,7 +35,7 @@ soundButton.addEventListener('click', () => {
 });
 
 let w,h,scale,layout,clock=0,frame=0,last=0;
-let phase='play',phaseTime=0,fireIndex=0,wet=0,duck=0,duckSide=1,duckLift=0,duckQuackAt=0,bloom=0;
+let phase='home',phaseTime=0,fireIndex=0,wet=0,duck=0,duckSide=1,duckLift=0,duckQuackAt=0,bloom=0;
 let hoseOrigin=null,pullHit=false;
 let owningPointer=null,point=null,pressTime=0,burst=0,spraying=false,prop=null,particleTime=0;
 let location='farm', flour=1, buns=0, bakerWave=0, nextPatter=0;
@@ -221,7 +221,7 @@ function park(){
   outdoors.reset();phase='home';phaseTime=0;stationTouch=owningPointer!==null?point:null;stationReady=false;
   pressedPlace=null;
   parade=returnCelebrate;returnCelebrate=false;
-  announcement(parade?(album.complete()?'The whole neighborhood is here for the parade!':'Back at the station for the neighborhood parade!'):'Back at the station. Wash the truck or touch a place to visit.');
+  announcement(parade?(album.complete()?'The whole neighborhood is here for the parade!':'Back at the station for the neighborhood parade!'):'At the fire station. Touch a building to visit or wash the truck.');
 }
 function down(e){
   if(phase==='return' || phase==='sendoff' || (e.pointerType==='mouse' && e.button!==0))return;
@@ -594,7 +594,7 @@ function paint(){
 function loop(now){const dt=last?Math.min(.06,(now-last)/1000):0;last=now;update(dt);paint();frame=requestAnimationFrame(loop);}
 new ResizeObserver(size).observe(canvas);
 size();
-if(Object.values(album.pages).some(Boolean))park();
+park();
 frame=requestAnimationFrame(loop);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){paintBox.save();cancelAnimationFrame(frame);stopInput();sounds.sleep();}
