@@ -2240,6 +2240,9 @@ export function buildMortarHazardModel(style: MortarStyle = 'shell'): HazardVisu
 // Defense line (enemies that cross it breach the squad's rear)
 // ---------------------------------------------------------------------------
 
+export const DEFENSE_LINE_Z = 2.8;
+export const BREACH_Z = 3.2;
+
 export interface DefenseLineVisual {
   root: THREE.Group;
   core: THREE.Mesh;

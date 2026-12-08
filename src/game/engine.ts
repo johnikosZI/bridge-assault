@@ -53,7 +53,7 @@ import {
   buildCastleFinish,
   buildCoachMarker,
   buildCommanderModel, buildCommanderBoss,
-  buildDefenseLine,
+  buildDefenseLine, DEFENSE_LINE_Z, BREACH_Z,
   buildDroneModel,
   buildEnemyModel,
   buildGateModel,
@@ -521,9 +521,6 @@ const RAIL_FIRE_INTERVAL = 0.65;
 const RAIL_PIERCE_TARGETS = 3;
 const RAIL_KNIGHT_BONUS = 2.2;
 const LANE_ORDER: Record<Lane, number> = { left: 0, center: 1, right: 2 };
-/** Glowing line just behind the squad; any enemy that gets past BREACH_Z tears into the rear ranks. */
-const DEFENSE_LINE_Z = 2.8;
-const BREACH_Z = 3.2;
 const CONTACT_SHADOW_Y = 0.035;
 const LINE_CYAN = new THREE.Color(0x4fe3ff);
 // First bridge uses the original sky, then dawn, overcast, midday, amber, sunset and dusk.
@@ -1468,7 +1465,6 @@ export class BridgeGameEngine {
     this.applyEnvironment(biome, laneCount, course);
     this.applyStageSky();
     this.playerRoot.scale.setScalar(course ? CROSSING_SQUAD_SCALE : 1);
-    this.defenseLine.root.visible = !course;
     this.spawnLaneCount = laneCount;
 
     this.distance = 0;
@@ -2692,6 +2688,7 @@ export class BridgeGameEngine {
         this.spawnBurst(this.crossing.formationX, 1, -3, 0xffc45a, 24, 8);
       }
       this.squadCount -= battle.lost;
+      for (const guard of battle.breaches) this.breachRaiders(guard.x, guard.count);
       this.kills += battle.kills;
       if (battle.fired) sound.playShot('normal');
       if (battle.lost) {
@@ -4466,11 +4463,15 @@ export class BridgeGameEngine {
 
       // The survivors pour through the defense line and maul the rear of the squad
       if (!h.dead && h.z > BREACH_Z) {
-        this.breachDefenseLine(h.x, Math.max(3, Math.ceil(h.count * 0.55)), 'raiders');
+        this.breachRaiders(h.x, h.count);
         h.dead = true;
         h.root.visible = false;
       }
     }
+  }
+
+  private breachRaiders(x: number, survivors: number): void {
+    this.breachDefenseLine(x, Math.max(3, Math.ceil(survivors * 0.55)), 'raiders');
   }
 
   /**

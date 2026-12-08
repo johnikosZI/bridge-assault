@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { laneToX, type GateVisual } from './models';
+import { BREACH_Z, laneToX, type GateVisual } from './models';
 import { createHpBarSprite, formatGateLabel } from './textures';
 import { lit } from './perf';
 import type { GateOp, GateSpec } from './types';
@@ -32,7 +32,6 @@ class Formation {
   readonly counter;
   readonly mesh;
   private readonly dummy = new THREE.Object3D();
-  readonly initial: number;
   count: number;
   passed = false;
   contactCooldown = 0;
@@ -41,11 +40,11 @@ class Formation {
     geometry: THREE.BufferGeometry,
     material: THREE.Material,
     public at: number,
-    public x: number,
+    readonly x: number,
     size: number,
     readonly wall: boolean,
   ) {
-    this.initial = this.count = size;
+    this.count = size;
     this.mesh = new THREE.InstancedMesh(geometry, material, size);
     this.mesh.frustumCulled = false;
     this.counter = createHpBarSprite(size, size);
@@ -69,16 +68,6 @@ class Formation {
     }
     this.mesh.instanceMatrix.needsUpdate = true;
     this.draw(0, 0);
-  }
-
-  approach(dt: number, distance: number, squadX: number, charging: boolean) {
-    const gap = this.at - distance;
-    if (gap > (charging ? 24 : 8) || gap < -1) return;
-    if (!this.wall) {
-      const step = (charging ? 5.5 : 0.8) * dt;
-      this.x += THREE.MathUtils.clamp(squadX - this.x, -step, step);
-    }
-    if (charging) this.at = Math.max(distance + 1.1, this.at - 2.8 * dt);
   }
 
   draw(distance: number, time: number) {
@@ -135,6 +124,7 @@ export class CrossingBattle {
   private readonly guards: Formation[];
   private readonly relief: Formation[];
   private readonly wave: Formation;
+  private readonly breaches: Formation[] = [];
   private readonly chest;
   private readonly tracers: THREE.InstancedMesh;
   private readonly tracerTransform = new THREE.Object3D();
@@ -201,34 +191,34 @@ export class CrossingBattle {
     let lost = 0,
       kills = 0,
       fired = false;
+    this.breaches.length = 0;
     const waveBefore = this.wave.count;
     let nextGates: GateSpec[] | undefined;
     if (this.leg === 'outbound' && distance >= WAVE_RELEASE) {
       this.leg = 'retreat';
       nextGates = this.course.retreatGates;
     }
-    if (this.leg !== 'outbound' && this.wave.count > 0) {
+    if (this.leg !== 'outbound' && !this.wave.passed && this.wave.count > 0) {
       // The pursuing front gains on a backpedalling squad. Contact trades troops while both keep moving.
       const chaseSpeed = this.course.scrollSpeed + 0.55;
-      this.wave.at = Math.max(distance + 1.1, this.wave.at - chaseSpeed * dt);
+      this.wave.at -= chaseSpeed * dt;
     }
     this.volley -= dt;
 
     this.tracers.visible = this.volley > 0.15;
     for (const guard of this.guards) {
-      if (guard !== this.wave && !guard.passed && guard.count > 0) {
-        guard.approach(dt, distance, this.formationX, this.leg === 'push');
-      }
+      if (guard.passed || !guard.count) continue;
+      if (this.leg === 'push' && guard !== this.wave && guard.at - distance <= 24) guard.at -= 2.8 * dt;
       guard.draw(distance, time);
-      if (guard.passed || !guard.count || troops <= lost) continue;
+      if (troops <= lost) continue;
       guard.contactCooldown -= dt;
       const z = guard.root.position.z;
       const guardRadius = 0.18 * Math.sqrt(guard.count);
       const aligned = guard.wall || Math.abs(this.formationX - guard.x) <= this.halfWidth + guardRadius;
-      if (aligned && z >= -12 && z < -2 && this.volley <= 0) {
+      if (aligned && z >= (guard.wall ? -12 : -24) && z < -2 && this.volley <= 0) {
         this.volley = 0.24;
         fired = true;
-        const hit = Math.min(guard.count, Math.ceil((troops - lost) / (guard.wall ? 95 : 55)));
+        const hit = Math.min(guard.count, Math.ceil((troops - lost) / (guard.wall ? 95 : 32)));
         guard.count -= hit;
         kills += hit;
         this.tracers.visible = true;
@@ -242,22 +232,21 @@ export class CrossingBattle {
         }
         this.tracers.instanceMatrix.needsUpdate = true;
       }
-      if (z >= -1.7 && z <= 1 && aligned && guard.count && guard.contactCooldown <= 0) {
+      if (z >= -1.8 && z <= 1.8 && aligned && guard.count && guard.contactCooldown <= 0) {
         guard.contactCooldown = 0.13;
-        const exchange = Math.min(
-          guard.count,
-          troops - lost,
-          Math.ceil(guard.initial / (guard === this.wave ? 17 : 6)),
-        );
+        const exchange = Math.min(3, guard.count, troops - lost);
         guard.count -= exchange;
         kills += exchange;
         lost += exchange;
       }
-      if (z > 1) guard.passed = true;
+      if (guard.count > 0 && z > BREACH_Z) {
+        guard.passed = true;
+        this.breaches.push(guard);
+      }
       guard.draw(distance, time);
     }
     const waveBroken = waveBefore > 0 && this.wave.count === 0;
-    if (this.leg === 'retreat' && (waveBroken || distance <= RALLY_POINT)) {
+    if (this.leg === 'retreat' && (waveBroken || this.wave.passed || distance <= RALLY_POINT)) {
       this.leg = 'push';
       this.pushStart = distance;
       nextGates = this.course.finalGates.filter((gate) => gate.z > distance + 8);
@@ -269,7 +258,7 @@ export class CrossingBattle {
       this.chest.lid.rotation.x = -Math.min(1.85, this.opening * 2.8);
       this.chest.ammo.position.y = 0.74 + Math.min(1.6, this.opening * 1.8);
     }
-    return { lost, kills, fired, waveBroken, nextGates, chestOpened: this.opening >= 1.15 };
+    return { lost, kills, fired, breaches: this.breaches, waveBroken, nextGates, chestOpened: this.opening >= 1.15 };
   }
 }
 
