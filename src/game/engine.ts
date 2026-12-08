@@ -2426,11 +2426,25 @@ export class BridgeGameEngine {
     return Math.max(0.001, 1 - (1 - t) * (1 - t));
   }
 
+  private get runSpeed(): number {
+    return this.phase === 'playing' && !this.isTutorial && this.save.turboMode ? 1.3 : 1;
+  }
+
   private loop = (now: number): void => {
     this.rafId = requestAnimationFrame(this.loop);
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
-    const realDt = Math.min(rawDt, 0.05);
+    const elapsed = Math.min(rawDt, 0.05) * this.runSpeed;
+    // Keep collision and steering steps within the same limit at low frame rates in Turbo.
+    const steps = elapsed > 0.05 ? 2 : 1;
+    for (let step = 0; step < steps; step++) this.stepFrame(elapsed / steps);
+    this.cullDistantEntities();
+    flushSpriteRedraws(now);
+    this.renderer.render(this.scene, this.camera);
+    this.updateResolutionGovernor(rawDt);
+  };
+
+  private stepFrame(realDt: number): void {
     // Cinematic boss kill: the whole simulation drops to ~0.28x speed, the camera stays real-time
     const dt = this.finisher && this.phase === 'playing' ? realDt * FINISHER_SCALE : realDt;
 
@@ -2455,12 +2469,7 @@ export class BridgeGameEngine {
     this.lightning.update(dt);
     this.shocks.update(dt, this.frameScroll);
     this.updateCamera(realDt);
-    this.cullDistantEntities();
-    // HP numbers repaint here, at most once per sprite per frame (and never more than ~12x a second)
-    flushSpriteRedraws(now);
-    this.renderer.render(this.scene, this.camera);
-    this.updateResolutionGovernor(rawDt);
-  };
+  }
 
   /**
    * Hides every entity beyond DRAW_DISTANCE (see the constant) and lets it scale in when it crosses
@@ -6914,6 +6923,7 @@ export class BridgeGameEngine {
   private syncCombatAudio = (): void => {
     const playing = this.phase === 'playing' && !document.hidden;
     const fighting = playing && !this.perkDraft;
+    sound.setRunSpeed(this.runSpeed);
     sound.setCombatLoops(fighting && this.chopperTime > 0, fighting && this.riflePickup === 'minigun');
     let mode: MusicMode = 'off';
     if (playing) {

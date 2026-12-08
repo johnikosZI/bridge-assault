@@ -204,6 +204,7 @@ export interface SaveData {
   fireRateLevel: number;
   muted: boolean;
   musicMuted?: boolean;
+  turboMode?: boolean;
   sfxVolume?: number;
   steeringSensitivity?: number;
   haptics?: boolean;

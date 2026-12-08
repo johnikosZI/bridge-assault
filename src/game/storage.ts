@@ -16,6 +16,7 @@ const DEFAULT_SAVE: SaveData = {
   fireRateLevel: 1,
   muted: false,
   musicMuted: false,
+  turboMode: false,
   sfxVolume: 1,
   steeringSensitivity: 1,
   haptics: false,
