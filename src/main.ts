@@ -226,6 +226,7 @@ sound.setMuted(save.muted);
 sound.setMusicMuted(Boolean(save.musicMuted));
 const volumeInput = document.querySelector<HTMLInputElement>('#sfx-volume')!;
 const steeringInput = document.querySelector<HTMLInputElement>('#steering-sensitivity')!;
+const turboInput = document.querySelector<HTMLInputElement>('#settings-turbo')!;
 const hapticsInput = document.querySelector<HTMLInputElement>('#settings-haptics')!;
 hapticsInput.closest('label')!.hidden = typeof navigator.vibrate !== 'function';
 
@@ -234,6 +235,7 @@ function refreshControls(): void {
   steeringInput.value = String(Math.round((save.steeringSensitivity ?? 1) * 100));
   document.querySelector<HTMLOutputElement>('#sfx-output')!.value = volumeInput.value + '%';
   document.querySelector<HTMLOutputElement>('#steering-output')!.value = steeringInput.value + '%';
+  turboInput.checked = !!save.turboMode;
   hapticsInput.checked = !!save.haptics;
   sound.setSfxVolume(save.sfxVolume ?? 1);
 }
@@ -251,6 +253,10 @@ steeringInput.oninput = () => {
   refreshControls();
 };
 steeringInput.onchange = () => writeSave(save);
+turboInput.onchange = () => {
+  save.turboMode = turboInput.checked;
+  writeSave(save);
+};
 hapticsInput.onchange = () => {
   save.haptics = hapticsInput.checked;
   if (save.haptics) navigator.vibrate?.(25);
@@ -264,11 +270,13 @@ const unlockAudio = (): void => {
 const gestureOptions: AddEventListenerOptions = { capture: true, passive: true };
 for (const type of ['touchstart', 'touchend', 'pointerdown', 'click'] as const) {
   window.addEventListener(type, unlockAudio, gestureOptions);
-  document.addEventListener(type, unlockAudio, gestureOptions);
 }
 window.addEventListener('keydown', unlockAudio, { capture: true });
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') sound.unlock();
+document.addEventListener('visibilitychange', () => sound.setBackgrounded(document.hidden));
+window.addEventListener('pagehide', () => sound.setBackgrounded(true));
+window.addEventListener('pageshow', () => sound.setBackgrounded(document.hidden));
+window.addEventListener('focus', () => {
+  if (!document.hidden) sound.setBackgrounded(false);
 });
 
 type HomeTab = 'play' | 'market' | 'worlds';

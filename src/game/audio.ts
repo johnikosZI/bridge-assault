@@ -76,7 +76,8 @@ class SoundEngine {
   private sfxBus: GainNode | null = null;
   private sfxVolume = 1;
   private iosAudioEl: HTMLAudioElement | null = null;
-  private iosPlaybackActive = false;
+  private backgrounded = false;
+  private runSpeed = 1;
 
   private buffers = new Map<SfxKey, AudioBuffer>();
   private loadingStarted = false;
@@ -123,21 +124,43 @@ class SoundEngine {
   }
 
   setMuted(muted: boolean): void {
+    const wasMuted = this.muted;
     this.muted = muted;
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setValueAtTime(muted ? 0 : MASTER_VOLUME, this.ctx.currentTime);
     }
-    if (this.iosAudioEl) {
-      if (muted) {
-        this.iosAudioEl.pause();
-        this.iosPlaybackActive = false;
-      } else {
-        this.activateIosPlaybackSession();
-      }
-    }
+    if (muted) this.iosAudioEl?.pause();
+    else if (wasMuted) this.unlock();
     this.refreshLoop('rotor');
     this.refreshLoop('minigun');
     this.refreshMusic(false);
+  }
+
+  setRunSpeed(speed: number): void {
+    if (this.runSpeed === speed) return;
+    this.runSpeed = speed;
+    for (const loop of Object.values(this.loops)) {
+      if (loop.source) loop.source.playbackRate.value = speed;
+    }
+  }
+
+  setBackgrounded(hidden: boolean): void {
+    const wasHidden = this.backgrounded;
+    this.backgrounded = hidden;
+    if (hidden) {
+      if (wasHidden) return;
+      this.iosAudioEl?.pause();
+      this.refreshMusic(false);
+      this.refreshLoop('rotor');
+      this.refreshLoop('minigun');
+      if (this.ctx) void this.ctx.suspend().catch(() => {});
+    } else if (this.ctx && !this.muted) {
+      // Queue resume even if a preceding suspend has not finished yet.
+      this.unlock(wasHidden);
+      this.refreshMusic(false);
+      this.refreshLoop('rotor');
+      this.refreshLoop('minigun');
+    }
   }
 
   isMuted(): boolean {
@@ -175,7 +198,7 @@ class SoundEngine {
 
   /** Starts or stops the scheduler to match mode + mute state. `restart` begins on a fresh downbeat. */
   private refreshMusic(restart: boolean): void {
-    const want = this.musicMode !== 'off' && !this.muted && !this.musicMuted;
+    const want = this.musicMode !== 'off' && !this.backgrounded && !this.muted && !this.musicMuted;
     if (!want && this.musicTimer) {
       window.clearInterval(this.musicTimer);
       this.musicTimer = 0;
@@ -212,7 +235,7 @@ class SoundEngine {
     }
 
     const def = MUSIC_DEFS[mode];
-    const stepDur = 60 / def.bpm / 4;
+    const stepDur = 60 / (def.bpm * this.runSpeed) / 4;
     // Resync after a stall instead of playing a backlog of percussion in one frame.
     if (this.musicNextTime === 0 || this.musicNextTime < now - 0.02) this.musicNextTime = now + 0.05;
     let guard = 0;
@@ -269,7 +292,7 @@ class SoundEngine {
   }
 
   private activateIosPlaybackSession(): void {
-    if (this.muted) return;
+    if (this.muted || this.backgrounded) return;
     try {
       const nav = navigator as unknown as { audioSession?: { type?: string } };
       if (nav.audioSession && nav.audioSession.type !== 'playback') {
@@ -290,20 +313,7 @@ class SoundEngine {
         el.volume = 0.01;
         this.iosAudioEl = el;
       }
-      if (!this.iosPlaybackActive || this.iosAudioEl.paused) {
-        const playPromise = this.iosAudioEl.play();
-        if (playPromise && typeof playPromise.then === 'function') {
-          playPromise
-            .then(() => {
-              this.iosPlaybackActive = true;
-            })
-            .catch(() => {
-              // Retry on next gesture
-            });
-        } else {
-          this.iosPlaybackActive = true;
-        }
-      }
+      if (this.iosAudioEl.paused) void this.iosAudioEl.play().catch(() => {});
     } catch {
       // Ignore audio element errors
     }
@@ -336,7 +346,8 @@ class SoundEngine {
    * Reliable unlock for iOS Safari, Android Chrome, and Desktop browsers.
    * Must be invoked inside touchstart / touchend / pointerdown / click gestures.
    */
-  unlock(): void {
+  unlock(forceResume = false): void {
+    if (this.backgrounded || document.hidden || this.muted) return;
     try {
       this.activateIosPlaybackSession();
 
@@ -346,6 +357,15 @@ class SoundEngine {
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         if (!AudioCtx) return;
         this.ctx = new AudioCtx();
+        this.ctx.onstatechange = () => {
+          if (this.ctx?.state === 'running') {
+            this.unlocked = true;
+            this.refreshLoop('rotor');
+            this.refreshLoop('minigun');
+          } else if ((this.ctx?.state as string) === 'interrupted' && !this.backgrounded && !document.hidden && !this.muted) {
+            this.unlock();
+          }
+        };
 
         // Dynamics compressor keeps intense combat mixes punchy without clipping phone speakers
         this.compressor = this.ctx.createDynamicsCompressor();
@@ -376,8 +396,8 @@ class SoundEngine {
       }
 
       const state = this.ctx.state as string;
-      if (state === 'suspended' || state === 'interrupted') {
-        void this.ctx.resume();
+      if (forceResume || state === 'suspended' || state === 'interrupted') {
+        void this.ctx.resume().catch(() => {});
       }
 
       if (this.ctx && (!this.unlocked || state !== 'running')) {
@@ -395,10 +415,7 @@ class SoundEngine {
 
   private ready(): AudioContext | null {
     if (this.muted || document.hidden || !this.ctx || !this.compressor) return null;
-    if ((this.ctx.state as string) !== 'running') {
-      void this.ctx.resume();
-      return null;
-    }
+    if (this.backgrounded || this.ctx.state !== 'running') return null;
     return this.ctx;
   }
 
@@ -421,7 +438,8 @@ class SoundEngine {
 
   private playEffect(ctx: AudioContext, buffer: AudioBuffer, volume: number, rate: number, routine: boolean, delay = 0): void {
     const now = ctx.currentTime;
-    const when = now + delay;
+    rate *= this.runSpeed;
+    const when = now + delay / this.runSpeed;
     let slot = -1;
     let live = 0;
     for (let i = 0; i < VOICE_HARD_CAP; i++) {
@@ -499,7 +517,7 @@ class SoundEngine {
     if (!ctx || !this.loopBus) return;
     const loop = this.loops[key];
     const now = ctx.currentTime;
-    if (!loop.active || this.muted) {
+    if (!loop.active || this.muted || this.backgrounded) {
       if (loop.source && loop.gain) {
         loop.gain.gain.setTargetAtTime(0, now, 0.015);
         loop.source.stop(now + 0.08);
@@ -509,7 +527,7 @@ class SoundEngine {
       return;
     }
     const buffer = this.buffers.get(key);
-    if (!buffer) return;
+    if (!buffer || ctx.state !== 'running') return;
     // Keep blade pulses audible when the sustained rotary gun is also firing.
     const level = key === 'rotor' ? .84 : this.loops.rotor.active ? .24 : .34;
     if (loop.gain) {
@@ -520,6 +538,7 @@ class SoundEngine {
     const gain = ctx.createGain();
     source.buffer = buffer;
     source.loop = true;
+    source.playbackRate.value = this.runSpeed;
     if (key === 'minigun') {
       // Play the recorded spin-up once, then repeat the crossfaded firing section.
       source.loopStart = .68;
