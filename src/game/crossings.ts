@@ -1,8 +1,8 @@
 import { STAGES_PER_WORLD, WORLDS } from './levels';
-import { MASTERIES, clearedStage, type Mastery } from './mastery';
+import { MASTERIES, clearedStage, hasAmmo, type Mastery } from './mastery';
 import type { GateSpec, Lane, SaveData, StageDefinition } from './types';
 
-type Pad = number | '×2' | '×3' | '×5';
+type Pad = number | '×2' | '×3';
 type GatePair = readonly [left: Pad, right: Pad];
 type Guard = readonly [metres: number, lane: Lane, troops: number];
 interface Route {
@@ -20,7 +20,7 @@ const routes: Route[] = [
       [32, '×2'],
       ['×3', 36],
       [45, '×2'],
-      ['×5', 95],
+      ['×2', 95],
     ],
     guards: [
       [36, 'left', 18],
@@ -28,7 +28,7 @@ const routes: Route[] = [
       [94, 'center', 55],
     ],
     rocks: [[82, 'left']],
-    wave: 540,
+    wave: 290,
   },
   {
     start: 32,
@@ -47,7 +47,7 @@ const routes: Route[] = [
       [41, 'left'],
       [103, 'right'],
     ],
-    wave: 325,
+    wave: 425,
   },
   {
     start: 36,
@@ -67,7 +67,7 @@ const routes: Route[] = [
       [70, 'center'],
       [105, 'left'],
     ],
-    wave: 360,
+    wave: 530,
   },
   {
     start: 42,
@@ -87,7 +87,7 @@ const routes: Route[] = [
       [42, 'right'],
       [87, 'left'],
     ],
-    wave: 500,
+    wave: 690,
   },
   {
     start: 50,
@@ -109,7 +109,7 @@ const routes: Route[] = [
       [72, 'left'],
       [105, 'right'],
     ],
-    wave: 620,
+    wave: 800,
   },
 ];
 
@@ -124,8 +124,8 @@ export interface Crossing extends StageDefinition {
   wave: number;
 }
 export const CROSSING_BORDER = 154;
-export const WAVE_RELEASE = 220;
-export const RALLY_POINT = 100;
+export const WAVE_RELEASE = 348;
+export const RALLY_POINT = WAVE_RELEASE - 120;
 
 function fork(z: number, [left, right]: GatePair): GateSpec[] {
   return [left, right].map((pad, index) => ({
@@ -150,6 +150,9 @@ export const CROSSINGS: Crossing[] = MASTERIES.map((prize, index) => {
     ...fork(116, route.forks[2]),
     ...fork(158, ration),
     ...fork(192, [levy * 2, levy * 3]),
+    ...fork(237, ration),
+    ...fork(281, [levy * 3, levy]),
+    ...fork(323, near === 'left' ? [levy * 4, levy * 8] : [levy * 8, levy * 4]),
   ];
   return {
     id: 201 + index,
@@ -158,7 +161,7 @@ export const CROSSINGS: Crossing[] = MASTERIES.map((prize, index) => {
     biome: WORLDS[index].biome,
     destination: WORLDS[index + 1] ?? { name: 'Imperial Treasury', biome: 'crimson' },
     subtitle: 'Break the red army and reach the ammo chest.',
-    length: 348,
+    length: 408,
     scrollSpeed: 5.2 + index * 0.18,
     laneCount: 3,
     clearBonusCoins: 0,
@@ -170,30 +173,27 @@ export const CROSSINGS: Crossing[] = MASTERIES.map((prize, index) => {
       [144, near, 5 * levy],
       [175, 'center', 6 * levy],
       [201, far, 7 * levy],
+      [220, near, 6 * levy],
+      [258, far, 8 * levy],
+      [300, 'center', 8 * levy],
+      [335, near, 7 * levy],
     ],
     retreatGates: [
-      ...fork(201, ration),
-      ...fork(171, route.forks[3]),
-      ...fork(135, [levy * 4, levy * 2]),
-      ...fork(112, ration),
+      ...fork(328, ration),
+      ...fork(302, route.forks[3]),
+      ...fork(269, [levy * 4, levy * 2]),
+      ...fork(244, ration),
     ],
     finalGates: [
-      ...fork(124, ration),
-      ...fork(165, [levy * 2, levy]),
-      ...fork(207, ration),
-      ...fork(247, [levy, levy * 3]),
-      ...fork(288, ration),
-      ...fork(321, [levy * 3, levy]),
+      ...fork(253, ration),
+      ...fork(286, [levy * 3, levy]),
+      ...fork(333, ration),
+      ...fork(368, index % 2 ? ['×2', levy * 5] : [levy * 5, '×2']),
     ],
     reliefGuards: [
-      [140, far, 5 * levy],
-      [180, near, 8 * levy],
-      [222, 'center', 7 * levy],
-      [235, far, 6 * levy],
-      [264, near, 9 * levy],
-      [279, far, 6 * levy],
-      [309, 'center', 9 * levy],
-      [332, near, 8 * levy],
+      [265, far, 5 * levy],
+      [312, near, 6 * levy],
+      [351, 'center', 6 * levy],
     ],
     wave: route.wave,
     gates,
@@ -205,7 +205,8 @@ export const CROSSINGS: Crossing[] = MASTERIES.map((prize, index) => {
         [212, 'center'],
         [238, near],
         [271, 'center'],
-        [303, far],
+        [304, far],
+        [355, far],
       ])
       .map(([z, lane]) => ({ z, lane, width: 3.2, damagePercent: 0.25 })),
     knights: [],
@@ -223,6 +224,14 @@ export const crossingAfter = (stage: number) =>
 export const canCross = (save: SaveData, c: Crossing) => clearedStage(save, c.prize.world * STAGES_PER_WORLD);
 export const beyondCrossing = (c: Crossing) =>
   c.prize.world === WORLDS.length ? 99 : c.prize.world * STAGES_PER_WORLD + 1;
+
+export function nextAfterBoss(save: SaveData, stage: number): number | undefined {
+  const crossing = crossingAfter(stage);
+  if (!crossing) return undefined;
+  const next = beyondCrossing(crossing);
+  const opened = next === 99 || save.unlockedStage >= next;
+  return opened && hasAmmo(save, crossing.prize.ammo) ? next : crossing.id;
+}
 
 /** Previously unlocked worlds remain accessible. New boss clears lead straight to their crossing. */
 export function bankCrossing(save: SaveData, c: Crossing): void {

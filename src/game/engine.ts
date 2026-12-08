@@ -1,12 +1,12 @@
 import { betterDailyBest, createEndlessRun, veteranUnlocked, type EndlessMode } from './endless';
-import { ownsUniform, UNIFORMS } from './uniforms';
+import { ownsUniform } from './uniforms';
 import { SquadTrail } from './squadTrail';
 import { ownedTrail } from './trails';
 import { SquadTrophy } from './trophies';
 import { AMMO_COLORS, AMMO_SECONDS, CONTRACTS, MASTERIES, canOrder, hasAmmo, isAmmo } from './mastery';
 import type { AmmoKind, CacheReward } from './types';
 import * as THREE from 'three';
-import { bankCrossing, canCross, crossingAfter, crossingById, CROSSING_BORDER, type Crossing } from './crossings';
+import { bankCrossing, canCross, nextAfterBoss, crossingById, CROSSING_BORDER, type Crossing } from './crossings';
 import { CrossingBattle, buildCrossingPad } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
@@ -468,6 +468,8 @@ interface CarpetBomb {
 
 /** Troopers drawn at once (the squad counter always shows the real head-count). */
 const MAX_VISIBLE_SOLDIERS = QUALITY.maxSoldiers;
+const CROSSING_VISIBLE_SOLDIERS = 96;
+const CROSSING_SQUAD_SCALE = 0.78;
 /** Slot spacing for a full 150-trooper block; smaller visible caps spread out to cover the same ground. */
 const FORMATION_SPREAD = Math.sqrt(150 / MAX_VISIBLE_SOLDIERS);
 /** Gameplay pool (a full pool drops shots = real damage), so it is the same size on every device. */
@@ -1445,8 +1447,7 @@ export class BridgeGameEngine {
     this.contract = CONTRACTS.find(c => c.id === stageId && this.save.contracts?.includes(c.trophy));
     this.orderedReward = orderedReward;
     const course = crossingById(stageId);
-    const uniform = this.save.equippedUniform;
-    this.crossing = course ? new CrossingBattle(course, uniform && ownsUniform(this.save, uniform) ? UNIFORMS[uniform].palette : undefined) : null;
+    this.crossing = course ? new CrossingBattle(course) : null;
     this.stage = this.isEndless
       ? createEndlessBaseStage()
       : this.isTutorial
@@ -1466,7 +1467,7 @@ export class BridgeGameEngine {
     const laneCount = this.isEndless ? getEndlessLaneCount(this.endlessRun.firstWave) : this.stage.laneCount;
     this.applyEnvironment(biome, laneCount, course);
     this.applyStageSky();
-    this.playerRoot.scale.setScalar(course ? 0.78 : 1);
+    this.playerRoot.scale.setScalar(course ? CROSSING_SQUAD_SCALE : 1);
     this.defenseLine.root.visible = !course;
     this.spawnLaneCount = laneCount;
 
@@ -2659,9 +2660,12 @@ export class BridgeGameEngine {
 
     if (this.crossing) {
       this.streamCampaignEntities();
+      const drawn = Math.min(this.squadCount, CROSSING_VISIBLE_SOLDIERS);
+      const halfWidth = CROSSING_SQUAD_SCALE * (0.2 + Math.sqrt(drawn * 0.46 * 0.35 * 1.12 / Math.PI) * FORMATION_SPREAD);
+      this.crossing.positionSquad(this.playerX, halfWidth);
       this.updateGates(dt, scrollDz);
       this.updateObstacles(dt, scrollDz);
-      const battle = this.crossing.advance(dt, this.distance, this.playerX, this.squadCount, this.animTime);
+      const battle = this.crossing.advance(dt, this.distance, this.squadCount, this.animTime);
       if (battle.nextGates) {
         for (const gate of this.gates) {
           gate.visual.root.removeFromParent();
@@ -2669,7 +2673,14 @@ export class BridgeGameEngine {
         }
         this.gates = [];
         this.spawnGateRows(battle.nextGates, this.distance);
-        this.showBanner(this.crossing.leg === 'retreat' ? 'FALL BACK · KEEP FIRING!' : 'PUSH THROUGH TO THE CHEST!');
+        if (!battle.waveBroken) {
+          this.showBanner(this.crossing.leg === 'retreat' ? 'FALL BACK · KEEP FIRING!' : 'PUSH THROUGH TO THE CHEST!');
+        }
+      }
+      if (battle.waveBroken && this.squadCount > battle.lost) {
+        this.showBanner('WAVE BROKEN · ADVANCE!');
+        sound.playGateCue('big');
+        this.spawnBurst(this.crossing.formationX, 1, -3, 0xffc45a, 24, 8);
       }
       this.squadCount -= battle.lost;
       this.kills += battle.kills;
@@ -3346,7 +3357,10 @@ export class BridgeGameEngine {
 
       if (gate.z >= -1.0 && gate.z <= 1.2) {
         const halfW = gate.width * 0.5 + 0.35;
-        if (Math.abs(this.playerX - gate.x) <= halfW) {
+        if (this.crossing) {
+          const x = this.crossing.formationX;
+          if (gate.x * x > 0 && Math.abs(x - gate.x) <= gate.width / 2 + this.crossing.halfWidth) this.triggerGate(gate);
+        } else if (Math.abs(this.playerX - gate.x) <= halfW) {
           this.triggerGate(this.pickClosestSibling(gate));
         }
       } else if (this.crossing?.leg === 'retreat' ? gate.z < -4.5 : gate.z > 4.5) {
@@ -3430,7 +3444,8 @@ export class BridgeGameEngine {
     if (gate.op === 'add') {
       this.squadCount = Math.max(0, this.squadCount + gate.value);
     } else if (gate.op === 'mul') {
-      this.squadCount = Math.min(9999, Math.max(1, Math.round(this.squadCount * gate.value)));
+      const multiplied = Math.max(1, Math.round(this.squadCount * gate.value));
+      this.squadCount = this.crossing ? multiplied : Math.min(9999, multiplied);
     } else if (gate.op === 'firerate') {
       this.fireRateBonus += gate.value / 100;
     } else if (gate.op === 'damage') {
@@ -3736,10 +3751,15 @@ export class BridgeGameEngine {
       }
       o.visual.root.position.set(o.x, 0, o.z);
       o.visual.root.scale.setScalar(this.stepAppear(o, dt));
+      if (this.crossing && o.z > 3) {
+        o.hit = true;
+        o.visual.root.visible = false;
+        continue;
+      }
       if (o.z < -80) continue;
       this.animateObstacle(o);
 
-      if (o.z >= -1.0 && o.z <= 1.2 && Math.abs(this.playerX - o.x) < o.width / 2 + 0.3) {
+      if (o.z >= -1.0 && o.z <= 1.2 && Math.abs((this.crossing?.formationX ?? this.playerX) - o.x) < o.width / 2 + (this.crossing?.halfWidth ?? 0.3)) {
         const loss = this.loseTroops(o.damagePercent, 5);
         if (loss > 0) this.popText(`CRASH! -${loss}`, '#ff5c5c', this.playerX, 2.1, 0);
         this.shakeStrength = Math.max(this.shakeStrength, 0.32);
@@ -6427,7 +6447,6 @@ export class BridgeGameEngine {
 
   private updatePlayerSquadVisuals(dt: number): void {
     this.playerRoot.position.x = this.crossing?.formationX ?? this.playerX;
-    if (this.crossing) this.playerRoot.scale.x = .78 * this.crossing.formationWidth;
     this.squadCounter.update(this.squadCount);
 
     // TITAN SQUAD: troopers swell into 1.6x golden juggernauts (fewer are drawn so they never overlap)
@@ -6436,7 +6455,7 @@ export class BridgeGameEngine {
     const size = (1 + TITAN_SCALE * tb) * (1 + (QUALITY.trooperScale - 1) * (1 - tb));
     // Titans stand on the first 64 slots; wider-spaced (mobile) slots need less extra room for them
     const spread = 1 + (1.42 / FORMATION_SPREAD - 1) * tb;
-    const cap = tb > 0.04 ? 64 : MAX_VISIBLE_SOLDIERS;
+    const cap = tb > 0.04 ? 64 : this.crossing ? CROSSING_VISIBLE_SOLDIERS : MAX_VISIBLE_SOLDIERS;
     this.squadCounter.sprite.position.y = 2.0 + 1.25 * tb;
 
     const visible = Math.min(cap, Math.max(0, Math.floor(this.squadCount)));
@@ -6453,8 +6472,8 @@ export class BridgeGameEngine {
     this.animateCommander(dt, visible, size, spread, stride);
     if (this.trophyVisual) {
       const leader = this.soldierOffsets[0];
-      this.trophyVisual.update(this.playerX + (this.commander ? 0 : leader.ox * spread),
-        this.commander ? this.commanderZ : leader.oz * spread, size * (this.commander ? COMMANDER_SCALE : 1),
+      this.trophyVisual.update(this.playerRoot.position.x + this.playerRoot.scale.x * (this.commander ? 0 : leader.ox * spread),
+        this.playerRoot.scale.z * (this.commander ? this.commanderZ : leader.oz * spread), this.playerRoot.scale.y * size * (this.commander ? COMMANDER_SCALE : 1),
         visible > 0);
     }
     let rear = 0;
@@ -6500,7 +6519,7 @@ export class BridgeGameEngine {
     d.rotation.set(0, 0, 0);
     d.scale.setScalar(1);
 
-    this.trailVisual?.update(dt, this.playerX, rear + .16 * size, Math.min(4.2, 1.8 + this.formationRadius), visible > 0);
+    this.trailVisual?.update(dt, this.playerRoot.position.x, this.playerRoot.scale.z * (rear + .16 * size), this.playerRoot.scale.x * Math.min(4.2, 1.8 + this.formationRadius), visible > 0);
 
     // Titan armor burns gold
     const glowPulse = tb * (0.82 + 0.18 * Math.sin(this.animTime * 9));
@@ -6664,9 +6683,9 @@ export class BridgeGameEngine {
       if (!alreadyOwned && ownsUniform(this.save, this.stage.biome)) this.uniformReward = this.stage.biome;
       const recruit = commanderAtStage(this.stage.id);
       if (recruit && grantCommander(this.save, recruit)) this.recruited = recruit.id;
-      const crossing = crossingAfter(this.stage.id);
-      if (crossing) {
-        this.save.selectedStage = crossing.id;
+      const afterBoss = nextAfterBoss(this.save, this.stage.id);
+      if (afterBoss !== undefined) {
+        this.save.selectedStage = afterBoss;
       } else {
         const next = this.stage.id + 1;
         this.save.unlockedStage = Math.max(this.save.unlockedStage, next);

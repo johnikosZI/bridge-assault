@@ -2,13 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { laneToX, type GateVisual } from './models';
 import { createHpBarSprite, formatGateLabel } from './textures';
-import { lit, QUALITY } from './perf';
+import { lit } from './perf';
 import type { GateOp, GateSpec } from './types';
-import { FIELD_ARMOR, type ArmorPalette } from './uniforms';
 import { RALLY_POINT, WAVE_RELEASE, type Crossing } from './crossings';
 
 // One low-poly figure per instance lets the final army cover the deck on phones.
-function infantryGeometry(armor?: ArmorPalette) {
+function infantryGeometry() {
   const parts: THREE.BufferGeometry[] = [];
   function part(geometry: THREE.BufferGeometry, color: number, x: number, y: number, z: number) {
     geometry.translate(x, y, z);
@@ -18,11 +17,10 @@ function infantryGeometry(armor?: ArmorPalette) {
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     parts.push(geometry);
   }
-  part(new THREE.BoxGeometry(0.26, 0.26, 0.18), armor?.plate ?? 0xe63e4a, 0, 0.31, 0);
-  part(new THREE.CylinderGeometry(0.12, 0.14, 0.18, 6), armor?.helmet ?? 0xff7771, 0, 0.53, 0);
+  part(new THREE.BoxGeometry(0.26, 0.26, 0.18), 0xe63e4a, 0, 0.31, 0);
+  part(new THREE.CylinderGeometry(0.12, 0.14, 0.18, 6), 0xff7771, 0, 0.53, 0);
   part(new THREE.BoxGeometry(0.19, 0.045, 0.035), 0x351b2b, 0, 0.52, 0.12);
-  for (const side of [-1, 1])
-    part(new THREE.BoxGeometry(0.095, 0.18, 0.13), armor?.suit ?? 0x542631, side * 0.072, 0.095, 0);
+  for (const side of [-1, 1]) part(new THREE.BoxGeometry(0.095, 0.18, 0.13), 0x542631, side * 0.072, 0.095, 0);
   part(new THREE.BoxGeometry(0.07, 0.35, 0.07), 0xa8acae, 0.18, 0.34, 0.04);
   const geometry = mergeGeometries(parts)!;
   for (const part of parts) part.dispose();
@@ -43,7 +41,7 @@ class Formation {
     geometry: THREE.BufferGeometry,
     material: THREE.Material,
     public at: number,
-    readonly x: number,
+    public x: number,
     size: number,
     readonly wall: boolean,
   ) {
@@ -58,7 +56,8 @@ class Formation {
     for (let i = 0; i < this.count; i++) {
       if (this.wall) {
         const row = Math.floor(i / columns);
-        this.dummy.position.set(((i % columns) - 16.5 + (row % 2) * 0.35) * 0.34, 0, -row * 0.36);
+        // Stagger the surviving files as each rank breaks.
+        this.dummy.position.set((((i * 13) % columns) - 16.5 + (row % 2) * 0.35) * 0.34, 0, -row * 0.36);
       } else {
         const r = 0.18 * Math.sqrt(i),
           theta = i * 2.4;
@@ -70,6 +69,16 @@ class Formation {
     }
     this.mesh.instanceMatrix.needsUpdate = true;
     this.draw(0, 0);
+  }
+
+  approach(dt: number, distance: number, squadX: number, charging: boolean) {
+    const gap = this.at - distance;
+    if (gap > (charging ? 24 : 8) || gap < -1) return;
+    if (!this.wall) {
+      const step = (charging ? 5.5 : 0.8) * dt;
+      this.x += THREE.MathUtils.clamp(squadX - this.x, -step, step);
+    }
+    if (charging) this.at = Math.max(distance + 1.1, this.at - 2.8 * dt);
   }
 
   draw(distance: number, time: number) {
@@ -123,7 +132,6 @@ function treasureChest(color: number) {
 
 export class CrossingBattle {
   readonly root = new THREE.Group();
-  private readonly reserves: THREE.InstancedMesh;
   private readonly guards: Formation[];
   private readonly relief: Formation[];
   private readonly wave: Formation;
@@ -132,14 +140,12 @@ export class CrossingBattle {
   private readonly tracerTransform = new THREE.Object3D();
   private volley = 0;
   private opening = 0;
+  private pushStart = RALLY_POINT;
+  halfWidth = 1;
   leg: 'outbound' | 'retreat' | 'push' = 'outbound';
   formationX = 0;
-  formationWidth = 1;
 
-  constructor(
-    readonly course: Crossing,
-    armor = FIELD_ARMOR,
-  ) {
+  constructor(readonly course: Crossing) {
     const geometry = infantryGeometry();
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.guards = course.guards.map(
@@ -148,24 +154,12 @@ export class CrossingBattle {
     this.relief = course.reliefGuards.map(
       ([at, lane, size]) => new Formation(geometry, material, at, laneToX(lane, 3), size, false),
     );
+    this.relief.push(
+      new Formation(geometry, material, course.length - 18, 0, Math.round(course.wave * 0.48), true),
+    );
     for (const guard of this.relief) guard.root.visible = false;
     this.wave = new Formation(geometry, material, WAVE_RELEASE + 12, 0, course.wave, true);
     this.guards.push(this.wave);
-    // Keep the campaign's detailed soldiers in front. One extra draw call fills the outer ranks.
-    const reserveSlots = 600;
-    this.reserves = new THREE.InstancedMesh(infantryGeometry(armor), material, reserveSlots);
-    const slot = new THREE.Object3D();
-    for (let i = 0; i < reserveSlots; i++) {
-      const angle = i * 2.39996,
-        radius = Math.sqrt(2.8 + i * 0.031);
-      slot.position.set(radius * Math.cos(angle), 0, radius * Math.sin(angle) * 0.85);
-      slot.rotation.y = Math.PI;
-      slot.updateMatrix();
-      this.reserves.setMatrixAt(i, slot.matrix);
-    }
-    this.reserves.frustumCulled = false;
-    this.reserves.count = 0;
-    this.root.add(this.reserves);
     this.chest = treasureChest(course.prize.color);
     this.chest.root.position.z = -course.length;
     this.tracers = new THREE.InstancedMesh(
@@ -186,36 +180,32 @@ export class CrossingBattle {
 
   progress(distance: number): number {
     const retreatLength = WAVE_RELEASE - RALLY_POINT;
+    const total = this.course.length - 1.8 + 2 * retreatLength;
     let travelled = distance;
     if (this.leg === 'retreat') travelled = WAVE_RELEASE + (WAVE_RELEASE - distance);
-    if (this.leg === 'push') travelled += 2 * retreatLength;
-    return travelled / (this.course.length - 1.8 + 2 * retreatLength);
+    if (this.leg === 'push') {
+      const atRally = 2 * WAVE_RELEASE - this.pushStart;
+      const pushFraction = (distance - this.pushStart) / (this.course.length - 1.8 - this.pushStart);
+      return (atRally + pushFraction * (total - atRally)) / total;
+    }
+    return travelled / total;
   }
 
-  advance(dt: number, distance: number, playerX: number, troops: number, time: number) {
+  positionSquad(playerX: number, halfWidth: number) {
+    this.halfWidth = halfWidth;
+    const edge = 6 - halfWidth;
+    this.formationX = THREE.MathUtils.clamp(playerX, -edge, edge);
+  }
+
+  advance(dt: number, distance: number, troops: number, time: number) {
     let lost = 0,
       kills = 0,
       fired = false;
-    this.reserves.count = THREE.MathUtils.clamp(
-      troops - QUALITY.maxSoldiers,
-      0,
-      this.reserves.instanceMatrix.count,
-    );
-    const radius = Math.sqrt(2.8 + this.reserves.count * 0.031);
-    // Compress both rings together at the rail so the detailed front ranks stay inside the formation.
-    this.formationWidth = Math.min(1, (7 - Math.abs(playerX)) / radius);
-    const edge = 6 - radius * this.formationWidth;
-    this.formationX = THREE.MathUtils.clamp(playerX, -edge, edge);
-    this.reserves.scale.x = this.formationWidth;
-    this.reserves.position.set(this.formationX, 0.025 * Math.sin(time * 11), 0);
+    const waveBefore = this.wave.count;
     let nextGates: GateSpec[] | undefined;
     if (this.leg === 'outbound' && distance >= WAVE_RELEASE) {
       this.leg = 'retreat';
       nextGates = this.course.retreatGates;
-    } else if (this.leg === 'retreat' && distance <= RALLY_POINT) {
-      this.leg = 'push';
-      nextGates = this.course.finalGates;
-      this.guards.push(...this.relief);
     }
     if (this.leg !== 'outbound' && this.wave.count > 0) {
       // The pursuing front gains on a backpedalling squad. Contact trades troops while both keep moving.
@@ -226,11 +216,15 @@ export class CrossingBattle {
 
     this.tracers.visible = this.volley > 0.15;
     for (const guard of this.guards) {
+      if (guard !== this.wave && !guard.passed && guard.count > 0) {
+        guard.approach(dt, distance, this.formationX, this.leg === 'push');
+      }
       guard.draw(distance, time);
       if (guard.passed || !guard.count || troops <= lost) continue;
       guard.contactCooldown -= dt;
       const z = guard.root.position.z;
-      const aligned = guard.wall || Math.abs(playerX - guard.x) < 1.75;
+      const guardRadius = 0.18 * Math.sqrt(guard.count);
+      const aligned = guard.wall || Math.abs(this.formationX - guard.x) <= this.halfWidth + guardRadius;
       if (aligned && z >= -12 && z < -2 && this.volley <= 0) {
         this.volley = 0.24;
         fired = true;
@@ -241,7 +235,7 @@ export class CrossingBattle {
         this.tracers.count = Math.min(7, troops - lost);
         for (let i = 0; i < this.tracers.count; i++) {
           const t = (i + 0.5) / this.tracers.count;
-          const x = guard.wall ? playerX : THREE.MathUtils.lerp(playerX, guard.x, t);
+          const x = guard.wall ? this.formationX : THREE.MathUtils.lerp(this.formationX, guard.x, t);
           this.tracerTransform.position.set(x + 0.55 * Math.sin(i * 4), 0.75, z * t);
           this.tracerTransform.updateMatrix();
           this.tracers.setMatrixAt(i, this.tracerTransform.matrix);
@@ -250,7 +244,11 @@ export class CrossingBattle {
       }
       if (z >= -1.7 && z <= 1 && aligned && guard.count && guard.contactCooldown <= 0) {
         guard.contactCooldown = 0.13;
-        const exchange = Math.min(guard.count, troops - lost, Math.ceil(guard.initial / (guard.wall ? 17 : 5)));
+        const exchange = Math.min(
+          guard.count,
+          troops - lost,
+          Math.ceil(guard.initial / (guard === this.wave ? 17 : 6)),
+        );
         guard.count -= exchange;
         kills += exchange;
         lost += exchange;
@@ -258,13 +256,20 @@ export class CrossingBattle {
       if (z > 1) guard.passed = true;
       guard.draw(distance, time);
     }
+    const waveBroken = waveBefore > 0 && this.wave.count === 0;
+    if (this.leg === 'retreat' && (waveBroken || distance <= RALLY_POINT)) {
+      this.leg = 'push';
+      this.pushStart = distance;
+      nextGates = this.course.finalGates.filter((gate) => gate.z > distance + 8);
+      for (const guard of this.relief) if (guard.at > distance + 8) this.guards.push(guard);
+    }
     this.chest.root.position.z = distance - this.course.length;
     if (distance >= this.course.length - 1.8) {
       this.opening += dt;
       this.chest.lid.rotation.x = -Math.min(1.85, this.opening * 2.8);
       this.chest.ammo.position.y = 0.74 + Math.min(1.6, this.opening * 1.8);
     }
-    return { lost, kills, fired, nextGates, chestOpened: this.opening >= 1.15 };
+    return { lost, kills, fired, waveBroken, nextGates, chestOpened: this.opening >= 1.15 };
   }
 }
 
