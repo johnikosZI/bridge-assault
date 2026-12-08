@@ -262,23 +262,12 @@
               </li></ul></section>
               <div id="world-stages-grid" class="world-stages-grid"></div>
 
-              <section class="world-extras" aria-labelledby="bonus-heading">
-                <h3 id="bonus-heading">Bonus stages</h3>
-                <div class="bonus-list">
-                  <button id="btn-world-race" class="mode-card" hidden>
-                    <span class="mode-card-icon" id="race-icon" aria-hidden="true"></span>
-                    <span class="mode-card-body"><b id="race-name"></b><strong class="race-bonus-state"></strong><small id="race-meta"></small></span>
-                  </button>
-                  <button id="btn-worlds-slalom" class="mode-card slalom-mode" hidden>
-                    <span class="mode-card-icon" aria-hidden="true">⛷️</span>
-                    <span class="mode-card-body">
-                      <b>Downhill Slalom</b>
-                      <strong class="race-bonus-state"></strong>
-                      <small id="worlds-slalom-meta"></small>
-                    </span>
-                  </button>
-                  <div id="world-mastery"></div>
-                </div>
+              <section class="world-extras" aria-labelledby="crossing-heading">
+                <h3 id="crossing-heading">World crossing</h3>
+                <button id="world-crossing" class="mode-card">
+                  <span class="mode-card-icon" aria-hidden="true">⚑</span>
+                  <span class="mode-card-body"><b></b><small></small></span>
+                </button>
               </section>
               <section class="world-extras" aria-labelledby="contract-heading">
                 <h3 id="contract-heading">Boss contracts</h3>
@@ -365,25 +354,6 @@
             <div id="look-items" role="group" aria-label="Uniforms"></div>
           </div>
           <footer><button id="apply-look" class="btn-primary">Equip look</button></footer>
-        </dialog>
-        <dialog id="world-race" aria-labelledby="race-title">
-          <header><h2 id="race-title"></h2><button type="button" class="scb-btn" data-replay hidden>Race again</button><form method="dialog"><button class="look-close" aria-label="Close race">×</button></form></header>
-          <p></p><strong class="race-bonus-state" data-bonus></strong><canvas width="840" height="440" aria-label="Side view of the time trial"></canvas>
-          <div class="race-readout" data-clock></div><progress max="600" value="0" aria-label="Course distance"></progress>
-          <div role="status" tabindex="-1"></div>
-          <button class="btn-primary" data-start>Start race</button><button class="btn-primary" data-action hidden></button>
-        </dialog>
-        <dialog id="canyon-relay" aria-labelledby="relay-title">
-          <header><h2 id="relay-title">Detonator Relay</h2><form method="dialog"><button class="look-close" aria-label="Close Detonator Relay">×</button></form></header>
-          <p>Tap brass mirrors to bounce a shot from the arrow into the TNT.</p>
-          <b data-room></b><div class="relay-board"><canvas width="500" height="500" aria-hidden="true"></canvas></div>
-          <p role="status"></p><button class="btn-primary" data-fire>Fire shot</button>
-        </dialog>
-        <dialog id="mastery-range" aria-labelledby="range-title">
-          <header><h2 id="range-title"></h2><form method="dialog"><button class="look-close" aria-label="Close challenge">×</button></form></header>
-          <p></p><small>Reward · <b data-prize></b></small>
-          <canvas width="360" height="400" tabindex="0" aria-label="Target range. Aim with arrows and fire with Space, or tap to shoot."></canvas>
-          <div role="status"></div><button class="scb-btn" data-retry hidden>Play again</button>
         </dialog>
         <dialog id="game-wiki" aria-labelledby="wiki-title">
           <header class="guide-head">

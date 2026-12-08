@@ -206,7 +206,15 @@ function mergeStaticChunk(chunk: THREE.Group): void {
   }
 }
 
-export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): BridgeEnvironment {
+/** Finite stretches meet at the world border. Ordinary stages recycle one endless deck. */
+export function buildBridgeEnvironment(
+  biome: BiomeId,
+  laneCount: 2 | 3,
+  stretch?: { from: number; to: number; fadeIntoNext?: boolean; treasury?: boolean }
+): BridgeEnvironment {
+  const deckLength = stretch ? stretch.to - stretch.from : DECK_LENGTH;
+  const centerZ = stretch ? -(stretch.from + stretch.to) / 2 : DECK_CENTER_Z;
+  const chasmLength = stretch ? deckLength : 280;
   const root = new THREE.Group();
   const theme = BIOME_THEMES[biome];
   const layout = getLaneLayout(laneCount);
@@ -217,12 +225,22 @@ export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): Bridge
   const rockTexture = createRockTexture(biome);
   const chasmTexture = createChasmTexture(biome);
 
+  if (stretch) {
+    bridgeTexture.repeat.y *= deckLength / DECK_LENGTH;
+    chasmTexture.repeat.y *= chasmLength / 280;
+  }
   // Main bridge deck
   const deckMat = lit({
     map: bridgeTexture,
     roughness: biome === 'frost' ? 0.42 : biome === 'crimson' ? 0.5 : 0.88,
     metalness: biome === 'toxic' ? 0.45 : biome === 'crimson' ? 0.25 : 0.05,
   });
+  if (stretch?.treasury) {
+    deckMat.color.setHex(0xffdc92);
+    deckMat.emissive.setHex(0xdca54a);
+    deckMat.emissiveMap = bridgeTexture;
+    deckMat.emissiveIntensity = 0.36;
+  }
   if (biome === 'magma') {
     deckMat.emissive.setHex(0xff4a10);
     deckMat.emissiveMap = bridgeTexture;
@@ -232,13 +250,35 @@ export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): Bridge
     deckMat.emissiveMap = bridgeTexture;
     deckMat.emissiveIntensity = 0.2;
   }
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 1.2, DECK_LENGTH), deckMat);
-  deck.position.set(0, -0.6, DECK_CENTER_Z);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 1.2, deckLength), deckMat);
+  deck.position.set(0, -0.6, centerZ);
   deck.receiveShadow = true;
   root.add(deck);
 
+  if (stretch?.fadeIntoNext) {
+    // Carry the outgoing surface across the join, fading it over the incoming deck.
+    const blendLength = 15;
+    const surface = new THREE.PlaneGeometry(width, blendLength);
+    surface.rotateX(-Math.PI / 2);
+    const alpha = [];
+    const uv = surface.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      const t = uv.getY(i);
+      alpha.push(1, 1, 1, 1 - t);
+      uv.setY(i, 1 + t * blendLength / deckLength);
+    }
+    surface.setAttribute('color', new THREE.Float32BufferAttribute(alpha, 4));
+    const material = deckMat.clone();
+    material.transparent = true;
+    material.vertexColors = true;
+    material.depthWrite = false;
+    const blend = new THREE.Mesh(surface, material);
+    blend.position.set(0, .012, -stretch.to - blendLength / 2);
+    root.add(blend);
+  }
+
   // Raised curbs / parapets along both bridge edges
-  const curbGeo = new THREE.BoxGeometry(0.65, 0.72, DECK_LENGTH);
+  const curbGeo = new THREE.BoxGeometry(0.65, 0.72, deckLength);
   const curbMat = lit({
     color: theme.curb,
     roughness: biome === 'frost' ? 0.5 : 0.9,
@@ -247,31 +287,31 @@ export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): Bridge
   const trimMat = new THREE.MeshBasicMaterial({ color: theme.glowA });
   for (const side of [-1, 1]) {
     const curb = new THREE.Mesh(curbGeo, curbMat);
-    curb.position.set(side * (edge + 0.22), 0.12, DECK_CENTER_Z);
+    curb.position.set(side * (edge + 0.22), 0.12, centerZ);
     curb.castShadow = true;
     curb.receiveShadow = true;
     root.add(curb);
 
     // Thin glowing accent strip on top of each curb so both edges read clearly on small screens
     if (biome !== 'canyon') {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, DECK_LENGTH), trimMat);
-      strip.position.set(side * (edge + 0.22), 0.5, DECK_CENTER_Z);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, deckLength), trimMat);
+      strip.position.set(side * (edge + 0.22), 0.5, centerZ);
       root.add(strip);
     }
   }
 
   // Chasm floor far below (lava, icy mist, acid, marble, canyon rock)
   const chasm = new THREE.Mesh(
-    new THREE.PlaneGeometry(170, 280),
+    new THREE.PlaneGeometry(170, chasmLength),
     new THREE.MeshBasicMaterial({ map: chasmTexture })
   );
   chasm.rotation.x = -Math.PI / 2;
-  chasm.position.set(0, -18, DECK_CENTER_Z);
+  chasm.position.set(0, -18, centerZ);
   root.add(chasm);
 
   if (theme.haze !== null) {
     const haze = new THREE.Mesh(
-      new THREE.PlaneGeometry(170, 280),
+      new THREE.PlaneGeometry(170, chasmLength),
       new THREE.MeshBasicMaterial({
         color: theme.haze,
         transparent: true,
@@ -281,7 +321,7 @@ export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): Bridge
       })
     );
     haze.rotation.x = -Math.PI / 2;
-    haze.position.set(0, -8, DECK_CENTER_Z);
+    haze.position.set(0, -8, centerZ);
     root.add(haze);
   }
 
@@ -290,7 +330,7 @@ export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): Bridge
 
   // Repeating scenery chunks that recycle seamlessly as the bridge scrolls
   const chunkLength = 26;
-  const numChunks = 7;
+  const numChunks = stretch ? Math.ceil(deckLength / chunkLength) : 7;
   const propChunks: THREE.Group[] = [];
 
   const rockMat = lit({
@@ -339,7 +379,7 @@ export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): Bridge
 
   for (let i = 0; i < numChunks; i++) {
     const chunk = new THREE.Group();
-    chunk.position.z = 22 - i * chunkLength;
+    chunk.position.z = (stretch ? -stretch.from : 22) - i * chunkLength;
 
     for (const side of [-1, 1]) {
       // Rugged cliff walls shared by every biome (tinted + veined per biome)
@@ -485,6 +525,17 @@ export function buildBridgeEnvironment(biome: BiomeId, laneCount: 2 | 3): Bridge
         }
       }
 
+      if (stretch?.treasury) {
+        // Freestanding gilt arches frame the approach to the imperial vault.
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(.85, 5, 1), goldMat);
+        pier.position.set(side * (edge + .6), 2, -12);
+        chunk.add(pier);
+        if (side === 1) {
+          const arch = new THREE.Mesh(new THREE.TorusGeometry(edge + .6, .24, 6, 20, Math.PI), goldMat);
+          arch.position.set(0, 4.45, -12);
+          chunk.add(arch);
+        }
+      }
       // Bridge curb notch / post
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.15, 1.1), pillarMat);
       post.position.set(side * (edge + 0.25), 0.35, -13);
