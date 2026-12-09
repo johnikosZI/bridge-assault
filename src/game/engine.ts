@@ -729,6 +729,19 @@ export class BridgeGameEngine {
   // Active stage entities
   private stage: StageDefinition = STAGES[0];
   private gateDefense: GateDefense | null = null;
+  private squadRearZ = 0;
+  private readonly touchesRecruitGate = (x: number, fromZ: number, toZ: number, halfWidth: number): boolean => {
+    const localX = x - this.playerX;
+    const radius = 0.23 * QUALITY.trooperScale;
+    const commanderRadius = radius * COMMANDER_SCALE;
+    if (this.commander?.root.visible && Math.abs(localX) <= halfWidth + commanderRadius &&
+        fromZ <= this.commanderZ + commanderRadius && toZ >= this.commanderZ - commanderRadius) return true;
+    for (let i = 0; i < this.soldierBodies.count; i++) {
+      const { ox, oz } = this.soldierOffsets[i];
+      if (Math.abs(localX - ox) <= halfWidth + radius && fromZ <= oz + radius && toZ >= oz - radius) return true;
+    }
+    return false;
+  };
   private get isGateTrial(): boolean { return this.stage === LINKED_GATE_TRIAL; }
   private isEndless = false;
   private ammo: AmmoKind | null = null;
@@ -2656,11 +2669,14 @@ export class BridgeGameEngine {
         this.emitHud();
         return;
       }
-      const { joined, losses } = battle.step(dt, this.playerX);
-      this.squadCount += joined;
+      const { caught, losses } = battle.step(dt, this.squadRearZ, this.touchesRecruitGate);
+      this.squadCount += caught.length;
       this.squadCount = Math.max(0, this.squadCount - losses);
-      if (joined) {
-        this.popText('+' + joined, '#69ddff', this.playerX, 2, 0, 'trial-recruit');
+      for (const gate of caught) {
+        this.spawnBurst(gate.x, 0.8, gate.z, 0x80ecff, 7, 3.5);
+        this.popText('+1', '#69ddff', gate.x, 1.65, gate.z, 'trial-recruit');
+      }
+      if (caught.length) {
         sound.playGateCue('small', 'latch');
       }
       if (losses) {
@@ -4799,7 +4815,7 @@ export class BridgeGameEngine {
       const hit = this.gateDefense.hit(p.x, prevZ, p.z, p.gateAimX, p.damage);
       if (!hit) return false;
       if (hit === 'wall') return true;
-      if (hit === 'opened') sound.playGateCue('big', 'latch');
+      if (hit === 'sealed') sound.playGateCue('big', 'latch');
       else if (hit === 'lock') sound.playMetalHit();
       this.spawnBurst(p.x, 0.8, p.z, hit === 'body' ? 0xff806d : 0x73dcff, 2, 3.5);
       return true;
@@ -6607,6 +6623,7 @@ export class BridgeGameEngine {
     d.rotation.set(0, 0, 0);
     d.scale.setScalar(1);
 
+    this.squadRearZ = rear + 0.23 * size;
     this.trailVisual?.update(dt, this.playerRoot.position.x, this.playerRoot.scale.z * (rear + .16 * size), this.playerRoot.scale.x * Math.min(4.2, 1.8 + this.formationRadius), visible > 0);
 
     // Titan armor burns gold
