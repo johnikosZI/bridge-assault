@@ -452,13 +452,15 @@ export function getRaiderMaterials(): { body: LitMaterial; shadow: THREE.MeshBas
  * Staggered ranks filled outward from the centre, so a squad of any size stays a tight, tidy block.
  * `aspect` > 1 squashes the block front-to-back (wider than it is deep).
  */
-export function buildFormationSlots(count: number, dx: number, dz: number, aspect: number): FormationSlot[] {
+export function buildFormationSlots(count: number, dx: number, dz: number, aspect: number, halfWidth = Infinity): FormationSlot[] {
   const span = Math.ceil(Math.sqrt(count)) + 3;
+  const rowSpan = Math.max(span, Math.ceil(count / (1 + 2 * Math.floor(halfWidth / dx))));
   const candidates: Array<{ ox: number; oz: number; d: number }> = [];
-  for (let row = -span; row <= span; row++) {
+  for (let row = -rowSpan; row <= rowSpan; row++) {
     const shift = row % 2 === 0 ? 0 : 0.5;
     for (let col = -span; col <= span; col++) {
       const ox = (col + shift) * dx;
+      if (Math.abs(ox) > halfWidth) continue;
       const oz = row * dz;
       candidates.push({ ox, oz, d: ox * ox + oz * aspect * (oz * aspect) });
     }

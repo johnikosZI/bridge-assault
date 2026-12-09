@@ -107,16 +107,20 @@ export class GateDefense {
   private readonly missedTint = new THREE.Color(0x556579);
   private recruitCredit = 0;
   private releaseCredit = 0;
+  private readonly returning: Raider[] = [];
+  private readonly breachCost: number;
   private breachCount = 0;
   elapsed = 0;
   recruits = 0;
   missed = 0;
   kills = 0;
-  remaining = ARMY;
+  get remaining() { return ARMY - this.kills; }
   get sealed() { return this.finalGate.sealed; }
   get progress() { return this.finalGate.amount; }
 
-  constructor(dps: number) {
+  constructor(dps: number, startingSquad: number) {
+    // Price breaches from the opening army so catching a recruit always helps.
+    this.breachCost = Math.max(2 / 3, startingSquad / 48);
     this.finalGate = new FinalGate(this.root, Math.ceil(dps * 10));
     channel(this.root, d => -flare(d), flare, 0x6b6052, 0.30);
     for (const side of [-1, 1]) {
@@ -153,7 +157,8 @@ export class GateDefense {
     this.releaseCredit = Math.min(6, this.releaseCredit + dt * flow);
     // Admit a group together so the mouth reads as a crowd several raiders wide.
     let releases = !this.sealed && this.releaseCredit >= 3 ? Math.floor(this.releaseCredit) : 0;
-    let queued = 0, losses = 0;
+    let queued = 0, kept = 0;
+    const priorBreaches = this.breachCount;
     const caught: RecruitGate[] = [];
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
@@ -179,13 +184,24 @@ export class GateDefense {
         const approach = THREE.MathUtils.clamp((e.z - MOUTH_Z - 1) / 7, 0, 1);
         e.x = THREE.MathUtils.damp(e.x, lerp(e.x, (e.file - 0.5) * 4.5, approach), 2.8, dt);
         if (e.z >= 0.45) {
-          e.hp = 0;
-          this.remaining--;
-          // Two breaches cost a trooper at the higher crowd density.
-          if (++this.breachCount % 2 === 0) losses++;
+          this.breachCount++;
+          this.returning.push(e);
+          continue;
         }
       }
+      this.enemies[kept++] = e;
     }
+    this.enemies.length = kept;
+    // Rejoin behind the last queued rank, with the damage already dealt to this raider.
+    for (const e of this.returning) {
+      const depth = this.depths[queued++];
+      e.x = (2 * e.file - 1) * flare(depth);
+      e.z = MOUTH_Z - depth;
+      e.loose = false;
+      this.enemies.push(e);
+    }
+    this.returning.length = 0;
+    const losses = Math.floor(this.breachCount * this.breachCost) - Math.floor(priorBreaches * this.breachCost);
 
     this.recruitCredit += dt * 3.8;
     if (this.recruitCredit >= 1 && this.pickups.length < MAX_PICKUPS) {
@@ -224,7 +240,7 @@ export class GateDefense {
     }
     if (closest) {
       closest.hp -= dmg;
-      if (closest.hp <= 0) { this.remaining--; this.kills++; }
+      if (closest.hp <= 0) this.kills++;
       return 'body';
     }
     if (!atGate) return wall ? 'wall' : null;
