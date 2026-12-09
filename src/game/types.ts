@@ -256,7 +256,7 @@ export interface HudSnapshot {
   isEndless: boolean;
   /** Boot Camp (stage id 0). */
   isTutorial: boolean;
-  trial: { remaining: number; recruits: number; sealed: boolean; progress: number } | null;
+  trial: { remaining: number; recruits: number; missed: number; sealed: boolean; progress: number } | null;
   /** Active coaching card, or null between lessons. */
   coach: CoachCard | null;
   /** One-time graduation gold included in `runCoins` on the Boot Camp victory screen (0 on replays). */

@@ -1234,7 +1234,7 @@ function handleHud(snap: HudSnapshot): void {
   hudStageLabel.parentElement!.classList.toggle('endless-stats', snap.isEndless);
   if (snap.trial) {
     setText(hudStageLabel, `HORDE · ${snap.trial.remaining}`);
-    setText(hudSquadInline, `${Math.round(snap.trial.progress * 100)}% sealed`);
+    setText(hudSquadInline, `RIGHT LOCK · ${Math.floor(snap.trial.progress * 100)}%`);
   } else if (crossing) {
     setText(hudStageLabel, snap.distanceMeters >= CROSSING_BORDER ? crossing.destination.name.toUpperCase() : WORLDS[crossing.prize.world - 1].name.toUpperCase());
     setText(hudSquadInline, snap.squadCount + ' troops');
@@ -1375,7 +1375,7 @@ function handleHud(snap: HudSnapshot): void {
       vicTag.textContent = 'LINKED GATES';
       vicTitle.textContent = snap.trial.sealed ? 'GATES SEALED' : 'HORDE CLEARED';
       vicNote.classList.remove('hidden');
-      vicNote.textContent = `${snap.trial.recruits} recruited · ${snap.trial.remaining} raiders held back`;
+      vicNote.textContent = `${snap.trial.recruits} gates caught · ${snap.trial.missed} missed · ${snap.trial.remaining} raiders held back`;
       btnNextStage.textContent = 'REPLAY TRIAL';
     } else if (crossing) {
       vicTag.textContent = 'AMMO CHEST';
@@ -1416,8 +1416,11 @@ function handleHud(snap: HudSnapshot): void {
   }
 
   if (snap.phase === 'defeat') {
+    const gateSummary = document.getElementById('def-gate-summary')!;
+    gateSummary.classList.toggle('hidden', !snap.trial);
+    if (snap.trial) gateSummary.textContent = `${snap.trial.recruits} gates caught · ${snap.trial.missed} missed`;
     const isContract = CONTRACTS.some(c => c.id === snap.stageId);
-    document.getElementById('def-progress-label')!.textContent = gateTrial ? 'GATES SEALED' : isContract ? 'BOSS HP LEFT' : 'PROGRESS';
+    document.getElementById('def-progress-label')!.textContent = gateTrial ? 'RIGHT LOCK' : isContract ? 'BOSS HP LEFT' : 'PROGRESS';
     defProgress.textContent = snap.trial ? Math.round(snap.trial.progress * 100) + '%' : isContract
       ? Math.ceil((snap.bossHpRatio ?? 1) * 100) + '%'
       : snap.isEndless
