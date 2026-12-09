@@ -1,6 +1,6 @@
 import { betterDailyBest, createEndlessRun, veteranUnlocked, type EndlessMode } from './endless';
 import { ownsUniform } from './uniforms';
-import { LINKED_GATE_TRIAL, LinkedGateRow, TRIAL_ROWS } from './linkedGates';
+import { LINKED_GATE_TRIAL, GateDefense } from './linkedGates';
 import { SquadTrail } from './squadTrail';
 import { ownedTrail } from './trails';
 import { SquadTrophy } from './trophies';
@@ -306,7 +306,6 @@ interface ChainPick {
 }
 
 interface BarrelEntity {
-  spawnZ: number;
   z: number;
   x: number;
   hp: number;
@@ -729,7 +728,7 @@ export class BridgeGameEngine {
 
   // Active stage entities
   private stage: StageDefinition = STAGES[0];
-  private trialRows: LinkedGateRow[] = [];
+  private gateDefense: GateDefense | null = null;
   private get isGateTrial(): boolean { return this.stage === LINKED_GATE_TRIAL; }
   private isEndless = false;
   private ammo: AmmoKind | null = null;
@@ -1479,7 +1478,6 @@ export class BridgeGameEngine {
     this.distance = 0;
     this.retreatFraming = 0;
     this.playerX = laneCount === 2 && (this.stage.id === 1 || this.isEndless) ? 2.0 : 0;
-    if (this.isGateTrial) this.playerX = laneToX('left');
     this.targetX = this.playerX;
     this.idleAnchorX = this.playerX;
     this.idleTimer = 0;
@@ -1566,9 +1564,8 @@ export class BridgeGameEngine {
 
     this.spawnInstant = true;
     if (this.isGateTrial) {
-      const strength = Math.ceil(this.squadDps());
-      this.trialRows = TRIAL_ROWS.map(spec => new LinkedGateRow(spec, strength));
-      this.stageRoot.add(...this.trialRows.map(row => row.root));
+      this.gateDefense = new GateDefense(this.squadDps());
+      this.stageRoot.add(this.gateDefense.root);
     }
     if (this.crossing) this.stageRoot.add(this.crossing.root);
     if (this.isEndless) {
@@ -1576,6 +1573,8 @@ export class BridgeGameEngine {
       this.campaignGoal = 1;
       this.refHordeHp = Math.round(24 * Math.pow(1.115, this.endlessCurrentWave - 1));
       this.streamEndlessChunks();
+    } else if (this.isGateTrial) {
+      this.campaignGoal = 1;
     } else {
       // The FINAL boss (mid-bosses are waypoints, not the goal)
       const bossSpec = this.stage.knights.find((k) => k.isBoss && !k.isMidBoss);
@@ -1915,7 +1914,6 @@ export class BridgeGameEngine {
     this.stageRoot.add(visual.root);
 
     this.barrels.push({
-      spawnZ: spec.z,
       z,
       x,
       hp: spec.hp,
@@ -2215,7 +2213,7 @@ export class BridgeGameEngine {
       disposeObject3D(child);
     }
     this.gates = [];
-    this.trialRows = [];
+    this.gateDefense = null;
     this.rollableGates.length = 0;
     this.knights = [];
     this.barrels = [];
@@ -2641,6 +2639,29 @@ export class BridgeGameEngine {
       this.slideV = dt > 0 ? THREE.MathUtils.clamp((this.playerX - prevX) / dt, -14, 14) : 0;
     }
 
+    if (this.gateDefense) {
+      const battle = this.gateDefense;
+      this.updateSquadFiring(dt);
+      this.updateProjectiles(dt);
+      const { joined, losses } = battle.step(dt, this.playerX);
+      this.squadCount += joined;
+      this.squadCount = Math.max(0, this.squadCount - losses);
+      this.kills = battle.kills;
+      if (joined) {
+        this.popText('+' + joined, '#69ddff', this.playerX, 2, 0, 'trial-recruit');
+        sound.playGateCue('small', 'latch');
+      }
+      if (losses) {
+        this.popText('−' + losses, '#ff837b', this.playerX, 1.3, 0, 'trial-loss');
+        sound.playAction('bodyImpact');
+      }
+      this.updatePlayerSquadVisuals(dt);
+      if (!this.squadCount) this.handleDefeat();
+      else if (battle.sealed || !battle.remaining) this.handleVictory();
+      else this.updateHudTimer(dt);
+      return;
+    }
+
     // An anchored Boss pauses bridge scrolling until it is defeated
     const anchoredBoss = this.getAnchoredBoss();
     const celebrating = this.victoryTimer >= 0;
@@ -2763,7 +2784,6 @@ export class BridgeGameEngine {
       if (this.rifleTime === 0) this.riflePickup = null;
     }
     if (this.ammo && (this.ammoTime -= dt) <= 0) this.ammo = null;
-    if (this.isGateTrial) this.updateTrialRows(dt);
     this.updateSquadFiring(dt);
     this.updateSuperWeapons(dt, scrollDz);
     this.updateGates(dt, scrollDz);
@@ -2808,51 +2828,7 @@ export class BridgeGameEngine {
       return;
     }
 
-    if (this.isGateTrial && this.distance >= this.stage.length) {
-      this.handleVictory();
-      return;
-    }
     this.updateHudTimer(dt);
-  }
-
-  private updateTrialRows(dt: number): void {
-    for (const row of this.trialRows) {
-      row.update(this.distance, dt);
-      if (row.crossed || this.distance < row.spec.at) continue;
-      const passed = row.cross(this.playerX);
-      if (!passed) {
-        sound.playAction('ironHit');
-        this.shakeStrength = Math.max(this.shakeStrength, 0.16);
-        this.popText('SHUT · MISSED', '#ffc564', this.playerX, 2, 0);
-      }
-      // Both routes are visible on approach. Crossing admits the squad to exactly one reward lane.
-      if (!passed || row.open !== row.spec.recruits) {
-        for (const gate of this.gates) {
-          if (!row.ownsReward(gate.rowZ)) continue;
-          gate.triggered = true;
-          gate.visual.root.visible = false;
-        }
-      }
-      if (!passed || row.open === row.spec.recruits) {
-        for (const cache of this.barrels) {
-          if (!row.ownsReward(cache.spawnZ)) continue;
-          cache.broken = true;
-          cache.collected = true;
-          cache.visual.root.visible = false;
-        }
-      }
-    }
-  }
-
-  private hitTrialLock(row: LinkedGateRow, aimX: number, hitX: number, damage: number): boolean {
-    const hit = row.hit(aimX, hitX, damage);
-    if (hit === 'pass') return false;
-    this.spawnBurst(hitX, 1.3, row.root.position.z + 0.2, 0xffc565, 3, 4);
-    if (hit === 'switch') {
-      sound.playGateCue('big', 'latch');
-      this.shocks.ring(laneToX(row.open), row.root.position.z, 2.1, 0x69ffda, 0.3);
-    } else sound.playMetalHit();
-    return true;
   }
 
   private updateHudTimer(dt: number): void {
@@ -3196,9 +3172,6 @@ export class BridgeGameEngine {
     const px = this.playerX;
     const laneHalf = this.layout.laneCount === 3 ? 1.9 : 2.15;
 
-    for (const row of this.trialRows) {
-      if (row.root.position.z >= -LASER_REACH) this.hitTrialLock(row, px, px, dmg);
-    }
     for (const k of this.knights) {
       if (k.dead || k.z > 1 || k.z < -LASER_REACH) continue;
       if (Math.abs(k.x - px) <= 1.0 * k.scale + 0.7) {
@@ -4810,11 +4783,13 @@ export class BridgeGameEngine {
       piercing || p.kind === 'plasma' ? 'pierce' : explosive ? 'explosive' : 'bullet';
     const laneHalf = this.layout.laneCount === 3 ? 1.9 : 2.1;
 
-    if (this.isGateTrial && p.gateAimX !== undefined && !p.banked) {
-      for (const row of this.trialRows) {
-        const z = row.root.position.z;
-        if (p.z <= z && prevZ > z - this.frameScroll && this.hitTrialLock(row, p.gateAimX, p.x, p.damage)) return true;
-      }
+    if (this.gateDefense) {
+      const hit = this.gateDefense.hit(p.x, prevZ, p.z, p.gateAimX, p.damage);
+      if (!hit) return false;
+      if (hit === 'opened') sound.playGateCue('big', 'latch');
+      else if (hit === 'lock') sound.playMetalHit();
+      this.spawnBurst(p.x, 0.8, p.z, hit === 'body' ? 0xff806d : 0x73dcff, 2, 3.5);
+      return true;
     }
 
     // Shoot-to-roll `?` gates: each round that crosses the card banks its damage toward the next roll
@@ -5293,7 +5268,7 @@ export class BridgeGameEngine {
   triggerUltimate(): boolean {
     if (
       this.phase !== 'playing' ||
-      !!this.crossing ||
+      !!this.crossing || this.isGateTrial ||
       this.perkDraft !== null ||
       this.overdrive < 100 ||
       this.victoryTimer >= 0 ||
@@ -6373,7 +6348,7 @@ export class BridgeGameEngine {
    */
   private updateTutorial(dt: number): void {
     if (!this.isTutorial) {
-      if (this.isGateTrial || (this.stage.id === 1 && this.save.unlockedStage === 1 && !this.save.tutorialCompleted)) this.updateCoachLessons();
+      if (this.stage.id === 1 && this.save.unlockedStage === 1 && !this.save.tutorialCompleted) this.updateCoachLessons();
       return;
     }
 
@@ -6925,8 +6900,13 @@ export class BridgeGameEngine {
       laneCount: this.env.laneCount,
       isEndless: this.isEndless,
       isTutorial: this.isTutorial,
-      trialClears: this.isGateTrial ? this.trialRows.filter(row => row.cleared).length : null,
-      coach: this.phase === 'playing' ? this.coachCard : null,
+      trial: this.gateDefense ? {
+        remaining: this.gateDefense.remaining, recruits: this.gateDefense.recruits,
+        sealed: this.gateDefense.sealed, progress: this.gateDefense.progress,
+      } : null,
+      coach: this.phase !== 'playing' ? null : this.gateDefense && this.gateDefense.elapsed < 12
+        ? { step: 1, total: 1, title: 'HOLD THE LINE', text: 'Aim left for recruits, center at raiders, right to finish sealing the gap.', spotUltimate: false }
+        : this.coachCard,
       graduationBonus: this.graduationBonus,
       endlessWave: this.endlessCurrentWave,
       distanceMeters: Math.round(this.distance),
