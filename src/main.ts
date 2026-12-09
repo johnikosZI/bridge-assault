@@ -1,4 +1,4 @@
-import { LINKED_GATE_TRIAL, TRIAL_ROWS } from './game/linkedGates';
+import { LINKED_GATE_TRIAL } from './game/linkedGates';
 import { endlessDay, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
 import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, nextAfterBoss, crossingAfter, crossingById } from './game/crossings';
 import { createSupplyOrder } from './ui/supplyOrder';
@@ -1022,7 +1022,7 @@ function renderCoach(snap: HudSnapshot): void {
     lastCoachSignature = signature;
     coachCard.classList.toggle('hidden', !coach);
     if (coach) {
-      coachStep.textContent = `LESSON ${coach.step} / ${coach.total}`;
+      coachStep.textContent = snap.trial ? 'BONUS DEFENSE' : `LESSON ${coach.step} / ${coach.total}`;
       coachTitle.textContent = coach.title;
       coachText.textContent = coach.text;
       // Web Animations restart on their own: no class toggle + forced reflow to re-trigger the pop-in
@@ -1069,7 +1069,7 @@ function playFx(fx: FxKind): void {
 }
 
 function renderCrazyHud(snap: HudSnapshot): void {
-  const live = snap.phase === 'playing' && !crossingById(snap.stageId);
+  const live = snap.phase === 'playing' && !snap.trial && !crossingById(snap.stageId);
   const pct = Math.round(snap.overdrive * 100);
   const ready = live && snap.ultimateReady;
   const ultSignature = `${live}|${ready}|${snap.ultimateActive}|${snap.ultimateKind}|${pct}`;
@@ -1225,16 +1225,16 @@ function handleHud(snap: HudSnapshot): void {
     snap.phase === 'victory' || snap.phase === 'defeat' ? snap.gold : snap.gold + snap.runCoins;
   setText(hudGold, displayedGold.toLocaleString());
   const crossing = crossingById(snap.stageId);
-  const gateTrial = snap.trialClears !== null;
+  const gateTrial = snap.trial !== null;
   runStatGains.classList.toggle('hidden', !!crossing || gateTrial);
   setText(hudFireRateGain, `+${snap.fireRateGainPct}%`);
   setText(hudDamageGain, `+${snap.damageGainPct}%`);
 
   hudGold.parentElement!.classList.toggle('hidden', !!crossing || gateTrial);
   hudStageLabel.parentElement!.classList.toggle('endless-stats', snap.isEndless);
-  if (gateTrial) {
-    setText(hudStageLabel, 'LINKED GATES');
-    setText(hudSquadInline, snap.squadCount + ' troops');
+  if (snap.trial) {
+    setText(hudStageLabel, `HORDE · ${snap.trial.remaining}`);
+    setText(hudSquadInline, `${Math.round(snap.trial.progress * 100)}% sealed`);
   } else if (crossing) {
     setText(hudStageLabel, snap.distanceMeters >= CROSSING_BORDER ? crossing.destination.name.toUpperCase() : WORLDS[crossing.prize.world - 1].name.toUpperCase());
     setText(hudSquadInline, snap.squadCount + ' troops');
@@ -1252,7 +1252,7 @@ function handleHud(snap: HudSnapshot): void {
     );
     setText(hudSquadInline, snap.bossHpValue !== null ? `${snap.squadCount} ${snap.squadCount === 1 ? 'troop' : 'troops'}` : String(snap.squadCount));
   }
-  setStyle(hudProgressFill, 'width', `${Math.round(snap.progress * 100)}%`);
+  setStyle(hudProgressFill, 'width', `${Math.round((snap.trial?.progress ?? snap.progress) * 100)}%`);
   setStyle(hudTop, '--biome', BIOME_THEMES[snap.biome].accentCss);
 
   setText(btnQuitPause, snap.isEndless ? 'SAVE & HOME' : 'HOME');
@@ -1371,11 +1371,11 @@ function handleHud(snap: HudSnapshot): void {
       vicNote.classList.remove('hidden');
       vicNote.textContent = 'Visit the Market to upgrade your squad before Stage 2.';
     }
-    if (gateTrial) {
+    if (snap.trial) {
       vicTag.textContent = 'LINKED GATES';
-      vicTitle.textContent = 'TRIAL COMPLETE';
+      vicTitle.textContent = snap.trial.sealed ? 'GATES SEALED' : 'HORDE CLEARED';
       vicNote.classList.remove('hidden');
-      vicNote.textContent = `${snap.trialClears} of ${TRIAL_ROWS.length} open gates crossed`;
+      vicNote.textContent = `${snap.trial.recruits} recruited · ${snap.trial.remaining} raiders held back`;
       btnNextStage.textContent = 'REPLAY TRIAL';
     } else if (crossing) {
       vicTag.textContent = 'AMMO CHEST';
@@ -1417,8 +1417,8 @@ function handleHud(snap: HudSnapshot): void {
 
   if (snap.phase === 'defeat') {
     const isContract = CONTRACTS.some(c => c.id === snap.stageId);
-    document.getElementById('def-progress-label')!.textContent = isContract ? 'BOSS HP LEFT' : 'PROGRESS';
-    defProgress.textContent = isContract
+    document.getElementById('def-progress-label')!.textContent = gateTrial ? 'GATES SEALED' : isContract ? 'BOSS HP LEFT' : 'PROGRESS';
+    defProgress.textContent = snap.trial ? Math.round(snap.trial.progress * 100) + '%' : isContract
       ? Math.ceil((snap.bossHpRatio ?? 1) * 100) + '%'
       : snap.isEndless
       ? `${snap.distanceMeters}m`
