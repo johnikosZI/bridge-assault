@@ -677,7 +677,9 @@ export class BridgeGameEngine {
   private soldierShadows!: THREE.InstancedMesh;
   private armorMat!: LitMaterial;
   private rifleMat!: LitMaterial;
-  private soldierOffsets: FormationSlot[] = [];
+  private readonly standardFormation = buildFormationSlots(MAX_VISIBLE_SOLDIERS, 0.46 * FORMATION_SPREAD, 0.35 * FORMATION_SPREAD, 1.12);
+  private readonly trialFormation = buildFormationSlots(MAX_VISIBLE_SOLDIERS, 0.46 * FORMATION_SPREAD, 0.35 * FORMATION_SPREAD, 1.12, 1.65);
+  private soldierOffsets = this.standardFormation;
   /** 0 = standing firing line, 1 = full running stride (eases in/out when the bridge stops scrolling). */
   private strideBlend = 0;
   private squadAdvancing = false;
@@ -1138,9 +1140,6 @@ export class BridgeGameEngine {
   }
 
   private initPlayerSquad(): void {
-    // Staggered ranks, wider than deep, so 150 troopers still stand in front of the defense line
-    this.soldierOffsets = buildFormationSlots(MAX_VISIBLE_SOLDIERS, 0.46 * FORMATION_SPREAD, 0.35 * FORMATION_SPREAD, 1.12);
-
     const geo = this.squadGeometry();
     const make = (g: THREE.BufferGeometry, m: THREE.Material, count: number) => {
       const mesh = new THREE.InstancedMesh(g, m, count);
@@ -1472,6 +1471,8 @@ export class BridgeGameEngine {
         ? TUTORIAL_STAGE
         : stageId === LINKED_GATE_TRIAL.id ? LINKED_GATE_TRIAL : course ?? STAGES.find((s) => s.id === stageId) ?? STAGES[0];
 
+    this.soldierOffsets = this.isGateTrial ? this.trialFormation : this.standardFormation;
+
     if (this.contract) {
       const source = STAGES[this.contract.stage - 1];
       const boss = source.knights.find(k => k.isBoss && !k.isMidBoss)!;
@@ -1578,7 +1579,7 @@ export class BridgeGameEngine {
 
     this.spawnInstant = true;
     if (this.isGateTrial) {
-      this.gateDefense = new GateDefense(this.squadDps());
+      this.gateDefense = new GateDefense(this.squadDps(), this.squadCount);
       this.stageRoot.add(this.gateDefense.root);
     }
     if (this.crossing) this.stageRoot.add(this.crossing.root);
@@ -2669,9 +2670,10 @@ export class BridgeGameEngine {
         this.emitHud();
         return;
       }
-      const { caught, losses } = battle.step(dt, this.squadRearZ, this.touchesRecruitGate);
+      const { caught, losses: breachDamage } = battle.step(dt, this.squadRearZ, this.touchesRecruitGate);
       this.squadCount += caught.length;
-      this.squadCount = Math.max(0, this.squadCount - losses);
+      const losses = Math.min(this.squadCount, breachDamage);
+      this.squadCount -= losses;
       for (const gate of caught) {
         this.spawnBurst(gate.x, 0.8, gate.z, 0x80ecff, 7, 3.5);
         this.popText('+1', '#69ddff', gate.x, 1.65, gate.z, 'trial-recruit');
@@ -2680,6 +2682,7 @@ export class BridgeGameEngine {
         sound.playGateCue('small', 'latch');
       }
       if (losses) {
+        this.breachFlash = 1;
         this.popText('−' + losses, '#ff837b', this.playerX, 1.3, 0, 'trial-loss');
         sound.playAction('bodyImpact');
       }
@@ -6573,14 +6576,7 @@ export class BridgeGameEngine {
     if (strideTarget && !this.perkDraft && visible && Math.floor(stepPhase) !== Math.floor(stepPhase - dt * 11.5 / Math.PI)) {
       sound.playAction('stride');
     }
-    this.animateCommander(dt, visible, size, spread, stride);
-    if (this.trophyVisual) {
-      const leader = this.soldierOffsets[0];
-      this.trophyVisual.update(this.playerRoot.position.x + this.playerRoot.scale.x * (this.commander ? 0 : leader.ox * spread),
-        this.playerRoot.scale.z * (this.commander ? this.commanderZ : leader.oz * spread), this.playerRoot.scale.y * size * (this.commander ? COMMANDER_SCALE : 1),
-        visible > 0);
-    }
-    let rear = 0;
+    let front = 0, rear = 0;
     const d = this.dummy;
     d.scale.setScalar(size);
     const legX = SOLDIER_LEG_X * size;
@@ -6589,6 +6585,7 @@ export class BridgeGameEngine {
       const o = this.soldierOffsets[i];
       const ox = o.ox * spread;
       const oz = o.oz * spread;
+      front = Math.min(front, oz);
       rear = Math.max(rear, oz);
       const w = this.animTime * 11.5 + o.phase;
       const swing = Math.sin(w) * (backpedalling ? -0.78 : 0.78) * stride;
@@ -6623,6 +6620,13 @@ export class BridgeGameEngine {
     d.rotation.set(0, 0, 0);
     d.scale.setScalar(1);
 
+    this.animateCommander(dt, visible, size, spread, stride, front);
+    if (this.trophyVisual) {
+      const leader = this.soldierOffsets[0];
+      this.trophyVisual.update(this.playerRoot.position.x + this.playerRoot.scale.x * (this.commander ? 0 : leader.ox * spread),
+        this.playerRoot.scale.z * (this.commander ? this.commanderZ : leader.oz * spread), this.playerRoot.scale.y * size * (this.commander ? COMMANDER_SCALE : 1),
+        visible > 0);
+    }
     this.squadRearZ = rear + 0.23 * size;
     this.trailVisual?.update(dt, this.playerRoot.position.x, this.playerRoot.scale.z * (rear + .16 * size), this.playerRoot.scale.x * Math.min(4.2, 1.8 + this.formationRadius), visible > 0);
 
@@ -7106,14 +7110,15 @@ export class BridgeGameEngine {
   }
 
   /** Strides at the front-centre of the squad, 1.42x a trooper, in step with the ranks behind. */
-  private animateCommander(dt: number, visible: number, size: number, spread: number, stride: number): void {
+  private animateCommander(dt: number, visible: number, size: number, spread: number, stride: number, front: number): void {
     // The formation is an ellipse of staggered slots (wider than deep): how far it reaches
     const area = Math.max(1, visible) * 0.46 * 0.35 * FORMATION_SPREAD * FORMATION_SPREAD * spread * spread;
     this.formationRadius = Math.sqrt((area * 1.12) / Math.PI);
     const c = this.commander;
     if (!c) return;
 
-    const targetZ = -(Math.sqrt(area / (Math.PI * 1.12)) + 0.5 * size);
+    const frontZ = this.isGateTrial ? front : -Math.sqrt(area / (Math.PI * 1.12));
+    const targetZ = frontZ - 0.5 * size;
     this.commanderZ = dt > 0 ? THREE.MathUtils.lerp(this.commanderZ, targetZ, Math.min(1, dt * 5)) : targetZ;
     c.root.visible = this.squadCount > 0;
     c.root.position.set(0, 0, this.commanderZ);
