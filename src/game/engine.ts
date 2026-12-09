@@ -1478,6 +1478,7 @@ export class BridgeGameEngine {
     this.distance = 0;
     this.retreatFraming = 0;
     this.playerX = laneCount === 2 && (this.stage.id === 1 || this.isEndless) ? 2.0 : 0;
+    if (this.isGateTrial) this.playerX = -3.15;
     this.targetX = this.playerX;
     this.idleAnchorX = this.playerX;
     this.idleTimer = 0;
@@ -2641,12 +2642,23 @@ export class BridgeGameEngine {
 
     if (this.gateDefense) {
       const battle = this.gateDefense;
+      if (this.victoryTimer >= 0) {
+        this.victoryTimer -= dt;
+        if (this.victoryTimer <= 0) this.handleVictory();
+        return;
+      }
       this.updateSquadFiring(dt);
       this.updateProjectiles(dt);
+      this.kills = battle.kills;
+      if (battle.sealed) {
+        // Hold the shut gate on screen before the result covers the bridge.
+        this.victoryTimer = 0.65;
+        this.emitHud();
+        return;
+      }
       const { joined, losses } = battle.step(dt, this.playerX);
       this.squadCount += joined;
       this.squadCount = Math.max(0, this.squadCount - losses);
-      this.kills = battle.kills;
       if (joined) {
         this.popText('+' + joined, '#69ddff', this.playerX, 2, 0, 'trial-recruit');
         sound.playGateCue('small', 'latch');
@@ -2657,7 +2669,7 @@ export class BridgeGameEngine {
       }
       this.updatePlayerSquadVisuals(dt);
       if (!this.squadCount) this.handleDefeat();
-      else if (battle.sealed || !battle.remaining) this.handleVictory();
+      else if (!battle.remaining) this.handleVictory();
       else this.updateHudTimer(dt);
       return;
     }
@@ -4786,6 +4798,7 @@ export class BridgeGameEngine {
     if (this.gateDefense) {
       const hit = this.gateDefense.hit(p.x, prevZ, p.z, p.gateAimX, p.damage);
       if (!hit) return false;
+      if (hit === 'wall') return true;
       if (hit === 'opened') sound.playGateCue('big', 'latch');
       else if (hit === 'lock') sound.playMetalHit();
       this.spawnBurst(p.x, 0.8, p.z, hit === 'body' ? 0xff806d : 0x73dcff, 2, 3.5);
@@ -6901,11 +6914,11 @@ export class BridgeGameEngine {
       isEndless: this.isEndless,
       isTutorial: this.isTutorial,
       trial: this.gateDefense ? {
-        remaining: this.gateDefense.remaining, recruits: this.gateDefense.recruits,
+        remaining: this.gateDefense.remaining, recruits: this.gateDefense.recruits, missed: this.gateDefense.missed,
         sealed: this.gateDefense.sealed, progress: this.gateDefense.progress,
       } : null,
-      coach: this.phase !== 'playing' ? null : this.gateDefense && this.gateDefense.elapsed < 12
-        ? { step: 1, total: 1, title: 'HOLD THE LINE', text: 'Aim left for recruits, center at raiders, right to finish sealing the gap.', spotUltimate: false }
+      coach: this.phase !== 'playing' ? null : this.gateDefense && this.gateDefense.elapsed < 5 && !this.gateDefense.recruits
+        ? { step: 1, total: 1, title: 'HOLD THE LINE', text: 'Catch +1 gates on the left, clear raiders in the middle, then shoot the right lock.', spotUltimate: false }
         : this.coachCard,
       graduationBonus: this.graduationBonus,
       endlessWave: this.endlessCurrentWave,
