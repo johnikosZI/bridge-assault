@@ -1,3 +1,4 @@
+import { LINKED_GATE_TRIAL, TRIAL_ROWS } from './game/linkedGates';
 import { endlessDay, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
 import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, nextAfterBoss, crossingAfter, crossingById } from './game/crossings';
 import { createSupplyOrder } from './ui/supplyOrder';
@@ -1224,13 +1225,17 @@ function handleHud(snap: HudSnapshot): void {
     snap.phase === 'victory' || snap.phase === 'defeat' ? snap.gold : snap.gold + snap.runCoins;
   setText(hudGold, displayedGold.toLocaleString());
   const crossing = crossingById(snap.stageId);
-  runStatGains.classList.toggle('hidden', !!crossing);
+  const gateTrial = snap.trialClears !== null;
+  runStatGains.classList.toggle('hidden', !!crossing || gateTrial);
   setText(hudFireRateGain, `+${snap.fireRateGainPct}%`);
   setText(hudDamageGain, `+${snap.damageGainPct}%`);
 
-  hudGold.parentElement!.classList.toggle('hidden', !!crossing);
+  hudGold.parentElement!.classList.toggle('hidden', !!crossing || gateTrial);
   hudStageLabel.parentElement!.classList.toggle('endless-stats', snap.isEndless);
-  if (crossing) {
+  if (gateTrial) {
+    setText(hudStageLabel, 'LINKED GATES');
+    setText(hudSquadInline, snap.squadCount + ' troops');
+  } else if (crossing) {
     setText(hudStageLabel, snap.distanceMeters >= CROSSING_BORDER ? crossing.destination.name.toUpperCase() : WORLDS[crossing.prize.world - 1].name.toUpperCase());
     setText(hudSquadInline, snap.squadCount + ' troops');
   } else if (snap.isEndless) {
@@ -1323,7 +1328,7 @@ function handleHud(snap: HudSnapshot): void {
     vicTag.textContent = snap.isTutorial ? 'BOOT CAMP' : 'STAGE CLEAR';
     vicTitle.textContent = snap.isTutorial ? 'GRADUATED!' : 'VICTORY';
     const contract = CONTRACTS.find(c => c.id === snap.stageId);
-    vicCoins.parentElement!.classList.toggle('hidden', !!crossing || (!!contract && snap.runCoins === 0));
+    vicCoins.parentElement!.classList.toggle('hidden', gateTrial || !!crossing || (!!contract && snap.runCoins === 0));
     const equip = document.querySelector<HTMLButtonElement>('#equip-prize')!;
     equip.classList.toggle('hidden', !snap.recruited);
     const loot = document.getElementById('victory-contract-rewards')!;
@@ -1335,7 +1340,7 @@ function handleHud(snap: HudSnapshot): void {
         loot.dataset.loadout = key;
       }
     }
-    const showStars = !contract && !crossing && !snap.isTutorial && !snap.isEndless;
+    const showStars = !gateTrial && !contract && !crossing && !snap.isTutorial && !snap.isEndless;
     vicStars.classList.toggle('hidden', !showStars);
     if (showStars) {
       vicStars.innerHTML = starGoals(snap.earnedStars, snap.runBreaches === 0 ? 'defense' : 'squad');
@@ -1352,7 +1357,7 @@ function handleHud(snap: HudSnapshot): void {
           ? `STAGE ${snap.stageId + 1}`
           : 'ENDLESS';
     const firstPurchase = snap.isTutorial && recruitStep(save) === 'purchase';
-    const campaignClear = !crossing && !contract && !snap.isTutorial && !snap.isEndless;
+    const campaignClear = !gateTrial && !crossing && !contract && !snap.isTutorial && !snap.isEndless;
     btnVictoryMarket.classList.toggle('hidden', !campaignClear && !firstPurchase);
     btnVictoryMarket.classList.toggle('btn-primary', firstPurchase);
     btnVictoryMarket.classList.toggle('btn-secondary', !firstPurchase);
@@ -1366,7 +1371,13 @@ function handleHud(snap: HudSnapshot): void {
       vicNote.classList.remove('hidden');
       vicNote.textContent = 'Visit the Market to upgrade your squad before Stage 2.';
     }
-    if (crossing) {
+    if (gateTrial) {
+      vicTag.textContent = 'LINKED GATES';
+      vicTitle.textContent = 'TRIAL COMPLETE';
+      vicNote.classList.remove('hidden');
+      vicNote.textContent = `${snap.trialClears} of ${TRIAL_ROWS.length} open gates crossed`;
+      btnNextStage.textContent = 'REPLAY TRIAL';
+    } else if (crossing) {
       vicTag.textContent = 'AMMO CHEST';
       vicTitle.textContent = crossing.prize.label;
       vicNote.classList.remove('hidden');
@@ -1413,7 +1424,7 @@ function handleHud(snap: HudSnapshot): void {
       ? `${snap.distanceMeters}m`
       : `${Math.round(snap.progress * 100)}%`;
     defKills.textContent = String(snap.kills);
-    defCoins.parentElement!.classList.toggle('hidden', !!crossing);
+    defCoins.parentElement!.classList.toggle('hidden', !!crossing || gateTrial);
     defCoins.textContent = `+${snap.runCoins}`;
   }
 }
@@ -1536,6 +1547,10 @@ const startTutorial = () => {
 };
 
 btnSettingsTutorial.addEventListener('click', startTutorial);
+document.getElementById('btn-linked-gates')!.addEventListener('click', () => {
+  overlaySettings.classList.add('hidden');
+  engine.startGame(LINKED_GATE_TRIAL.id);
+});
 
 // Install Guide & Settings
 let installFromSettings = false;
@@ -1704,7 +1719,7 @@ function visitMarketAfterRun(): void {
 btnVictoryMarket.addEventListener('click', visitMarketAfterRun);
 
 btnNextStage.addEventListener('click', () => {
-  if (CONTRACTS.some(c => c.id === lastSnap?.stageId)) {
+  if (lastSnap?.stageId === LINKED_GATE_TRIAL.id || CONTRACTS.some(c => c.id === lastSnap?.stageId)) {
     engine.restartStage();
     return;
   }
