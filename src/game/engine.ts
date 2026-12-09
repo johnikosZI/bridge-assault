@@ -1,5 +1,6 @@
 import { betterDailyBest, createEndlessRun, veteranUnlocked, type EndlessMode } from './endless';
 import { ownsUniform } from './uniforms';
+import { LINKED_GATE_TRIAL, LinkedGateRow, TRIAL_ROWS } from './linkedGates';
 import { SquadTrail } from './squadTrail';
 import { ownedTrail } from './trails';
 import { SquadTrophy } from './trophies';
@@ -305,6 +306,7 @@ interface ChainPick {
 }
 
 interface BarrelEntity {
+  spawnZ: number;
   z: number;
   x: number;
   hp: number;
@@ -439,6 +441,7 @@ interface Projectile {
   /** Ricochets never re-hit the enemy they just bounced off. */
   ignore: object | null;
   ammo?: AmmoKind | null;
+  gateAimX?: number;
   banked?: boolean;
   bloomed?: boolean;
 }
@@ -726,6 +729,8 @@ export class BridgeGameEngine {
 
   // Active stage entities
   private stage: StageDefinition = STAGES[0];
+  private trialRows: LinkedGateRow[] = [];
+  private get isGateTrial(): boolean { return this.stage === LINKED_GATE_TRIAL; }
   private isEndless = false;
   private ammo: AmmoKind | null = null;
   private ammoTime = 0;
@@ -1453,7 +1458,7 @@ export class BridgeGameEngine {
       ? createEndlessBaseStage()
       : this.isTutorial
         ? TUTORIAL_STAGE
-        : course ?? STAGES.find((s) => s.id === stageId) ?? STAGES[0];
+        : stageId === LINKED_GATE_TRIAL.id ? LINKED_GATE_TRIAL : course ?? STAGES.find((s) => s.id === stageId) ?? STAGES[0];
 
     if (this.contract) {
       const source = STAGES[this.contract.stage - 1];
@@ -1474,6 +1479,7 @@ export class BridgeGameEngine {
     this.distance = 0;
     this.retreatFraming = 0;
     this.playerX = laneCount === 2 && (this.stage.id === 1 || this.isEndless) ? 2.0 : 0;
+    if (this.isGateTrial) this.playerX = laneToX('left');
     this.targetX = this.playerX;
     this.idleAnchorX = this.playerX;
     this.idleTimer = 0;
@@ -1559,6 +1565,11 @@ export class BridgeGameEngine {
     this.particleMesh.count = 0;
 
     this.spawnInstant = true;
+    if (this.isGateTrial) {
+      const strength = Math.ceil(this.squadDps());
+      this.trialRows = TRIAL_ROWS.map(spec => new LinkedGateRow(spec, strength));
+      this.stageRoot.add(...this.trialRows.map(row => row.root));
+    }
     if (this.crossing) this.stageRoot.add(this.crossing.root);
     if (this.isEndless) {
       // Stream the first chunks ahead (infinite streaming continues as distance grows!)
@@ -1886,11 +1897,12 @@ export class BridgeGameEngine {
 
   private spawnBarrelEntity(spec: BarrelCacheSpec, currentDistance: number): void {
     // Boot Camp keeps its scripted pickup. Campaign orders take precedence over random drops.
-    let reward: CacheReward = this.isTutorial ? spec.reward : resolveUnlockedCacheReward(this.save, spec.reward, this.cachesSpawned);
+    const scripted = this.isTutorial || this.isGateTrial;
+    let reward: CacheReward = scripted ? spec.reward : resolveUnlockedCacheReward(this.save, spec.reward, this.cachesSpawned);
     if (this.orderedReward && this.cachesSpawned === 0) {
       reward = this.orderedReward;
       this.orderedReward = null;
-    } else if (!this.isTutorial && this.lootRandom() < 0.25) {
+    } else if (!scripted && this.lootRandom() < 0.25) {
       const eligible = MASTERIES.filter(m => hasAmmo(this.save, m.ammo));
       if (eligible.length) reward = eligible[Math.floor(this.lootRandom() * eligible.length)].ammo;
     }
@@ -1903,6 +1915,7 @@ export class BridgeGameEngine {
     this.stageRoot.add(visual.root);
 
     this.barrels.push({
+      spawnZ: spec.z,
       z,
       x,
       hp: spec.hp,
@@ -2202,6 +2215,7 @@ export class BridgeGameEngine {
       disposeObject3D(child);
     }
     this.gates = [];
+    this.trialRows = [];
     this.rollableGates.length = 0;
     this.knights = [];
     this.barrels = [];
@@ -2324,6 +2338,7 @@ export class BridgeGameEngine {
       this.endlessRun = createEndlessRun(mode);
     }
     this.loadStage(targetStage, true, reward);
+    if (this.isGateTrial) return; // The trial opens with an in-world coaching card.
     if (course) {
       this.showBanner('GROW YOUR SQUAD · BREAK THE RED ARMY');
       return;
@@ -2372,7 +2387,7 @@ export class BridgeGameEngine {
   }
 
   get campaignRetreatGold(): number {
-    if (this.phase !== 'paused' || this.isEndless || this.isTutorial || this.crossing || this.contract) return 0;
+    if (this.phase !== 'paused' || this.isGateTrial || this.isEndless || this.isTutorial || this.crossing || this.contract) return 0;
     return Math.floor((this.runCoins + this.fieldPay()) / 2);
   }
 
@@ -2748,6 +2763,7 @@ export class BridgeGameEngine {
       if (this.rifleTime === 0) this.riflePickup = null;
     }
     if (this.ammo && (this.ammoTime -= dt) <= 0) this.ammo = null;
+    if (this.isGateTrial) this.updateTrialRows(dt);
     this.updateSquadFiring(dt);
     this.updateSuperWeapons(dt, scrollDz);
     this.updateGates(dt, scrollDz);
@@ -2792,7 +2808,51 @@ export class BridgeGameEngine {
       return;
     }
 
+    if (this.isGateTrial && this.distance >= this.stage.length) {
+      this.handleVictory();
+      return;
+    }
     this.updateHudTimer(dt);
+  }
+
+  private updateTrialRows(dt: number): void {
+    for (const row of this.trialRows) {
+      row.update(this.distance, dt);
+      if (row.crossed || this.distance < row.spec.at) continue;
+      const passed = row.cross(this.playerX);
+      if (!passed) {
+        sound.playAction('ironHit');
+        this.shakeStrength = Math.max(this.shakeStrength, 0.16);
+        this.popText('SHUT · MISSED', '#ffc564', this.playerX, 2, 0);
+      }
+      // Both routes are visible on approach. Crossing admits the squad to exactly one reward lane.
+      if (!passed || row.open !== row.spec.recruits) {
+        for (const gate of this.gates) {
+          if (!row.ownsReward(gate.rowZ)) continue;
+          gate.triggered = true;
+          gate.visual.root.visible = false;
+        }
+      }
+      if (!passed || row.open === row.spec.recruits) {
+        for (const cache of this.barrels) {
+          if (!row.ownsReward(cache.spawnZ)) continue;
+          cache.broken = true;
+          cache.collected = true;
+          cache.visual.root.visible = false;
+        }
+      }
+    }
+  }
+
+  private hitTrialLock(row: LinkedGateRow, aimX: number, hitX: number, damage: number): boolean {
+    const hit = row.hit(aimX, hitX, damage);
+    if (hit === 'pass') return false;
+    this.spawnBurst(hitX, 1.3, row.root.position.z + 0.2, 0xffc565, 3, 4);
+    if (hit === 'switch') {
+      sound.playGateCue('big', 'latch');
+      this.shocks.ring(laneToX(row.open), row.root.position.z, 2.1, 0x69ffda, 0.3);
+    } else sound.playMetalHit();
+    return true;
   }
 
   private updateHudTimer(dt: number): void {
@@ -2812,7 +2872,7 @@ export class BridgeGameEngine {
     }
     // Grace period on the opening cascade and during the victory beat (and Boot Camp teaches
     // "hold your lane and shoot", so recruits are never shelled for standing still)
-    if (this.distance < 45 || this.victoryTimer >= 0 || this.isTutorial) return;
+    if (this.distance < 45 || this.victoryTimer >= 0 || this.isTutorial || this.isGateTrial) return;
 
     this.idleTimer += dt;
     if (this.idleTimer >= IDLE_LIMIT) {
@@ -2924,19 +2984,19 @@ export class BridgeGameEngine {
           -96,
           damagePerProjectile * getChronoCritMult(this.commanderLevel()),
           'crit',
-          0
+          0, this.playerX
         );
         this.spawnBurst(startX, 1.0, startZ - 0.3, 0xb47aff, 2, 4);
       } else if (this.riflePickup === 'spread') {
         const splitDmg = damagePerProjectile * 0.42 * this.weaponDamage('spread');
-        if (fireball) this.spawnProjectile(startX, 0.95, startZ, 0, -44, splitDmg, 'fireball', FIREBALL_RADIUS);
-        else this.spawnProjectile(startX, 0.9, startZ, 0, -48, splitDmg, bulletKind, 0);
+        if (fireball) this.spawnProjectile(startX, 0.95, startZ, 0, -44, splitDmg, 'fireball', FIREBALL_RADIUS, this.playerX);
+        else this.spawnProjectile(startX, 0.9, startZ, 0, -48, splitDmg, bulletKind, 0, this.playerX);
         this.spawnProjectile(startX, 0.9, startZ, -6.2, -47, splitDmg, bulletKind, 0);
         this.spawnProjectile(startX, 0.9, startZ, 6.2, -47, splitDmg, bulletKind, 0);
       } else if (fireball) {
-        this.spawnProjectile(startX, 0.95, startZ, 0, -44, damagePerProjectile, 'fireball', FIREBALL_RADIUS);
+        this.spawnProjectile(startX, 0.95, startZ, 0, -44, damagePerProjectile, 'fireball', FIREBALL_RADIUS, this.playerX);
       } else {
-        this.spawnProjectile(startX, 0.9, startZ, 0, -48, damagePerProjectile, bulletKind, 0);
+        this.spawnProjectile(startX, 0.9, startZ, 0, -48, damagePerProjectile, bulletKind, 0, this.playerX);
       }
 
       if (i === 0) {
@@ -3136,6 +3196,9 @@ export class BridgeGameEngine {
     const px = this.playerX;
     const laneHalf = this.layout.laneCount === 3 ? 1.9 : 2.15;
 
+    for (const row of this.trialRows) {
+      if (row.root.position.z >= -LASER_REACH) this.hitTrialLock(row, px, px, dmg);
+    }
     for (const k of this.knights) {
       if (k.dead || k.z > 1 || k.z < -LASER_REACH) continue;
       if (Math.abs(k.x - px) <= 1.0 * k.scale + 0.7) {
@@ -3616,7 +3679,7 @@ export class BridgeGameEngine {
     if (earnedByShooting) {
       const gold = this.bounty(b.coinReward);
       this.runCoins += gold;
-      this.popText(`+${gold}G`, '#ffd84d', b.x, 2.0, b.z);
+      if (gold > 0) this.popText(`+${gold}G`, '#ffd84d', b.x, 2.0, b.z);
       this.addCombo(3);
       this.addOverdrive(14);
     } else {
@@ -4565,7 +4628,8 @@ export class BridgeGameEngine {
     vz: number,
     damage: number,
     kind: Projectile['kind'],
-    aoeRadius: number
+    aoeRadius: number,
+    gateAimX?: number
   ): Projectile | null {
     for (let n = 0; n < MAX_PROJECTILES; n++) {
       const i = (this.projCursor + n) % MAX_PROJECTILES;
@@ -4581,6 +4645,7 @@ export class BridgeGameEngine {
         p.damage = damage;
         p.kind = kind;
         p.ammo = ['bullet', 'gold', 'crit', 'fireball'].includes(kind) ? this.ammo : null;
+        p.gateAimX = gateAimX;
         p.banked = false;
         p.bloomed = this.env.biome === 'toxic' && !this.contract && y <= 3.7 && vz < 0 &&
           this.zones.some(zone => zone.active && zone.kind === 'bloom' && this.squadInBloom(zone));
@@ -4744,6 +4809,13 @@ export class BridgeGameEngine {
     const source: DamageSource =
       piercing || p.kind === 'plasma' ? 'pierce' : explosive ? 'explosive' : 'bullet';
     const laneHalf = this.layout.laneCount === 3 ? 1.9 : 2.1;
+
+    if (this.isGateTrial && p.gateAimX !== undefined && !p.banked) {
+      for (const row of this.trialRows) {
+        const z = row.root.position.z;
+        if (p.z <= z && prevZ > z - this.frameScroll && this.hitTrialLock(row, p.gateAimX, p.x, p.damage)) return true;
+      }
+    }
 
     // Shoot-to-roll `?` gates: each round that crosses the card banks its damage toward the next roll
     // and flies on, so a `?` gate never shields the enemies behind it
@@ -4940,7 +5012,7 @@ export class BridgeGameEngine {
         k.visual.root.visible = false;
         sound.playExplosion(true);
         this.shakeStrength = Math.max(this.shakeStrength, 0.25);
-        this.popText(`+${gold}G`, '#ffd84d', k.x, 3.0, k.z);
+        if (gold > 0) this.popText(`+${gold}G`, '#ffd84d', k.x, 3.0, k.z);
         this.addCombo(5);
         this.addOverdrive(k.archetype === 'sawblade' ? 12 : 8);
         if (k.archetype === 'sawblade') this.shocks.ring(k.x, k.z, 5, 0xffb040, 0.5);
@@ -6301,7 +6373,7 @@ export class BridgeGameEngine {
    */
   private updateTutorial(dt: number): void {
     if (!this.isTutorial) {
-      if (this.stage.id === 1 && this.save.unlockedStage === 1 && !this.save.tutorialCompleted) this.updateCoachLessons();
+      if (this.isGateTrial || (this.stage.id === 1 && this.save.unlockedStage === 1 && !this.save.tutorialCompleted)) this.updateCoachLessons();
       return;
     }
 
@@ -6683,6 +6755,11 @@ export class BridgeGameEngine {
     this.victoryTimer = -1;
     this.phase = 'victory';
     this.dragging = false;
+    if (this.isGateTrial) {
+      sound.playVictory();
+      this.emitHud();
+      return;
+    }
     let totalEarned = this.runCoins + this.stage.clearBonusCoins + Math.min(200, Math.round(this.squadCount * 1.2));
     if (this.contract) {
       this.save.trophies = [...new Set([...(this.save.trophies ?? []), this.contract.trophy])];
@@ -6748,6 +6825,11 @@ export class BridgeGameEngine {
   private handleDefeat(): void {
     this.phase = 'defeat';
     this.dragging = false;
+    if (this.isGateTrial) {
+      sound.playDefeat();
+      this.emitHud();
+      return;
+    }
     if (this.isEndless) {
       this.runCoins += this.endlessDistancePay();
     } else {
@@ -6843,6 +6925,7 @@ export class BridgeGameEngine {
       laneCount: this.env.laneCount,
       isEndless: this.isEndless,
       isTutorial: this.isTutorial,
+      trialClears: this.isGateTrial ? this.trialRows.filter(row => row.cleared).length : null,
       coach: this.phase === 'playing' ? this.coachCard : null,
       graduationBonus: this.graduationBonus,
       endlessWave: this.endlessCurrentWave,
@@ -7326,7 +7409,7 @@ export class BridgeGameEngine {
 
   /** Freezes the fight and deals three perk cards. Returns false when no draft can open right now. */
   private openPerkDraft(): boolean {
-    if (this.isTutorial || this.perkDraft || this.phase !== 'playing') return false;
+    if (this.isGateTrial || this.isTutorial || this.perkDraft || this.phase !== 'playing') return false;
     if (this.squadCount <= 0 || this.victoryTimer >= 0) return false;
     this.perkRerolled = false;
     this.perkDraft = rollPerkChoices(this.perkCounts, [], hasAmmo(this.save, 'cryoAmmo'));
