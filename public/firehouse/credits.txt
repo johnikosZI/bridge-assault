@@ -1,0 +1,16 @@
+Splash & Ding!: added sounds, music, sparkle and font (all free; CC0 needs no credit, listed anyway)
+
+Sounds (audio/)
+  splash1-3, bubble1-2: "40 CC0 water / splash / slime SFX" by rubberduck, CC0 1.0
+    https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+  chime: "Bell dings/chimes" by PWL, CC0 1.0
+    https://opengameart.org/content/bell-dingschimes
+  yay, sparkle: "Interface Sounds" by Kenney, CC0 1.0
+    https://opengameart.org/content/interface-sounds
+Music (music.mp3)
+  "Happy Clappy Loop" by OwlishMedia, CC0 1.0
+    https://opengameart.org/content/happy-clappy-loop
+Sparkle sprite (sparkle.webp)
+  "Particle Pack" by Kenney, CC0 1.0, recoloured gold
+Font (fredoka.woff2)
+  Fredoka, SIL Open Font License 1.1 (used where the device has no rounded system font)

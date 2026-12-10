@@ -20,7 +20,7 @@ export function makeArt(c) {
   }
   function label(text,x,y,size,color) {
     c.textAlign='center';c.textBaseline='middle';c.fillStyle=color;
-    c.font='900 '+size+'px ui-rounded, "Trebuchet MS", system-ui, sans-serif';c.fillText(text,x,y);
+    c.font='900 '+size+'px ui-rounded, Fredoka, "Trebuchet MS", system-ui, sans-serif';c.fillText(text,x,y);
   }
   // A small repeating grain gives the painted pieces a common paper texture.
   const sheet=document.createElement('canvas');sheet.width=128;sheet.height=128;

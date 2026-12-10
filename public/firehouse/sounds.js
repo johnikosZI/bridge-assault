@@ -10,6 +10,31 @@ export function makeSounds(onPlaybackChange) {
   // Duck by squashy555, excerpt by Mikes-MultiMedia: https://freesound.org/s/418509/
   // Garage door by AlienXXX: https://freesound.org/s/802083/
   // Wooden train whistle by timgormly: https://freesound.org/s/162803/
+  // Added sounds and music, all CC0 (see credits.txt):
+  // Splashes and bubbles by rubberduck: https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+  // Bell chime by PWL: https://opengameart.org/content/bell-dingschimes
+  // Sparkle and yay by Kenney: https://opengameart.org/content/interface-sounds
+  // Music "Happy Clappy Loop" by OwlishMedia: https://opengameart.org/content/happy-clappy-loop
+  let music, musicLevel;
+  const MUSIC_SECONDS = 17.4406, MUSIC_VOLUME = .34;
+  function pick(...names) { return names[Math.floor(Math.random() * names.length)]; }
+  async function loadMusic() {
+    try {
+      const response = await fetch('./music.mp3');
+      if (!response.ok) return;
+      const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+      music = ctx.createBufferSource();
+      music.buffer = buffer;
+      music.loop = true;
+      // Skip MP3 encoder padding so the loop has no gap where the browser leaves it in.
+      const lead = buffer.duration - MUSIC_SECONDS > .02 ? 1105 / 44100 : 0;
+      music.loopStart = lead;
+      music.loopEnd = Math.min(buffer.duration, lead + MUSIC_SECONDS);
+      musicLevel = gain(music, 0, master);
+      music.start(ctx.currentTime + .05, lead);
+      musicLevel.gain.setTargetAtTime(MUSIC_VOLUME, ctx.currentTime, .8);
+    } catch { /* Play continues without music. */ }
+  }
   async function loadRecording(name) {
     try {
       const response = await fetch('./audio/' + name + '.wav');
@@ -82,7 +107,9 @@ export function makeSounds(onPlaybackChange) {
         noise.connect(filter);
         sprayFallback = gain(filter, 1, water);
         noise.start();
-        for (const name of ['truck', 'duck', 'hose', 'garage', 'whistle']) void loadRecording(name);
+        for (const name of ['truck', 'duck', 'hose', 'garage', 'whistle',
+          'splash1', 'splash2', 'splash3', 'bubble1', 'bubble2', 'chime', 'yay', 'sparkle']) void loadRecording(name);
+        void loadMusic();
       }
       if (ctx.state !== 'running') void ctx.resume().catch(() => {});
       updateControl();
@@ -153,9 +180,9 @@ export function makeSounds(onPlaybackChange) {
     pipe(key) {
       const hz=[262,330,392,440,523][key];tone(hz,hz,.43,0,.46,'triangle');tone(hz*2,hz*2,.26,0,.15);
     },
-    sunshine() {tone(523,540,.24,0,.28);tone(659,680,.25,.11,.21);tone(784,800,.33,.23,.19);},
-    pop(key) {tone(620+key*75,250,.09,0,.32);},
-    puddle(key) {tone(165+key*64,76,.14,0,.38);tone(790,320,.09,.06,.17);},
+    sunshine() {if(playRecording('yay',.7))return;tone(523,540,.24,0,.28);tone(659,680,.25,.11,.21);tone(784,800,.33,.23,.19);},
+    pop(key) {if(playRecording(pick('bubble1','bubble2'),.75,.9+key*.06))return;tone(620+key*75,250,.09,0,.32);},
+    puddle(key) {if(playRecording(pick('splash1','splash2','splash3'),.6,.92+key*.05+Math.random()*.08))return;tone(165+key*64,76,.14,0,.38);tone(790,320,.09,.06,.17);},
     friend(place,index) {
       const rate=[.93,1,1.09][index];
       if(place==='rail' && playRecording('whistle',.62,rate))return;
@@ -171,12 +198,12 @@ export function makeSounds(onPlaybackChange) {
       const pitch=620+Math.random()*250;
       tone(pitch,pitch*.76,.054,0,.22);tone(pitch*1.71,pitch*1.6,.035,.062,.13);
     },
-    shine() { tone(990,1000,.16,0,.27);tone(1320,1320,.26,.09,.19); },
+    shine() { if(playRecording('sparkle',.55,.95+Math.random()*.1))return;tone(990,1000,.16,0,.27);tone(1320,1320,.26,.09,.19); },
     oven() { tone(1060,1054,.66,0,.56);tone(2530,2510,.27,0,.16); },
     spray(active) { if(water) water.gain.setTargetAtTime(active ? .71 : 0,ctx.currentTime,.05); },
     horn() { tone(250,234,.2,0,.38,'triangle');tone(320,305,.22,0,.22,'triangle'); },
-    bell() { tone(740,737,.7,0,.6);tone(1480,1470,.4,0,.15); },
-    clear() { tone(480,380,.15,0,.26,'triangle');tone(660,665,.3,.15,.36);tone(880,890,.45,.29,.34); },
+    bell() { if(playRecording('chime',.7))return;tone(740,737,.7,0,.6);tone(1480,1470,.4,0,.15); },
+    clear() { if(playRecording('chime',.75,1.12)){playRecording('yay',.5);return;}tone(480,380,.15,0,.26,'triangle');tone(660,665,.3,.15,.36);tone(880,890,.45,.29,.34); },
     mute(value) {
       muted = value;
       if (master) master.gain.setTargetAtTime(value ? 0 : .24, ctx.currentTime, .02);

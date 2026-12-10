@@ -82,6 +82,7 @@ let stationTouch=null, stationReady=false, pressedPlace=null;
 const mud=[{x:-81,y:-17},{x:82,y:-17},{x:-23,y:-62}];
 const garageTripSeconds=1.45;
 const splashes=[];
+const sparkleImage=new Image();sparkleImage.src='./sparkle.webp';
 let call=0,plots=[],trip=null,friends=null;
 const helpSeconds=1.6;
 const soaking=new Set();
@@ -690,7 +691,15 @@ function paint(){
     const perch=duckPerch();
     art.duck(perch.x,perch.y,duckSide,t,duck,duckLift);
   }
-  for(const p of splashes){ctx.globalAlpha=1-p.age/p.life;art.ellipse(p.x,p.y,p.r*(p.steam?1+p.age:1),p.r,p.color);}
+  for(const p of splashes){
+    ctx.globalAlpha=1-p.age/p.life;
+    // Celebration bursts twinkle as gold sparkles (Kenney Particle Pack, CC0); water stays as drops.
+    if(p.steam && sparkleImage.complete && sparkleImage.naturalWidth){
+      const size=p.r*(3.2+p.age*2);
+      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.vx*.004+p.age*2.4);
+      ctx.drawImage(sparkleImage,-size/2,-size/2,size,size);ctx.restore();
+    }else art.ellipse(p.x,p.y,p.r*(p.steam?1+p.age:1),p.r,p.color);
+  }
   ctx.globalAlpha=1;art.finish(w,h);
 }
 function loop(now){const dt=last?Math.min(.06,(now-last)/1000):0;last=now;if(!jobDialog.open)update(dt);paint();frame=requestAnimationFrame(loop);}

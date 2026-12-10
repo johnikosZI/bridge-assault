@@ -12,12 +12,13 @@
   <link rel="icon" href="./icon-192.png">
   <title>Splash &amp; Ding! · Firehouse</title>
   <style>
-    :root { background:#9adcd9;color-scheme:light;font-family:ui-rounded,system-ui,sans-serif; }
+    @font-face { font-family:Fredoka; src:url('./fredoka.woff2') format('woff2'); font-weight:300 700; font-display:swap; }
+    :root { background:#9adcd9;color-scheme:light;font-family:ui-rounded,Fredoka,system-ui,sans-serif; }
     * { box-sizing:border-box; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
     html,body,main { width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none; }
     main { position:relative;height:100dvh; }
     canvas { display:block;width:100%;height:100%;touch-action:none; }
-    main > button { position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));height:46px;width:46px;border-radius:50%;background:#fff5d9ed;color:#335a58;border:2px solid #517b7555;cursor:pointer;font:700 21px ui-rounded,system-ui; }
+    main > button { position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));height:46px;width:46px;border-radius:50%;background:#fff5d9ed;color:#335a58;border:2px solid #517b7555;cursor:pointer;font:700 21px ui-rounded,Fredoka,system-ui; }
     #garage { left:max(12px,env(safe-area-inset-left));right:auto;width:auto;min-width:72px;height:54px;border-radius:17px;padding:3px 10px;line-height:1; }
     #garage img {width:39px;height:27px;display:block;margin:auto;}
     #garage small {display:block;font-size:13px;}
