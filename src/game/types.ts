@@ -208,6 +208,8 @@ export interface SaveData {
   sfxVolume?: number;
   steeringSensitivity?: number;
   haptics?: boolean;
+  /** Anonymous diagnostics (frame rate, device class, errors). On unless switched off in Settings. */
+  shareDiagnostics?: boolean;
   bestEndlessDistance: number;
   dailyEndlessBest?: { day: string; metres: number };
   /** Pre-crossing saves used a perfect 16-gate slalom to award Cryo Ammo. */
@@ -218,6 +220,11 @@ export interface SaveData {
   equippedUniform?: BiomeId | null;
   equippedTrophy?: Trophy | null;
   equippedTrail?: TrailId | null;
+  /** Squad gear bought with gold (hats, backpacks, gun styles). */
+  ownedGear?: import('./gear').GearId[];
+  equippedHat?: import('./gear').HatId | null;
+  equippedPack?: import('./gear').PackId | null;
+  equippedGun?: import('./gear').GunId | null;
   supplyOrder?: CacheReward | null;
   /** Set once Boot Camp has been cleared (older saves simply lack the field). */
   tutorialCompleted?: boolean;

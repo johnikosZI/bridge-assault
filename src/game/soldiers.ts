@@ -1,8 +1,9 @@
-import { FIELD_ARMOR, UNIFORMS } from './uniforms';
+import { FIELD_ARMOR, UNIFORMS, type ArmorPalette } from './uniforms';
 import type { BiomeId } from './types';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lit, type LitMaterial } from './perf';
+import { NO_GEAR, loadoutKey, type GunId, type HatId, type Loadout, type PackId } from './gear';
 
 /**
  * Low-poly armored infantry built from vertex-colored boxes merged into single BufferGeometries, so a
@@ -103,6 +104,30 @@ class PartBuilder {
     return this.push(new THREE.ConeGeometry(r, h, 4), hex, x, y, z, rx, 0, rz, null);
   }
 
+  /** Faceted cylinder with a rotation (bedrolls, canisters lying on their side). */
+  rod(r: number, len: number, sides: number, x: number, y: number, z: number, hex: number, rx = 0, ry = 0, rz = 0): this {
+    return this.push(new THREE.CylinderGeometry(r, r, len, sides), hex, x, y, z, rx, ry, rz, null);
+  }
+
+  /** Tapered faceted cylinder or cone (rTop 0) with a rotation: hat crowns, horns, thrusters. */
+  taper(rTop: number, rBottom: number, h: number, sides: number, x: number, y: number, z: number, hex: number, rx = 0, ry = 0, rz = 0): this {
+    return this.push(new THREE.CylinderGeometry(rTop, rBottom, h, sides), hex, x, y, z, rx, ry, rz, null);
+  }
+
+  /** Low-poly half sphere (helmet shells, shoulder caps), base at y, scaled to `r`*`sx` x `h` x `r`*`sz`. */
+  dome(r: number, h: number, sides: number, x: number, y: number, z: number, hex: number, sx = 1, sz = 1): this {
+    const geo = new THREE.SphereGeometry(1, sides, 3, 0, Math.PI * 2, 0, Math.PI / 2);
+    geo.scale(r * sx, h, r * sz);
+    return this.push(geo, hex, x, y, z, 0, Math.PI / sides, 0, null);
+  }
+
+  /** Small faceted ball (gloves, lenses). */
+  ball(r: number, x: number, y: number, z: number, hex: number, sy = 1): this {
+    const geo = new THREE.SphereGeometry(1, 5, 3);
+    geo.scale(r, r * sy, r);
+    return this.push(geo, hex, x, y, z, 0, 0, 0, null);
+  }
+
   /**
    * Removes the triangles nobody can ever see, then drops the vertices only they used:
    *  - faces buried inside a neighbouring box (plates sunk into the chest, stacked leg segments...)
@@ -200,7 +225,7 @@ class PartBuilder {
 }
 
 // ---------------------------------------------------------------------------
-// Player trooper: steel-blue tactical knight with a two-handed carbine
+// Player trooper: chunky toy soldier with a round helmet and a two-handed carbine
 // ---------------------------------------------------------------------------
 
 export interface TrooperGeometry {
@@ -211,102 +236,233 @@ export interface TrooperGeometry {
 
 const trooperCache = new Map<string, TrooperGeometry>();
 
-export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = false): TrooperGeometry {
-  const key = (uniform ?? 'standard') + (portrait ? '-portrait' : '');
+export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = false, gear: Loadout = NO_GEAR): TrooperGeometry {
+  const key = (uniform ?? 'standard') + (portrait ? '-portrait' : '') + ':' + loadoutKey(gear);
   const cached = trooperCache.get(key);
   if (cached) return cached;
   const armor = uniform ? UNIFORMS[uniform].palette : FIELD_ARMOR;
 
+  // Chunky "toy soldier" proportions to sit beside the KayKit enemies: a big round helmet over a face,
+  // a short rounded vest, capped shoulders, gloves and a backpack with a bedroll (what the chase camera sees).
+  const SKIN = 0xf2c39b;
+  const GLOVE = 0x3b3128;
   const upper = new PartBuilder()
-    // Belt, hip pouches & dark waist so the chestplate reads as a separate armor piece
-    .box(0.29, 0.085, 0.185, 0, 0.03, 0, armor.pack)
-    .box(0.07, 0.09, 0.12, 0.165, 0.02, 0.02, 0xa58a55)
-    .box(0.07, 0.09, 0.12, -0.165, 0.02, 0.02, 0xa58a55)
-    .box(0.235, 0.11, 0.165, 0, 0.125, 0, armor.suit)
-    // Chestplate + raised front plate
-    .box(0.33, 0.2, 0.225, 0, 0.275, 0, armor.plate)
-    .box(0.21, 0.12, 0.03, 0, 0.29, -0.12, armor.panel)
-    .box(0.19, 0.045, 0.19, 0, 0.395, 0, armor.suit)
-    // Field pack, bedroll & cyan squad beacon (what the chase camera sees most)
-    .box(0.215, 0.2, 0.105, 0, 0.265, 0.16, armor.pack)
-    .box(0.235, 0.06, 0.085, 0, 0.39, 0.165, 0xa9bdd4)
-    .box(0.07, 0.07, 0.02, 0, 0.27, 0.218, armor.beacon)
-    // Broad angled pauldrons with bright trim ridges
-    .box(0.11, 0.085, 0.205, 0.19, 0.385, 0, armor.shoulder, 0, 0, -0.28)
-    .box(0.11, 0.085, 0.205, -0.19, 0.385, 0, armor.shoulder, 0, 0, 0.28)
-    .box(0.045, 0.03, 0.215, 0.178, 0.436, 0, armor.trim, 0, 0, -0.28)
-    .box(0.045, 0.03, 0.215, -0.178, 0.436, 0, armor.trim, 0, 0, 0.28)
-    // Faceted helmet: silver brim band, dark visor slit, fore-aft crest, rear neck guard
-    .cyl(0.105, 0.135, 0.19, uniform ? 16 : 8, 0, 0.515, 0, armor.helmet)
-    .cyl(0.142, 0.142, 0.04, 8, 0, 0.435, 0, 0xd5e2f0)
-    .box(0.05, 0.05, 0.26, 0, 0.625, 0.005, armor.trim)
-    .box(0.19, 0.045, 0.03, 0, 0.515, -0.112, armor.visor)
-    .box(0.2, 0.07, 0.04, 0, 0.455, 0.125, armor.plate)
-    // Right arm: tucked elbow, gauntlet on the pistol grip
-    .box(0.095, 0.2, 0.105, 0.195, 0.27, 0, armor.suit, 0.15)
-    .box(0.085, 0.085, 0.2, 0.1275, 0.19, -0.075, armor.panel, 0, 0.733)
+    // Belt, pouches and a short belly
+    .box(0.3, 0.07, 0.2, 0, 0.02, 0, armor.pack)
+    .box(0.075, 0.08, 0.11, 0.165, 0.02, -0.01, 0xa58a55)
+    .box(0.075, 0.08, 0.11, -0.165, 0.02, -0.01, 0xa58a55)
+    .box(0.26, 0.1, 0.18, 0, 0.09, 0, armor.suit)
+    // Rounded vest: two crossed boxes read as a chamfered barrel from every angle
+    .box(0.33, 0.17, 0.21, 0, 0.21, 0, armor.plate)
+    .box(0.28, 0.19, 0.25, 0, 0.21, 0, armor.plate)
+    .box(0.17, 0.09, 0.03, 0, 0.215, -0.13, armor.panel)
+    .box(0.2, 0.04, 0.18, 0, 0.31, 0, armor.suit)
+    // Capped shoulders
+    .dome(0.085, 0.07, 6, 0.185, 0.27, 0, armor.shoulder, 1, 1.15)
+    .dome(0.085, 0.07, 6, -0.185, 0.27, 0, armor.shoulder, 1, 1.15)
+    // Big head: face and eyes
+    .box(0.27, 0.2, 0.23, 0, 0.43, -0.005, SKIN)
+    .box(0.036, 0.05, 0.02, 0.06, 0.43, -0.123, 0x161a22)
+    .box(0.036, 0.05, 0.02, -0.06, 0.43, -0.123, 0x161a22)
+    // Right arm: elbow tucked, glove on the pistol grip
+    .box(0.1, 0.15, 0.11, 0.2, 0.19, 0, armor.suit, 0.2)
+    .box(0.09, 0.085, 0.17, 0.13, 0.14, -0.08, armor.panel, 0, 0.7)
+    .ball(0.052, 0.07, 0.15, -0.16, GLOVE)
     // Left arm: reaching across to the handguard
-    .box(0.095, 0.105, 0.19, -0.1925, 0.285, -0.065, armor.suit, -0.6)
-    .box(0.085, 0.085, 0.245, -0.095, 0.225, -0.215, armor.panel, 0, -0.841);
-  if (uniform) {
-    // Wrap the visor around the temples so the color reads from the chase camera.
+    .box(0.1, 0.11, 0.17, -0.195, 0.2, -0.06, armor.suit, -0.55)
+    .box(0.09, 0.085, 0.2, -0.1, 0.165, -0.2, armor.panel, 0, -0.84)
+    .ball(0.052, -0.005, 0.17, -0.29, GLOVE);
+  addHat(upper, gear.hat, armor);
+  addPack(upper, gear.pack, armor);
+  if (uniform === 'frost' || uniform === 'canyon') {
+    // Scarf and a diagonal chest strap
+    upper.box(0.25, 0.05, 0.22, 0, 0.335, 0, armor.trim)
+      .box(0.05, 0.26, 0.02, 0.0, 0.2, -0.128, armor.shoulder, 0, 0, 0.62);
+    if (!gear.pack) upper.box(0.06, 0.13, 0.025, 0.06, 0.29, 0.14, armor.trim, 0, 0, -0.2);
+  } else if (uniform === 'magma') {
+    // Glowing seams on the vest (and the standard backpack)
     for (const side of [-1, 1]) {
-      upper.box(0.021, 0.044, 0.115, side * 0.121, 0.51, -0.045, armor.visor);
-      upper.box(0.019, 0.023, 0.13, side * 0.173, 0.32, 0.028, armor.trim, 0.18 * side);
+      upper.box(0.016, 0.13, 0.016, side * 0.075, 0.215, -0.147, armor.beacon, 0, 0, -side * 0.3);
+      if (!gear.pack) upper.box(0.022, 0.15, 0.014, side * 0.08, 0.2, 0.228, armor.beacon, 0, 0, side * 0.25);
     }
-    // Stepped breastplate, helmet ridge and inset shoulder bands are visible in the larger portrait.
-    upper.box(0.17, 0.05, 0.024, 0, 0.33, -0.14, armor.shoulder)
-      .box(0.077, 0.04, 0.03, 0, 0.26, -0.137, armor.trim)
-      .box(0.028, 0.016, 0.22, 0, 0.656, 0.005, armor.panel);
-    for (const side of [-1, 1]) {
-      upper.box(0.026, 0.012, 0.056, side * 0.20, 0.433, -0.025, armor.panel, 0, 0, -side * 0.28);
-    }
-    if (uniform === 'frost' || uniform === 'canyon') {
-      upper.box(0.09, 0.03, 0.012, -0.052, 0.30, -0.144, armor.suit, 0, 0, -0.42);
-      upper.box(0.055, 0.026, 0.012, 0.07, 0.279, -0.144, armor.plate, 0, 0, -0.42);
-      upper.box(0.075, 0.014, 0.10, -0.044, 0.612, 0.006, armor.panel, 0, 0.52);
-      upper.box(0.083, 0.05, 0.012, -0.05, 0.30, 0.216, armor.suit, 0, 0, -0.5);
-    } else if (uniform === 'magma') {
+  } else if (uniform === 'toxic') {
+    // Twin air tanks and a mask filter
+    if (!gear.pack) {
       for (const side of [-1, 1]) {
-        upper.box(0.012, 0.09, 0.014, side * 0.068, 0.282, -0.144, armor.beacon, 0, 0, -side * 0.35);
-        upper.box(0.022, 0.15, 0.014, side * 0.072, 0.28, 0.218, armor.beacon, 0, 0, side * 0.27);
+        upper.cyl(0.045, 0.045, 0.2, 8, side * 0.08, 0.2, 0.245, armor.panel)
+          .cyl(0.047, 0.047, 0.026, 8, side * 0.08, 0.27, 0.245, armor.beacon);
       }
-    } else if (uniform === 'toxic') {
-      for (const side of [-1, 1]) {
-        upper.cyl(0.045, 0.045, 0.19, 8, side * 0.098, 0.28, 0.206, armor.panel);
-        upper.cyl(0.047, 0.047, 0.026, 8, side * 0.098, 0.32, 0.206, armor.beacon);
-      }
-    } else {
-      upper.box(0.024, 0.12, 0.024, 0, 0.293, -0.15, armor.trim, 0, 0, -0.48);
-      upper.box(0.095, 0.16, 0.022, 0, 0.12, 0.17, armor.panel);
-      upper.box(0.09, 0.025, 0.026, 0, 0.055, 0.17, armor.trim);
     }
+    upper.rod(0.045, 0.05, 8, 0, 0.375, -0.135, armor.panel, Math.PI / 2);
+  } else if (uniform === 'crimson') {
+    // Plume (on the standard helmet) and a short cape
+    if (!gear.hat) upper.box(0.04, 0.1, 0.24, 0, 0.69, 0.02, armor.trim).box(0.03, 0.06, 0.18, 0, 0.75, 0.03, armor.beacon);
+    if (!gear.pack) upper.box(0.26, 0.24, 0.02, 0, 0.12, 0.24, armor.shoulder, -0.12);
   }
   const body = upper.build({ directional: !portrait });
 
   const leg = new PartBuilder()
-    .box(0.125, 0.19, 0.14, 0, -0.105, 0, armor.suit)
-    .box(0.14, 0.07, 0.165, 0, -0.215, -0.008, armor.shoulder)
-    .box(0.135, 0.15, 0.15, 0, -0.31, 0, armor.plate)
-    .box(0.145, 0.065, 0.215, 0, -0.39, -0.03, 0x121722)
+    .box(0.13, 0.18, 0.15, 0, -0.1, 0, armor.suit)
+    .box(0.145, 0.06, 0.165, 0, -0.2, -0.01, armor.shoulder)
+    .box(0.14, 0.13, 0.15, 0, -0.3, 0, armor.plate)
+    .box(0.16, 0.08, 0.23, 0, -0.38, -0.03, 0x121722)
     .build();
 
-  // Carbine held on the centreline so the barrel slots between the troopers one rank ahead
-  const rx = 0.02;
-  const ry = 0.228;
-  const rifle = new PartBuilder()
-    .box(0.05, 0.085, 0.15, rx + 0.02, ry, 0.03, 0x232a35) // stock
-    .box(0.06, 0.095, 0.2, rx, ry + 0.003, -0.15, 0x39424f) // receiver
-    .box(0.04, 0.1, 0.055, rx, ry - 0.078, -0.16, 0x1a1f28, 0.2) // magazine
-    .box(0.028, 0.035, 0.11, rx, ry + 0.066, -0.16, armor.beacon) // sight
-    .box(0.052, 0.065, 0.15, rx, ry, -0.32, 0x566376) // handguard
-    .box(0.028, 0.028, 0.11, rx, ry + 0.006, -0.445, 0xaab7c8) // barrel
-    .box(0.044, 0.044, 0.045, rx, ry + 0.006, -0.49, 0x1a1f28) // muzzle brake
-    .build({ directional: !portrait });
+  const rifle = buildGun(gear.gun, armor).build({ directional: !portrait });
 
   const geometry = { body, leg, rifle };
   trooperCache.set(key, geometry);
   return geometry;
+}
+
+
+// Head of the trooper is a 0.27 x 0.2 x 0.23 box centred 0.43 above the hip (top at 0.53).
+function addHat(b: PartBuilder, hat: HatId | null, armor: ArmorPalette): void {
+  if (!hat) {
+    // Standard round helmet: back skirt, shell, brim, strap band and goggles pushed up on the front
+    b.box(0.3, 0.11, 0.08, 0, 0.45, 0.1, armor.helmet)
+      .dome(0.185, 0.18, 8, 0, 0.49, 0, armor.helmet, 1.06, 1.12)
+      .cyl(0.214, 0.214, 0.034, 8, 0, 0.49, 0, armor.panel)
+      .cyl(0.19, 0.19, 0.036, 8, 0, 0.555, 0, armor.suit)
+      .box(0.22, 0.06, 0.05, 0, 0.565, -0.185, armor.trim)
+      .ball(0.038, 0.054, 0.565, -0.212, armor.visor)
+      .ball(0.038, -0.054, 0.565, -0.212, armor.visor);
+    return;
+  }
+  const STEEL = 0x9fb0c2;
+  if (hat === 'hardhat') {
+    b.box(0.3, 0.1, 0.08, 0, 0.46, 0.1, 0x3b3128)
+      .dome(0.18, 0.17, 8, 0, 0.5, 0, 0xffc21a, 1.05, 1.1)
+      .cyl(0.215, 0.215, 0.028, 8, 0, 0.5, 0, 0xf0b000)
+      .box(0.24, 0.03, 0.12, 0, 0.505, -0.2, 0xf0b000)
+      .box(0.045, 0.05, 0.3, 0, 0.645, 0.01, 0xffd54a)
+      .ball(0.035, 0, 0.6, -0.2, 0xfff4c0);
+  } else if (hat === 'beret') {
+    b.box(0.29, 0.09, 0.07, 0, 0.47, 0.1, 0x2b241e)
+      .cyl(0.175, 0.17, 0.05, 8, 0, 0.535, 0, 0x7c1d2b)
+      .dome(0.19, 0.08, 8, 0.03, 0.555, 0.01, 0x8f2232, 1.08, 1.0)
+      .box(0.05, 0.055, 0.02, 0.07, 0.555, -0.172, 0xffcf4a);
+  } else if (hat === 'viking') {
+    b.box(0.3, 0.1, 0.08, 0, 0.46, 0.1, STEEL)
+      .dome(0.18, 0.17, 8, 0, 0.5, 0, STEEL, 1.05, 1.08)
+      .cyl(0.2, 0.2, 0.04, 8, 0, 0.51, 0, 0x6b4a2e)
+      .box(0.03, 0.12, 0.03, 0, 0.47, -0.135, STEEL)
+      .box(0.035, 0.035, 0.36, 0, 0.66, 0, 0x6b4a2e);
+    for (const side of [-1, 1]) {
+      b.taper(0.0, 0.05, 0.2, 6, side * 0.235, 0.62, 0, 0xf1e6cc, 0, 0, -side * 0.6)
+        .taper(0.05, 0.055, 0.06, 6, side * 0.185, 0.56, 0, 0xd9c9a6, 0, 0, -side * 1.0);
+    }
+  } else if (hat === 'knight') {
+    b.box(0.31, 0.24, 0.27, 0, 0.45, 0, STEEL)
+      .dome(0.17, 0.1, 8, 0, 0.57, 0, STEEL, 1.05, 1.0)
+      .box(0.22, 0.03, 0.02, 0, 0.46, -0.142, 0x10141b)
+      .box(0.03, 0.09, 0.02, 0, 0.4, -0.142, 0x10141b)
+      .box(0.32, 0.03, 0.28, 0, 0.35, 0, 0x7d8da0)
+      .box(0.05, 0.13, 0.24, 0, 0.71, 0.04, 0xd8282c)
+      .box(0.04, 0.08, 0.1, 0, 0.69, 0.18, 0xb01d22, 0.5);
+  } else {
+    // Wizard: wide brim, bent cone, gold band and a little star
+    b.box(0.29, 0.1, 0.07, 0, 0.46, 0.1, 0x3a2a6a)
+      .cyl(0.27, 0.27, 0.03, 8, 0, 0.52, 0, 0x45307d)
+      .taper(0.12, 0.17, 0.16, 8, 0, 0.61, 0, 0x553a9a)
+      .taper(0.05, 0.12, 0.17, 8, 0, 0.765, 0.03, 0x5d42a8, 0.2)
+      .taper(0.0, 0.05, 0.13, 6, 0, 0.9, 0.09, 0x6a4bbd, 0.55)
+      .cyl(0.172, 0.172, 0.04, 8, 0, 0.56, 0, 0xffc83d)
+      .box(0.05, 0.05, 0.02, 0.07, 0.64, -0.155, 0xfff0a0, 0, 0, 0.78);
+  }
+}
+
+// The standard pack sits behind the vest at z 0.165, y 0.2 (the chase camera sees it most).
+function addPack(b: PartBuilder, pack: PackId | null, armor: ArmorPalette): void {
+  if (!pack) {
+    b.box(0.24, 0.2, 0.12, 0, 0.2, 0.165, armor.pack)
+      .box(0.25, 0.05, 0.13, 0, 0.285, 0.165, armor.panel)
+      .rod(0.052, 0.3, 8, 0, 0.335, 0.165, 0xa9bdd4, 0, 0, Math.PI / 2)
+      .box(0.075, 0.075, 0.02, 0, 0.19, 0.228, armor.beacon);
+  } else if (pack === 'radio') {
+    b.box(0.25, 0.26, 0.13, 0, 0.21, 0.17, 0x3d4a32)
+      .box(0.18, 0.08, 0.02, 0, 0.26, 0.24, 0x1f2619)
+      .box(0.04, 0.04, 0.02, -0.05, 0.26, 0.252, 0xff5a3a)
+      .box(0.04, 0.04, 0.02, 0.04, 0.26, 0.252, 0x7dff8a)
+      .box(0.016, 0.5, 0.016, 0.085, 0.58, 0.2, 0x1a1f28, 0.18)
+      .ball(0.025, 0.085, 0.83, 0.245, 0xff3a2a);
+  } else if (pack === 'medic') {
+    b.box(0.25, 0.24, 0.13, 0, 0.2, 0.17, 0xf2f4f6)
+      .box(0.26, 0.05, 0.14, 0, 0.32, 0.17, 0xc9d1d8)
+      .box(0.14, 0.04, 0.02, 0, 0.2, 0.24, 0xe02a2a)
+      .box(0.04, 0.14, 0.02, 0, 0.2, 0.241, 0xe02a2a);
+  } else if (pack === 'crate') {
+    b.box(0.29, 0.26, 0.17, 0, 0.22, 0.19, 0x9a6a3a)
+      .box(0.3, 0.035, 0.18, 0, 0.3, 0.19, 0x5b636e)
+      .box(0.3, 0.035, 0.18, 0, 0.14, 0.19, 0x5b636e)
+      .box(0.12, 0.05, 0.02, 0, 0.22, 0.28, 0xffd54a);
+  } else {
+    // Rocket pack: twin tanks, nozzles and hot exhaust glow
+    b.box(0.2, 0.18, 0.06, 0, 0.22, 0.14, 0x3a4250);
+    for (const side of [-1, 1]) {
+      b.cyl(0.06, 0.06, 0.28, 8, side * 0.075, 0.23, 0.2, 0xc9d3de)
+        .taper(0.0, 0.06, 0.07, 8, side * 0.075, 0.405, 0.2, 0xe23b2b)
+        .taper(0.05, 0.035, 0.05, 8, side * 0.075, 0.065, 0.2, 0x262b33)
+        .taper(0.04, 0.0, 0.08, 6, side * 0.075, 0.0, 0.2, 0xffa53a);
+    }
+  }
+}
+
+// Guns are held on the centreline (x 0.02, y 0.185 above the hip) with the muzzle near z -0.5.
+function buildGun(gun: GunId | null, armor: ArmorPalette): PartBuilder {
+  const x = 0.02;
+  const y = 0.185;
+  const g = new PartBuilder();
+  if (!gun) {
+    return g
+      .box(0.06, 0.095, 0.15, x + 0.02, y, 0.03, 0x232a35) // stock
+      .box(0.075, 0.11, 0.21, x, y + 0.003, -0.15, 0x39424f) // receiver
+      .box(0.05, 0.11, 0.06, x, y - 0.085, -0.16, 0x1a1f28, 0.2) // magazine
+      .box(0.034, 0.04, 0.11, x, y + 0.074, -0.16, armor.beacon) // sight
+      .box(0.064, 0.075, 0.15, x, y, -0.32, 0x566376) // handguard
+      .box(0.034, 0.034, 0.1, x, y + 0.006, -0.44, 0xaab7c8) // barrel
+      .box(0.054, 0.054, 0.05, x, y + 0.006, -0.49, 0x1a1f28); // muzzle brake
+  }
+  if (gun === 'smg') {
+    return g
+      .box(0.08, 0.12, 0.26, x, y, -0.17, 0x2c333e)
+      .box(0.045, 0.2, 0.05, x, y - 0.13, -0.2, 0x15191f, 0.12)
+      .box(0.05, 0.08, 0.05, x, y - 0.06, -0.06, 0x15191f, -0.3)
+      .box(0.036, 0.036, 0.14, x, y + 0.01, -0.36, 0x8995a5)
+      .box(0.03, 0.035, 0.06, x, y + 0.08, -0.12, armor.beacon)
+      .box(0.012, 0.06, 0.12, x, y + 0.0, 0.02, 0x2c333e);
+  }
+  if (gun === 'shotgun') {
+    return g
+      .box(0.06, 0.1, 0.17, x + 0.015, y - 0.01, 0.04, 0x8a5a32)
+      .box(0.07, 0.1, 0.16, x, y, -0.12, 0x3a3f47)
+      .box(0.035, 0.035, 0.36, x, y + 0.03, -0.37, 0x8c97a6)
+      .box(0.03, 0.03, 0.32, x, y - 0.01, -0.35, 0x5d6672)
+      .box(0.06, 0.055, 0.12, x, y - 0.015, -0.32, 0x8a5a32)
+      .box(0.02, 0.025, 0.02, x, y + 0.06, -0.52, armor.beacon);
+  }
+  if (gun === 'assault') {
+    return g
+      .box(0.055, 0.1, 0.17, x + 0.015, y - 0.01, 0.04, 0x3f4a3a)
+      .box(0.075, 0.11, 0.23, x, y, -0.15, 0x48553f)
+      .box(0.045, 0.06, 0.14, x, y + 0.085, -0.15, 0x2b3228)
+      .box(0.045, 0.12, 0.055, x, y - 0.09, -0.15, 0x15191f, 0.35)
+      .box(0.045, 0.07, 0.05, x, y - 0.165, -0.11, 0x15191f, 0.7)
+      .box(0.06, 0.07, 0.17, x, y, -0.34, 0x2b3228)
+      .box(0.03, 0.03, 0.12, x, y + 0.006, -0.47, 0x9aa6b5)
+      .box(0.025, 0.06, 0.025, x, y + 0.05, -0.4, armor.beacon);
+  }
+  // Long rifle
+  return g
+    .box(0.05, 0.11, 0.2, x + 0.012, y - 0.01, 0.06, 0x5b3d24)
+    .box(0.065, 0.09, 0.22, x, y, -0.13, 0x2e343c)
+    .box(0.04, 0.07, 0.05, x, y - 0.075, -0.12, 0x15191f)
+    .rod(0.032, 0.2, 8, x, y + 0.09, -0.13, 0x15191f, Math.PI / 2)
+    .rod(0.04, 0.03, 8, x, y + 0.09, -0.24, armor.beacon, Math.PI / 2)
+    .box(0.03, 0.03, 0.46, x, y + 0.01, -0.46, 0x7d8896)
+    .box(0.045, 0.045, 0.05, x, y + 0.01, -0.69, 0x15191f)
+    .box(0.014, 0.12, 0.014, x - 0.03, y - 0.06, -0.5, 0x2e343c, 0.35)
+    .box(0.014, 0.12, 0.014, x + 0.03, y - 0.06, -0.5, 0x2e343c, 0.35);
 }
 
 // ---------------------------------------------------------------------------

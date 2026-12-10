@@ -108,7 +108,7 @@ export interface BarrelVisual {
   root: THREE.Group;
   barrelsGroup: THREE.Group;
   rewardSprite: THREE.Sprite;
-  /** spinning 3D gun in front of the reward icon (Kenney Blaster Kit), when this reward has one. */
+  /** v2: spinning 3D gun in front of the reward icon (Kenney Blaster Kit), when this reward has one. */
   rewardModel: THREE.Object3D | null;
   hpSprite: { sprite: THREE.Sprite; update: (hp: number) => void };
   barrelMaterials: LitMaterial[];
@@ -1400,7 +1400,7 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
 }
 
 // ---------------------------------------------------------------------------
-// KayKit characters (CC0) on the procedural rig
+// v2: KayKit characters (CC0) on the procedural rig
 // ---------------------------------------------------------------------------
 
 /**
@@ -1616,7 +1616,7 @@ export function buildBarrelBarricade(initialHp: number, reward: CacheReward): Ba
   rewardSprite.position.set(0, 2.45, -1.25);
   root.add(rewardSprite);
 
-  // the actual gun spins in front of its holographic icon. It rides on the sprite (so it bobs and
+  // v2: the actual gun spins in front of its holographic icon. It rides on the sprite (so it bobs and
   // hides with it); the sprite's 3.2 x 2.0 scale is undone so the gun keeps its own proportions.
   const rewardModel = blasterModel(reward);
   if (rewardModel) {
@@ -2027,7 +2027,7 @@ export function buildHelicopterModel(): HelicopterVisual {
 export function buildTankModel(): TankVisual {
   const template = tankModelTemplate();
   if (template) {
-    // Quaternius tank. Hull keeps its olive paint; the turret is gilded like the original
+    // v2: Quaternius tank. Hull keeps its olive paint; the turret is gilded like the original
     // super-weapon so it still reads as the player's pickup.
     const root = new THREE.Group();
     const model = template.clone(true);
