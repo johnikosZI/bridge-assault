@@ -5,7 +5,7 @@ import { join } from 'node:path';
 const output = new URL('../dist/', import.meta.url);
 const build = process.env.VITE_GAME_BUILD || 'local';
 await writeFile(new URL('build.txt', output), build + '\n');
-await writeOfflineWorker(output, 'bridge-assault', ['firehouse', 'combat-audio-preview.mp3', 'build.txt']);
+await writeOfflineWorker(output, 'bridge-assault', ['firehouse', 'v2', 'combat-audio-preview.mp3', 'build.txt']);
 await writeOfflineWorker(new URL('firehouse/', output), 'splash-ding', []);
 
 async function writeOfflineWorker(dist, game, exclude) {

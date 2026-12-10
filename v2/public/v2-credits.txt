@@ -1,0 +1,25 @@
+Bridge Assault v2: added assets
+
+Everything below is free to use. CC0 assets need no credit; it is listed here anyway.
+
+Explosion smoke, flashes and sparks (public/fx/fx-atlas.webp)
+  "Smoke Particles" and "Particle Pack" by Kenney (kenney.nl), CC0 1.0
+  https://opengameart.org/content/smoke-particle-assets
+  https://opengameart.org/content/particle-pack-80-sprites
+
+Music (public/music)
+  march.mp3  "Some Militaristic Tune" by Spring Spring, CC0 1.0
+             https://opengameart.org/content/some-militaristic-tune
+  boss.mp3   "Raiders March" (loop) by Bobjt, CC0 1.0
+             https://opengameart.org/content/raiders-march
+  fever.mp3  "Heavy battle music" by Davieplier, CC0 1.0
+             https://opengameart.org/content/heavy-battle-music
+  Re-encoded and loudness-normalized.
+
+Bridge and rock surface detail (public/textures)
+  "Asphalt026B" and "Rock030" from ambientCG.com, CC0 1.0
+  Converted to greyscale detail maps.
+
+Fonts (public/fonts)
+  Inter by Rasmus Andersson, SIL Open Font License 1.1
+  Russo One by Jovanny Lemonad, SIL Open Font License 1.1
