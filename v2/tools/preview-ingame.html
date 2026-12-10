@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}</style></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { preloadModels } from '/src/game/characterModels.ts';
+await preloadModels(15000);
+const M = await import('/src/game/models.ts');
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(1400, 520); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x3a332c);
+scene.add(new THREE.HemisphereLight(0xfff1d6, 0x3b4459, 0.94)); const d = new THREE.DirectionalLight(0xfff2dd, 1.6); d.position.set(-4, 10, 8); scene.add(d);
+const cam = new THREE.PerspectiveCamera(32, 1400 / 520, 0.1, 200); cam.position.set(0, 7, 30); cam.lookAt(0, 2, 0);
+const arch = ['knight', 'shieldbearer', 'charger', 'bombardier', 'necromancer'];
+arch.forEach((a, i) => { const v = M.buildEnemyModel(a, 500, 1); v.root.position.x = -14 + i * 5.2; scene.add(v.root); });
+const rewards = ['minigun', 'sniper', 'spread', 'tank', 'tesla', 'laser'];
+rewards.forEach((rw, i) => { const b = M.buildBarrelBarricade(100, rw); b.root.position.set(-13 + i * 5.2, 0, -14); b.rewardModel && (b.rewardModel.rotation.y = 0.9); scene.add(b.root); });
+const t = M.buildTankModel(); t.root.position.set(13, 0, 2); t.root.scale.setScalar(1.6); t.root.rotation.y = 0.6; scene.add(t.root);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), new THREE.MeshLambertMaterial({ color: 0x8a7b66 })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+r.render(scene, cam); document.body.dataset.ready = '1';
+</script></body></html>

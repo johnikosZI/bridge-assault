@@ -2570,6 +2570,7 @@ export class BridgeGameEngine {
     }
     for (const b of this.barrels) {
       b.visual.rewardSprite.position.y = 2.45 + Math.sin(this.animTime * 3.5) * 0.2;
+      if (b.visual.rewardModel) b.visual.rewardModel.rotation.y = this.animTime * 1.8 + b.x;
     }
     for (const g of this.gates) this.positionMovingGate(g);
     for (const o of this.obstacles) this.animateObstacle(o);
@@ -2979,6 +2980,8 @@ export class BridgeGameEngine {
       const startZ = -0.6 - Math.random() * 0.45;
       const bulletKind = this.riflePickup === 'minigun' || titan || fever ? 'gold' : 'bullet';
       this.volleyCount += 1;
+      // v2: muzzle flash at the firing trooper's rifle
+      this.fxSprites.muzzle(startX, 0.92, startZ, bulletKind === 'gold' ? 0xffc23a : undefined);
       if (crossfire > 0) {
         this.spawnProjectile(startX, 0.95, startZ, -Math.sign(this.playerX) * 10, -48,
           damagePerProjectile * 0.3 * crossfire, 'ricochet', 0);
@@ -3093,6 +3096,7 @@ export class BridgeGameEngine {
         this.tankVisual.turret.rotation.y = -vx * 0.03;
         const shellDmg = Math.max(58, squadBaseDps * 0.62) * this.weaponDamage('tank');
         this.spawnProjectile(tankX, 1.05, 0.1, vx, -46, shellDmg, 'shell', 2.9);
+        this.fxSprites.muzzle(tankX, 1.05, -0.3, 0xffb347, true);
         this.spawnBurst(tankX, 1.05, -0.3, 0xffcc44, 6, 4);
         sound.playAction('cannon');
       }
@@ -3627,6 +3631,7 @@ export class BridgeGameEngine {
       b.visual.root.scale.setScalar(this.stepAppear(b, dt));
 
       b.visual.rewardSprite.position.y = (b.broken ? 1.55 : 2.45) + Math.sin(this.animTime * 4.4 + b.x) * 0.2;
+      if (b.visual.rewardModel) b.visual.rewardModel.rotation.y = this.animTime * 1.8 + b.x;
 
       if (b.shakeTimer > 0) {
         b.shakeTimer -= dt;
@@ -6730,7 +6735,7 @@ export class BridgeGameEngine {
     this.dummy.scale.setScalar(1);
 
     this.commitInstances(this.particleMesh, drawn);
-    this.fxSprites.update(dt, this.camera);
+    this.fxSprites.update(dt, this.camera, this.frameScroll, this.layout.bridgeWidth / 2);
   }
 
   private updateCamera(dt: number): void {
