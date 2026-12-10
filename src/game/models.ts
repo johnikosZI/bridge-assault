@@ -19,6 +19,7 @@ import {
   type HpBarSprite,
 } from './textures';
 import type { BiomeId, CommanderId, EnemyArchetype, GateOp, Lane, CacheReward } from './types';
+import { blasterModel, characterTemplate, tankModelTemplate } from './characterModels';
 
 // ---------------------------------------------------------------------------
 // Lane layout (2-lane and 3-lane bridges)
@@ -107,6 +108,8 @@ export interface BarrelVisual {
   root: THREE.Group;
   barrelsGroup: THREE.Group;
   rewardSprite: THREE.Sprite;
+  /** spinning 3D gun in front of the reward icon (Kenney Blaster Kit), when this reward has one. */
+  rewardModel: THREE.Object3D | null;
   hpSprite: { sprite: THREE.Sprite; update: (hp: number) => void };
   barrelMaterials: LitMaterial[];
 }
@@ -1075,6 +1078,10 @@ export function buildEnemyModel(
 }
 
 function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptions): EnemyPrototype {
+  if (!options.isBoss) {
+    const model = buildCharacterPrototype(archetype);
+    if (model) return model;
+  }
   if ((archetype === 'bombardier' || archetype === 'necromancer') && !options.isBoss) {
     return buildBombardierModel(archetype === 'necromancer');
   }
@@ -1392,6 +1399,148 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
   };
 }
 
+// ---------------------------------------------------------------------------
+// KayKit characters (CC0) on the procedural rig
+// ---------------------------------------------------------------------------
+
+/**
+ * Builds an enemy template from a baked KayKit model (see tools/bake-characters.ts). The model's
+ * torso / arm / leg groups line up with the procedural rig, so every existing walk, slam, charge
+ * and cast animation drives it unchanged. Gameplay props (tower shield, rush arrow, casting staff)
+ * are the same as the procedural enemies'. Returns null when the model hasn't loaded.
+ */
+function buildCharacterPrototype(archetype: EnemyArchetype): EnemyPrototype | null {
+  const template = characterTemplate(archetype);
+  if (!template) return null;
+  const pal = ARCHETYPE_PALETTES[archetype];
+  const caster = archetype === 'bombardier' || archetype === 'necromancer';
+
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  body.userData.scaleWith = true;
+  root.add(body);
+  buildGroundShadow(body, caster ? 1.1 : 1.3);
+
+  // Tint the KayKit texture toward the archetype colour so each enemy type still reads at a glance
+  const tint = new THREE.Color(0xffffff).lerp(new THREE.Color(pal.main), archetype === 'necromancer' ? 0.12 : 0.5);
+  // The texture also glows faintly in the archetype colour (emissiveMap = map), so the small KayKit
+  // figures stay bright on the dark decks. Hit flashes swap this glow colour like the originals.
+  const glow = new THREE.Color(pal.main).lerp(new THREE.Color(0xffffff), 0.35);
+  const glowIntensity = archetype === 'necromancer' ? 0.22 : 0.38;
+  const flashMaterials: LitMaterial[] = [];
+  const converted = new Map<THREE.Material, THREE.Material>();
+  const convert = (source: THREE.Material): THREE.Material => {
+    let out = converted.get(source);
+    if (out) return out;
+    const std = source as THREE.MeshStandardMaterial;
+    if (source.name === 'Glow') {
+      out = new THREE.MeshBasicMaterial({ color: archetype === 'necromancer' ? 0x7dff4a : pal.visor });
+    } else {
+      const material = lit({
+        map: std.map ?? null,
+        emissiveMap: std.map ?? null,
+        color: tint,
+        emissive: glow,
+        emissiveIntensity: glowIntensity,
+        roughness: 0.62,
+        metalness: 0.12,
+      });
+      flashMaterials.push(material);
+      out = material;
+    }
+    converted.set(source, out);
+    return out;
+  };
+
+  const model = template.clone(true);
+  model.traverse(child => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(convert) : convert(mesh.material);
+    mesh.castShadow = true;
+  });
+  const part = (name: string): THREE.Group => (model.getObjectByName(name) as THREE.Group | undefined) ?? new THREE.Group();
+  const torso = part('torso');
+  const leftArm = part('leftArm');
+  const rightArm = part('rightArm');
+  const leftLeg = part('leftLeg');
+  const rightLeg = part('rightLeg');
+  body.add(leftLeg, rightLeg, torso);
+
+  const trim = lit({ color: pal.trim, roughness: 0.3, metalness: 0.7 });
+
+  let towerShield: THREE.Group | null = null;
+  if (archetype === 'shieldbearer') {
+    towerShield = new THREE.Group();
+    const plateMat = lit({ color: 0x4d525e, roughness: 0.35, metalness: 0.85 });
+    const faceMat = lit({ color: 0xb3161c, emissive: 0x4a0508, emissiveIntensity: 0.4, roughness: 0.4, metalness: 0.5 });
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.7, 0.2), plateMat);
+    plate.castShadow = true;
+    const face = new THREE.Mesh(new THREE.BoxGeometry(1.65, 2.3, 0.08), faceMat);
+    face.position.z = 0.13;
+    const boss = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), trim);
+    boss.scale.set(1, 1, 0.55);
+    boss.position.z = 0.2;
+    towerShield.add(plate, face, boss);
+    towerShield.position.set(-0.2, 1.5, 0.95);
+    body.add(towerShield);
+    mergeStaticMeshes(towerShield);
+    flashMaterials.push(faceMat);
+  }
+
+  let rushArrow: KnightVisual['rushArrow'] = null;
+  if (archetype === 'charger') {
+    const texture = createChevronTexture('#ff3324', '#ff7a5c');
+    const geo = new THREE.PlaneGeometry(2.7, 1);
+    geo.translate(0, 0.5, 0);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      map: texture, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false,
+    }));
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.set(0, 0.07, 1.2);
+    mesh.visible = false;
+    mesh.renderOrder = 4;
+    root.add(mesh);
+    rushArrow = { mesh, texture };
+  }
+
+  let castOrb: THREE.Mesh | null = null;
+  if (caster) {
+    // Siege staff planted beside the caster, topped by the orb the engine pulses while casting
+    const ty = torso.position.y;
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.4, 7), trim);
+    staff.position.set(0.85, 1.7 - ty, 0.3);
+    const cradle = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 5, 12), trim);
+    cradle.position.set(0.85, 3.55 - ty, 0.3);
+    castOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 10, 8),
+      new THREE.MeshBasicMaterial({ color: archetype === 'necromancer' ? 0x7dff4a : 0xff4a2a })
+    );
+    castOrb.position.copy(cradle.position);
+    torso.add(staff, cradle, castOrb);
+  }
+
+  const hp = caster ? { y: 4.6, sx: 2.9, sy: 0.86, grows: false } : { y: 4.8, sx: 3.4, sy: 1.0, grows: true };
+
+  return {
+    root,
+    body,
+    torso,
+    rightArm,
+    leftArm,
+    leftLeg,
+    rightLeg,
+    flashMaterials,
+    bodyColor: pal.main,
+    baseEmissive: glow.getHex(),
+    baseEmissiveIntensity: glowIntensity,
+    hp,
+    towerShield,
+    rushArrow,
+    castOrb,
+  };
+}
+
 export function buildRedKnightModel(initialHp: number, scale = 1.0): KnightVisual {
   return buildEnemyModel('knight', initialHp, scale);
 }
@@ -1467,10 +1616,24 @@ export function buildBarrelBarricade(initialHp: number, reward: CacheReward): Ba
   rewardSprite.position.set(0, 2.45, -1.25);
   root.add(rewardSprite);
 
+  // the actual gun spins in front of its holographic icon. It rides on the sprite (so it bobs and
+  // hides with it); the sprite's 3.2 x 2.0 scale is undone so the gun keeps its own proportions.
+  const rewardModel = blasterModel(reward);
+  if (rewardModel) {
+    const holder = new THREE.Group();
+    holder.scale.set(1 / 3.2, 1 / 2.0, 1);
+    rewardModel.scale.multiplyScalar(2.4);
+    rewardModel.position.z = 0.6;
+    holder.add(rewardModel);
+    rewardSprite.add(holder);
+    (rewardSprite.material as THREE.SpriteMaterial).opacity = 0.55;
+  }
+
   return {
     root,
     barrelsGroup,
     rewardSprite,
+    rewardModel,
     hpSprite,
     barrelMaterials: [barrelMat, bandMat],
   };
@@ -1862,6 +2025,41 @@ export function buildHelicopterModel(): HelicopterVisual {
 }
 
 export function buildTankModel(): TankVisual {
+  const template = tankModelTemplate();
+  if (template) {
+    // Quaternius tank. Hull keeps its olive paint; the turret is gilded like the original
+    // super-weapon so it still reads as the player's pickup.
+    const root = new THREE.Group();
+    const model = template.clone(true);
+    const gold = new THREE.Color(0xffd046);
+    const steel = new THREE.Color(0x5a6b80);
+    const converted = new Map<THREE.Material, THREE.Material>();
+    model.traverse(child => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      // Multi-material parts load as a group of meshes, so look further up for the turret
+      let onTurret = false;
+      for (let o: THREE.Object3D | null = mesh; o; o = o.parent) if (o.name === 'turret') onTurret = true;
+      const convert = (m: THREE.Material): THREE.Material => {
+        const key = m;
+        const cached = converted.get(key);
+        if (cached && !onTurret) return cached;
+        const std = m as THREE.MeshStandardMaterial;
+        const color = std.color.clone();
+        // Hull shifts toward the original steel blue, turret is gilded
+        color.lerp(onTurret ? gold : steel, onTurret ? 0.6 : 0.45);
+        const out = lit({ color, emissive: onTurret ? 0x3a2a00 : 0x0c1408, emissiveIntensity: 1, roughness: 0.5, metalness: onTurret ? 0.7 : 0.4 });
+        if (!onTurret) converted.set(key, out);
+        return out;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(convert) : convert(mesh.material);
+      mesh.castShadow = true;
+    });
+    const turret = (model.getObjectByName('turret') as THREE.Group | undefined) ?? new THREE.Group();
+    root.add(model);
+    addContactShadow(root, 1.45, 1.75);
+    return { root, turret };
+  }
   const root = new THREE.Group();
 
   const hullMat = lit({

@@ -5,6 +5,55 @@ import type { BiomeId, GateOp, CacheReward } from './types';
 
 const FONT_STACK = '"Inter", "Segoe UI", system-ui, sans-serif';
 
+// ---------------------------------------------------------------------------
+// photo detail (ambientCG Asphalt026B and Rock030, CC0), pre-converted to grey around 50%
+// so an "overlay" blend adds real grit and cracks without changing each biome's palette.
+// Loaded at startup; a stage built before they arrive falls back to the procedural noise.
+// ---------------------------------------------------------------------------
+
+function loadDetail(path: string): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = `${import.meta.env.BASE_URL}${path}`;
+  return img;
+}
+const DECK_DETAIL = loadDetail('textures/deck-detail.webp');
+const ROCK_DETAIL = loadDetail('textures/rock-detail.webp');
+const DECK_DETAIL_STRENGTH: Record<BiomeId, number> = {
+  canyon: 0.38,
+  magma: 0.36,
+  frost: 0.16,
+  toxic: 0.3,
+  crimson: 0.18,
+};
+
+/** Resolves once both detail photos have loaded (or failed), or after `timeoutMs`. */
+export function detailTexturesReady(timeoutMs = 1500): Promise<void> {
+  const waits = [DECK_DETAIL, ROCK_DETAIL].map(img =>
+    !img || img.complete ? Promise.resolve() : img.decode().catch(() => {})
+  );
+  return Promise.race([
+    Promise.all(waits).then(() => {}),
+    new Promise<void>(resolve => setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
+function detailReady(img: HTMLImageElement | null): img is HTMLImageElement {
+  return !!img && img.complete && img.naturalWidth > 0;
+}
+
+/** Overlays a grey detail photo across the whole canvas. Returns false if it hasn't loaded yet. */
+function drawDetail(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, size: number, alpha: number): boolean {
+  if (!detailReady(img)) return false;
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, 0, 0, size, size);
+  ctx.restore();
+  return true;
+}
+
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -337,8 +386,9 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
     }
   }
 
-  // Surface texture noise
-  for (let i = 0; i < 1800; i++) {
+  // Surface texture: photo grit when available, with lighter procedural speckle on top
+  const hasDeckDetail = drawDetail(ctx, DECK_DETAIL, S, DECK_DETAIL_STRENGTH[biome]);
+  for (let i = 0; i < (hasDeckDetail ? 1100 : 1800); i++) {
     const x = Math.random() * S;
     const y = Math.random() * S;
     const r = 1 + Math.random() * 3.5;
@@ -434,7 +484,8 @@ export function createRockTexture(biome: BiomeId = 'canyon'): THREE.CanvasTextur
   ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
   ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 600; i++) {
+  const hasRockDetail = drawDetail(ctx, ROCK_DETAIL, 256, biome === 'frost' ? 0.35 : 0.6);
+  for (let i = 0; i < (hasRockDetail ? 380 : 600); i++) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
     const w = 6 + Math.random() * 26;

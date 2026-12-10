@@ -12,6 +12,7 @@ import { CrossingBattle, buildCrossingPad } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
 import { albedoScale, QUALITY, type LitMaterial } from './perf';
+import { FxSprites } from './fxSprites';
 import {
   buildAegisDomeModel,
   buildFirewallModel,
@@ -707,6 +708,8 @@ export class BridgeGameEngine {
   private projectiles: Projectile[] = [];
   private particleMesh!: THREE.InstancedMesh;
   private particles: Particle[] = [];
+  /** smoke, flash and spark sprites layered over the debris chunks. */
+  private fxSprites!: FxSprites;
 
   /** Rotating search cursors so spawning never rescans the pools from slot 0. */
   private projCursor = 0;
@@ -1231,6 +1234,8 @@ export class BridgeGameEngine {
     }
     this.particleMesh.count = 0;
     this.scene.add(this.particleMesh);
+    this.fxSprites = new FxSprites();
+    this.scene.add(this.fxSprites.group);
   }
 
   private bindInputs(): void {
@@ -1576,6 +1581,7 @@ export class BridgeGameEngine {
     this.projMesh.count = 0;
     for (let i = 0; i < MAX_PARTICLES; i++) this.particles[i].active = false;
     this.particleMesh.count = 0;
+    this.fxSprites.reset();
 
     this.spawnInstant = true;
     if (this.isGateTrial) {
@@ -2564,6 +2570,7 @@ export class BridgeGameEngine {
     }
     for (const b of this.barrels) {
       b.visual.rewardSprite.position.y = 2.45 + Math.sin(this.animTime * 3.5) * 0.2;
+      if (b.visual.rewardModel) b.visual.rewardModel.rotation.y = this.animTime * 1.8 + b.x;
     }
     for (const g of this.gates) this.positionMovingGate(g);
     for (const o of this.obstacles) this.animateObstacle(o);
@@ -2973,6 +2980,8 @@ export class BridgeGameEngine {
       const startZ = -0.6 - Math.random() * 0.45;
       const bulletKind = this.riflePickup === 'minigun' || titan || fever ? 'gold' : 'bullet';
       this.volleyCount += 1;
+      // muzzle flash at the firing trooper's rifle
+      this.fxSprites.muzzle(startX, 0.92, startZ, bulletKind === 'gold' ? 0xffc23a : undefined);
       if (crossfire > 0) {
         this.spawnProjectile(startX, 0.95, startZ, -Math.sign(this.playerX) * 10, -48,
           damagePerProjectile * 0.3 * crossfire, 'ricochet', 0);
@@ -3087,6 +3096,7 @@ export class BridgeGameEngine {
         this.tankVisual.turret.rotation.y = -vx * 0.03;
         const shellDmg = Math.max(58, squadBaseDps * 0.62) * this.weaponDamage('tank');
         this.spawnProjectile(tankX, 1.05, 0.1, vx, -46, shellDmg, 'shell', 2.9);
+        this.fxSprites.muzzle(tankX, 1.05, -0.3, 0xffb347, true);
         this.spawnBurst(tankX, 1.05, -0.3, 0xffcc44, 6, 4);
         sound.playAction('cannon');
       }
@@ -3621,6 +3631,7 @@ export class BridgeGameEngine {
       b.visual.root.scale.setScalar(this.stepAppear(b, dt));
 
       b.visual.rewardSprite.position.y = (b.broken ? 1.55 : 2.45) + Math.sin(this.animTime * 4.4 + b.x) * 0.2;
+      if (b.visual.rewardModel) b.visual.rewardModel.rotation.y = this.animTime * 1.8 + b.x;
 
       if (b.shakeTimer > 0) {
         b.shakeTimer -= dt;
@@ -6668,6 +6679,7 @@ export class BridgeGameEngine {
   private spawnBurst(x: number, y: number, z: number, color: number, amount: number, speed: number): void {
     // Lighter profiles throw less debris per blast (never fewer than 3 chunks, so small hits still pop)
     const count = QUALITY.burstScale < 1 ? Math.max(3, Math.round(amount * QUALITY.burstScale)) : amount;
+    this.fxSprites.burst(x, y, z, color, amount, speed);
     let spawned = 0;
     for (let n = 0; n < MAX_PARTICLES && spawned < count; n++) {
       const i = (this.particleCursor + n) % MAX_PARTICLES;
@@ -6723,6 +6735,7 @@ export class BridgeGameEngine {
     this.dummy.scale.setScalar(1);
 
     this.commitInstances(this.particleMesh, drawn);
+    this.fxSprites.update(dt, this.camera, this.frameScroll, this.layout.bridgeWidth / 2);
   }
 
   private updateCamera(dt: number): void {

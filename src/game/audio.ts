@@ -19,6 +19,8 @@ const SFX_KEYS = [
   'summon', 'breach', 'shield_block', 'shatter', 'napalm', 'lava_rumble', 'lava_erupt',
   'close_call', 'ice_chip', 'rubble', 'step_1', 'step_2',
   'spread', 'rocket', 'cannon', 'incoming', 'swing', 'ricochet', 'sizzle', 'coins',
+  // menu sounds from Kenney's Interface Sounds (CC0)
+  'ui_click', 'ui_confirm', 'ui_back', 'ui_toggle',
 ] as const;
 type SfxKey = (typeof SFX_KEYS)[number];
 const RIFLE_TAKES = ['shot_1', 'shot_2', 'shot_3'] as const;
@@ -67,6 +69,18 @@ const MUSIC_DEFS: Record<Exclude<MusicMode, 'off'>, MusicDef> = {
   boss: { bpm: 132, roots: [BRASS_ROOT, BRASS_ROOT, N_EB2, BRASS_ROOT], drums: 'Xx..X.xX..X.X.xx' },
   fever: { bpm: 142, roots: [BRASS_ROOT, BRASS_ROOT, N_BB1, N_C2], drums: 'X.x.X.xxX.x.X.xx' },
 };
+
+/**
+ * recorded score (all CC0, OpenGameArt). Until a track has loaded, the procedural cue plays.
+ * `seconds` is the source length, used to cut MP3 encoder padding out of the loop.
+ */
+const MUSIC_TRACKS: Record<Exclude<MusicMode, 'off'>, { file: string; seconds: number; volume: number }> = {
+  march: { file: 'march.mp3', seconds: 236.288, volume: 0.62 }, // "Some Militaristic Tune" by Spring Spring
+  boss: { file: 'boss.mp3', seconds: 62.439, volume: 0.66 }, // "Raiders March" (loop) by Bobjt
+  fever: { file: 'fever.mp3', seconds: 18.965, volume: 0.62 }, // "Heavy battle music" by Davieplier
+};
+/** LAME's standard encoder delay at 44.1 kHz, for browsers that don't strip it while decoding. */
+const MP3_LEAD_IN = 1105 / 44100;
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -117,6 +131,9 @@ class SoundEngine {
   private musicNextTime = 0;
   private lastShatterAt = 0;
   private lastEmberAt = 0;
+  private trackBuffers = new Map<Exclude<MusicMode, 'off'>, AudioBuffer>();
+  private trackSource: AudioBufferSourceNode | null = null;
+  private trackLoading = false;
 
   setSfxVolume(volume: number): void {
     this.sfxVolume = Math.max(0, Math.min(1, volume));
@@ -209,8 +226,13 @@ class SoundEngine {
       if (oldBus && this.ctx) {
         oldBus.gain.cancelScheduledValues(this.ctx.currentTime);
         oldBus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.012);
-        window.setTimeout(() => oldBus.disconnect(), 80);
+        const oldTrack = this.trackSource;
+        window.setTimeout(() => {
+          try { oldTrack?.stop(); } catch { /* already stopped */ }
+          oldBus.disconnect();
+        }, 80);
         this.musicGain = null;
+        this.trackSource = null;
       }
       this.musicStep = 0;
       this.musicNextTime = 0;
@@ -234,6 +256,14 @@ class SoundEngine {
       this.musicGain.connect(this.compressor);
     }
 
+    // a loaded recording replaces the procedural cue for this mode.
+    if (this.trackSource) return;
+    const track = this.trackBuffers.get(mode);
+    if (track) {
+      this.startTrack(ctx, this.musicGain, mode, track, now);
+      return;
+    }
+
     const def = MUSIC_DEFS[mode];
     const stepDur = 60 / (def.bpm * this.runSpeed) / 4;
     // Resync after a stall instead of playing a backlog of percussion in one frame.
@@ -245,6 +275,43 @@ class SoundEngine {
       this.musicStep = (this.musicStep + 1) % MUSIC_STEPS;
     }
   };
+
+  private startTrack(ctx: AudioContext, bus: GainNode, mode: Exclude<MusicMode, 'off'>, buffer: AudioBuffer, now: number): void {
+    const info = MUSIC_TRACKS[mode];
+    const src = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    src.buffer = buffer;
+    src.loop = true;
+    const extra = buffer.duration - info.seconds;
+    const lead = extra > 0.02 ? MP3_LEAD_IN : 0;
+    src.loopStart = lead;
+    src.loopEnd = Math.min(buffer.duration, lead + info.seconds);
+    // The bus level is tuned for sparse procedural drums; a full mix needs a little more headroom.
+    gain.gain.value = info.volume / MUSIC_VOLUME * 0.5;
+    src.connect(gain);
+    gain.connect(bus);
+    // Start just after any procedural hits already queued, so the two never overlap for long.
+    src.start(Math.max(now + 0.02, this.musicNextTime || 0), lead);
+    this.trackSource = src;
+  }
+
+  private loadMusicTracks(ctx: AudioContext): void {
+    if (this.trackLoading) return;
+    this.trackLoading = true;
+    // Load the cue most likely to be needed first; the long march track is the biggest download.
+    const order: Exclude<MusicMode, 'off'>[] = ['march', 'boss', 'fever'];
+    void (async () => {
+      for (const mode of order) {
+        try {
+          const res = await fetch(`${BASE}music/${MUSIC_TRACKS[mode].file}`);
+          if (!res.ok) continue;
+          this.trackBuffers.set(mode, await ctx.decodeAudioData(await res.arrayBuffer()));
+        } catch {
+          // Missing track: that mode keeps its procedural cue.
+        }
+      }
+    })();
+  }
 
   private musicSample(ctx: AudioContext, bus: GainNode, key: SfxKey, when: number, volume: number, rate: number): void {
     const buffer = this.buffers.get(key);
@@ -340,6 +407,7 @@ class SoundEngine {
     for (let i = 0; i < SAMPLE_LOAD_CONCURRENCY; i++) {
       void load(i);
     }
+    this.loadMusicTracks(ctx);
   }
 
   /**
@@ -808,6 +876,13 @@ class SoundEngine {
 
   playPowerup(): void {
     this.playSample('powerup', 0.72);
+  }
+
+  /** menu feedback. Skipped while a stage is running so it never clutters the combat mix. */
+  playUi(kind: 'click' | 'confirm' | 'back' | 'toggle'): void {
+    this.unlock();
+    const key = ({ click: 'ui_click', confirm: 'ui_confirm', back: 'ui_back', toggle: 'ui_toggle' } as const)[kind];
+    this.playSample(key, kind === 'confirm' ? 0.55 : 0.4, 0.97 + Math.random() * 0.06);
   }
 
   playVictory(): void {

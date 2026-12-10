@@ -2493,3 +2493,28 @@ a.btn-secondary {
 }
 .endless-option small { color: #c3d0df; }
 .endless-option:disabled { background: #232a32; color: #b9c1cc; }
+
+/* ---------------------------------------------------------------------------
+   Fonts: Inter (variable) for UI text, Russo One for titles. Both SIL OFL.
+   --------------------------------------------------------------------------- */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/inter-latin-wght.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Russo One';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/fonts/russo-one-latin.woff2') format('woff2');
+}
+.brand-text h1,
+.modal-card h2,
+.guide-head h2 {
+  font-family: 'Russo One', 'Inter', sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
