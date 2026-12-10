@@ -8,3 +8,16 @@ Stored per event: random install id, session id, build, variant (main or v2), ki
 (device class, GPU name, frame-time summary per run, run outcome, error messages). No IPs, names or saves.
 
 Env: `DATABASE_URL`, `ADMIN_TOKEN` (for `GET /v1/summary`), optional `ALLOWED_ORIGINS`.
+
+## Deployment
+
+Railway project `bridge-assault-telemetry` (personal workspace), service `collector`, volume at `/data`,
+app sleeping on (set on the service, not in a config file). Public URL:
+https://collector-production-ca3b74d7.up.railway.app
+
+Redeploy from this folder with a project token: `RAILWAY_TOKEN=... railway up --service collector --ci`.
+
+Read the data (admin token in `~/.config/bridge-assault/telemetry.env` on John's Mac):
+
+    curl -H "Authorization: Bearer $ADMIN_TOKEN" https://collector-production-ca3b74d7.up.railway.app/v1/summary
+    curl -G -H "Authorization: Bearer $ADMIN_TOKEN" --data-urlencode "sql=SELECT ..." .../v1/query
