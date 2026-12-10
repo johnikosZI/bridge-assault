@@ -1,0 +1,12 @@
+<!doctype html><html><body><script type="module">
+// Renders every shop portrait (uniform x helmet trophy). Driven by scripts/render-portraits.mjs.
+import { renderUniformPortrait } from '/scripts/render-uniform-portrait.ts';
+const uniforms = [['field', null], ['canyon', 'canyon'], ['magma', 'magma'], ['frost', 'frost'], ['toxic', 'toxic'], ['crimson', 'crimson']];
+const trophies = ['none', 'horns', 'wake', 'mesa', 'forge', 'spore', 'crown'];
+window.renderAll = () => {
+  const out = {};
+  for (const [name, u] of uniforms) for (const t of trophies) out[`${name}-${t}`] = renderUniformPortrait(u, t === 'none' ? null : t);
+  return out;
+};
+document.body.dataset.ready = '1';
+</script></body></html>
