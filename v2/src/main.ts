@@ -9,6 +9,7 @@ import { UNIFORMS, worldStars } from './game/uniforms';
 import { checkPublishedBuild, registerGameUpdates } from './ui/gameUpdates';
 import './styles.css';
 import { detailTexturesReady } from './game/textures';
+import { preloadModels } from './game/characterModels';
 // v2: gate and HP-bar textures are drawn on canvases with Inter, so fetch it before the first stage.
 void document.fonts?.load('900 32px Inter').catch(() => {});
 void document.fonts?.load('32px "Russo One"').catch(() => {});
@@ -1436,8 +1437,22 @@ function handleHud(snap: HudSnapshot): void {
   }
 }
 
+// v2: every menu button gets a soft click (Kenney Interface Sounds, CC0). Start buttons confirm,
+// close / back buttons step back, and switches toggle. Combat buttons keep their own sounds.
+document.addEventListener('click', event => {
+  const button = (event.target as Element | null)?.closest?.('button');
+  if (!button || button.disabled) return;
+  const id = button.id;
+  if (id === 'btn-ultimate' || id === 'btn-mute' || id === 'btn-title-mute') return;
+  const label = `${id} ${button.className}`.toLowerCase();
+  if (/btn-play|market-play|endless-quick|btn-resume|claim|restart|start/.test(label)) sound.playUi('confirm');
+  else if (/close|quit|back|dismiss|cancel|prev/.test(label)) sound.playUi('back');
+  else if (button.getAttribute('aria-pressed') !== null || /toggle|switch|settings-music/.test(label)) sound.playUi('toggle');
+  else sound.playUi('click');
+}, { capture: true });
+
 // v2: the title screen builds a bridge immediately, so let the surface photos arrive first.
-await detailTexturesReady();
+await Promise.all([detailTexturesReady(), preloadModels()]);
 const engine = new BridgeGameEngine(canvasHost, save, handleHud, spawnPopup, playFx);
 const appearance = createAppearance(save, (uniform, trophy, trail) => {
   save.equippedTrail = trail;

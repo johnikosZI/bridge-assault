@@ -23,3 +23,24 @@ Bridge and rock surface detail (public/textures)
 Fonts (public/fonts)
   Inter by Rasmus Andersson, SIL Open Font License 1.1
   Russo One by Jovanny Lemonad, SIL Open Font License 1.1
+
+Muzzle flashes and scorch marks (public/fx/fx-atlas.webp)
+  "Particle Pack" by Kenney (kenney.nl), CC0 1.0
+
+Menu sounds (public/sfx/ui_*.mp3)
+  "Interface Sounds" by Kenney (kenney.nl), CC0 1.0
+  https://opengameart.org/content/interface-sounds
+
+Enemy characters (public/models/characters/knight, shieldbearer, charger, bombardier, necromancer)
+  KayKit Character Pack: Adventurers 1.0 and Skeletons 1.0 by Kay Lousberg, CC0 1.0
+  https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
+  https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0
+  Posed and baked into the game's rig with v2/tools/bake-characters.ts.
+
+Tank (public/models/characters/tank.glb)
+  "Tank" from the Animated Tank Pack by Quaternius, CC0 1.0
+  https://quaternius.com
+
+Weapon pickups (public/models/blaster)
+  "Blaster Kit" by Kenney (kenney.nl), CC0 1.0
+  https://opengameart.org/content/blaster-kit

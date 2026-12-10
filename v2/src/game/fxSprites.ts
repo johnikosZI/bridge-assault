@@ -2,17 +2,20 @@ import * as THREE from 'three';
 import { QUALITY } from './perf';
 
 /**
- * v2 blast sprites: camera-facing smoke puffs, flashes and sparks drawn from one 2x2 atlas
- * (Kenney "Smoke Particles" and "Particle Pack", CC0). They layer on top of the existing debris
- * chunks, so every spawnBurst reads as a real explosion instead of a spray of coloured gems.
+ * v2 blast sprites: camera-facing smoke puffs, flashes, sparks and muzzle flashes, plus scorch
+ * decals lying on the deck, all drawn from one 4x2 atlas (Kenney "Smoke Particles" and
+ * "Particle Pack", CC0). They layer on top of the existing debris chunks.
  *
- * Atlas tiles: 0 and 1 = white smoke puffs, 2 = flare, 3 = spark.
- * Two instanced draws share the atlas: smoke uses normal blending, flashes and sparks are additive.
+ * Atlas tiles: 0-1 smoke puffs, 2 flash, 3 spark streak, 4 muzzle flash, 5-7 scorch marks.
+ * Three instanced draws share the atlas: scorch and smoke use normal blending, glows are additive.
  */
 
 const ATLAS_URL = `${import.meta.env.BASE_URL}fx/fx-atlas.webp`;
 const SMOKE_MAX = Math.max(48, Math.round(140 * Math.min(1, QUALITY.burstScale)));
-const GLOW_MAX = Math.max(64, Math.round(180 * Math.min(1, QUALITY.burstScale)));
+const GLOW_MAX = Math.max(96, Math.round(240 * Math.min(1, QUALITY.burstScale)));
+const SCORCH_MAX = QUALITY.mobile ? 24 : 48;
+/** Scorch marks fade out over this many seconds. */
+const SCORCH_LIFE = 7;
 
 interface Sprite {
   active: boolean;
@@ -42,7 +45,8 @@ class SpriteLayer {
   private tileAttr: THREE.InstancedBufferAttribute;
   private alphaAttr: THREE.InstancedBufferAttribute;
 
-  constructor(texture: THREE.Texture, max: number, additive: boolean) {
+  /** Flat layers lie on the deck instead of facing the camera, and scroll with the bridge. */
+  constructor(texture: THREE.Texture, max: number, additive: boolean, readonly flat = false) {
     const geo = new THREE.PlaneGeometry(1, 1);
     this.tileAttr = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
     this.alphaAttr = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
@@ -66,18 +70,23 @@ class SpriteLayer {
         )
         .replace(
           '#include <uv_vertex>',
-          '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = vMapUv * 0.5 + vec2(mod(aTile, 2.0), 1.0 - floor(aTile / 2.0)) * 0.5;\n#endif\nvFxAlpha = aAlpha;'
+          '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = vMapUv * vec2(0.25, 0.5) + vec2(mod(aTile, 4.0) * 0.25, (1.0 - floor(aTile / 4.0)) * 0.5);\n#endif\nvFxAlpha = aAlpha;'
         );
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vFxAlpha;')
         .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vFxAlpha;');
     };
     mat.customProgramCacheKey = () => (additive ? 'fx-glow' : 'fx-smoke');
+    if (flat) {
+      mat.polygonOffset = true;
+      mat.polygonOffsetFactor = -2;
+      mat.polygonOffsetUnits = -2;
+    }
 
     this.mesh = new THREE.InstancedMesh(geo, mat, max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = additive ? 6 : 5;
+    this.mesh.renderOrder = flat ? 2 : additive ? 6 : 5;
     this.mesh.count = 0;
     // Allocate the colour buffer up front.
     const white = new THREE.Color(1, 1, 1);
@@ -110,7 +119,7 @@ class SpriteLayer {
     this.mesh.count = 0;
   }
 
-  update(dt: number, camQuat: THREE.Quaternion, dummy: THREE.Object3D, spinQ: THREE.Quaternion, axis: THREE.Vector3): void {
+  update(dt: number, camQuat: THREE.Quaternion, dummy: THREE.Object3D, spinQ: THREE.Quaternion, axis: THREE.Vector3, scroll = 0): void {
     let drawn = 0;
     const tiles = this.tileAttr.array as Float32Array;
     const alphas = this.alphaAttr.array as Float32Array;
@@ -126,18 +135,21 @@ class SpriteLayer {
       s.vz *= damp;
       s.vy = s.vy * damp + s.rise * dt;
       s.x += s.vx * dt;
-      s.y = Math.max(0.1, s.y + s.vy * dt);
-      s.z += s.vz * dt;
+      s.y = this.flat ? s.y : Math.max(0.1, s.y + s.vy * dt);
+      s.z += s.vz * dt + (this.flat ? scroll : 0);
       s.rot += s.spin * dt;
 
       const t = 1 - s.life / s.maxLife; // 0 -> 1
       const ease = 1 - (1 - t) * (1 - t);
       const size = s.size0 + (s.size1 - s.size0) * ease;
       // Quick fade-in, long fade-out
-      const fade = t < 0.12 ? t / 0.12 : 1 - (t - 0.12) / 0.88;
+      const fade = this.flat
+        ? (t < 0.04 ? t / 0.04 : t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4)
+        : t < 0.12 ? t / 0.12 : 1 - (t - 0.12) / 0.88;
 
       dummy.position.set(s.x, s.y, s.z);
-      dummy.quaternion.copy(camQuat).multiply(spinQ.setFromAxisAngle(axis, s.rot));
+      if (this.flat) dummy.quaternion.setFromEuler(FLAT_EULER.set(-Math.PI / 2, 0, s.rot));
+      else dummy.quaternion.copy(camQuat).multiply(spinQ.setFromAxisAngle(axis, s.rot));
       dummy.scale.set(size, size, size);
       dummy.updateMatrix();
       this.mesh.setMatrixAt(drawn, dummy.matrix);
@@ -166,11 +178,17 @@ class SpriteLayer {
 }
 
 const SMOKE_GREY = new THREE.Color(0x3a3734);
+const FLAT_EULER = new THREE.Euler();
+const MUZZLE_WARM = new THREE.Color(0xffd27a);
+const BLACK = new THREE.Color(0, 0, 0);
 
 export class FxSprites {
   readonly group = new THREE.Group();
   private smoke: SpriteLayer;
   private glow: SpriteLayer;
+  private scorch: SpriteLayer;
+  /** Half the deck width: scorch marks only land on the bridge. */
+  private deckHalf = 4.5;
   private dummy = new THREE.Object3D();
   private spinQ = new THREE.Quaternion();
   private axis = new THREE.Vector3(0, 0, 1);
@@ -183,7 +201,8 @@ export class FxSprites {
     texture.minFilter = THREE.LinearMipmapLinearFilter;
     this.smoke = new SpriteLayer(texture, SMOKE_MAX, false);
     this.glow = new SpriteLayer(texture, GLOW_MAX, true);
-    this.group.add(this.smoke.mesh, this.glow.mesh);
+    this.scorch = new SpriteLayer(texture, SCORCH_MAX, false, true);
+    this.group.add(this.scorch.mesh, this.smoke.mesh, this.glow.mesh);
   }
 
   /** Mirrors Engine.spawnBurst: `amount` is the debris count, `speed` the blast speed. */
@@ -228,6 +247,21 @@ export class FxSprites {
       s.rot = Math.random() * Math.PI * 2;
     }
 
+    // Scorch: big blasts near the deck leave a burn mark that scrolls away with the bridge
+    if (amount >= 12 && y < 2.2 && Math.abs(x) < this.deckHalf - 0.4) {
+      const mark = this.scorch.take();
+      if (mark) {
+        this.place(mark, x, 0.035, z);
+        mark.tile = 5 + Math.floor(Math.random() * 3);
+        mark.color.copy(BLACK);
+        mark.size0 = mark.size1 = 1.4 + power * 2.2;
+        mark.alpha = 0.55;
+        mark.maxLife = mark.life = SCORCH_LIFE;
+        mark.spin = 0;
+        mark.rot = Math.random() * Math.PI * 2;
+      }
+    }
+
     // Smoke: lingering puffs for anything bigger than a bullet hit
     if (amount < 5) return;
     const puffs = Math.max(1, Math.round(Math.min(5, amount / 6) * Math.min(1, QUALITY.burstScale + 0.25)));
@@ -253,12 +287,32 @@ export class FxSprites {
     }
   }
 
-  update(dt: number, camera: THREE.Camera): void {
+  /** A rifle muzzle flash: tiny, bright and gone in a few frames. */
+  muzzle(x: number, y: number, z: number, color?: number, big = false): void {
+    const m = this.glow.take();
+    if (!m) return;
+    this.place(m, x, y, z - 0.25);
+    m.tile = 4;
+    if (color === undefined) m.color.copy(MUZZLE_WARM);
+    else m.color.setHex(color).lerp(WHITE, 0.4);
+    m.size0 = big ? 0.9 : 0.55 + Math.random() * 0.15;
+    m.size1 = m.size0 * 1.15;
+    m.alpha = 0.95;
+    m.maxLife = m.life = big ? 0.09 : 0.055;
+    m.spin = 0;
+    m.rot = (Math.random() - 0.5) * 0.3;
+  }
+
+  /** `scroll` is how far the bridge moved toward the camera this frame (scorch marks ride along). */
+  update(dt: number, camera: THREE.Camera, scroll = 0, deckHalf = this.deckHalf): void {
+    this.deckHalf = deckHalf;
+    this.scorch.update(dt, camera.quaternion, this.dummy, this.spinQ, this.axis, scroll);
     this.smoke.update(dt, camera.quaternion, this.dummy, this.spinQ, this.axis);
     this.glow.update(dt, camera.quaternion, this.dummy, this.spinQ, this.axis);
   }
 
   reset(): void {
+    this.scorch.reset();
     this.smoke.reset();
     this.glow.reset();
   }

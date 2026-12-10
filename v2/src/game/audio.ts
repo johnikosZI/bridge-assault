@@ -19,6 +19,8 @@ const SFX_KEYS = [
   'summon', 'breach', 'shield_block', 'shatter', 'napalm', 'lava_rumble', 'lava_erupt',
   'close_call', 'ice_chip', 'rubble', 'step_1', 'step_2',
   'spread', 'rocket', 'cannon', 'incoming', 'swing', 'ricochet', 'sizzle', 'coins',
+  // v2: menu sounds from Kenney's Interface Sounds (CC0)
+  'ui_click', 'ui_confirm', 'ui_back', 'ui_toggle',
 ] as const;
 type SfxKey = (typeof SFX_KEYS)[number];
 const RIFLE_TAKES = ['shot_1', 'shot_2', 'shot_3'] as const;
@@ -874,6 +876,13 @@ class SoundEngine {
 
   playPowerup(): void {
     this.playSample('powerup', 0.72);
+  }
+
+  /** v2: menu feedback. Skipped while a stage is running so it never clutters the combat mix. */
+  playUi(kind: 'click' | 'confirm' | 'back' | 'toggle'): void {
+    this.unlock();
+    const key = ({ click: 'ui_click', confirm: 'ui_confirm', back: 'ui_back', toggle: 'ui_toggle' } as const)[kind];
+    this.playSample(key, kind === 'confirm' ? 0.55 : 0.4, 0.97 + Math.random() * 0.06);
   }
 
   playVictory(): void {
