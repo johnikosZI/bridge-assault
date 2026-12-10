@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CacheReward, EnemyArchetype } from './types';
 
 /**
- * 3D models loaded once at startup.
+ * v2: 3D models loaded once at startup.
  *
  * Characters: KayKit Adventurers / Skeletons (CC0) pre-baked by tools/bake-characters.ts into the
  * rig the engine already animates (torso, arms, legs). Each is ~200-240 KB.

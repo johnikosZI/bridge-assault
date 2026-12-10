@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { QUALITY } from './perf';
 
 /**
- * Blast sprites: camera-facing smoke puffs, flashes, sparks and muzzle flashes, plus scorch
+ * v2 blast sprites: camera-facing smoke puffs, flashes, sparks and muzzle flashes, plus scorch
  * decals lying on the deck, all drawn from one 4x2 atlas (Kenney "Smoke Particles" and
  * "Particle Pack", CC0). They layer on top of the existing debris chunks.
  *

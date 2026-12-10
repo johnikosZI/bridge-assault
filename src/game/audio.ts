@@ -19,7 +19,7 @@ const SFX_KEYS = [
   'summon', 'breach', 'shield_block', 'shatter', 'napalm', 'lava_rumble', 'lava_erupt',
   'close_call', 'ice_chip', 'rubble', 'step_1', 'step_2',
   'spread', 'rocket', 'cannon', 'incoming', 'swing', 'ricochet', 'sizzle', 'coins',
-  // menu sounds from Kenney's Interface Sounds (CC0)
+  // v2: menu sounds from Kenney's Interface Sounds (CC0)
   'ui_click', 'ui_confirm', 'ui_back', 'ui_toggle',
 ] as const;
 type SfxKey = (typeof SFX_KEYS)[number];
@@ -71,7 +71,7 @@ const MUSIC_DEFS: Record<Exclude<MusicMode, 'off'>, MusicDef> = {
 };
 
 /**
- * recorded score (all CC0, OpenGameArt). Until a track has loaded, the procedural cue plays.
+ * v2: recorded score (all CC0, OpenGameArt). Until a track has loaded, the procedural cue plays.
  * `seconds` is the source length, used to cut MP3 encoder padding out of the loop.
  */
 const MUSIC_TRACKS: Record<Exclude<MusicMode, 'off'>, { file: string; seconds: number; volume: number }> = {
@@ -256,7 +256,7 @@ class SoundEngine {
       this.musicGain.connect(this.compressor);
     }
 
-    // a loaded recording replaces the procedural cue for this mode.
+    // v2: a loaded recording replaces the procedural cue for this mode.
     if (this.trackSource) return;
     const track = this.trackBuffers.get(mode);
     if (track) {
@@ -878,7 +878,7 @@ class SoundEngine {
     this.playSample('powerup', 0.72);
   }
 
-  /** menu feedback. Skipped while a stage is running so it never clutters the combat mix. */
+  /** v2: menu feedback. Skipped while a stage is running so it never clutters the combat mix. */
   playUi(kind: 'click' | 'confirm' | 'back' | 'toggle'): void {
     this.unlock();
     const key = ({ click: 'ui_click', confirm: 'ui_confirm', back: 'ui_back', toggle: 'ui_toggle' } as const)[kind];

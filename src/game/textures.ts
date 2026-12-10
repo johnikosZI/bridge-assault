@@ -6,7 +6,7 @@ import type { BiomeId, GateOp, CacheReward } from './types';
 const FONT_STACK = '"Inter", "Segoe UI", system-ui, sans-serif';
 
 // ---------------------------------------------------------------------------
-// photo detail (ambientCG Asphalt026B and Rock030, CC0), pre-converted to grey around 50%
+// v2: photo detail (ambientCG Asphalt026B and Rock030, CC0), pre-converted to grey around 50%
 // so an "overlay" blend adds real grit and cracks without changing each biome's palette.
 // Loaded at startup; a stage built before they arrive falls back to the procedural noise.
 // ---------------------------------------------------------------------------
