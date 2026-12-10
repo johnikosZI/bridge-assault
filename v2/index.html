@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en" onselectstart="return false" oncontextmenu="return false">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="apple-mobile-web-app-title" content="BA v2" />
+    <meta name="theme-color" content="#0b0e16" />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>Bridge Assault v2</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="game-shell">
+        <div id="canvas-host"></div>
+        <div id="popup-layer"></div>
+
+        <!-- FEVER MODE edge glow + one-shot screen flashes -->
+        <div id="fever-vignette" class="fever-vignette hidden"></div>
+        <div id="screen-flash" class="screen-flash"></div>
+
+        <!-- Top Gameplay HUD -->
+        <header id="hud-top" class="hidden">
+          <div class="hud-row">
+            <div class="pill gold-pill">
+              <span class="coin-dot"></span>
+              <span id="hud-gold">0</span>
+            </div>
+
+            <div class="stage-progress-wrap">
+              <div class="stage-progress-label">
+                <span id="hud-stage-label">1 · CANYON BRIDGE</span>
+                <span id="hud-squad-inline">10</span>
+              </div>
+              <div class="progress-track">
+                <div id="hud-progress-fill" class="progress-fill"></div>
+              </div>
+            </div>
+
+            <div class="hud-actions">
+              <button id="btn-mute" class="icon-btn" aria-label="Sound"></button>
+              <button id="btn-pause" class="icon-btn" aria-label="Pause"></button>
+            </div>
+          </div>
+
+          <div id="boss-bar" class="boss-bar hidden">
+            <div class="boss-bar-header">
+              <span id="boss-name">BOSS</span>
+              <span id="boss-hp-text">0</span>
+            </div>
+            <div class="boss-track">
+              <div id="boss-fill" class="boss-fill"></div>
+            </div>
+          </div>
+
+          <div class="buff-row">
+            <div id="run-stat-gains" class="buff-pill" role="group" aria-label="Upgrades this run">
+              <span>Fire rate <b id="hud-fire-rate-gain">+0%</b></span>
+              <span>Damage <b id="hud-damage-gain">+0%</b></span>
+            </div>
+            <button id="btn-aegis-info" class="buff-pill hidden" aria-controls="game-wiki" aria-haspopup="dialog">
+              <span aria-hidden="true">🛡️</span><span id="aegis-status"></span><span aria-hidden="true">ⓘ</span>
+            </button>
+            <span id="cryo-status" class="buff-pill hidden"></span>
+            <div id="buff-row" class="buff-items"></div>
+          </div>
+          <div id="event-banner" class="event-banner hidden"></div>
+        </header>
+
+        <!-- Boot Camp coaching pill: docked at the very bottom below the defense line so it never blocks enemies or slam rings -->
+        <div id="coach-card" class="coach-card hidden" role="status" aria-live="polite">
+          <span id="coach-step" class="coach-step">1 / 9</span>
+          <span id="coach-title" class="coach-title">DRAG TO STEER</span>
+          <span id="coach-text" class="coach-text">Collect blue +1 gates to grow your squad.</span>
+        </div>
+
+        <!-- Combo / FEVER Meter -->
+        <div id="combo-hud" class="combo-hud hidden">
+          <span id="combo-mult" class="combo-mult">×2</span>
+          <span class="combo-body">
+            <span id="combo-label" class="combo-label">COMBO 12</span>
+            <span class="combo-track"><i id="combo-fill" class="combo-fill"></i></span>
+          </span>
+        </div>
+
+        <!-- OVERDRIVE Ultimate Button -->
+        <button id="btn-ultimate" class="ult-btn hidden" aria-label="Overdrive Ultimate" disabled>
+          <span class="ult-ring"></span>
+          <span class="ult-core">
+            <span id="ult-icon" class="ult-icon">⚡</span>
+            <span id="ult-label" class="ult-label">0%</span>
+          </span>
+          <span id="ult-name" class="ult-name">OVERDRIVE</span>
+        </button>
+
+        <!-- Steering Hint -->
+        <div id="drag-hint" class="drag-hint hidden">
+          <span>◀</span>
+          <span>DRAG TO STEER</span>
+          <span>▶</span>
+        </div>
+
+        <!-- Modern Home Screen Shell -->
+        <section id="overlay-title" class="home-shell">
+          <!-- Minimal Top Bar -->
+          <div class="home-top">
+            <div class="pill gold-pill large">
+              <span class="coin-dot"></span>
+              <span id="title-gold">0</span>
+            </div>
+            <div class="home-top-actions">
+              <button id="btn-update" class="hidden" type="button">Update available</button>
+              <button id="btn-title-mute" class="icon-btn" aria-label="Sound"></button>
+              <button id="btn-settings" class="icon-btn" aria-label="Settings"></button>
+            </div>
+          </div>
+
+          <!-- TAB 1: PLAY (Clean, wide-open view of the 3D bridge) -->
+          <div id="tab-play" class="tab-view tab-play">
+            <div class="home-brand">
+              <div class="brand-lockup">
+                <img src="./icon-192.png" alt="" class="brand-icon" />
+                <div class="brand-text">
+                  <h1>BRIDGE ASSAULT</h1>
+                  <span id="home-world-pill" class="world-chip">WORLD 1 · CANYON</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="home-play-dock">
+              <!-- Subtle iOS Add-to-Home-Screen chip (hidden when standalone or dismissed) -->
+              <div id="install-chip" class="install-chip hidden">
+                <button id="btn-install-open" class="install-chip-main">
+                  <img src="./icon-192.png" alt="" class="install-chip-icon" />
+                  <span>Add to Home Screen</span>
+                </button>
+                <button id="btn-install-dismiss" class="install-chip-close" aria-label="Dismiss"></button>
+              </div>
+
+              <div class="squad-actions">
+                <button id="btn-appearance" class="look-entry" aria-haspopup="dialog" aria-controls="appearance">
+                  <img id="squad-look-thumb" alt="" width="36" height="36" /><span>Customize squad</span><span aria-hidden="true">›</span>
+                </button>
+                <button id="home-commander" class="hidden" aria-controls="mpanel-commanders">
+                  <small>Commander</small><strong></strong>
+                </button>
+              </div>
+              <!-- Compact Stage Stepper Card -->
+              <div id="recruit-brief" class="recruit-brief hidden">
+                <strong>First mission · Boot Camp</strong>
+                <span id="recruit-detail"></span>
+              </div>
+              <div id="campaign-picker" class="stage-picker-card">
+                <button id="btn-stage-prev" class="stepper-btn" aria-label="Previous stage"></button>
+                <button id="btn-stage-open-worlds" class="stage-picker-center">
+                  <span class="sp-top">
+                    <span id="sp-num" class="sp-num">STAGE 1</span>
+                    <span id="sp-lanes" class="sp-lanes">2 lanes</span>
+                  </span>
+                  <span id="sp-name" class="sp-name">Canyon Bridge</span>
+                </button>
+                <button id="btn-stage-next" class="stepper-btn" aria-label="Next stage"></button>
+              </div>
+
+              <!-- Primary Play Row -->
+              <div class="play-cta-row">
+                <button id="btn-play" class="btn-play-main">
+                  <span id="play-icon-slot" class="btn-svg"></span>
+                  <span id="btn-play-label">PLAY</span>
+                </button>
+                <button id="btn-endless-quick" class="btn-endless-side" aria-label="Endless Mode" aria-haspopup="dialog" aria-controls="endless-launch">
+                  <span id="endless-icon-slot" class="btn-svg"></span>
+                  <span>ENDLESS</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: MARKET (Commanders · Squad · Super-Weapons sub-tabs) -->
+          <div id="tab-market" class="tab-view tab-sheet hidden">
+            <div class="sheet-header">
+              <h2>MARKET</h2>
+              <span id="market-unlocked-count" class="sheet-meta">Squad upgrades</span>
+            </div>
+
+            <div class="market-subtabs" role="tablist" aria-label="Market categories">
+              <button id="mtab-squad" class="market-subtab active" role="tab" aria-selected="true">Squad</button>
+              <button id="mtab-commanders" class="market-subtab" role="tab" aria-selected="false">Commanders</button>
+              <button id="mtab-weapons" class="market-subtab" role="tab" aria-selected="false">Weapons &amp; ammo</button>
+            </div>
+
+            <div id="market-scroll" class="sheet-scroll">
+              <div id="mpanel-commanders" class="market-panel hidden">
+                <div class="commander-grid" id="commander-grid"></div>
+              </div>
+
+              <div id="mpanel-squad" class="market-panel">
+                <p id="squad-brief" class="squad-brief hidden" role="status"></p>
+                <div class="armory-grid" id="armory-grid"></div>
+                <button id="btn-market-play" class="btn-primary hidden"></button>
+              </div>
+
+              <div id="mpanel-weapons" class="market-panel hidden">
+                <section class="ammo-collection" aria-labelledby="ammo-heading">
+                  <header><h3 id="ammo-heading">Ammo collection</h3><span id="ammo-count"></span></header>
+                  <ul id="ammo-list"></ul>
+                  <details id="locked-ammo">
+                    <summary>How to unlock ammo</summary>
+                    <ul id="locked-ammo-list"></ul>
+                  </details>
+                </section>
+                <details id="supply-orders" class="supply-orders">
+                  <summary><strong>First cache</strong><span id="supply-status"></span></summary>
+                  <p>Pick what drops from the first cache in your next campaign run.</p>
+                  <fieldset id="supply-choices"><legend>Choose a pickup</legend></fieldset>
+                  <div class="supply-actions">
+                    <button type="button" class="cmd-btn" id="buy-supply">Order · 100 G</button>
+                    <button type="button" class="cmd-btn" id="cancel-supply" hidden>Cancel order · +100 G</button>
+                  </div>
+                </details>
+                <div class="weapon-grid" id="weapon-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: WORLDS (5 Worlds × 7 Stages = 35 Levels) -->
+          <div id="tab-worlds" class="tab-view tab-sheet hidden">
+            <div class="sheet-header">
+              <h2>WORLDS</h2>
+              <span id="worlds-progress-meta" class="sheet-meta">Campaign ★ 0 / 105</span>
+            </div>
+
+            <!-- 3-Star Mastery Milestone Chest Bar -->
+            <div id="star-chest-bar" class="star-chest-bar">
+              <div class="scb-info">
+                <span id="scb-label" class="scb-label">★ 0 / 10</span>
+                <div class="scb-track"><i id="scb-fill" class="scb-fill"></i></div>
+              </div>
+              <button id="btn-claim-chest" class="scb-btn" disabled>+600 G</button>
+            </div>
+
+            <div id="world-tabs" class="world-tabs" role="tablist" aria-label="Campaign worlds"></div>
+            <button id="world-completion" type="button" aria-controls="world-rewards" aria-expanded="false">
+              <span id="world-completion-icon" aria-hidden="true"></span>
+              <span><b id="world-completion-title"></b><small id="world-completion-stages"></small></span>
+              <strong id="world-completion-stars"></strong>
+            </button>
+
+            <div class="sheet-scroll">
+              <section id="world-rewards" aria-label="World rewards" hidden><ul id="reward-list"><li>
+              <button id="uniform-reward" aria-haspopup="dialog" aria-controls="appearance">
+                <span class="uniform-thumb"><img id="world-uniform-image" alt="" /></span>
+                <span><small>Squad uniform</small><b id="world-uniform-name"></b><span id="world-uniform-stars"></span></span>
+                <span aria-hidden="true" class="uniform-arrow">›</span>
+              </button>
+              </li></ul></section>
+              <div id="world-stages-grid" class="world-stages-grid"></div>
+
+              <section class="world-extras" aria-labelledby="crossing-heading">
+                <h3 id="crossing-heading">World crossing</h3>
+                <button id="world-crossing" class="mode-card">
+                  <span class="mode-card-icon" aria-hidden="true">⚑</span>
+                  <span class="mode-card-body"><b></b><small></small></span>
+                </button>
+              </section>
+              <section class="world-extras" aria-labelledby="contract-heading">
+                <h3 id="contract-heading">Boss contracts</h3>
+                <div id="world-contracts"></div>
+              </section>
+            </div>
+          </div>
+
+          <!-- Modern 3-Tab Bottom Navigation Bar -->
+          <nav class="bottom-nav" aria-label="Main navigation">
+            <button id="nav-play" class="nav-btn active" data-tab="play">
+              <span class="nav-icon" id="nav-icon-play"></span>
+              <span>PLAY</span>
+            </button>
+            <button id="nav-market" class="nav-btn" data-tab="market">
+              <span class="nav-icon" id="nav-icon-market"></span>
+              <span>MARKET</span>
+            </button>
+            <button id="nav-worlds" class="nav-btn" data-tab="worlds">
+              <span class="nav-icon" id="nav-icon-worlds"></span>
+              <span>WORLDS</span>
+            </button>
+          </nav>
+        </section>
+
+        <dialog id="endless-launch" aria-labelledby="endless-title">
+          <header><h2 id="endless-title">Endless Bridge</h2>
+            <form method="dialog"><button class="look-close" aria-label="Close Endless">×</button></form>
+          </header>
+          <button class="endless-option" id="endless-classic"><strong>Classic</strong><small>Wave 1 · New layout every run</small></button>
+          <button class="endless-option" id="endless-daily"><strong>Daily bridge</strong><small id="endless-daily-detail"></small></button>
+          <button class="endless-option" id="endless-veteran"><strong>Veteran</strong><small id="endless-veteran-detail"></small></button>
+        </dialog>
+
+        <!-- Settings Modal -->
+        <section id="overlay-settings" class="overlay modal hidden">
+          <div class="modal-card">
+            <div class="modal-head-row">
+              <div>
+                <h2>SETTINGS</h2>
+                <small>Build <span id="game-build"></span><span id="build-status" role="status"></span></small>
+              </div>
+              <button id="btn-close-settings" class="icon-btn sm" aria-label="Close"></button>
+            </div>
+            <div class="modal-actions">
+              <button id="btn-settings-music" class="btn-secondary">MUSIC: ON</button>
+              <label class="setting-slider">Sound effects <output id="sfx-output" for="sfx-volume"></output>
+                <input id="sfx-volume" type="range" min="0" max="100" step="5">
+              </label>
+              <label class="setting-slider">Steering sensitivity <output id="steering-output" for="steering-sensitivity"></output>
+                <input id="steering-sensitivity" type="range" min="50" max="150" step="5">
+              </label>
+              <label class="setting-check">Turbo mode (1.3×) <input id="settings-turbo" type="checkbox"></label>
+              <label class="setting-check">Haptics <input id="settings-haptics" type="checkbox"></label>
+              <button id="btn-settings-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">RUN GUIDE</button>
+              <button id="btn-settings-tutorial" class="btn-secondary">BOOT CAMP TUTORIAL</button>
+              <button id="btn-linked-gates" class="btn-secondary">LINKED GATES TRIAL</button>
+              <button id="btn-settings-install" class="btn-secondary">ADD TO HOME SCREEN</button>
+              <button id="btn-new-game" class="btn-danger-outline">NEW GAME</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- iPhone Add to Home Screen Guide Modal -->
+        <section id="overlay-install" class="overlay modal hidden">
+          <div class="modal-card">
+            <div id="install-guide-body"></div>
+            <div class="modal-actions" style="margin-top: 14px">
+              <button id="btn-close-install" class="btn-primary">GOT IT</button>
+            </div>
+          </div>
+        </section>
+
+        <dialog id="appearance" aria-labelledby="appearance-title">
+          <header>
+            <h2 id="appearance-title">Customize squad</h2>
+            <form method="dialog"><button class="look-close" aria-label="Close squad customization" autofocus>×</button></form>
+          </header>
+          <div class="look-content">
+            <div class="look-portrait">
+              <div class="look-model"><img id="look-preview-trail" alt="" hidden /><img id="look-preview" alt="" /></div>
+              <div aria-live="polite"><span id="look-state"></span><h3 id="look-name"></h3><p id="look-detail"></p></div>
+            </div>
+            <div class="look-categories" role="group" aria-label="Cosmetic category">
+              <button id="look-uniforms" aria-controls="look-items">Uniforms</button>
+              <button id="look-trophies" aria-controls="look-items">Helmets</button>
+              <button id="look-trails" aria-controls="look-items">Trails</button>
+            </div>
+            <div id="look-items" role="group" aria-label="Uniforms"></div>
+          </div>
+          <footer><button id="apply-look" class="btn-primary">Equip look</button></footer>
+        </dialog>
+        <dialog id="game-wiki" aria-labelledby="wiki-title">
+          <header class="guide-head">
+            <div><h2 id="wiki-title">Run guide</h2><p id="guide-context"></p></div>
+            <button id="wiki-close" class="icon-btn sm" aria-label="Close run guide" autofocus></button>
+          </header>
+          <nav id="guide-views" aria-label="Guide views">
+            <button id="guide-loadout" aria-controls="wiki-entries">My loadout</button>
+            <button id="guide-library" aria-controls="wiki-entries">All entries</button>
+          </nav>
+          <div id="wiki-entries" tabindex="0" role="region" aria-label="Guide entries"></div>
+        </dialog>
+
+        <!-- Pause Modal -->
+        <section id="overlay-pause" class="overlay modal hidden">
+          <div class="modal-card">
+            <h2>PAUSED</h2>
+            <div class="modal-actions" style="margin-top: 16px">
+              <button id="btn-resume" class="btn-primary">RESUME</button>
+              <button id="btn-pause-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">RUN GUIDE</button>
+              <button id="btn-restart-pause" class="btn-secondary">RESTART</button>
+              <button id="btn-quit-pause" class="btn-ghost">HOME</button>
+            </div>
+          </div>
+        </section>
+
+        <dialog id="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
+          <form method="dialog">
+            <h2 id="confirm-title"></h2>
+            <p id="confirm-detail"></p>
+            <div class="modal-actions">
+              <button value="accept" id="confirm-accept" class="btn-primary"></button>
+              <button value="cancel" class="btn-secondary" autofocus>Cancel</button>
+            </div>
+          </form>
+        </dialog>
+
+        <!-- Mid-Run Roguelike Perk Draft Modal -->
+        <section id="overlay-perk-draft" class="overlay modal hidden">
+          <div class="modal-card perk-modal">
+            <div class="result-tag victory-tag">MID-BOSS REWARD</div>
+            <h2>CHOOSE A PERK</h2>
+            <div id="perk-cards" class="perk-cards"></div>
+            <button id="btn-reroll" class="btn-secondary" aria-describedby="reroll-balance">REROLL</button>
+            <p id="reroll-balance" class="modal-sub"></p>
+          </div>
+        </section>
+
+        <!-- Victory Modal -->
+        <section id="overlay-victory" class="overlay modal hidden">
+          <div class="modal-card victory">
+            <div id="vic-tag" class="result-tag victory-tag">STAGE CLEAR</div>
+            <h2 id="vic-title">VICTORY</h2>
+            <div id="vic-stars" class="vic-stars hidden"></div>
+            <div id="vic-world-complete" class="hidden"></div>
+            <div id="victory-contract-rewards" class="contract-card" hidden></div>
+            <p id="vic-note" class="modal-sub grad-note hidden"></p>
+            <div class="stats-row">
+              <div class="stat-box">
+                <span class="stat-val" id="vic-squad">0</span>
+                <span class="stat-lbl" id="vic-squad-label">SQUAD</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-val" id="vic-kills">0</span>
+                <span class="stat-lbl" id="vic-kills-label">KILLS</span>
+              </div>
+              <div class="stat-box gold">
+                <span class="stat-val" id="vic-coins">+0</span>
+                <span class="stat-lbl">GOLD</span>
+              </div>
+            </div>
+            <div class="modal-actions">
+              <button id="equip-prize" class="btn-secondary hidden">EQUIP TROPHY</button>
+              <button id="btn-next-stage" class="btn-primary">NEXT</button>
+              <button id="btn-victory-market" class="btn-secondary hidden">BUY UPGRADES</button>
+              <button id="btn-victory-camp" class="btn-secondary">HOME</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Defeat Modal -->
+        <section id="overlay-defeat" class="overlay modal hidden">
+          <div class="modal-card defeat">
+            <div class="result-tag defeat-tag">OVERRUN</div>
+            <h2>DEFEATED</h2>
+            <p id="def-gate-summary" class="modal-sub hidden"></p>
+            <div class="stats-row">
+              <div class="stat-box">
+                <span class="stat-val" id="def-progress">0%</span>
+                <span class="stat-lbl" id="def-progress-label">PROGRESS</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-val" id="def-kills">0</span>
+                <span class="stat-lbl">KILLS</span>
+              </div>
+              <div class="stat-box gold">
+                <span class="stat-val" id="def-coins">+0</span>
+                <span class="stat-lbl">GOLD</span>
+              </div>
+            </div>
+            <div class="modal-actions">
+              <button id="btn-retry" class="btn-primary">RETRY</button>
+              <button id="btn-defeat-camp" class="btn-secondary">HOME</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Reset Progress Modal -->
+        <section id="overlay-reset" class="overlay modal hidden">
+          <div class="modal-card defeat">
+            <div class="result-tag defeat-tag">RESET SAVE</div>
+            <h2>NEW GAME?</h2>
+            <p class="modal-sub">Resets all stages, gold, weapons, and upgrades.</p>
+            <div class="modal-actions">
+              <button id="btn-confirm-reset" class="btn-danger">RESET</button>
+              <button id="btn-cancel-reset" class="btn-secondary">CANCEL</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
