@@ -30,6 +30,8 @@ jobs:
       - name: Build
         env:
           VITE_GAME_BUILD: ${{ github.run_number }}
+          # Anonymous diagnostics collector (telemetry-server/, Railway). Empty = diagnostics off.
+          VITE_TELEMETRY_URL: https://collector-production-ca3b74d7.up.railway.app/v1/events
         run: npm run build
       - name: Setup Pages
         uses: actions/configure-pages@v5
