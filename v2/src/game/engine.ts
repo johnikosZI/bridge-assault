@@ -1,9 +1,10 @@
 import { betterDailyBest, createEndlessRun, veteranUnlocked, type EndlessMode } from './endless';
 import { ownsUniform } from './uniforms';
 import { LINKED_GATE_TRIAL, GateDefense } from './linkedGates';
-import { SquadTrail } from './squadTrail';
+import { GearGlints, SquadTrail } from './squadTrail';
 import { ownedTrail } from './trails';
 import { SquadTrophy } from './trophies';
+import { equippedLoadout } from './gear';
 import { AMMO_COLORS, AMMO_SECONDS, CONTRACTS, MASTERIES, canOrder, hasAmmo, isAmmo } from './mastery';
 import type { AmmoKind, CacheReward } from './types';
 import * as THREE from 'three';
@@ -753,6 +754,7 @@ export class BridgeGameEngine {
   private ammoTime = 0;
   private trailVisual: SquadTrail | null = null;
   private trophyVisual: SquadTrophy | null = null;
+  private gearGlints: GearGlints | null = null;
   private orderedReward: CacheReward | null = null;
   private startingOrder = false;
   private contract: typeof CONTRACTS[number] | undefined;
@@ -1139,7 +1141,7 @@ export class BridgeGameEngine {
 
   private squadGeometry() {
     const uniform = this.save.equippedUniform;
-    return getTrooperGeometry(uniform && ownsUniform(this.save, uniform) ? uniform : null);
+    return getTrooperGeometry(uniform && ownsUniform(this.save, uniform) ? uniform : null, false, equippedLoadout(this.save));
   }
 
   private initPlayerSquad(): void {
@@ -1423,6 +1425,17 @@ export class BridgeGameEngine {
 
   private unlockSignature(): string {
     return [...getUnlockedWeapons(this.save)].sort().join(',');
+  }
+
+  /** Renderer numbers for diagnostics (last frame's draw calls and triangles, current resolution step). */
+  renderStats(): { calls: number; triangles: number; pixelRatio: number } {
+    const info = this.renderer.info.render;
+    return { calls: info.calls, triangles: info.triangles, pixelRatio: this.pixelRatio };
+  }
+
+  /** The WebGL context, for diagnostics to read the GPU name. */
+  glContext(): WebGLRenderingContext | WebGL2RenderingContext {
+    return this.renderer.getContext();
   }
 
   /** Called by the UI after any purchase / reset so upgrades and Marketplace unlocks apply at once. */
@@ -2213,6 +2226,16 @@ export class BridgeGameEngine {
         this.stageRoot.add(this.trailVisual.root);
       }
     }
+    const gear = equippedLoadout(this.save);
+    const wantsGlints = !!(gear.hat || gear.pack || gear.gun);
+    if (wantsGlints !== !!this.gearGlints) {
+      if (this.gearGlints) {
+        this.stageRoot.remove(this.gearGlints.root);
+        disposeObject3D(this.gearGlints.root);
+      }
+      this.gearGlints = wantsGlints ? new GearGlints() : null;
+      if (this.gearGlints) this.stageRoot.add(this.gearGlints.root);
+    }
     const kind = equipped && equipped !== 'wake' && this.save.trophies?.includes(equipped) ? equipped : null;
     if ((this.trophyVisual?.kind ?? null) === kind) return;
     if (this.trophyVisual) {
@@ -2226,6 +2249,7 @@ export class BridgeGameEngine {
   private clearStage(): void {
     this.trailVisual = null;
     this.trophyVisual = null;
+    this.gearGlints = null;
     // Horde meshes go back to the pool instead of being freed with the rest of the stage
     for (const h of this.hordes) this.releaseHordeVisual(h);
     while (this.stageRoot.children.length > 0) {
@@ -6640,6 +6664,8 @@ export class BridgeGameEngine {
     }
     this.squadRearZ = rear + 0.23 * size;
     this.trailVisual?.update(dt, this.playerRoot.position.x, this.playerRoot.scale.z * (rear + .16 * size), this.playerRoot.scale.x * Math.min(4.2, 1.8 + this.formationRadius), visible > 0);
+    this.gearGlints?.update(dt, this.playerRoot.position.x, this.playerRoot.scale.z * front, this.playerRoot.scale.z * rear,
+      this.playerRoot.scale.x * Math.max(0.3, this.formationRadius * 0.85), this.playerRoot.scale.y * size * 1.08, visible > 0);
 
     // Titan armor burns gold
     const glowPulse = tb * (0.82 + 0.18 * Math.sin(this.animTime * 9));
