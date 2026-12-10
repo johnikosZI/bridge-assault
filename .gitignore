@@ -3,3 +3,4 @@ dist
 .DS_Store
 *.log
 v2/tools/src-models/
+telemetry-server/node_modules/

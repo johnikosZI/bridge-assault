@@ -3,6 +3,8 @@ import { endlessDay, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './g
 import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, nextAfterBoss, crossingAfter, crossingById } from './game/crossings';
 import { createSupplyOrder } from './ui/supplyOrder';
 import { createAppearance } from './ui/appearance';
+import { equippedLoadout } from './game/gear';
+import { telemetry } from './game/telemetry';
 import { TRAILS, trailImage } from './game/trails';
 import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
@@ -236,6 +238,7 @@ const volumeInput = document.querySelector<HTMLInputElement>('#sfx-volume')!;
 const steeringInput = document.querySelector<HTMLInputElement>('#steering-sensitivity')!;
 const turboInput = document.querySelector<HTMLInputElement>('#settings-turbo')!;
 const hapticsInput = document.querySelector<HTMLInputElement>('#settings-haptics')!;
+const diagnosticsInput = document.querySelector<HTMLInputElement>('#settings-diagnostics')!;
 hapticsInput.closest('label')!.hidden = typeof navigator.vibrate !== 'function';
 
 function refreshControls(): void {
@@ -245,6 +248,7 @@ function refreshControls(): void {
   document.querySelector<HTMLOutputElement>('#steering-output')!.value = steeringInput.value + '%';
   turboInput.checked = !!save.turboMode;
   hapticsInput.checked = !!save.haptics;
+  diagnosticsInput.checked = save.shareDiagnostics !== false;
   sound.setSfxVolume(save.sfxVolume ?? 1);
 }
 refreshControls();
@@ -263,6 +267,11 @@ steeringInput.oninput = () => {
 steeringInput.onchange = () => writeSave(save);
 turboInput.onchange = () => {
   save.turboMode = turboInput.checked;
+  writeSave(save);
+};
+diagnosticsInput.onchange = () => {
+  save.shareDiagnostics = diagnosticsInput.checked;
+  telemetry.setEnabled(diagnosticsInput.checked);
   writeSave(save);
 };
 hapticsInput.onchange = () => {
@@ -961,7 +970,7 @@ function renderWorldsTab(): void {
 }
 
 function renderHome(): void {
-  document.querySelector<HTMLImageElement>('#squad-look-thumb')!.src = uniformPortrait(save.equippedUniform ?? null, save.equippedTrophy ?? null);
+  document.querySelector<HTMLImageElement>('#squad-look-thumb')!.src = uniformPortrait(save.equippedUniform ?? null, save.equippedTrophy ?? null, equippedLoadout(save), 128);
   const commanderLabel = document.getElementById('home-commander')!;
   const commander = COMMANDER_CATALOG.find(c => c.id === save.selectedCommander);
   commanderLabel.querySelector('strong')!.textContent = commander?.name ?? '';
@@ -1201,7 +1210,20 @@ function renderPerkDraft(snap: HudSnapshot): void {
   }
 }
 
+/** Diagnostics follow the run lifecycle: start, pause, finish or quit. */
+function trackRun(prev: HudSnapshot['phase'] | undefined, snap: HudSnapshot): void {
+  if (prev === snap.phase) return;
+  if (snap.phase === 'playing' && (prev === 'title' || prev === undefined || prev === 'victory' || prev === 'defeat')) {
+    telemetry.runStart({stageId: snap.stageId, endless: snap.isEndless, tutorial: !!snap.isTutorial});
+  } else if (snap.phase === 'playing' || snap.phase === 'paused') {
+    telemetry.setPlaying(snap.phase === 'playing');
+  } else if (snap.phase === 'victory' || snap.phase === 'defeat' || snap.phase === 'title') {
+    telemetry.runEnd({result: snap.phase === 'title' ? 'quit' : snap.phase, squad: snap.squadCount, distance: Math.round(snap.distanceMeters)});
+  }
+}
+
 function handleHud(snap: HudSnapshot): void {
+  trackRun(lastSnap?.phase, snap);
   const wasTitle = lastSnap?.phase === 'title';
   lastSnap = snap;
   const isPlaying = snap.phase === 'playing';
@@ -1454,12 +1476,19 @@ document.addEventListener('click', event => {
 // v2: the title screen builds a bridge immediately, so let the surface photos arrive first.
 await Promise.all([detailTexturesReady(), preloadModels()]);
 const engine = new BridgeGameEngine(canvasHost, save, handleHud, spawnPopup, playFx);
+telemetry.setEnabled(save.shareDiagnostics !== false);
+telemetry.sessionStart(engine.glContext(), () => engine.renderStats());
 const appearance = createAppearance(save, (uniform, trophy, trail) => {
   save.equippedTrail = trail;
   save.equippedUniform = uniform;
   save.equippedTrophy = trophy;
   writeSave(save);
   engine.setSave(save);
+  renderHome();
+}, () => {
+  writeSave(save);
+  engine.setSave(save);
+  refreshControls();
   renderHome();
 });
 watchSave(save, () => {
