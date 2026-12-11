@@ -164,6 +164,10 @@ export interface CoachCard {
   text: string;
   /** True while the card is pointing at the bottom-right OVERDRIVE button. */
   spotUltimate: boolean;
+  /** True when the lesson teaches the defense line: the card floats above it with an arrow. */
+  pointLine?: boolean;
+  /** Screen Y (px from the top of the game) of the defense line, when pointLine is set. */
+  lineY?: number;
 }
 
 export interface WorldDefinition {

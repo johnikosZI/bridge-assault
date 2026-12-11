@@ -6467,6 +6467,7 @@ export class BridgeGameEngine {
           title: mechOut ? 'WAR MECH ONLINE' : lesson.title,
           text: mechOut ? 'Finish the Training Warlord to graduate!' : lesson.text,
           spotUltimate: ultSpot,
+          pointLine: !mechOut && lesson.focus.includes('line'),
         };
         if (!mechOut) sound.playGateCue('small');
       }
@@ -6979,7 +6980,9 @@ export class BridgeGameEngine {
       } : null,
       coach: this.phase !== 'playing' ? null : this.gateDefense && this.gateDefense.elapsed < 5 && !this.gateDefense.recruits
         ? { step: 1, total: 1, title: 'HOLD THE LINE', text: 'Catch +1 gates on the left, clear raiders in the middle, then shoot the right lock.', spotUltimate: false }
-        : this.coachCard,
+        : this.coachCard?.pointLine
+          ? { ...this.coachCard, lineY: Math.round(this.projectToScreen(0, 0, DEFENSE_LINE_Z).sy) }
+          : this.coachCard,
       graduationBonus: this.graduationBonus,
       endlessWave: this.endlessCurrentWave,
       distanceMeters: Math.round(this.distance),

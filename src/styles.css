@@ -1924,6 +1924,26 @@ a.btn-secondary {
   pointer-events: none;
 }
 
+.coach-card.point-line::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-left: -11px;
+  border: 11px solid transparent;
+  border-top: 14px solid rgba(255, 220, 110, 0.95);
+  border-bottom-width: 0;
+  filter: drop-shadow(0 0 4px rgba(90, 230, 255, 0.8));
+  animation: coachArrowBob 0.9s ease-in-out infinite;
+}
+@keyframes coachArrowBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coach-card.point-line::after { animation: none; }
+}
+
 .coach-step {
   font-size: 9px;
   font-weight: 900;
