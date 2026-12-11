@@ -1,5 +1,5 @@
 // Regenerates public/uniforms/*.webp (shop portraits) from the current trooper geometry.
-//   CHROME=/path/to/chrome node v2/scripts/render-portraits.mjs
+//   CHROME=/path/to/chrome node scripts/render-portraits.mjs
 import { createServer } from 'vite';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';

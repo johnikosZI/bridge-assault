@@ -35,7 +35,7 @@ Enemy characters (public/models/characters/knight, shieldbearer, charger, bombar
   KayKit Character Pack: Adventurers 1.0 and Skeletons 1.0 by Kay Lousberg, CC0 1.0
   https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
   https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0
-  Posed and baked into the game's rig with v2/tools/bake-characters.ts.
+  Posed and baked into the game's rig with tools/bake-characters.ts.
 
 Tank (public/models/characters/tank.glb)
   "Tank" from the Animated Tank Pack by Quaternius, CC0 1.0
