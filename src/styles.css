@@ -480,6 +480,19 @@ body {
 .setting-slider output { color: var(--muted); font-variant-numeric: tabular-nums; }
 .setting-slider input { width: 100%; }
 .setting-check[hidden] { display: none; }
+#overlay-slots .modal-card { max-height: 100%; overflow-y: auto; }
+.slot-list { display: grid; gap: 8px; margin-top: 12px; }
+.slot-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; min-height: 64px; padding: 10px 14px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06); border: 2px solid rgba(255, 255, 255, 0.14);
+  color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.slot-card.active { border-color: var(--blue); background: rgba(80, 160, 255, 0.14); cursor: default; }
+.slot-card strong { display: block; font-size: 15px; letter-spacing: 0.04em; }
+.slot-card small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.slot-card .slot-action { flex: none; font-size: 12px; font-weight: 900; letter-spacing: 0.06em; color: var(--blue); }
+.slot-card.active .slot-action { color: var(--text); opacity: 0.75; }
 .setting-check input, .setting-slider input { accent-color: var(--blue); }
 
 .drag-hint {

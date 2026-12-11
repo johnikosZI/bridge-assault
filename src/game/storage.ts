@@ -2,7 +2,22 @@ import { betterDailyBest } from './endless';
 import { COMMANDER_CATALOG, grantCommander } from './progression';
 import type { CommanderId, SaveData, SuperWeaponKind } from './types';
 
-const STORAGE_KEY = 'bridge_assault_save_v1';
+// Three save slots. Slot 1 keeps the original key, so existing saves become Slot 1 untouched.
+export const SAVE_SLOTS = [1, 2, 3] as const;
+export type SaveSlot = typeof SAVE_SLOTS[number];
+const ACTIVE_SLOT_KEY = 'bridge_assault_active_slot';
+const slotKey = (slot: SaveSlot) => slot === 1 ? 'bridge_assault_save_v1' : `bridge_assault_save_v1_slot${slot}`;
+function readActiveSlot(): SaveSlot {
+  try {
+    const n = Number(localStorage.getItem(ACTIVE_SLOT_KEY));
+    if (n === 2 || n === 3) return n;
+  } catch { /* Storage unavailable: play in Slot 1. */ }
+  return 1;
+}
+// Read once per page load: a tab keeps writing to the slot it opened with.
+const ACTIVE_SLOT: SaveSlot = readActiveSlot();
+const STORAGE_KEY = slotKey(ACTIVE_SLOT);
+export function activeSlot(): SaveSlot { return ACTIVE_SLOT; }
 
 const DEFAULT_UNLOCKED_WEAPONS: SuperWeaponKind[] = ['helicopter', 'minigun'];
 const DEFAULT_UNLOCKED_COMMANDERS: CommanderId[] = [];
@@ -240,4 +255,46 @@ export function getBulletDamage(save: SaveData): number {
 
 export function getFireRate(save: SaveData): number {
   return 2.9 * (1 + (save.fireRateLevel - 1) * 0.12);
+}
+
+export interface SlotSummary {
+  slot: SaveSlot;
+  empty: boolean;
+  stage: number;
+  gold: number;
+  stars: number;
+}
+
+export function slotSummaries(): SlotSummary[] {
+  return SAVE_SLOTS.map(slot => {
+    let parsed: Partial<SaveData> | undefined;
+    try {
+      const raw = localStorage.getItem(slotKey(slot));
+      if (raw) parsed = JSON.parse(raw);
+    } catch { /* Unreadable slots show as empty. */ }
+    if (!parsed) return { slot, empty: true, stage: 1, gold: 0, stars: 0 };
+    const stars = Object.values(parsed.stageStars ?? {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    return { slot, empty: false, stage: parsed.unlockedStage ?? 1, gold: parsed.gold ?? 0, stars };
+  });
+}
+
+// Sound, steering and haptics belong to the device, so they follow the player into any slot.
+type DeviceSettings = Pick<SaveData, 'muted' | 'musicMuted' | 'sfxVolume' | 'steeringSensitivity' | 'haptics'>;
+
+/** Makes `slot` the active save. The caller reloads the page so every system picks it up. */
+export function switchSlot(slot: SaveSlot, current: SaveData): boolean {
+  const device: DeviceSettings = {
+    muted: current.muted, musicMuted: current.musicMuted, sfxVolume: current.sfxVolume,
+    steeringSensitivity: current.steeringSensitivity, haptics: current.haptics,
+  };
+  try {
+    const raw = localStorage.getItem(slotKey(slot));
+    let target: Partial<SaveData> = {};
+    try { if (raw) target = JSON.parse(raw); } catch { /* Replace an unreadable slot. */ }
+    localStorage.setItem(slotKey(slot), JSON.stringify({ ...(raw ? target : DEFAULT_SAVE), ...device }));
+    localStorage.setItem(ACTIVE_SLOT_KEY, String(slot));
+    return true;
+  } catch {
+    return false;
+  }
 }

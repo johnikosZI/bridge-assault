@@ -328,6 +328,7 @@
               <button id="btn-settings-tutorial" class="btn-secondary">BOOT CAMP TUTORIAL</button>
               <button id="btn-linked-gates" class="btn-secondary">LINKED GATES TRIAL</button>
               <button id="btn-settings-install" class="btn-secondary">ADD TO HOME SCREEN</button>
+              <button id="btn-save-slots" class="btn-secondary">SAVE SLOTS · <span id="active-slot-label">SLOT 1</span></button>
               <button id="btn-new-game" class="btn-danger-outline">NEW GAME</button>
             </div>
           </div>
@@ -469,12 +470,26 @@
           </div>
         </section>
 
+        <!-- Save Slots Modal -->
+        <section id="overlay-slots" class="overlay modal hidden">
+          <div class="modal-card">
+            <div class="modal-head-row">
+              <div>
+                <h2>SAVE SLOTS</h2>
+                <small>Each slot is its own campaign. Switching never erases anything.</small>
+              </div>
+              <button id="btn-close-slots" class="icon-btn sm" aria-label="Close"></button>
+            </div>
+            <div id="slot-list" class="slot-list"></div>
+          </div>
+        </section>
+
         <!-- Reset Progress Modal -->
         <section id="overlay-reset" class="overlay modal hidden">
           <div class="modal-card defeat">
             <div class="result-tag defeat-tag">RESET SAVE</div>
             <h2>NEW GAME?</h2>
-            <p class="modal-sub">Resets all stages, gold, weapons, and upgrades.</p>
+            <p class="modal-sub">Resets all stages, gold, weapons, and upgrades in <b id="reset-slot-label">Slot 1</b>. Your other save slots are not touched.</p>
             <div class="modal-actions">
               <button id="btn-confirm-reset" class="btn-danger">RESET</button>
               <button id="btn-cancel-reset" class="btn-secondary">CANCEL</button>
