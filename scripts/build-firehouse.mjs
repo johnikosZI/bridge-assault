@@ -10,6 +10,7 @@ const result = await build({
   publicDir: false,
   build: {
     target: 'es2022',
+    reportCompressedSize: false,
     outDir: fileURLToPath(dir),
     emptyOutDir: false,
     lib: { entry: fileURLToPath(new URL('../public/firehouse/game.js', import.meta.url)), formats: ['es'] },
