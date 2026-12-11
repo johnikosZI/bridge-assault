@@ -1551,26 +1551,29 @@ export function buildRedKnightModel(initialHp: number, scale = 1.0): KnightVisua
 // Barrel caches, gates, obstacles
 // ---------------------------------------------------------------------------
 
-let barrelGeoCache: { drums: THREE.BufferGeometry; bands: THREE.BufferGeometry } | null = null;
+const barrelGeoCache = new Map<boolean, { drums: THREE.BufferGeometry; bands: THREE.BufferGeometry }>();
+const DRUM_RADIUS = 0.32;
+const DRUM_HEIGHT = 1.12;
 
 /**
- * The whole 6-drum wall as two shared geometries (all drums, all bands). A wall used to be 24 meshes
- * built from 24 fresh geometries per cache: now it is 2 draw calls and nothing is rebuilt per spawn.
+ * A fixed wall or one rolling drum, each using two cached geometries for the drums and hoops.
  */
-function getBarrelWallGeometry(): { drums: THREE.BufferGeometry; bands: THREE.BufferGeometry } {
-  if (barrelGeoCache) return barrelGeoCache;
+function getBarrelGeometry(rolling: boolean): { drums: THREE.BufferGeometry; bands: THREE.BufferGeometry } {
+  const cached = barrelGeoCache.get(rolling);
+  if (cached) return cached;
   const drums: THREE.BufferGeometry[] = [];
   const bands: THREE.BufferGeometry[] = [];
   // Tight row of 6 dark steel drums matching the iconic "981" barrel wall
-  const count = 6;
+  const count = rolling ? 1 : 6;
   const span = 3.3;
+  const y = rolling ? 0 : DRUM_HEIGHT / 2;
   for (let i = 0; i < count; i++) {
-    const bx = -span / 2 + (i / (count - 1)) * span;
-    const bz = i % 2 === 0 ? 0.08 : -0.08;
-    drums.push(new THREE.CylinderGeometry(0.32, 0.32, 1.12, 12).translate(bx, 0.56, bz));
+    const bx = rolling ? 0 : -span / 2 + (i / (count - 1)) * span;
+    const bz = rolling ? 0 : i % 2 === 0 ? 0.08 : -0.08;
+    drums.push(new THREE.CylinderGeometry(DRUM_RADIUS, DRUM_RADIUS, DRUM_HEIGHT, 12).translate(bx, y, bz));
     // Flat hoops (48 triangles) read exactly like the old tori (168 each, 18 per wall) at this size
-    for (const ry of [0.24, 0.56, 0.88]) {
-      bands.push(new THREE.CylinderGeometry(0.352, 0.352, 0.07, 12).translate(bx, ry, bz));
+    for (const offset of [-0.32, 0, 0.32]) {
+      bands.push(new THREE.CylinderGeometry(0.352, 0.352, 0.07, 12).translate(bx, y + offset, bz));
     }
   }
   const bake = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => {
@@ -1580,8 +1583,9 @@ function getBarrelWallGeometry(): { drums: THREE.BufferGeometry; bands: THREE.Bu
     merged.userData.shared = true;
     return merged;
   };
-  barrelGeoCache = { drums: bake(drums), bands: bake(bands) };
-  return barrelGeoCache;
+  const geometry = { drums: bake(drums), bands: bake(bands) };
+  barrelGeoCache.set(rolling, geometry);
+  return geometry;
 }
 
 /** Centers `obj`, scales its longest side to `targetSize`, and wraps it with a slight tilt for the angled camera. */
@@ -1718,28 +1722,39 @@ export function buildRewardPickupModel(reward: CacheReward): THREE.Object3D {
   return normalizePickupModel(buildFallbackGunPickupModel(), 2.4, 0.2);
 }
 
-export function buildBarrelBarricade(initialHp: number, reward: CacheReward): BarrelVisual {
-  const root = new THREE.Group();
-  const barrelsGroup = new THREE.Group();
-  root.add(barrelsGroup);
-
-  // Per-wall materials: each cache flashes on its own when shot
+function buildBarrelDrums(rolling = false, gold = false) {
+  const group = new THREE.Group();
   const barrelMat = lit({
-    color: 0x2a2b2f,
+    color: gold ? 0xb2832b : 0x2a2b2f,
     roughness: 0.46,
     metalness: 0.62,
   });
   const bandMat = lit({
-    color: 0x4b4e54,
+    color: gold ? 0xffd47a : 0x4b4e54,
     roughness: 0.35,
     metalness: 0.8,
   });
 
-  const geo = getBarrelWallGeometry();
+  const geo = getBarrelGeometry(rolling);
   const drums = new THREE.Mesh(geo.drums, barrelMat);
   drums.castShadow = true;
   drums.receiveShadow = true;
-  barrelsGroup.add(drums, new THREE.Mesh(geo.bands, bandMat));
+  group.add(drums, new THREE.Mesh(geo.bands, bandMat));
+  return { group, materials: [barrelMat, bandMat] };
+}
+
+export function buildRollingBarrel(radius: number, width: number, gold: boolean): THREE.Group {
+  const { group } = buildBarrelDrums(true, gold);
+  group.scale.set(radius / DRUM_RADIUS, width / DRUM_HEIGHT, radius / DRUM_RADIUS);
+  group.rotation.z = Math.PI / 2;
+  return new THREE.Group().add(group);
+}
+
+export function buildBarrelBarricade(initialHp: number, reward: CacheReward): BarrelVisual {
+  const root = new THREE.Group();
+  // Per-wall materials let each cache flash independently when shot.
+  const { group: barrelsGroup, materials: barrelMaterials } = buildBarrelDrums();
+  root.add(barrelsGroup);
   addContactShadow(barrelsGroup, 2.2, 0.72);
 
   // Bold white HP number overlay directly on the barrel wall
@@ -1766,7 +1781,7 @@ export function buildBarrelBarricade(initialHp: number, reward: CacheReward): Ba
     rewardPickup,
     rewardModel,
     hpSprite,
-    barrelMaterials: [barrelMat, bandMat],
+    barrelMaterials,
   };
 }
 

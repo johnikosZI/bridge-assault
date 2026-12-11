@@ -2,9 +2,12 @@ import * as THREE from 'three';
 import { preloadModels } from '../game/characterModels';
 import { FxSprites } from '../game/fxSprites';
 import {
+  buildBridgeEnvironment,
+  buildDefenseLine,
   buildEnemyModel,
   buildGateModel,
   buildRewardPickupModel,
+  buildRollingBarrel,
   disposeObject3D,
   type GateVisual,
   type KnightVisual,
@@ -18,11 +21,11 @@ import {
   createTrooperMaterial,
   getRaiderGeometry,
   getRaiderMaterials,
-  getTrooperGeometry,
+  getEquippedTrooperGeometry,
 } from '../game/soldiers';
-import { createBarrelHpSprite, createChasmTexture, createRockTexture, detailTexturesReady, flushSpriteRedraws } from '../game/textures';
+import { createBarrelHpSprite, createRewardLabelSprite, createSquadCounterSprite, detailTexturesReady, flushSpriteRedraws } from '../game/textures';
 import type { CacheReward } from '../game/types';
-import { Stage, makeLabel, mulberry, type Game, type Label } from './kit';
+import { Stage, makeLabel, type Game, type Label } from './kit';
 
 // ---------------------------------------------------------------------------
 // Tuning: every number that shapes a run lives in these two tables.
@@ -139,13 +142,6 @@ function rampY(z: number): number {
 // Scenery helpers
 // ---------------------------------------------------------------------------
 
-function stoneTexture(): THREE.CanvasTexture {
-  const texture = createRockTexture('frost');
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 4;
-  return texture;
-}
-
 /** The ramp as one wedge: sloped top plus the two retaining walls, with UVs that tile every 6 m. */
 function rampGeometry(): THREE.BufferGeometry {
   const far = -DECK_FAR;
@@ -181,49 +177,6 @@ function alongRamp(width: number, height: number, x: number, lift: number, mater
   return mesh;
 }
 
-const barrelParts = new Map<boolean, { geometry: THREE.BufferGeometry; material: THREE.Material }>();
-
-/** Stave cylinder lying across the lane: planks around the drum, two hoops. Shared by every barrel of a kind. */
-function barrelDrum(gold: boolean): { geometry: THREE.BufferGeometry; material: THREE.Material } {
-  const cached = barrelParts.get(gold);
-  if (cached) return cached;
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  const rand = mulberry(gold ? 5 : 3);
-  const shades = gold ? ['#e0ac22', '#f2c53d', '#c9951a', '#ffd95e'] : ['#8a5a2b', '#9c6a35', '#7a4d23', '#a8763f'];
-  const staves = 14;
-  for (let i = 0; i < staves; i++) {
-    ctx.fillStyle = shades[Math.floor(rand() * shades.length)];
-    ctx.fillRect((i * 256) / staves, 0, 256 / staves + 1, 128);
-    ctx.fillStyle = gold ? 'rgba(120,80,0,0.55)' : 'rgba(40,22,8,0.6)';
-    ctx.fillRect((i * 256) / staves, 0, 2, 128);
-  }
-  for (const y of [16, 96]) {
-    ctx.fillStyle = gold ? '#fff3b0' : '#3a3d44';
-    ctx.fillRect(0, y, 256, 16);
-    ctx.fillStyle = gold ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.18)';
-    ctx.fillRect(0, y + 2, 256, 3);
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const material = lit({
-    map,
-    roughness: gold ? 0.3 : 0.75,
-    metalness: gold ? 0.6 : 0.05,
-    emissive: gold ? 0x7a5200 : 0x1a0d04,
-    emissiveIntensity: gold ? 0.7 : 0.3,
-  });
-  material.userData.shared = true;
-  const geometry = new THREE.CylinderGeometry(BARREL_RADIUS, BARREL_RADIUS, BARREL_WIDTH, 16);
-  geometry.rotateZ(Math.PI / 2);
-  geometry.userData.shared = true;
-  const parts = { geometry, material };
-  barrelParts.set(gold, parts);
-  return parts;
-}
-
 // ---------------------------------------------------------------------------
 // Entities
 // ---------------------------------------------------------------------------
@@ -251,10 +204,9 @@ interface Juggernaut {
 
 interface Barrel {
   root: THREE.Group;
-  spin: THREE.Mesh;
+  spin: THREE.Group;
   mount: THREE.Object3D;
   hpSprite: { sprite: THREE.Sprite; update: (hp: number) => void };
-  label: Label;
   z: number;
   hp: number;
   reward: Reward;
@@ -302,7 +254,7 @@ class RampGame implements Game {
   private bodies: THREE.InstancedMesh;
   private rifles: THREE.InstancedMesh;
   private legs: THREE.InstancedMesh;
-  private squadLabel = makeLabel('2', '#7fd0ff', 1.3);
+  private squadLabel = createSquadCounterSprite();
 
   // Weapons
   private smg = false;
@@ -339,7 +291,7 @@ class RampGame implements Game {
   private gateTick = 0;
 
   constructor(private stage: Stage) {
-    const trooper = getTrooperGeometry();
+    const trooper = getEquippedTrooperGeometry(stage.settings);
     const trooperMat = createTrooperMaterial();
     this.bodies = instanced(trooper.body, trooperMat, VISIBLE_CAP, true);
     this.rifles = instanced(trooper.rifle, createRifleMaterial(), VISIBLE_CAP, false);
@@ -363,71 +315,28 @@ class RampGame implements Game {
 
   private buildScenery(): void {
     const scene = this.stage.scene;
-    const length = DECK_FAR + 12;
-    const midZ = -(DECK_FAR - 12) / 2;
+    const env = buildBridgeEnvironment('toxic', 2, { from: -12, to: DECK_FAR });
+    this.chasm = env.chasmTexture;
+    scene.add(env.root);
 
-    // Emerald chasm far below
-    this.chasm = createChasmTexture('toxic');
-    this.chasm.wrapS = this.chasm.wrapT = THREE.RepeatWrapping;
-    this.chasm.repeat.set(5, 8);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(170, 260), new THREE.MeshBasicMaterial({ map: this.chasm }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, -16, -70);
-    scene.add(floor);
-
-    // One stone slab under both lanes; the ramp wedge sits on its right half
-    const deckTex = stoneTexture();
-    deckTex.repeat.set(2, length / 5);
-    const stone = lit({ map: deckTex, color: 0x93a596, roughness: 0.9 });
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(LANE_HALF * 2 + 0.6, 1.2, length), stone);
-    slab.position.set(0, -0.6, midZ);
-    slab.receiveShadow = true;
-    scene.add(slab);
-
-    const ramp = new THREE.Mesh(rampGeometry(), lit({ map: stoneTexture(), color: 0xb7c4ad, roughness: 0.9 }));
+    // The right half of the standard Toxic deck rises into the rolling-barrel lane.
+    const rampTexture = env.bridgeTexture.clone();
+    rampTexture.repeat.set(0.5, 1);
+    rampTexture.offset.x = 0.5;
+    const ramp = new THREE.Mesh(rampGeometry(), lit({
+      map: rampTexture, roughness: 0.88, metalness: 0.45,
+      emissive: 0x4dff3a, emissiveMap: rampTexture, emissiveIntensity: 0.2,
+    }));
     ramp.receiveShadow = true;
     scene.add(ramp);
 
-    const trim = lit({ color: 0x55645a, roughness: 0.8, emissive: 0x0d3a22, emissiveIntensity: 0.5 });
-    scene.add(alongRamp(0.34, 0.5, 0, 0.18, trim)); // centre curb
-    scene.add(alongRamp(0.4, 0.8, LANE_HALF + 0.1, 0.3, trim)); // right parapet rides the ramp
-    const leftParapet = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, length), trim);
-    leftParapet.position.set(-LANE_HALF - 0.1, 0.4, midZ);
-    const rightFlat = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, RAMP_START + 12), trim);
-    rightFlat.position.set(LANE_HALF + 0.1, 0.4, (12 - RAMP_START) / 2);
-    scene.add(leftParapet, rightFlat);
+    const trim = lit({ color: env.theme.curb, roughness: 0.8, metalness: 0.32 });
+    scene.add(alongRamp(0.34, 0.5, 0, 0.18, trim));
+    scene.add(alongRamp(0.4, 0.8, LANE_HALF + 0.1, 0.3, trim));
 
-    // Hold line
-    const line = new THREE.Mesh(new THREE.BoxGeometry(LANE_HALF * 2, 0.04, 0.22), new THREE.MeshBasicMaterial({ color: 0x5ff0ff }));
-    line.position.set(0, 0.03, -0.75);
-    scene.add(line);
-
-    // Piers under the bridge and rock spires rising out of the chasm
-    const rockMat = lit({ map: stoneTexture(), flatShading: true, roughness: 0.95, color: 0x4f6a58 });
-    const rockGeo = new THREE.IcosahedronGeometry(1, 1);
-    const spires = 22;
-    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, spires + 5);
-    const rand = mulberry(41);
-    const d = this.dummy;
-    for (let i = 0; i < spires; i++) {
-      const side = i % 2 ? -1 : 1;
-      const s = 3 + rand() * 4;
-      d.position.set(side * (11 + rand() * 22), -14 + s * 1.2, 6 - rand() * 120);
-      d.scale.set(s, s * (2 + rand() * 1.8), s);
-      d.rotation.set(rand() * 0.3, rand() * 6.28, rand() * 0.3);
-      d.updateMatrix();
-      rocks.setMatrixAt(i, d.matrix);
-    }
-    for (let i = 0; i < 5; i++) {
-      d.position.set(0, -9.5, 4 - i * 24);
-      d.scale.set(3.4, 9, 3.4);
-      d.rotation.set(0, rand() * 6.28, 0);
-      d.updateMatrix();
-      rocks.setMatrixAt(spires + i, d.matrix);
-    }
-    d.rotation.set(0, 0, 0);
-    d.scale.setScalar(1);
-    scene.add(rocks);
+    const line = buildDefenseLine();
+    line.root.position.z = -0.75;
+    scene.add(line.root);
   }
 
   // -- run ------------------------------------------------------------------
@@ -505,9 +414,7 @@ class RampGame implements Game {
   private spawnBarrel(hp: number, reward: Reward, gold: boolean): void {
     const info = REWARD_INFO[reward];
     const root = new THREE.Group();
-    const drum = barrelDrum(gold);
-    const spin = new THREE.Mesh(drum.geometry, drum.material);
-    spin.castShadow = QUALITY.shadows;
+    const spin = buildRollingBarrel(BARREL_RADIUS, BARREL_WIDTH, gold);
     root.add(spin);
 
     // The HP number and the weapon ride on top and stay upright while the drum spins under them
@@ -517,14 +424,14 @@ class RampGame implements Game {
     const mount = buildRewardPickupModel(info.model);
     mount.position.set(0, BARREL_RADIUS + 1.05, 0);
     root.add(mount);
-    const label = makeLabel(info.label, gold ? '#ffd84d' : '#ffffff', 0.8);
-    label.sprite.position.set(0, BARREL_RADIUS + 2.15, 0);
-    root.add(label.sprite);
+    const label = createRewardLabelSprite(info.model, info.label);
+    label.position.set(0, BARREL_RADIUS + 2.15, 0);
+    root.add(label);
 
     const z = -T.spawnDistance;
     root.position.set(RIGHT_X, rampY(z) + BARREL_RADIUS, z);
     this.stage.scene.add(root);
-    this.barrels.push({ root, spin, mount, hpSprite, label, z, hp, reward });
+    this.barrels.push({ root, spin, mount, hpSprite, z, hp, reward });
   }
 
   // -- squad ----------------------------------------------------------------
@@ -533,7 +440,7 @@ class RampGame implements Game {
     this.squad += n;
     const { stage } = this;
     stage.popup(this.squadX, 1.8, SQUAD_Z, `+${n}`, '#5ff0ff');
-    stage.sfx.chime();
+    stage.sfx.playGateCue(n >= 20 ? 'big' : 'small');
     for (let i = 0; i < 6; i++) {
       this.fx.burst(this.squadX + (Math.random() - 0.5) * 3, 0.4 + Math.random() * 1.4, SQUAD_Z + (Math.random() - 0.5) * 2, 0x5ff0ff, 4, 4.5);
     }
@@ -545,7 +452,7 @@ class RampGame implements Game {
     this.squad -= lost;
     const { stage } = this;
     stage.popup(this.squadX, 1.8, SQUAD_Z, `-${lost} ${why}`, '#ff5a4a');
-    stage.sfx.hurt();
+    stage.sfx.playGateCue('loss', 'latch');
     stage.shake(0.25 + Math.min(0.6, lost * 0.04));
     this.fx.burst(this.squadX, 0.7, SQUAD_Z - 0.4, 0xff5a3a, 5 + Math.min(12, lost), 4);
   }
@@ -628,7 +535,7 @@ class RampGame implements Game {
     this.fx.burst(LEFT_X, 0.8, b.z, 0xff7a20, 18, 7);
     stage.popup(RIGHT_X, y + 1.5, b.z, info.text, '#ffd84d');
     if (killed) stage.popup(LEFT_X, 1.6, b.z, `BLAST ×${killed}`, '#ff9a3a');
-    stage.sfx.boom();
+    stage.sfx.playExplosion(true);
     stage.shake(0.85);
     stage.hitstop(40);
     this.discard(b.root);
@@ -679,10 +586,11 @@ class RampGame implements Game {
       const x = this.squadX + slot.ox * TROOPER_SCALE;
       const rocket = this.rocket && ++this.muzzleShots[m] % Math.max(1, Math.round(T.rocketEvery)) === 0;
       this.fire(x, damage, rocket);
+      if (rocket) stage.sfx.playAction('rocket');
       this.fx.muzzle(x, 0.62 * TROOPER_SCALE, SQUAD_Z + slot.oz * TROOPER_SCALE - 0.45, rocket ? 0xff8a30 : undefined, rocket);
       fired = true;
     }
-    if (fired) stage.sfx.shot();
+    if (fired) stage.sfx.playShot(this.rifle ? 'sniper' : 'normal');
 
     this.stepBullets(dt);
 
@@ -697,7 +605,7 @@ class RampGame implements Game {
       else {
         stage.popup(LEFT_X, 2, g.z, 'MISSED', '#ff5a4a');
         this.fx.burst(LEFT_X, 1.3, g.z, 0x3aa0ff, 20, 7);
-        stage.sfx.thud();
+        stage.sfx.playAction('ironHit');
       }
       this.discard(g.visual.root);
       this.gates.splice(i, 1);
@@ -731,12 +639,12 @@ class RampGame implements Game {
       if (dead) {
         this.fx.burst(j.x, 2.2, j.z, 0xff5a3a, 26, 8);
         stage.popup(j.x, 4, j.z, 'DOWN', '#ffd84d');
-        stage.sfx.boom();
+        stage.sfx.playExplosion();
         stage.shake(0.5);
         stage.hitstop(40);
       } else {
         this.fx.burst(j.x, 1.5, j.z, 0xff3a2a, 24, 8);
-        stage.sfx.boom();
+        stage.sfx.playMaceSlam(true);
         this.lose(j.cost, 'crushed');
       }
       j.label.dispose();
@@ -749,7 +657,6 @@ class RampGame implements Game {
       const b = this.barrels[i];
       if (b.hp <= 0) {
         this.crackBarrel(b);
-        b.label.dispose();
         this.barrels.splice(i, 1);
         continue;
       }
@@ -761,10 +668,9 @@ class RampGame implements Game {
       // An uncracked barrel flattens whoever is standing in the right lane
       if (this.squadX + this.halfWidth > 0.2) {
         this.lose(Math.max(1, Math.ceil(this.squad * T.barrelCrush)), 'crushed');
-        stage.sfx.thud();
+        stage.sfx.playAction('ironCrash');
       } else stage.popup(RIGHT_X, 1.6, 0, 'DODGED', '#ffffff');
       this.fx.burst(RIGHT_X, 0.8, -0.6, 0xc08a4a, 16, 6);
-      b.label.dispose();
       this.discard(b.root);
       this.barrels.splice(i, 1);
     }
@@ -850,16 +756,17 @@ class RampGame implements Game {
           gate.visual.refresh('add', value, value >= gate.max);
           if (this.gateTick <= 0) {
             this.gateTick = 0.06;
-            stage.sfx.clash((value - gate.start) * (20 / Math.max(1, gate.max - gate.start)));
+            stage.sfx.playMetalHit();
           }
           if (value >= gate.max) {
             stage.popup(LEFT_X, 3.2, gate.z, 'MAX', '#5ff0ff');
-            stage.sfx.chime();
+            stage.sfx.playGateCue('big');
           }
         }
         pierces = false;
       } else if (kind === 1) {
         this.hurtJuggernaut(this.juggernauts[index], damage * (this.rifle ? 1 : 1 - T.shieldBlock));
+        if (!this.rifle) stage.sfx.playAction('shieldHit');
         if (Math.random() < 0.3) this.fx.burst(x, 1.4, hitZ, this.rifle ? 0xfff0a0 : 0x9aa4b8, 3, 2.5);
       } else if (kind === 2) {
         this.rHp[index] -= damage;
@@ -867,6 +774,7 @@ class RampGame implements Game {
       } else {
         const barrel = this.barrels[index];
         barrel.hp -= damage;
+        stage.sfx.playBarrelHit();
         barrel.hpSprite.update(Math.max(0, barrel.hp));
         pierces = false;
         if (Math.random() < 0.25) this.fx.burst(x, rampY(hitZ) + 0.9, hitZ, 0xffc27a, 3, 2.5);
@@ -930,7 +838,7 @@ class RampGame implements Game {
     flush(this.rifles, visible);
     flush(this.legs, visible, 2);
     this.squadLabel.sprite.visible = this.squad > 0;
-    this.squadLabel.set(String(this.squad));
+    this.squadLabel.update(this.squad);
     this.squadLabel.sprite.position.set(this.squadX, 2.1, SQUAD_Z + 0.9);
 
     // Raiders
@@ -995,12 +903,8 @@ class RampGame implements Game {
 async function boot(): Promise<void> {
   const stage = new Stage({
     title: 'Split-Lane Barrel Ramp',
-    background: 0x0d2119,
-    fogDensity: 0.013,
+    biome: 'toxic',
     horizontalFov: 34,
-    sky: 0xe6fff0,
-    ground: 0x1f7a4a,
-    sunIntensity: 1.5,
   });
   // Juggernaut and weapon models are optional: the procedural fallbacks appear if they are slow
   await Promise.all([preloadModels(2500), detailTexturesReady(1200)]);

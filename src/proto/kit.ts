@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { sound } from '../game/audio';
 import { QUALITY } from '../game/perf';
+import { loadSave } from '../game/storage';
+import { BIOME_THEMES } from '../game/textures';
+import type { BiomeId } from '../game/types';
+import { SVG } from '../ui/icons';
+import '../styles.css';
 
 /**
- * Shared prototype kit: portrait stage, renderer, fixed-step loop, drag input, DOM HUD, juice and
- * synthesized audio. Dev-only (served from /proto/*.html); nothing here touches saves or telemetry.
+ * Shared portrait stage, fixed-step loop, drag controls and HUD for the standalone prototypes.
  */
 
 const STEP = 1 / 60;
@@ -13,27 +18,18 @@ const HINT_SECONDS = 3;
 const RESTART_ARM_MS = 250;
 
 const CSS = `
-html,body{margin:0;height:100%;background:#0b0e16;overflow:hidden;overscroll-behavior:none;
-  font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#fff;-webkit-user-select:none;user-select:none}
-.pk-shell{position:fixed;inset:0;margin:auto;height:100dvh;width:min(100vw,calc(100dvh*9/16));
-  overflow:hidden;background:#000;touch-action:none}
-@media (pointer:coarse){.pk-shell{width:100vw}}
-@media (min-width:700px) and (pointer:fine){.pk-shell{border-radius:18px;box-shadow:0 0 0 1px #2a3146,0 24px 80px #000a}}
+.pk-shell{touch-action:none}
 .pk-shell canvas{display:block;width:100%;height:100%}
-.pk-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;
-  padding:calc(10px + env(safe-area-inset-top)) 12px 10px;pointer-events:none;
-  background:linear-gradient(#000a,#0000)}
-.pk-top a,.pk-top button{pointer-events:auto;font:600 13px/1 inherit;color:#dfe7ff;text-decoration:none;
-  background:#141a2bcc;border:1px solid #33405f;border-radius:999px;padding:8px 11px;cursor:pointer}
-.pk-title{flex:1;min-width:0;font-weight:700;font-size:14px;letter-spacing:.04em;text-transform:uppercase;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #000}
-.pk-count{position:absolute;left:50%;top:calc(52px + env(safe-area-inset-top));transform:translateX(-50%);
-  font-weight:800;font-size:30px;line-height:1;padding:7px 18px;border-radius:999px;pointer-events:none;
-  background:#1479e6;border:2px solid #9fd2ff;box-shadow:0 4px 14px #0008;font-variant-numeric:tabular-nums}
+.pk-top{position:absolute;left:0;right:0;top:0;z-index:1;
+  padding:calc(12px + env(safe-area-inset-top)) 12px 8px;pointer-events:none}
+.pk-top .icon-btn{pointer-events:auto}
+.pk-top .stage-progress-label{margin:0;min-height:27px;font-size:12px}
+.pk-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-count{color:#63d8ff;font-size:18px;font-variant-numeric:tabular-nums}
 .pk-count.pop{animation:pk-pop .22s ease-out}
 .pk-count.hurt{animation:pk-hurt .22s ease-out}
-@keyframes pk-pop{0%{transform:translateX(-50%) scale(1.45)}100%{transform:translateX(-50%) scale(1)}}
-@keyframes pk-hurt{0%{transform:translateX(-50%) scale(.8);background:#d92c2c}100%{transform:translateX(-50%) scale(1)}}
+@keyframes pk-pop{0%{transform:scale(1.45)}100%{transform:scale(1)}}
+@keyframes pk-hurt{0%{transform:scale(.8);color:var(--red)}100%{transform:scale(1)}}
 .pk-status{position:absolute;left:0;right:0;top:calc(104px + env(safe-area-inset-top));text-align:center;
   font-weight:600;font-size:13px;pointer-events:none;text-shadow:0 1px 3px #000,0 0 8px #000}
 .pk-status b{color:#ffd84d}
@@ -52,12 +48,6 @@ html,body{margin:0;height:100%;background:#0b0e16;overflow:hidden;overscroll-beh
   gap:10px;background:#060912b8;cursor:pointer;text-align:center;padding:24px}
 .pk-end.show{display:flex;animation:pk-fade .18s ease-out}
 @keyframes pk-fade{from{opacity:0}to{opacity:1}}
-.pk-end h2{margin:0;font-size:44px;letter-spacing:.04em}
-.pk-end.win h2{color:#ffd84d}.pk-end.lose h2{color:#ff5a4a}
-.pk-end p{margin:0;font-size:16px;font-weight:600;color:#dfe7ff}
-.pk-end small{margin-top:18px;font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
-  animation:pk-blink 1s ease-in-out infinite}
-@keyframes pk-blink{50%{opacity:.35}}
 .pk-debug{position:fixed;right:8px;top:8px;width:250px;max-height:calc(100dvh - 16px);overflow:auto;z-index:5;
   background:#0d1220ee;border:1px solid #33405f;border-radius:10px;padding:10px;font-size:11px;
   -webkit-user-select:text;user-select:text}
@@ -69,132 +59,6 @@ html,body{margin:0;height:100%;background:#0b0e16;overflow:hidden;overscroll-beh
 .pk-debug button{width:100%;margin-top:4px;padding:6px;border-radius:6px;border:1px solid #33405f;
   background:#1a2238;color:#fff;font:600 11px inherit;cursor:pointer}
 `;
-
-// ---------------------------------------------------------------------------
-// Audio: tiny WebAudio synth, created on the first gesture
-// ---------------------------------------------------------------------------
-
-export class Sfx {
-  muted = false;
-  private ctx: AudioContext | null = null;
-  private master: GainNode | null = null;
-  private noise: AudioBuffer | null = null;
-  private last = new Map<string, number>();
-
-  /** Call from a pointer / key handler: browsers only start audio inside a gesture. */
-  unlock(): void {
-    if (!this.ctx) {
-      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Ctor) return;
-      this.ctx = new Ctor();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.5;
-      this.master.connect(this.ctx.destination);
-      const length = Math.floor(this.ctx.sampleRate * 0.6);
-      this.noise = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
-      const data = this.noise.getChannelData(0);
-      for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
-    }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
-  }
-
-  private ready(key: string, gapMs: number): AudioContext | null {
-    if (this.muted || !this.ctx || !this.master || this.ctx.state !== 'running') return null;
-    const now = performance.now();
-    if (now - (this.last.get(key) ?? -1e9) < gapMs) return null;
-    this.last.set(key, now);
-    return this.ctx;
-  }
-
-  private tone(ctx: AudioContext, type: OscillatorType, f0: number, f1: number, dur: number, gain: number, delay = 0): void {
-    const t = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const amp = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(f0, t);
-    if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    amp.gain.setValueAtTime(0.0001, t);
-    amp.gain.exponentialRampToValueAtTime(gain, t + 0.006);
-    amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(amp).connect(this.master!);
-    osc.start(t);
-    osc.stop(t + dur + 0.02);
-  }
-
-  private burst(ctx: AudioContext, dur: number, gain: number, cutoff: number, delay = 0): void {
-    const t = ctx.currentTime + delay;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(cutoff, t);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(60, cutoff * 0.15), t + dur);
-    const amp = ctx.createGain();
-    amp.gain.setValueAtTime(gain, t);
-    amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(filter).connect(amp).connect(this.master!);
-    src.start(t);
-    src.stop(t + dur + 0.02);
-  }
-
-  /** Melee tick; `step` raises the pitch a semitone at a time as a clash goes on. */
-  clash(step: number): void {
-    const ctx = this.ready('clash', 32);
-    if (!ctx) return;
-    const f = 380 * Math.pow(2, Math.min(24, step) / 12);
-    this.tone(ctx, 'square', f, f * 0.7, 0.05, 0.1);
-    this.burst(ctx, 0.03, 0.08, 5000);
-  }
-
-  shot(): void {
-    const ctx = this.ready('shot', 70);
-    if (!ctx) return;
-    this.burst(ctx, 0.045, 0.07, 3800);
-    this.tone(ctx, 'triangle', 620, 240, 0.05, 0.04);
-  }
-
-  thud(): void {
-    const ctx = this.ready('thud', 60);
-    if (!ctx) return;
-    this.tone(ctx, 'sine', 150, 60, 0.1, 0.3);
-    this.burst(ctx, 0.06, 0.12, 900);
-  }
-
-  chime(): void {
-    const ctx = this.ready('chime', 90);
-    if (!ctx) return;
-    this.tone(ctx, 'sine', 880, 880, 0.16, 0.2);
-    this.tone(ctx, 'sine', 1320, 1320, 0.24, 0.2, 0.07);
-    this.tone(ctx, 'triangle', 1760, 1760, 0.3, 0.1, 0.14);
-  }
-
-  boom(): void {
-    const ctx = this.ready('boom', 120);
-    if (!ctx) return;
-    this.burst(ctx, 0.05, 0.5, 7000);
-    this.burst(ctx, 0.5, 0.55, 1400, 0.02);
-    this.tone(ctx, 'sine', 130, 36, 0.45, 0.6, 0.01);
-  }
-
-  hurt(): void {
-    const ctx = this.ready('hurt', 120);
-    if (!ctx) return;
-    this.tone(ctx, 'sawtooth', 240, 90, 0.18, 0.16);
-  }
-
-  win(): void {
-    const ctx = this.ready('win', 500);
-    if (!ctx) return;
-    [523, 659, 784, 1047].forEach((f, i) => this.tone(ctx, 'triangle', f, f, 0.22, 0.22, i * 0.1));
-    this.tone(ctx, 'sine', 1568, 1568, 0.5, 0.14, 0.42);
-  }
-
-  lose(): void {
-    const ctx = this.ready('lose', 500);
-    if (!ctx) return;
-    [392, 330, 262, 196].forEach((f, i) => this.tone(ctx, 'sawtooth', f, f * 0.94, 0.26, 0.13, i * 0.14));
-  }
-}
 
 // ---------------------------------------------------------------------------
 // World-space text label
@@ -255,8 +119,8 @@ export function makeLabel(text: string, color = '#ffffff', height = 1): Label {
 
 export interface StageOptions {
   title: string;
-  background: number;
-  fogDensity: number;
+  biome: BiomeId;
+  background?: number;
   /** Horizontal field of view in degrees; the vertical one follows the shell's aspect. */
   horizontalFov: number;
   sky?: number;
@@ -279,7 +143,8 @@ export class Stage {
   readonly camera: THREE.PerspectiveCamera;
   readonly hemi: THREE.HemisphereLight;
   readonly sun: THREE.DirectionalLight;
-  readonly sfx = new Sfx();
+  readonly sfx = sound;
+  readonly settings = loadSave();
   readonly debug = new URLSearchParams(location.search).get('debug') === '1';
   /** Simulation speed (slow-mo). */
   timeScale = 1;
@@ -321,8 +186,18 @@ export class Stage {
     style.textContent = CSS;
     document.head.appendChild(style);
 
+    const app = el('div', '');
+    app.id = 'app';
     this.shell = el('div', 'pk-shell');
-    document.body.appendChild(this.shell);
+    this.shell.id = 'game-shell';
+    app.appendChild(this.shell);
+    document.body.appendChild(app);
+
+    const { settings } = this;
+    sound.setMuted(settings.muted);
+    sound.setSfxVolume(settings.sfxVolume ?? 1);
+    sound.setMusicMuted(settings.musicMuted ?? false);
+    sound.setMusicMode('march');
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: QUALITY.antialias,
@@ -336,14 +211,15 @@ export class Stage {
     this.renderer.toneMappingExposure = 1.12;
     this.shell.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(options.background);
-    this.scene.fog = new THREE.FogExp2(options.background, options.fogDensity);
+    const theme = BIOME_THEMES[options.biome];
+    this.scene.background = new THREE.Color(options.background ?? theme.sky);
+    this.scene.fog = new THREE.FogExp2(options.background ?? theme.fog, theme.fogDensity);
     this.hFov = options.horizontalFov;
     this.camera = new THREE.PerspectiveCamera(53, 9 / 16, 0.5, 260);
 
-    this.hemi = new THREE.HemisphereLight(options.sky ?? 0xfff1d6, options.ground ?? 0x3b4459, 0.94);
+    this.hemi = new THREE.HemisphereLight(options.sky ?? theme.hemiSky, options.ground ?? theme.hemiGround, theme.hemiIntensity);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xffe9c2, options.sunIntensity ?? 1.55);
+    this.sun = new THREE.DirectionalLight(theme.sun, options.sunIntensity ?? theme.sunIntensity);
     this.sun.castShadow = QUALITY.shadows;
     this.sun.shadow.mapSize.set(QUALITY.shadowMapSize, QUALITY.shadowMapSize);
     this.sun.shadow.camera.near = 4;
@@ -353,28 +229,44 @@ export class Stage {
     this.sun.shadow.camera.top = 40;
     this.sun.shadow.camera.bottom = -24;
     this.scene.add(this.sun, this.sun.target);
+    const rim = new THREE.DirectionalLight(theme.rim, theme.rimIntensity);
+    rim.position.set(-16, 12, -20);
+    this.scene.add(rim);
 
     // HUD
-    const top = el('div', 'pk-top');
+    const top = el('div', 'pk-top hud-row');
     const back = document.createElement('a');
-    back.href = './';
-    back.textContent = '‹ Hub';
+    back.className = 'icon-btn';
+    back.href = '../?prototypes=1';
+    back.setAttribute('aria-label', 'Prototype Levels');
+    back.innerHTML = SVG.chevronLeft;
+    const hud = el('div', 'stage-progress-wrap');
+    const hudRow = el('div', 'stage-progress-label');
     const title = el('div', 'pk-title');
     title.textContent = options.title;
-    const mute = document.createElement('button');
-    mute.textContent = '🔊';
-    mute.addEventListener('click', () => {
-      this.sfx.muted = !this.sfx.muted;
-      mute.textContent = this.sfx.muted ? '🔇' : '🔊';
-    });
-    top.append(back, title, mute);
     this.countEl = el('div', 'pk-count');
+    hudRow.append(title, this.countEl);
+    hud.appendChild(hudRow);
+    const mute = document.createElement('button');
+    mute.className = 'icon-btn';
+    mute.type = 'button';
+    mute.setAttribute('aria-label', 'Mute sound');
+    function refreshMute() {
+      mute.innerHTML = sound.isMuted() ? SVG.soundOff : SVG.soundOn;
+      mute.setAttribute('aria-pressed', String(sound.isMuted()));
+    }
+    refreshMute();
+    mute.addEventListener('click', () => {
+      sound.setMuted(!sound.isMuted());
+      refreshMute();
+    });
+    top.append(back, hud, mute);
     this.statusEl = el('div', 'pk-status');
     this.popsEl = el('div', 'pk-pops');
     this.hintEl = el('div', 'pk-hint');
     this.hintEl.textContent = '👆';
     this.endEl = el('div', 'pk-end');
-    this.shell.append(this.popsEl, top, this.countEl, this.statusEl, this.hintEl, this.endEl);
+    this.shell.append(this.popsEl, top, this.statusEl, this.hintEl, this.endEl);
 
     this.bindInput();
     new ResizeObserver(() => this.resize()).observe(this.shell);
@@ -431,6 +323,7 @@ export class Stage {
       // Coming back from a hidden tab must not replay the time spent away
       this.lastTime = 0;
       this.acc = 0;
+      sound.setBackgrounded(document.hidden);
     });
   }
 
@@ -519,6 +412,7 @@ export class Stage {
     this.drag = 0;
     this.lastCount = -1;
     this.popsEl.textContent = '';
+    sound.setMusicMode('march');
     this.game?.reset();
   }
 
@@ -583,10 +477,11 @@ export class Stage {
     this.ended = true;
     this.endShownAt = performance.now();
     this.timeScale = 1;
-    this.endEl.className = `pk-end show ${win ? 'win' : 'lose'}`;
-    this.endEl.innerHTML = `<h2>${title}</h2><p>${detail}</p><small>Tap to play again</small>`;
-    if (win) this.sfx.win();
-    else this.sfx.lose();
+    this.endEl.className = 'pk-end show';
+    this.endEl.innerHTML = `<div class="modal-card ${win ? 'victory' : 'defeat'}"><h2>${title}</h2><p class="modal-sub">${detail}</p><small>Tap to play again</small></div>`;
+    sound.setMusicMode('off');
+    if (win) sound.playVictory();
+    else sound.playDefeat();
   }
 
   /**

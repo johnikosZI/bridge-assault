@@ -1,9 +1,9 @@
-import { FIELD_ARMOR, UNIFORMS, type ArmorPalette } from './uniforms';
-import type { BiomeId } from './types';
+import { FIELD_ARMOR, UNIFORMS, ownsUniform, type ArmorPalette } from './uniforms';
+import type { BiomeId, SaveData } from './types';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lit, type LitMaterial } from './perf';
-import { NO_GEAR, loadoutKey, type GunId, type HatId, type Loadout, type PackId } from './gear';
+import { NO_GEAR, equippedLoadout, loadoutKey, type GunId, type HatId, type Loadout, type PackId } from './gear';
 
 /**
  * Low-poly armored infantry built from vertex-colored boxes merged into single BufferGeometries, so a
@@ -235,6 +235,11 @@ export interface TrooperGeometry {
 }
 
 const trooperCache = new Map<string, TrooperGeometry>();
+
+export function getEquippedTrooperGeometry(save: SaveData): TrooperGeometry {
+  const uniform = save.equippedUniform;
+  return getTrooperGeometry(uniform && ownsUniform(save, uniform) ? uniform : null, false, equippedLoadout(save));
+}
 
 export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = false, gear: Loadout = NO_GEAR): TrooperGeometry {
   const key = (uniform ?? 'standard') + (portrait ? '-portrait' : '') + ':' + loadoutKey(gear);

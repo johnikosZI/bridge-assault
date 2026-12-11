@@ -1,5 +1,6 @@
 import { AMMO_COLORS, isAmmo } from './mastery';
 import * as THREE from 'three';
+import { GAME_ASSET_BASE } from './assetBase';
 import { QUALITY } from './perf';
 import type { BiomeId, GateOp, CacheReward } from './types';
 
@@ -15,7 +16,7 @@ function loadDetail(path: string): HTMLImageElement | null {
   if (typeof Image === 'undefined') return null;
   const img = new Image();
   img.decoding = 'async';
-  img.src = `${import.meta.env.BASE_URL}${path}`;
+  img.src = `${GAME_ASSET_BASE}${path}`;
   return img;
 }
 const DECK_DETAIL = loadDetail('textures/deck-detail.webp');
@@ -1214,7 +1215,7 @@ export const WEAPON_LABELS: Record<CacheReward, string> = {
   tesla: 'TESLA CANNON',
 };
 
-export function createRewardLabelSprite(kind: CacheReward): THREE.Sprite {
+export function createRewardLabelSprite(kind: CacheReward, label = WEAPON_LABELS[kind]): THREE.Sprite {
   const [canvas, ctx] = makeCanvas(256, 68);
   const accent = isAmmo(kind) ? `#${AMMO_COLORS[kind].toString(16).padStart(6, '0')}` : '#ffef6b';
 
@@ -1231,7 +1232,6 @@ export function createRewardLabelSprite(kind: CacheReward): THREE.Sprite {
   ctx.stroke();
   ctx.restore();
 
-  const label = WEAPON_LABELS[kind];
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   fitFont(ctx, label, 214, 26, 15);

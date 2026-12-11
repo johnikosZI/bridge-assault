@@ -2498,7 +2498,7 @@ a.btn-secondary {
 }
 
 
-#endless-launch {
+.mode-picker {
   width: min(90vw, 360px);
   max-height: 90dvh;
   overflow-y: auto;
@@ -2508,24 +2508,25 @@ a.btn-secondary {
   color: var(--text);
   background: #142331;
 }
-#endless-launch::backdrop { background: #07121ede; }
-#endless-launch header { display: flex; align-items: center; justify-content: space-between; }
-#endless-launch h2 { margin: 0; font-size: 21px; }
-.endless-option {
+.mode-picker::backdrop { background: #07121ede; }
+.mode-picker header { display: flex; align-items: center; justify-content: space-between; }
+.mode-picker h2 { margin: 0; font-size: 21px; }
+.mode-option {
   display: grid;
   width: 100%;
   gap: 3px;
   margin-top: 8px;
   padding: 12px;
   text-align: left;
+  text-decoration: none;
   font: inherit;
   color: inherit;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: #203449;
 }
-.endless-option small { color: #c3d0df; }
-.endless-option:disabled { background: #232a32; color: #b9c1cc; }
+.mode-option small { color: #c3d0df; }
+.mode-option:disabled { background: #232a32; color: #b9c1cc; }
 
 /* ---------------------------------------------------------------------------
    v2 fonts: Inter (variable) for UI text, Russo One for titles. Both SIL OFL.

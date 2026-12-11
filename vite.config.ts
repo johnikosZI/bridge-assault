@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
@@ -21,6 +22,10 @@ export default defineConfig({
     host: true,
   },
   build: {
+    rolldownOptions: {
+      input: ['index.html', 'proto/forest.html', 'proto/ramp.html'].map(path =>
+        fileURLToPath(new URL(path, import.meta.url))),
+    },
     target: 'es2022',
     sourcemap: false,
     reportCompressedSize: false,

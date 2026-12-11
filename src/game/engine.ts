@@ -110,7 +110,7 @@ import {
   getContactShadowGeometry,
   getRaiderGeometry,
   getRaiderMaterials,
-  getTrooperGeometry,
+  getEquippedTrooperGeometry,
   SOLDIER_HIP_Y,
   SOLDIER_LEG_X,
   type FormationSlot,
@@ -1140,8 +1140,7 @@ export class BridgeGameEngine {
   // -------------------------------------------------------------------------
 
   private squadGeometry() {
-    const uniform = this.save.equippedUniform;
-    return getTrooperGeometry(uniform && ownsUniform(this.save, uniform) ? uniform : null, false, equippedLoadout(this.save));
+    return getEquippedTrooperGeometry(this.save);
   }
 
   private initPlayerSquad(): void {
