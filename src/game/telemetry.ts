@@ -19,11 +19,28 @@ export interface RunInfo {
   tutorial: boolean;
 }
 
+export interface RunLoadout {
+  squadLevel: number;
+  damageLevel: number;
+  fireRateLevel: number;
+  unlockedStage: number;
+  gold: number;
+  commander: string | null;
+  commanderLevel: number;
+  unlockedWeapons: string[];
+  weaponLevels: Record<string, number>;
+  supplyOrder: string | null;
+  perks: string[];
+}
+
 export interface RunResult {
   result: 'victory' | 'defeat' | 'quit';
   squad: number;
   distance: number;
+  progress?: number;
+  kills?: number;
   stars?: number;
+  loadout?: RunLoadout;
 }
 
 export interface RenderStats {

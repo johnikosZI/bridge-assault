@@ -1218,6 +1218,28 @@ function renderPerkDraft(snap: HudSnapshot): void {
   }
 }
 
+/** Snapshot of player upgrades & run perks attached to run_end diagnostics to diagnose stage difficulty. */
+function buildRunLoadout(snap: HudSnapshot) {
+  const weaponLevels: Record<string, number> = {};
+  for (const [k, v] of Object.entries(save.weaponLevels ?? {})) {
+    if (typeof v === 'number' && v > 1) weaponLevels[k] = v;
+  }
+  const cmd = save.selectedCommander ?? null;
+  return {
+    squadLevel: save.squadLevel,
+    damageLevel: save.damageLevel,
+    fireRateLevel: save.fireRateLevel,
+    unlockedStage: save.unlockedStage,
+    gold: Math.round(save.gold),
+    commander: cmd,
+    commanderLevel: cmd ? Math.max(1, save.commanderLevels?.[cmd] ?? 1) : 0,
+    unlockedWeapons: [...(save.unlockedWeapons ?? [])],
+    weaponLevels,
+    supplyOrder: save.supplyOrder ?? null,
+    perks: [...(snap.activePerks ?? [])],
+  };
+}
+
 /** Diagnostics follow the run lifecycle: start, pause, finish or quit. */
 function trackRun(prev: HudSnapshot['phase'] | undefined, snap: HudSnapshot): void {
   if (prev === snap.phase) return;
@@ -1226,7 +1248,15 @@ function trackRun(prev: HudSnapshot['phase'] | undefined, snap: HudSnapshot): vo
   } else if (snap.phase === 'playing' || snap.phase === 'paused') {
     telemetry.setPlaying(snap.phase === 'playing');
   } else if (snap.phase === 'victory' || snap.phase === 'defeat' || snap.phase === 'title') {
-    telemetry.runEnd({result: snap.phase === 'title' ? 'quit' : snap.phase, squad: snap.squadCount, distance: Math.round(snap.distanceMeters)});
+    telemetry.runEnd({
+      result: snap.phase === 'title' ? 'quit' : snap.phase,
+      squad: snap.squadCount,
+      distance: Math.round(snap.distanceMeters),
+      progress: Math.round(snap.progress * 100),
+      kills: snap.kills,
+      stars: snap.phase === 'victory' ? snap.earnedStars : undefined,
+      loadout: buildRunLoadout(snap),
+    });
   }
 }
 
