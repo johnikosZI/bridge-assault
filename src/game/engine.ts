@@ -501,11 +501,11 @@ const HORDE_VIS_CAP = QUALITY.hordeVisCap;
 const HORDE_FULL_VIS = 50;
 const HORDE_POOL_MAX = 8;
 /**
- * Adaptive resolution: if a device cannot hold ~50 fps the canvas steps down through
+ * Adaptive resolution: if a device cannot hold ~58 fps the canvas steps down through
  * QUALITY.pixelRatioSteps (desktop 2x -> 1.75x -> 1.5x, phones 1.35x -> 1.15x -> 1.0x device pixels).
  * It never steps back up mid-session, so there is no oscillation.
  */
-const SLOW_FRAME_SECONDS = 1 / 50;
+const SLOW_FRAME_SECONDS = 1 / 58;
 const PERF_WINDOW_FRAMES = 90;
 /** Boot Camp: the squad can never drop below this, and the meter waits for the final lesson. */
 const TUTORIAL_MIN_SQUAD = 5;
@@ -722,6 +722,8 @@ export class BridgeGameEngine {
   private warmedBiomes = new Set<BiomeId>();
 
   // Adaptive resolution governor
+  private readonly fpsLabel = new URLSearchParams(location.search).get('fps') === '1'
+    ? document.createElement('span') : null;
   private pixelRatio = 1;
   private pixelRatioStep = 0;
   private perfFrames = 0;
@@ -993,6 +995,10 @@ export class BridgeGameEngine {
     this.pixelRatio = this.renderer.getPixelRatio();
     this.renderer.setSize(container.clientWidth || 393, container.clientHeight || 852);
     container.appendChild(this.renderer.domElement);
+    if (this.fpsLabel) {
+      this.fpsLabel.className = 'fps-label';
+      container.appendChild(this.fpsLabel);
+    }
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x221f1c);
@@ -1334,7 +1340,15 @@ export class BridgeGameEngine {
     this.arrivalEnv = course ? buildBridgeEnvironment(course.destination.biome, laneCount, {
       from: CROSSING_BORDER, to: course.length + 108, treasury: course.biome === course.destination.biome,
     }) : null;
-    if (this.arrivalEnv) this.env.root.add(this.arrivalEnv.root);
+    if (this.arrivalEnv) {
+      this.env.root.add(this.arrivalEnv.root);
+      const sky = this.arrivalEnv.sky;
+      sky.material.transparent = true;
+      sky.material.depthWrite = false;
+      sky.material.opacity = 0;
+      this.arrivalEnv.motes.material.uniforms.strength.value = 0;
+      sky.renderOrder = -10;
+    }
     this.scene.add(this.env.root);
 
     const theme = this.env.theme;
@@ -1387,7 +1401,7 @@ export class BridgeGameEngine {
    */
   private warmUpShaders(): void {
     const warm = new THREE.Group();
-    const archetypes: EnemyArchetype[] = ['knight', 'shieldbearer', 'charger', 'bombardier', 'sawblade'];
+    const archetypes: EnemyArchetype[] = ['knight', 'shieldbearer', 'charger', 'bombardier', 'necromancer', 'sawblade'];
     for (const archetype of archetypes) warm.add(buildEnemyModel(archetype, 1).root);
     warm.add(buildEnemyModel('knight', 1, 1.5, { isBoss: true, biome: this.env.biome }).root);
     warm.add(buildBarrelBarricade(1, 'helicopter').root);
@@ -1757,6 +1771,7 @@ export class BridgeGameEngine {
     const visual = this.crossing ? buildCrossingPad(spec.op, value, width) : buildGateModel(spec.op, value, width, compact, shootable, moving);
     const z = -(spec.z - currentDistance);
     visual.root.position.set(baseX, 0, z);
+    if (compact) visual.root.scale.y = this.cascadeHeight(z);
     this.stageRoot.add(visual.root);
 
     const gate: GateEntity = {
@@ -1820,6 +1835,12 @@ export class BridgeGameEngine {
     const frame = gate.mysteryPrize + 1 + (gate.mysteryLocked ? MYSTERY_LOCKED_FRAME : 0);
     const gold = MYSTERY_PRIZES[gate.mysteryPrize] === 'jackpot' ? this.jackpotGold() : undefined;
     gate.visual.refresh('mystery', frame, false, gold);
+  }
+
+  // Near the squad every gate is full height. Fit distant cascade panels into
+  // the projected gap to the next row so it cannot cover the centred number.
+  private cascadeHeight(z: number): number {
+    return THREE.MathUtils.clamp(26 / (this.camZ - z), 0.6, 1);
   }
 
   private positionMovingGate(gate: GateEntity): void {
@@ -2494,10 +2515,21 @@ export class BridgeGameEngine {
     const steps = elapsed > 0.05 ? 2 : 1;
     for (let step = 0; step < steps; step++) this.stepFrame(elapsed / steps);
     this.cullDistantEntities();
+    this.animateAtmosphere(this.env);
+    if (this.arrivalEnv) this.animateAtmosphere(this.arrivalEnv);
     flushSpriteRedraws(now);
     this.renderer.render(this.scene, this.camera);
     this.updateResolutionGovernor(rawDt);
   };
+
+  private animateAtmosphere(env: BridgeEnvironment): void {
+    if (!env.motes.visible) return;
+    env.motes.position.z = -this.env.root.position.z;
+    const uniforms = env.motes.material.uniforms;
+    uniforms.elapsed.value = this.animTime;
+    uniforms.travel.value = this.distance;
+    uniforms.size.value = this.renderer.domElement.height * 0.14;
+  }
 
   private stepFrame(realDt: number): void {
     // Cinematic boss kill: the whole simulation drops to ~0.28x speed, the camera stays real-time
@@ -2552,18 +2584,22 @@ export class BridgeGameEngine {
   }
 
   /**
-   * Safety net for weaker devices: two consecutive ~1.5s windows averaging under 50 fps step the canvas
+   * Safety net for weaker devices: two consecutive ~1.5s windows averaging under 58 fps step the canvas
    * resolution down a notch (see QUALITY.pixelRatioSteps). Fill rate is the one cost that scales with
    * every pixel on screen, so this buys back the most GPU time for the least visible change.
    */
   private updateResolutionGovernor(rawDt: number): void {
     // Only judge real gameplay frames, and ignore tab switches / lock-screen stalls
+    if (this.fpsLabel && this.fpsLabel.hidden === (this.phase === 'playing')) {
+      this.fpsLabel.hidden = this.phase !== 'playing';
+    }
     if (this.phase !== 'playing' || rawDt > 0.25) return;
     this.perfFrames += 1;
     this.perfTime += rawDt;
     if (this.perfFrames < PERF_WINDOW_FRAMES) return;
 
     const average = this.perfTime / this.perfFrames;
+    if (this.fpsLabel) this.fpsLabel.textContent = (1 / average).toFixed(1) + ' FPS';
     this.perfFrames = 0;
     this.perfTime = 0;
     this.perfSlowWindows = average > SLOW_FRAME_SECONDS ? this.perfSlowWindows + 1 : 0;
@@ -2613,6 +2649,11 @@ export class BridgeGameEngine {
     const origin = this.env.theme, dest = arrival.theme;
     const t = THREE.MathUtils.smoothstep(this.distance, CROSSING_BORDER - 22, CROSSING_BORDER + 22);
     const tint = (color: THREE.Color, from: number, to: number) => color.setHex(from).lerp(this.tmpColor.setHex(to), t);
+    this.env.sky.position.z = -190 - this.distance;
+    arrival.sky.position.z = this.env.sky.position.z + 0.1;
+    arrival.sky.material.opacity = t;
+    this.env.motes.material.uniforms.strength.value = 1 - t;
+    arrival.motes.material.uniforms.strength.value = t;
     tint(this.scene.background as THREE.Color, origin.sky, dest.sky);
     const fog = this.scene.fog as THREE.FogExp2;
     tint(fog.color, origin.fog, dest.fog);
@@ -3466,7 +3507,7 @@ export class BridgeGameEngine {
         gate.visual.frameMat.emissiveIntensity = 0.9 + f * 1.6;
       }
 
-      const appear = this.stepAppear(gate, dt);
+      const appear = this.stepAppear(gate, dt) * (gate.compact ? this.cascadeHeight(gate.z) : 1);
       if (gate.flashTimer > 0) {
         gate.flashTimer -= dt;
         const s = 1 + gate.flashTimer * 0.5;

@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { buildCitadel, buildSpan, SPAN_LENGTH } from './art/spans';
+import { paintSky } from './art/sky';
+import { sculptGuard, type EnemyPalette } from './art/guard';
+import { atmosphere } from './art/atmosphere';
+import { Facets } from './art/facets';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addContactShadow, lit, mergeStaticMeshes, paint, type LitMaterial } from './perf';
 import {
@@ -11,7 +16,6 @@ import {
   createHazardStripeTexture,
   createHpBarSprite,
   createRewardLabelSprite,
-  createRockTexture,
   drawGateCanvas,
   getMysteryFrameTexture,
   isGatePositive,
@@ -20,7 +24,7 @@ import {
 } from './textures';
 import { AMMO_COLORS, isAmmo } from './mastery';
 import type { AmmoKind, BiomeId, CommanderId, EnemyArchetype, GateOp, Lane, CacheReward } from './types';
-import { blasterModel, characterTemplate, tankModelTemplate } from './characterModels';
+import { blasterModel, tankModelTemplate } from './characterModels';
 
 // ---------------------------------------------------------------------------
 // Lane layout (2-lane and 3-lane bridges)
@@ -170,6 +174,8 @@ export interface BridgeEnvironment {
   chasmTexture: THREE.CanvasTexture;
   /** Texture V units per metre of bridge scroll. */
   deckScrollFactor: number;
+  sky: ReturnType<typeof paintSky>;
+  motes: ReturnType<typeof atmosphere>;
   propChunks: THREE.Group[];
   chunkLength: number;
 }
@@ -180,36 +186,6 @@ export interface BridgeEnvironment {
 
 const DECK_LENGTH = 220;
 const DECK_CENTER_Z = -75;
-
-/**
- * Bakes every static mesh of a scenery chunk into ONE mesh per material. A chunk used to be 15-31
- * separate draw calls (cliffs, spires, posts, lamps...) repeated across 7 chunks, i.e. 110-220 draw
- * calls of pure backdrop every frame; merged it is 3-6 per chunk. Draw-call count is what mobile Safari's
- * WebGL layer chokes on first, so this is the single biggest CPU-side saving for the renderer.
- */
-function mergeStaticChunk(chunk: THREE.Group): void {
-  const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  for (const child of [...chunk.children]) {
-    const mesh = child as THREE.Mesh;
-    if (!mesh.isMesh || Array.isArray(mesh.material)) continue;
-    mesh.updateMatrix();
-    const source = mesh.geometry;
-    // mergeGeometries needs every part indexed or none: flatten them all
-    const baked = source.index ? source.toNonIndexed() : source.clone();
-    baked.applyMatrix4(mesh.matrix);
-    source.dispose();
-    chunk.remove(mesh);
-    const list = byMaterial.get(mesh.material);
-    if (list) list.push(baked);
-    else byMaterial.set(mesh.material, [baked]);
-  }
-  for (const [material, parts] of byMaterial) {
-    const merged = parts.length === 1 ? parts[0] : mergeGeometries(parts, false);
-    if (!merged) continue;
-    if (parts.length > 1) for (const part of parts) part.dispose();
-    chunk.add(new THREE.Mesh(merged, material));
-  }
-}
 
 /** Finite stretches meet at the world border. Ordinary stages recycle one endless deck. */
 export function buildBridgeEnvironment(
@@ -227,7 +203,10 @@ export function buildBridgeEnvironment(
   const edge = width / 2;
 
   const bridgeTexture = createBridgeTexture(biome, laneCount);
-  const rockTexture = createRockTexture(biome);
+  const sky = paintSky(biome);
+  const motes = atmosphere(biome, edge);
+  motes.visible = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  root.add(sky, motes);
   const chasmTexture = createChasmTexture(biome);
 
   if (stretch) {
@@ -282,29 +261,6 @@ export function buildBridgeEnvironment(
     root.add(blend);
   }
 
-  // Raised curbs / parapets along both bridge edges
-  const curbGeo = new THREE.BoxGeometry(0.65, 0.72, deckLength);
-  const curbMat = lit({
-    color: theme.curb,
-    roughness: biome === 'frost' ? 0.5 : 0.9,
-    metalness: biome === 'toxic' ? 0.5 : 0.1,
-  });
-  const trimMat = new THREE.MeshBasicMaterial({ color: theme.glowA });
-  for (const side of [-1, 1]) {
-    const curb = new THREE.Mesh(curbGeo, curbMat);
-    curb.position.set(side * (edge + 0.22), 0.12, centerZ);
-    curb.castShadow = true;
-    curb.receiveShadow = true;
-    root.add(curb);
-
-    // Thin glowing accent strip on top of each curb so both edges read clearly on small screens
-    if (biome !== 'canyon') {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, deckLength), trimMat);
-      strip.position.set(side * (edge + 0.22), 0.5, centerZ);
-      root.add(strip);
-    }
-  }
-
   // Chasm floor far below (lava, icy mist, acid, marble, canyon rock)
   const chasm = new THREE.Mesh(
     new THREE.PlaneGeometry(170, chasmLength),
@@ -330,263 +286,20 @@ export function buildBridgeEnvironment(
     root.add(haze);
   }
 
-  // Both curbs (and both glow strips) become one mesh each
-  mergeStaticMeshes(root);
-
-  // Repeating scenery chunks that recycle seamlessly as the bridge scrolls
-  const chunkLength = 26;
+  const chunkLength = SPAN_LENGTH;
   const numChunks = stretch ? Math.ceil(deckLength / chunkLength) : 7;
   const propChunks: THREE.Group[] = [];
-
-  const rockMat = lit({
-    map: rockTexture,
-    color: theme.rockTint,
-    roughness: biome === 'frost' ? 0.55 : 0.95,
-    flatShading: true,
-  });
-  const pillarMat = lit({
-    color: theme.pillar,
-    roughness: biome === 'crimson' ? 0.4 : 0.9,
-    metalness: biome === 'toxic' ? 0.55 : biome === 'crimson' ? 0.3 : 0.05,
-  });
-  const glowAMat = new THREE.MeshBasicMaterial({ color: theme.glowA });
-  const glowBMat = new THREE.MeshBasicMaterial({ color: theme.glowB });
-  const goldMat = lit({
-    color: 0xe2b33c,
-    emissive: 0x5a3f00,
-    emissiveIntensity: 0.5,
-    roughness: 0.3,
-    metalness: 0.8,
-  });
-  // OPAQUE on purpose. These spires used to be `transparent` at 0.88 opacity, which pushed all 50 of
-  // them (tall, overlapping, hugging both screen edges) into the alpha-blended pass: depth-sorted every
-  // frame and blended layer over layer with a full PBR shader and no early-Z rejection. That overdraw was
-  // the frost biome's own GPU cost. The emissive glow carries the icy look without any blending.
-  const crystalMat = lit({
-    color: 0x7fdcff,
-    emissive: 0x1f86c9,
-    emissiveIntensity: 0.82,
-    roughness: 0.15,
-    metalness: 0.2,
-    flatShading: true,
-  });
-  const snowMat = lit({ color: 0xf2fbff, roughness: 0.7 });
-  const obsidianMat = lit({
-    color: 0x17110f,
-    emissive: 0xff4a10,
-    emissiveIntensity: 0.14,
-    roughness: 0.25,
-    metalness: 0.5,
-    flatShading: true,
-  });
-  const ruinDoorMat = lit({ color: 0x403322, roughness: 0.85 });
-  const bannerMat = new THREE.MeshBasicMaterial({ color: 0xb0122a, side: THREE.DoubleSide });
-
   for (let i = 0; i < numChunks; i++) {
-    const chunk = new THREE.Group();
+    const length = stretch ? Math.min(chunkLength, deckLength - i * chunkLength) : chunkLength;
+    const chunk = buildSpan(biome, edge, i, length, !!stretch?.treasury);
     chunk.position.z = (stretch ? -stretch.from : 22) - i * chunkLength;
-
-    for (const side of [-1, 1]) {
-      // Rugged cliff walls shared by every biome (tinted + veined per biome)
-      const cliff = new THREE.Mesh(new THREE.DodecahedronGeometry(6.5, 1), rockMat);
-      cliff.scale.set(1.2, 2.2, 1.9);
-      cliff.position.set(side * (edge + 9.0), -5.5, -6);
-      chunk.add(cliff);
-
-      const cliff2 = new THREE.Mesh(new THREE.DodecahedronGeometry(5.2, 1), rockMat);
-      cliff2.scale.set(1.1, 1.9, 1.6);
-      cliff2.position.set(side * (edge + 7.7), -3.5, -18);
-      chunk.add(cliff2);
-
-      if (biome === 'canyon') {
-        // Ancient carved stone obelisk rising next to the bridge
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.7, 15, 1.7), pillarMat);
-        pillar.position.set(side * (edge + 2.4), -3.5, -9);
-        pillar.rotation.z = side * 0.04;
-        chunk.add(pillar);
-
-        // Ruin ledge + glowing archway / torch on alternating chunks
-        if (i % 2 === 0) {
-          const ledge = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.4, 5.2), pillarMat);
-          ledge.position.set(side * (edge + 4.8), -1.6, -16);
-          chunk.add(ledge);
-
-          const archway = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.8, 1.4), ruinDoorMat);
-          archway.position.set(side * (edge + 5.0), 1.4, -16.5);
-          chunk.add(archway);
-
-          const glow = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.35, 0.5), side === -1 ? glowAMat : glowBMat);
-          glow.position.set(side * (edge + 3.1), -0.1, -14.2);
-          chunk.add(glow);
-        }
-      } else if (biome === 'magma') {
-        // Jagged obsidian spires with molten cores
-        const heights = [13.5, 9.5, 7];
-        const offsets = [
-          [2.5, -9],
-          [3.9, -5.5],
-          [3.3, -19],
-        ];
-        for (let s = 0; s < 3; s++) {
-          const spire = new THREE.Mesh(new THREE.ConeGeometry(1.25 - s * 0.2, heights[s], 5), obsidianMat);
-          spire.position.set(side * (edge + offsets[s][0]), heights[s] / 2 - 9, offsets[s][1]);
-          spire.rotation.z = side * (0.05 + s * 0.05);
-          spire.rotation.y = s * 1.3 + i;
-          chunk.add(spire);
-        }
-        // Lava vent glow at the spire base + drifting ember beacon
-        const vent = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.4, 1.9), glowAMat);
-        vent.position.set(side * (edge + 2.6), -2.4, -9);
-        chunk.add(vent);
-        if (i % 2 === 1) {
-          const ember = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), glowBMat);
-          ember.position.set(side * (edge + 1.5), 1.3, -15);
-          chunk.add(ember);
-        }
-      } else if (biome === 'frost') {
-        // Blue crystal spire clusters on snow-capped ice shelves
-        const shelf = new THREE.Mesh(new THREE.BoxGeometry(3.6, 12, 4.4), pillarMat);
-        shelf.position.set(side * (edge + 3.1), -7.4, -10);
-        chunk.add(shelf);
-        const snow = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.5, 4.7), snowMat);
-        snow.position.set(side * (edge + 3.1), -1.2, -10);
-        chunk.add(snow);
-
-        const crystalSpecs = [
-          [2.5, 6.8, -9.2, 0.0],
-          [3.5, 4.6, -11.0, 0.22],
-          [3.9, 3.4, -8.6, -0.3],
-        ];
-        for (const [ox, h, z, tilt] of crystalSpecs) {
-          const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.72, h, 5), crystalMat);
-          crystal.position.set(side * (edge + ox), -1.0 + h / 2, z);
-          crystal.rotation.z = side * tilt;
-          chunk.add(crystal);
-        }
-        if (i % 2 === 0) {
-          const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), crystalMat);
-          shard.position.set(side * (edge + 1.6), 1.6, -20);
-          shard.scale.set(0.7, 1.7, 0.7);
-          chunk.add(shard);
-        }
-      } else if (biome === 'toxic') {
-        // Dark iron pylons, acid pipes and glowing canister lamps
-        const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.5, 16, 1.5), pillarMat);
-        pylon.position.set(side * (edge + 2.5), -4.0, -9);
-        chunk.add(pylon);
-        for (const ly of [-0.4, 1.6, 3.2]) {
-          const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.22, 1.62), glowAMat);
-          lamp.position.set(side * (edge + 2.5), ly, -9);
-          chunk.add(lamp);
-        }
-        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, chunkLength, 10), pillarMat);
-        pipe.rotation.x = Math.PI / 2;
-        pipe.position.set(side * (edge + 4.4), -1.1, -13);
-        chunk.add(pipe);
-        const pipeBand = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.6, 10), glowBMat);
-        pipeBand.rotation.x = Math.PI / 2;
-        pipeBand.position.set(side * (edge + 4.4), -1.1, -18);
-        chunk.add(pipeBand);
-        if (i % 2 === 0) {
-          const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 3.4, 12), pillarMat);
-          tank.position.set(side * (edge + 5.6), 1.2, -20);
-          chunk.add(tank);
-          const tankGlow = new THREE.Mesh(new THREE.CylinderGeometry(1.34, 1.34, 0.5, 12), glowAMat);
-          tankGlow.position.set(side * (edge + 5.6), 1.6, -20);
-          chunk.add(tankGlow);
-        }
-      } else {
-        // Crimson Keep: obsidian colonnade with gold capitals, sweeping side arches and royal banners
-        const ax = side * (edge + 2.5);
-        for (const pz of [-4, -17]) {
-          const column = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.95, 16, 10), pillarMat);
-          column.position.set(ax, -10.5, pz);
-          chunk.add(column);
-          const capital = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.5, 2.1), goldMat);
-          capital.position.set(ax, -2.3, pz);
-          chunk.add(capital);
-          const brazier = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), pz === -4 ? glowAMat : glowBMat);
-          brazier.position.set(ax, -1.6, pz);
-          chunk.add(brazier);
-        }
-        for (const cz of [-10.5, -23.5]) {
-          const arch = new THREE.Mesh(new THREE.TorusGeometry(6.5, 0.42, 6, 18, Math.PI), pillarMat);
-          arch.rotation.y = Math.PI / 2;
-          arch.position.set(ax, -2.4, cz);
-          chunk.add(arch);
-          const archTrim = new THREE.Mesh(new THREE.TorusGeometry(6.5, 0.14, 5, 18, Math.PI), goldMat);
-          archTrim.rotation.y = Math.PI / 2;
-          archTrim.position.set(ax - side * 0.4, -2.4, cz);
-          chunk.add(archTrim);
-        }
-        if (i % 2 === 0) {
-          const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 3.4), bannerMat);
-          banner.rotation.y = Math.PI / 2;
-          banner.position.set(ax - side * 0.5, 1.6, -10.5);
-          chunk.add(banner);
-          const bannerTrim = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 1.7), goldMat);
-          bannerTrim.position.set(ax - side * 0.5, 3.3, -10.5);
-          chunk.add(bannerTrim);
-        }
-      }
-
-      if (stretch?.treasury) {
-        // Freestanding gilt arches frame the approach to the imperial vault.
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(.85, 5, 1), goldMat);
-        pier.position.set(side * (edge + .6), 2, -12);
-        chunk.add(pier);
-        if (side === 1) {
-          const arch = new THREE.Mesh(new THREE.TorusGeometry(edge + .6, .24, 6, 20, Math.PI), goldMat);
-          arch.position.set(0, 4.45, -12);
-          chunk.add(arch);
-        }
-      }
-      // Bridge curb notch / post
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.15, 1.1), pillarMat);
-      post.position.set(side * (edge + 0.25), 0.35, -13);
-      chunk.add(post);
-      if (biome !== 'canyon') {
-        const postCap = new THREE.Mesh(
-          new THREE.BoxGeometry(0.5, 0.22, 0.6),
-          biome === 'crimson' ? goldMat : glowAMat
-        );
-        postCap.position.set(side * (edge + 0.25), 1.02, -13);
-        chunk.add(postCap);
-      }
-    }
-
-    // Under-bridge support arch beam
-    const support = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 1.4, 2.2), pillarMat);
-    support.position.set(0, -2.0, -13);
-    chunk.add(support);
-
-    mergeStaticChunk(chunk);
-    root.add(chunk);
     propChunks.push(chunk);
-  }
-
-  // Materials this biome never used are not attached to any mesh: free them right away
-  const used = new Set<THREE.Material>();
-  root.traverse((child) => {
-    const material = (child as THREE.Mesh).material;
-    if (material && !Array.isArray(material)) used.add(material);
-  });
-  for (const material of [
-    rockMat,
-    pillarMat,
-    glowAMat,
-    glowBMat,
-    goldMat,
-    crystalMat,
-    snowMat,
-    obsidianMat,
-    ruinDoorMat,
-    bannerMat,
-  ]) {
-    if (!used.has(material)) material.dispose();
+    root.add(chunk);
   }
 
   return {
+    sky,
+    motes,
     root,
     biome,
     laneCount,
@@ -602,15 +315,6 @@ export function buildBridgeEnvironment(
 // ---------------------------------------------------------------------------
 // Enemies: Giant Red Knight, Shieldbearer, Charger, Bombardier, biome Bosses
 // ---------------------------------------------------------------------------
-
-interface EnemyPalette {
-  main: number;
-  dark: number;
-  trim: number;
-  visor: number;
-  emissive: number;
-  emissiveIntensity: number;
-}
 
 const ARCHETYPE_PALETTES: Record<EnemyArchetype, EnemyPalette> = {
   knight: { main: 0xd91b18, dark: 0x8f0d0d, trim: 0xd99b26, visor: 0xffd24d, emissive: 0x000000, emissiveIntensity: 0 },
@@ -813,6 +517,21 @@ function buildBombardierModel(necromancer = false): EnemyPrototype {
   castOrb.position.set(0.95, 3.8, 0.35);
   torso.add(castOrb);
 
+  const mantlePlates = new Facets(false);
+  for (const side of [-1, 1]) {
+    mantlePlates.loft(side * 0.72, 0, 6, [
+      [1.94, 0.38, 0.39, pal.trim],
+      [2.09, 0.44, 0.46, pal.main],
+      [2.52, 0.25, 0.35, pal.dark],
+      [necromancer ? 3.2 : 2.73, 0, 0, pal.trim, side * 0.39],
+    ]);
+    mantlePlates.gem(side * 0.4, 2.98, 0.17, 0.13, 1.18, pal.trim, side * 0.34);
+    mantlePlates.gem(side * 0.31, 1.01, 0.59, 0.115, 1.48, pal.trim, -side * 0.18);
+  }
+  mantlePlates.gem(0, 2.14, 0.61, 0.19, 0.65, pal.visor);
+  const enamel = lit({ vertexColors: true, roughness: 0.48 });
+  torso.add(new THREE.Mesh(mantlePlates.geometry(), enamel));
+
   // Robe, trim and hood collapse to one mesh per material (the orb pulses on its own)
   mergeStaticMeshes(torso, { keep: [castOrb] });
 
@@ -826,7 +545,7 @@ function buildBombardierModel(necromancer = false): EnemyPrototype {
     leftArm,
     leftLeg: new THREE.Group(),
     rightLeg: new THREE.Group(),
-    flashMaterials: [robeMat, darkMat],
+    flashMaterials: [robeMat, darkMat, enamel],
     bodyColor: pal.main,
     baseEmissive: pal.emissive,
     baseEmissiveIntensity: pal.emissiveIntensity,
@@ -1080,10 +799,6 @@ export function buildEnemyModel(
 }
 
 function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptions): EnemyPrototype {
-  if (!options.isBoss) {
-    const model = buildCharacterPrototype(archetype);
-    if (model) return model;
-  }
   if ((archetype === 'bombardier' || archetype === 'necromancer') && !options.isBoss) {
     return buildBombardierModel(archetype === 'necromancer');
   }
@@ -1095,265 +810,9 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
   const pal = isBoss ? BOSS_PALETTES[options.biome ?? 'canyon'] : ARCHETYPE_PALETTES[archetype];
 
   const root = new THREE.Group();
-  const flashMaterials: LitMaterial[] = [];
-
-  // Bright and dark plates share ONE vertex-painted material, so each limb is a single draw call
-  const armor = lit({
-    vertexColors: true,
-    emissive: pal.emissive,
-    emissiveIntensity: pal.emissiveIntensity,
-    roughness: 0.4,
-    metalness: 0.43,
-  });
-  const main = <T extends THREE.BufferGeometry>(geo: T): T => paint(geo, pal.main);
-  const dark = <T extends THREE.BufferGeometry>(geo: T): T => paint(geo, pal.dark);
-  const trim = lit({
-    color: pal.trim,
-    emissive: isBoss ? pal.trim : 0x000000,
-    emissiveIntensity: isBoss ? 0.35 : 0,
-    roughness: 0.3,
-    metalness: 0.7,
-  });
-  const woodMat = lit({ color: 0x7a4d24, roughness: 0.85 });
-  const darkIron = lit({ color: 0x262528, roughness: 0.4, metalness: 0.78 });
-  flashMaterials.push(armor);
-
-  const body = new THREE.Group();
-  body.userData.scaleWith = true;
-  root.add(body);
-
-  buildGroundShadow(body, 1.55);
-
-  // Legs
-  const makeLeg = (x: number): THREE.Group => {
-    const leg = new THREE.Group();
-    leg.position.set(x, 1.45, 0);
-    const thigh = new THREE.Mesh(dark(new THREE.CylinderGeometry(0.36, 0.32, 0.85, 8)), armor);
-    thigh.position.y = -0.38;
-    leg.add(thigh);
-
-    const greave = new THREE.Mesh(main(new THREE.BoxGeometry(0.56, 0.85, 0.68)), armor);
-    greave.position.set(0, -1.02, 0.06);
-    greave.castShadow = true;
-    leg.add(greave);
-    return leg;
-  };
-
-  const leftLeg = makeLeg(-0.52);
-  const rightLeg = makeLeg(0.52);
-  body.add(leftLeg, rightLeg);
-
-  // Torso group (pivots forward on slam / charge)
-  const torso = new THREE.Group();
-  torso.position.set(0, 1.45, 0);
-  body.add(torso);
-
-  // Waist & plated cuirass
-  const waist = new THREE.Mesh(dark(new THREE.CylinderGeometry(0.68, 0.76, 0.55, 8)), armor);
-  waist.position.y = 0.25;
-  torso.add(waist);
-
-  const chest = new THREE.Mesh(main(new THREE.BoxGeometry(1.75, 1.25, 1.15)), armor);
-  chest.position.y = 1.05;
-  chest.castShadow = true;
-  torso.add(chest);
-
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, 1.06), trim);
-  belt.position.y = 0.45;
-  torso.add(belt);
-
-  // Heavy domed shoulder pauldrons
-  for (const side of [-1, 1]) {
-    const pauldron = new THREE.Mesh(main(new THREE.SphereGeometry(0.56, 10, 8)), armor);
-    pauldron.scale.set(1.05, 0.88, 1.05);
-    pauldron.position.set(side * 1.05, 1.48, 0);
-    torso.add(pauldron);
-
-    if (archetype === 'charger' || isBoss) {
-      // Shoulder spikes
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.6, 6), trim);
-      spike.position.set(side * 1.25, 1.95, 0);
-      spike.rotation.z = -side * 0.5;
-      torso.add(spike);
-    }
-  }
-
-  // Helmeted head with visor
-  const helm = new THREE.Mesh(main(new THREE.CylinderGeometry(0.42, 0.48, 0.72, 10)), armor);
-  helm.position.set(0, 2.02, 0.08);
-  torso.add(helm);
-
-  if (archetype === 'shieldbearer' && !isBoss) {
-    // Flat-topped iron great helm
-    const flatTop = new THREE.Mesh(dark(new THREE.CylinderGeometry(0.46, 0.44, 0.22, 10)), armor);
-    flatTop.position.set(0, 2.46, 0.08);
-    torso.add(flatTop);
-  } else {
-    const helmDome = new THREE.Mesh(main(new THREE.SphereGeometry(0.43, 10, 8)), armor);
-    helmDome.position.set(0, 2.34, 0.08);
-    torso.add(helmDome);
-  }
-
-  const visor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.58, 0.14, 0.18),
-    new THREE.MeshBasicMaterial({ color: pal.visor })
-  );
-  visor.position.set(0, 2.06, 0.48);
-  torso.add(visor);
-
-  if (archetype === 'charger' && !isBoss) {
-    // Great curved bone horns
-    for (const side of [-1, 1]) {
-      const hornBase = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.75, 7), trim);
-      hornBase.position.set(side * 0.55, 2.42, 0.1);
-      hornBase.rotation.z = -side * 1.15;
-      torso.add(hornBase);
-      const hornTip = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.7, 7), trim);
-      hornTip.position.set(side * 0.98, 2.82, 0.28);
-      hornTip.rotation.z = -side * 0.25;
-      hornTip.rotation.x = 0.5;
-      torso.add(hornTip);
-    }
-  } else if (isBoss) {
-    // Boss crown: horns + a ring of spikes
-    for (const side of [-1, 1]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.95, 7), trim);
-      horn.position.set(side * 0.5, 2.62, 0.06);
-      horn.rotation.z = -side * 0.55;
-      torso.add(horn);
-    }
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      const crownSpike = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.42, 5), trim);
-      crownSpike.position.set(Math.cos(a) * 0.3, 2.92, 0.08 + Math.sin(a) * 0.3);
-      torso.add(crownSpike);
-    }
-    // Royal cape
-    const cape = new THREE.Mesh(
-      new THREE.BoxGeometry(1.7, 2.3, 0.1),
-      lit({ color: pal.dark, roughness: 0.8 })
-    );
-    cape.position.set(0, 0.55, -0.7);
-    cape.rotation.x = 0.16;
-    torso.add(cape);
-  } else {
-    const crest = new THREE.Mesh(dark(new THREE.BoxGeometry(0.14, 0.42, 0.65)), armor);
-    crest.position.set(0, 2.58, 0.02);
-    torso.add(crest);
-  }
-
-  // Left armored arm
-  const leftArm = new THREE.Group();
-  leftArm.position.set(-1.12, 1.38, 0);
-  const lUpper = new THREE.Mesh(dark(new THREE.CylinderGeometry(0.28, 0.25, 0.85, 8)), armor);
-  lUpper.position.y = -0.35;
-  leftArm.add(lUpper);
-  const lGauntlet = new THREE.Mesh(main(new THREE.BoxGeometry(0.45, 0.72, 0.48)), armor);
-  lGauntlet.position.set(0, -0.96, 0.14);
-  leftArm.add(lGauntlet);
-  torso.add(leftArm);
-
-  // Right armored arm
-  const rightArm = new THREE.Group();
-  rightArm.position.set(1.12, 1.38, 0);
-  const rUpper = new THREE.Mesh(dark(new THREE.CylinderGeometry(0.28, 0.25, 0.85, 8)), armor);
-  rUpper.position.y = -0.35;
-  rightArm.add(rUpper);
-  const rGauntlet = new THREE.Mesh(main(new THREE.BoxGeometry(0.45, 0.72, 0.48)), armor);
-  rGauntlet.position.set(0, -0.96, 0.14);
-  rightArm.add(rGauntlet);
-
-  if (archetype === 'charger' && !isBoss) {
-    // Berserker gauntlet blades on both fists
-    const bladeMat = lit({
-      color: 0xffe2a8,
-      emissive: 0xff6a00,
-      emissiveIntensity: 0.6,
-      roughness: 0.3,
-      metalness: 0.7,
-    });
-    for (const arm of [leftArm, rightArm]) {
-      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1, 5), bladeMat);
-      blade.position.set(0, -1.3, 0.55);
-      blade.rotation.x = Math.PI * 0.62;
-      arm.add(blade);
-    }
-  } else {
-    // Massive Spiked War Mace
-    const mace = new THREE.Group();
-    mace.position.set(0, -1.2, 0.3);
-    mace.rotation.x = Math.PI * 0.42;
-
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 2.35, 8), woodMat);
-    shaft.position.y = 0.85;
-    mace.add(shaft);
-
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.32, 0.96, 8), darkIron);
-    head.position.y = 2.08;
-    head.castShadow = true;
-    mace.add(head);
-
-    // Glowing ember spikes around the mace head for strong silhouette readability
-    const spikeMat = lit({
-      color: 0x3b2620,
-      emissive: isBoss ? pal.trim : 0xff5a1f,
-      emissiveIntensity: isBoss ? 0.8 : 0.45,
-      roughness: 0.35,
-      metalness: 0.75,
-    });
-    const spikeGeo = new THREE.ConeGeometry(0.13, 0.4, 5);
-    for (let i = 0; i < 6; i++) {
-      const angle = (i / 6) * Math.PI * 2;
-      const spike = new THREE.Mesh(spikeGeo, spikeMat);
-      spike.position.set(Math.cos(angle) * 0.46, 2.1, Math.sin(angle) * 0.46);
-      spike.rotation.z = -Math.PI / 2;
-      spike.rotation.y = -angle;
-      mace.add(spike);
-    }
-    rightArm.add(mace);
-  }
-  torso.add(rightArm);
-
-  // Shieldbearer: towering iron-and-crimson shield carried in front of the body
-  let towerShield: THREE.Group | null = null;
-  if (archetype === 'shieldbearer' && !isBoss) {
-    towerShield = new THREE.Group();
-    const plateMat = lit({ color: 0x4d525e, roughness: 0.35, metalness: 0.85 });
-    const faceMat = lit({
-      color: 0xb3161c,
-      emissive: 0x4a0508,
-      emissiveIntensity: 0.4,
-      roughness: 0.4,
-      metalness: 0.5,
-    });
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(2.25, 3.0, 0.2), plateMat);
-    plate.castShadow = true;
-    towerShield.add(plate);
-    const face = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.6, 0.08), faceMat);
-    face.position.z = 0.13;
-    towerShield.add(face);
-    const boss = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), trim);
-    boss.scale.set(1, 1, 0.55);
-    boss.position.z = 0.2;
-    towerShield.add(boss);
-    const barV = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.6, 0.06), trim);
-    barV.position.z = 0.19;
-    towerShield.add(barV);
-    const barH = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.16, 0.06), trim);
-    barH.position.set(0, 0.5, 0.19);
-    towerShield.add(barH);
-    towerShield.position.set(-0.25, 1.75, 1.0);
-    body.add(towerShield);
-    flashMaterials.push(faceMat);
-  }
-
-  // ~28 separate plates -> one mesh per material in each rigid group (legs, torso, arms + baked mace)
-  mergeStaticMeshes(leftLeg);
-  mergeStaticMeshes(rightLeg);
-  mergeStaticMeshes(leftArm);
-  mergeStaticMeshes(rightArm, { deep: true });
-  mergeStaticMeshes(torso);
-  if (towerShield) mergeStaticMeshes(towerShield);
+  const guard = sculptGuard(archetype, pal, isBoss ? options.biome ?? 'canyon' : undefined);
+  root.add(guard.body);
+  buildGroundShadow(guard.body, 1.55);
 
   // Charger: bright red lane rush arrow painted down the bridge during its telegraph
   let rushArrow: KnightVisual['rushArrow'] = null;
@@ -1384,162 +843,13 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
 
   return {
     root,
-    body,
-    torso,
-    rightArm,
-    leftArm,
-    leftLeg,
-    rightLeg,
-    flashMaterials,
+    ...guard,
     bodyColor: pal.main,
     baseEmissive: pal.emissive,
     baseEmissiveIntensity: pal.emissiveIntensity,
     hp,
-    towerShield,
     rushArrow,
     castOrb: null,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// v2: KayKit characters (CC0) on the procedural rig
-// ---------------------------------------------------------------------------
-
-/**
- * Builds an enemy template from a baked KayKit model (see tools/bake-characters.ts). The model's
- * torso / arm / leg groups line up with the procedural rig, so every existing walk, slam, charge
- * and cast animation drives it unchanged. Gameplay props (tower shield, rush arrow, casting staff)
- * are the same as the procedural enemies'. Returns null when the model hasn't loaded.
- */
-function buildCharacterPrototype(archetype: EnemyArchetype): EnemyPrototype | null {
-  const template = characterTemplate(archetype);
-  if (!template) return null;
-  const pal = ARCHETYPE_PALETTES[archetype];
-  const caster = archetype === 'bombardier' || archetype === 'necromancer';
-
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  body.userData.scaleWith = true;
-  root.add(body);
-  buildGroundShadow(body, caster ? 1.1 : 1.3);
-
-  // Tint the KayKit texture toward the archetype colour so each enemy type still reads at a glance
-  const tint = new THREE.Color(0xffffff).lerp(new THREE.Color(pal.main), archetype === 'necromancer' ? 0.12 : 0.5);
-  // The texture also glows faintly in the archetype colour (emissiveMap = map), so the small KayKit
-  // figures stay bright on the dark decks. Hit flashes swap this glow colour like the originals.
-  const glow = new THREE.Color(pal.main).lerp(new THREE.Color(0xffffff), 0.35);
-  const glowIntensity = archetype === 'necromancer' ? 0.22 : 0.38;
-  const flashMaterials: LitMaterial[] = [];
-  const converted = new Map<THREE.Material, THREE.Material>();
-  const convert = (source: THREE.Material): THREE.Material => {
-    let out = converted.get(source);
-    if (out) return out;
-    const std = source as THREE.MeshStandardMaterial;
-    if (source.name === 'Glow') {
-      out = new THREE.MeshBasicMaterial({ color: archetype === 'necromancer' ? 0x7dff4a : pal.visor });
-    } else {
-      const material = lit({
-        map: std.map ?? null,
-        emissiveMap: std.map ?? null,
-        color: tint,
-        emissive: glow,
-        emissiveIntensity: glowIntensity,
-        roughness: 0.62,
-        metalness: 0.12,
-      });
-      flashMaterials.push(material);
-      out = material;
-    }
-    converted.set(source, out);
-    return out;
-  };
-
-  const model = template.clone(true);
-  model.traverse(child => {
-    const mesh = child as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(convert) : convert(mesh.material);
-    mesh.castShadow = true;
-  });
-  const part = (name: string): THREE.Group => (model.getObjectByName(name) as THREE.Group | undefined) ?? new THREE.Group();
-  const torso = part('torso');
-  const leftArm = part('leftArm');
-  const rightArm = part('rightArm');
-  const leftLeg = part('leftLeg');
-  const rightLeg = part('rightLeg');
-  body.add(leftLeg, rightLeg, torso);
-
-  const trim = lit({ color: pal.trim, roughness: 0.3, metalness: 0.7 });
-
-  let towerShield: THREE.Group | null = null;
-  if (archetype === 'shieldbearer') {
-    towerShield = new THREE.Group();
-    const plateMat = lit({ color: 0x4d525e, roughness: 0.35, metalness: 0.85 });
-    const faceMat = lit({ color: 0xb3161c, emissive: 0x4a0508, emissiveIntensity: 0.4, roughness: 0.4, metalness: 0.5 });
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.7, 0.2), plateMat);
-    plate.castShadow = true;
-    const face = new THREE.Mesh(new THREE.BoxGeometry(1.65, 2.3, 0.08), faceMat);
-    face.position.z = 0.13;
-    const boss = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), trim);
-    boss.scale.set(1, 1, 0.55);
-    boss.position.z = 0.2;
-    towerShield.add(plate, face, boss);
-    towerShield.position.set(-0.2, 1.5, 0.95);
-    body.add(towerShield);
-    mergeStaticMeshes(towerShield);
-    flashMaterials.push(faceMat);
-  }
-
-  let rushArrow: KnightVisual['rushArrow'] = null;
-  if (archetype === 'charger') {
-    const texture = createChevronTexture('#ff3324', '#ff7a5c');
-    const geo = new THREE.PlaneGeometry(2.7, 1);
-    geo.translate(0, 0.5, 0);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-      map: texture, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false,
-    }));
-    mesh.rotation.x = Math.PI / 2;
-    mesh.position.set(0, 0.07, 1.2);
-    mesh.visible = false;
-    mesh.renderOrder = 4;
-    root.add(mesh);
-    rushArrow = { mesh, texture };
-  }
-
-  let castOrb: THREE.Mesh | null = null;
-  if (caster) {
-    // Siege staff planted beside the caster, topped by the orb the engine pulses while casting
-    const ty = torso.position.y;
-    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.4, 7), trim);
-    staff.position.set(0.85, 1.7 - ty, 0.3);
-    const cradle = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 5, 12), trim);
-    cradle.position.set(0.85, 3.55 - ty, 0.3);
-    castOrb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.28, 10, 8),
-      new THREE.MeshBasicMaterial({ color: archetype === 'necromancer' ? 0x7dff4a : 0xff4a2a })
-    );
-    castOrb.position.copy(cradle.position);
-    torso.add(staff, cradle, castOrb);
-  }
-
-  const hp = caster ? { y: 4.6, sx: 2.9, sy: 0.86, grows: false } : { y: 4.8, sx: 3.4, sy: 1.0, grows: true };
-
-  return {
-    root,
-    body,
-    torso,
-    rightArm,
-    leftArm,
-    leftLeg,
-    rightLeg,
-    flashMaterials,
-    bodyColor: pal.main,
-    baseEmissive: glow.getHex(),
-    baseEmissiveIntensity: glowIntensity,
-    hp,
-    towerShield,
-    rushArrow,
-    castOrb,
   };
 }
 
@@ -1571,6 +881,9 @@ function getBarrelGeometry(rolling: boolean): { drums: THREE.BufferGeometry; ban
     const bx = rolling ? 0 : -span / 2 + (i / (count - 1)) * span;
     const bz = rolling ? 0 : i % 2 === 0 ? 0.08 : -0.08;
     drums.push(new THREE.CylinderGeometry(DRUM_RADIUS, DRUM_RADIUS, DRUM_HEIGHT, 12).translate(bx, y, bz));
+    // Recessed lid with a raised latch, visible from the chase camera.
+    bands.push(new THREE.CylinderGeometry(0.21, 0.21, 0.04, 8).translate(bx, y + DRUM_HEIGHT / 2, bz));
+    drums.push(new THREE.BoxGeometry(0.19, 0.05, 0.07).translate(bx, y + DRUM_HEIGHT / 2 + 0.03, bz));
     // Flat hoops (48 triangles) read exactly like the old tori (168 each, 18 per wall) at this size
     for (const offset of [-0.32, 0, 0.32]) {
       bands.push(new THREE.CylinderGeometry(0.352, 0.352, 0.07, 12).translate(bx, y + offset, bz));
@@ -1725,14 +1038,14 @@ export function buildRewardPickupModel(reward: CacheReward): THREE.Object3D {
 function buildBarrelDrums(rolling = false, gold = false) {
   const group = new THREE.Group();
   const barrelMat = lit({
-    color: gold ? 0xb2832b : 0x2a2b2f,
+    color: gold ? 0xe59021 : 0x405278,
     roughness: 0.46,
     metalness: 0.62,
   });
   const bandMat = lit({
-    color: gold ? 0xffd47a : 0x4b4e54,
+    color: gold ? 0xffdf76 : 0xffad4b,
     roughness: 0.35,
-    metalness: 0.8,
+    metalness: 0.3,
   });
 
   const geo = getBarrelGeometry(rolling);
@@ -1793,11 +1106,14 @@ function getGateFrameGeometry(width: number, height: number, depth: number, comp
   const cached = gateFrameGeos.get(key);
   if (cached) return cached;
   const parts: THREE.BufferGeometry[] = [
-    new THREE.BoxGeometry(width + 0.12, 0.16, depth + 0.14).translate(0, height + 0.08, 0),
+    new THREE.BoxGeometry(width + 0.08, compact ? 0.045 : 0.14, depth + 0.05).translate(0, height + 0.06, 0),
   ];
   if (!compact) {
     for (const side of [-1, 1]) {
-      parts.push(new THREE.BoxGeometry(0.18, height + 0.22, 0.34).translate(side * (width / 2), height / 2 + 0.1, 0));
+      const x = side * width / 2;
+      parts.push(new THREE.BoxGeometry(0.13, height + 0.22, 0.34).translate(x, height / 2 + 0.1, 0));
+      parts.push(new THREE.BoxGeometry(0.3, 0.45, 0.48).translate(x, 0.24, 0));
+      parts.push(new THREE.BoxGeometry(0.27, 0.27, 0.38).rotateZ(Math.PI / 4).translate(x, height + 0.07, 0));
     }
   }
   const merged = parts.length === 1 ? parts[0] : mergeGeometries(parts, false);
@@ -1817,8 +1133,8 @@ export function buildGateModel(
   moving = false
 ): GateVisual {
   const root = new THREE.Group();
-  const height = compact ? 1.55 : 2.55;
-  const depth = compact ? 0.42 : 0.24;
+  const height = compact ? 1.75 : 2.85;
+  const depth = compact ? 0.07 : 0.24;
   const { canvas, texture } = createGateTexture(op, value, {
     compact,
     shootable,
@@ -1839,11 +1155,13 @@ export function buildGateModel(
   const panelMat = new THREE.MeshBasicMaterial({
     map: texture,
     transparent: true,
-    opacity: compact ? 0.94 : 0.9,
+    opacity: 0.97,
+    toneMapped: false,
+    fog: false,
   });
 
   // Main energy slab
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), panelMat);
+  const slab = new THREE.Mesh(new THREE.PlaneGeometry(width, height), panelMat);
   slab.position.y = height / 2 + 0.05;
   root.add(slab);
 
@@ -2465,49 +1783,7 @@ export function buildLaserBeamModel(): LaserBeamVisual {
 // ---------------------------------------------------------------------------
 
 export function buildCastleFinish(bridgeWidth = BRIDGE_WIDTH, biome: BiomeId = 'canyon'): THREE.Group {
-  const root = new THREE.Group();
-  const theme = BIOME_THEMES[biome];
-  const stoneMat = lit({
-    color: biome === 'canyon' ? 0x69645c : theme.pillar,
-    roughness: 0.9,
-  });
-  const roofMat = lit({ color: 0x2255aa, roughness: 0.5 });
-  const bannerMat = new THREE.MeshBasicMaterial({ color: 0x38b6ff });
-  const accentMat = new THREE.MeshBasicMaterial({ color: theme.glowA });
-  const towerX = bridgeWidth / 2;
-
-  for (const side of [-1, 1]) {
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.55, 7.5, 10), stoneMat);
-    tower.position.set(side * towerX, 3.75, 0);
-    root.add(tower);
-
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(1.65, 2.6, 10), roofMat);
-    spire.position.set(side * towerX, 8.8, 0);
-    root.add(spire);
-
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 2.6), bannerMat);
-    banner.position.set(side * towerX, 4.2, 1.45);
-    root.add(banner);
-
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.42, 0.22, 10), accentMat);
-    ring.position.set(side * towerX, 6.6, 0);
-    root.add(ring);
-  }
-
-  const arch = new THREE.Mesh(new THREE.BoxGeometry(bridgeWidth + 0.2, 2.2, 1.8), stoneMat);
-  arch.position.set(0, 5.4, 0);
-  root.add(arch);
-
-  // Gold victory line across the bridge deck
-  const line = new THREE.Mesh(
-    new THREE.BoxGeometry(bridgeWidth - 0.4, 0.08, 0.85),
-    new THREE.MeshBasicMaterial({ color: 0xffd84d })
-  );
-  line.position.set(0, 0.05, 1.2);
-  root.add(line);
-
-  mergeStaticMeshes(root);
-  return root;
+  return buildCitadel(bridgeWidth / 2, biome);
 }
 
 interface MortarParts {
