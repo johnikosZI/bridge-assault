@@ -44,7 +44,8 @@ test('Veteran keeps the Wave 22 layout and eases enemy, barrel, and boss health'
 test('opening sounds fetch once and a barrel hit plays while its recordings load', async (t) => {
   const requested = [];
   const played = [];
-  const { promise: recordingsAvailable, resolve: releaseRecordings } = Promise.withResolvers();
+  let releaseRecordings;
+  const recordingsAvailable = new Promise(resolve => { releaseRecordings = resolve; });
   const node = () => ({ connect() {}, gain: { value: 0, setTargetAtTime() {} } });
   let context;
   class AudioContext {
