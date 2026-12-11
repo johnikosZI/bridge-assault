@@ -4,7 +4,7 @@ import { FxSprites } from '../game/fxSprites';
 import { buildCastleFinish, buildGateModel, type GateVisual } from '../game/models';
 import { QUALITY, lit, paint } from '../game/perf';
 import { createTrooperMaterial, getEquippedTrooperGeometry, getRaiderGeometry, getRaiderMaterials } from '../game/soldiers';
-import { createBridgeTexture, createRockTexture, createSquadCounterSprite, detailTexturesReady } from '../game/textures';
+import { createBridgeTexture, createRockTexture, createSquadCounterSprite, detailTexturesReady, formatGateLabel } from '../game/textures';
 import {
   Crowd,
   pushOutOfBoulders,
@@ -21,7 +21,7 @@ import { Stage, makeLabel, mulberry, type Game, type Label } from './kit';
 // ---------------------------------------------------------------------------
 
 const T = {
-  startTroops: 30,
+  startTroops: 144,
   /** Leader advance, m/s. */
   runSpeed: 5.2,
   /** Share of the run speed kept while any soldier is in melee. */
@@ -68,27 +68,31 @@ interface Beat {
   clusters?: Array<{ x: number; n: number; dz?: number }>;
 }
 
-/** Seven beats, about 60-75 s from 30 troops to the castle gate. */
+/** Advance through the forest, regroup at the gate pairs, then break the castle garrison. */
 const CASTLE_AT = 268;
 const PLAZA_FROM = CASTLE_AT - 30;
 const BEATS: Beat[] = [
-  { at: 28, note: 'Pick a gate', boulders: [{ x: 0, r: 0.9, dz: 0.4 }], gates: [{ x: -2.85, w: 4.1, op: 'mul', v: 2 }, { x: 2.85, w: 4.1, op: 'add', v: 20 }] },
-  { at: 60, note: 'First clash', clusters: [{ x: 0, n: 24 }] },
-  { at: 92, note: 'Straddle the rock', boulders: [{ x: -1.3, r: 1.4, dz: 0.6 }], gates: [{ x: -4.0, w: 2.2, op: 'add', v: 30 }, { x: 2.55, w: 4.6, op: 'mul', v: 2 }] },
-  { at: 126, note: 'Two lobes', boulders: [{ x: 0, r: 1.25, dz: 4.5 }], clusters: [{ x: -3.1, n: 22 }, { x: 3.1, n: 30 }] },
-  { at: 160, note: 'Greed gate', boulders: [{ x: -1.7, r: 1.2, dz: 0.5 }], gates: [{ x: -3.9, w: 2.4, op: 'mul', v: 3 }, { x: 1.85, w: 5.4, op: 'mul', v: 2 }] },
-  { at: 196, note: 'Wrap and flank', boulders: [{ x: 0, r: 1.7, dz: 4.2 }], clusters: [{ x: 0, n: 70 }] },
-  { at: 232, note: 'Last muster', boulders: [{ x: 0, r: 1.0, dz: 0.4 }], gates: [{ x: -2.85, w: 4.1, op: 'add', v: 40 }, { x: 2.85, w: 4.1, op: 'mul', v: 2 }] },
+  { at: 18, note: 'Wrap around the boulder', boulders: [{ x: 0.6, r: 1.5 }] },
+  { at: 37, note: 'First clash', clusters: [{ x: 0, n: 36 }] },
+  { at: 64, note: 'Split the flank', boulders: [{ x: -0.5, r: 1.2, dz: 3.5 }], clusters: [{ x: -3.1, n: 24 }, { x: 3.1, n: 34, dz: 4 }] },
+  { at: 104, note: 'Pick a multiplier', boulders: [{ x: -0.8, r: 1.2, dz: 2 }], gates: [{ x: -3.4, w: 3, op: 'mul', v: 3 }, { x: 2.45, w: 4.9, op: 'mul', v: 2 }] },
+  { at: 123, note: 'Reinforce the squad', boulders: [{ x: 0.85, r: 1.25, dz: 2.4 }], gates: [{ x: -2.15, w: 5.1, op: 'add', v: 90 }, { x: 3.4, w: 3, op: 'mul', v: 2 }] },
+  { at: 185, note: 'Wrap and flank', boulders: [{ x: 0, r: 1.7, dz: 4.2 }], clusters: [{ x: -2.4, n: 34 }, { x: 2.6, n: 38, dz: 6 }] },
+  { at: 224, note: 'Last muster', boulders: [{ x: 0, r: 1.0, dz: 2 }], gates: [{ x: -2.85, w: 4.1, op: 'add', v: 55 }, { x: 2.85, w: 4.1, op: 'mul', v: 2 }] },
 ];
 /** Castle garrison: three clusters on the plaza in front of the gate. */
 const GARRISON: Array<{ x: number; n: number; dz: number }> = [
-  { x: -5.2, n: 28, dz: 9 },
-  { x: 0, n: 40, dz: 11.5 },
-  { x: 5.2, n: 28, dz: 9 },
+  { x: -5.2, n: 39, dz: 8 },
+  { x: 0, n: 57, dz: 16 },
+  { x: 5.2, n: 43, dz: 10 },
 ];
 
-const BLUE_CAP = QUALITY.mobile ? 300 : 450;
-const RED_CAP = 420;
+// The start-troop tuning slider goes up to three times the authored value.
+const BLUE_CAP = BEATS.reduce((count, beat) => Math.max(count,
+  ...(beat.gates ?? []).map(gate => gate.op === 'mul' ? count * gate.v : count + gate.v)), T.startTroops * 3);
+const BLUE_DRAW_LIMIT = QUALITY.mobile ? 300 : 450;
+const RED_CAP = BEATS.reduce((count, beat) => count + (beat.clusters ?? []).reduce((sum, cluster) => sum + cluster.n, 0),
+  GARRISON.reduce((sum, cluster) => sum + cluster.n, 0));
 const TREE_COUNT = 300;
 const DOOR_HALF = 1.55;
 const WALL_STANDOFF = 0.45;
@@ -138,10 +142,12 @@ interface Cluster {
 }
 
 interface Gate extends GateSpec {
-  z: number;
-  bit: number;
-  used: boolean;
   visual: GateVisual;
+}
+
+interface GateRow {
+  z: number;
+  gates: Gate[];
 }
 
 class ForestGame implements Game {
@@ -151,7 +157,8 @@ class ForestGame implements Game {
   private redDead = new Uint8Array(RED_CAP);
   private fx = new FxSprites();
   private boulders: Boulder[] = [];
-  private gates: Gate[] = [];
+  private gateRows: GateRow[] = [];
+  private nextGateRow = 0;
   private clusters: Cluster[] = [];
   private squadLabel = createSquadCounterSprite();
   private doorLabel = makeLabel('', '#ffd84d', 1.7);
@@ -169,7 +176,7 @@ class ForestGame implements Game {
   private pos = { x: 0, z: 0 };
 
   constructor(private stage: Stage) {
-    this.blue = new Crowd(BLUE_CAP, getEquippedTrooperGeometry(stage.settings), createTrooperMaterial());
+    this.blue = new Crowd(BLUE_CAP, getEquippedTrooperGeometry(stage.settings), createTrooperMaterial(), BLUE_DRAW_LIMIT);
     this.buildScenery();
     stage.scene.add(this.blue.mesh, this.red.mesh, this.fx.group, this.squadLabel.sprite);
     stage.tune(T);
@@ -214,7 +221,6 @@ class ForestGame implements Game {
     const rockMat = lit({ map: createRockTexture('canyon'), flatShading: true, roughness: 0.95 });
     const rockGeo = new THREE.IcosahedronGeometry(1, 1);
     const rand = mulberry(7);
-    let bit = 1;
     for (const beat of BEATS) {
       for (const b of beat.boulders ?? []) {
         const z = -(beat.at - (b.dz ?? 0));
@@ -227,12 +233,15 @@ class ForestGame implements Game {
         rock.receiveShadow = true;
         scene.add(rock);
       }
-      for (const g of beat.gates ?? []) {
-        const visual = buildGateModel(g.op, g.v, g.w);
-        visual.root.position.set(g.x, 0, -beat.at);
-        scene.add(visual.root);
-        this.gates.push({ ...g, z: -beat.at, bit, used: false, visual });
-        bit <<= 1;
+      if (beat.gates) {
+        const z = -beat.at;
+        const gates = beat.gates.map(gate => {
+          const visual = buildGateModel(gate.op, gate.v, gate.w);
+          visual.root.position.set(gate.x, 0, z);
+          scene.add(visual.root);
+          return { ...gate, visual };
+        });
+        this.gateRows.push({ z, gates });
       }
       for (const c of beat.clusters ?? []) this.addCluster(c.x, -(beat.at + (c.dz ?? 0)), false);
     }
@@ -318,6 +327,7 @@ class ForestGame implements Game {
     this.fx.reset();
     this.leaderX = 0;
     this.leaderD = 0;
+    this.nextGateRow = 0;
     this.engaged = 0;
     this.doorHp = Math.round(T.castleGateHp);
     this.batterCooldown = 0;
@@ -326,8 +336,10 @@ class ForestGame implements Game {
     this.door.visible = true;
     this.doorLabel.sprite.visible = true;
     for (let i = 0; i < Math.round(T.startTroops); i++) {
-      this.blue.add(sunflowerX(i, T.formationSpacing), sunflowerZ(i, T.formationSpacing), Math.PI, 0);
+      this.blue.add(sunflowerX(i, T.formationSpacing), sunflowerZ(i, T.formationSpacing), Math.PI);
     }
+    this.stage.setCount(this.blue.count);
+    this.stage.setStatus(BEATS[0].note);
     const specs = [...BEATS.flatMap((b) => b.clusters ?? []), ...GARRISON];
     this.clusters.forEach((c, id) => {
       c.aggro = false;
@@ -336,14 +348,45 @@ class ForestGame implements Game {
       c.label.sprite.visible = true;
       for (let i = 0; i < specs[id].n; i++) this.red.add(c.x + sunflowerX(i, RED_SPACING), c.z + sunflowerZ(i, RED_SPACING), 0, id);
     });
-    for (const g of this.gates) {
-      g.used = false;
-      g.visual.root.visible = true;
-    }
+    for (const row of this.gateRows) for (const gate of row.gates) gate.visual.root.visible = true;
   }
 
   private halfWidth(d: number): number {
     return d > PLAZA_FROM ? T.plazaHalf : T.roadHalf;
+  }
+
+  private collectGate(): void {
+    const row = this.gateRows[this.nextGateRow];
+    if (!row || -this.leaderD > row.z || !this.blue.count) return;
+    this.nextGateRow++;
+
+    let selected: Gate | undefined;
+    let closest = Infinity;
+    for (const gate of row.gates) {
+      gate.visual.root.visible = false;
+      const distance = Math.abs(this.leaderX - gate.x);
+      if (distance <= gate.w / 2 + 0.35 && distance < closest) {
+        selected = gate;
+        closest = distance;
+      }
+    }
+    if (!selected) {
+      this.stage.popup(this.leaderX, 2.4, row.z, 'Missed gate');
+      return;
+    }
+
+    const before = this.blue.count;
+    const after = selected.op === 'mul' ? Math.round(before * selected.v) : before + selected.v;
+    const edge = this.halfWidth(this.leaderD) - 0.25;
+    for (let i = before; i < after; i++) {
+      const x = THREE.MathUtils.clamp(this.leaderX + sunflowerX(i, T.formationSpacing), -edge, edge);
+      const z = row.z + sunflowerZ(i, T.formationSpacing);
+      this.blue.add(x, z, Math.PI);
+    }
+    this.blue.rebuildHash();
+    this.stage.popup(selected.x, 2.4, row.z, `${before} ${formatGateLabel(selected.op, selected.v)} = ${this.blue.count}`, '#7fd0ff');
+    this.stage.sfx.playGateCue('big', 'latch');
+    this.fx.burst(selected.x, 1.4, row.z, 0x4fc3ff, 14, 5);
   }
 
   update(dt: number): void {
@@ -361,6 +404,7 @@ class ForestGame implements Game {
     this.leaderD = Math.min(stopAt, this.leaderD + advance * dt);
     const leaderZ = -this.leaderD;
     const holding = this.leaderD >= stopAt;
+    if (!holding && !stage.isEnded) stage.sfx.playAction('stride');
 
     // Cluster centroids
     for (const c of this.clusters) {
@@ -467,38 +511,8 @@ class ForestGame implements Game {
       }
       blue.x[i] = pos.x;
       blue.z[i] = pos.z;
-
-      // Gates. Multiply pays per soldier (a swarm straddling a rock blends both gates);
-      // add pays once, to the first soldier through.
-      let mask = blue.tag[i];
-      let clones = 0;
-      let bonus = 0;
-      for (const g of this.gates) {
-        if (mask & g.bit || pos.z > g.z) continue;
-        mask |= g.bit;
-        if (g.used || Math.abs(pos.x - g.x) > g.w / 2) continue;
-        if (g.op === 'mul') clones += g.v - 1;
-        else {
-          bonus += g.v;
-          g.used = true;
-          g.visual.root.visible = false;
-          stage.popup(g.x, 2.4, g.z, `+${g.v}`, '#7fd0ff');
-          stage.sfx.playGateCue('big');
-          this.fx.burst(g.x, 1.4, g.z, 0x4fc3ff, 14, 5);
-        }
-      }
-      if (mask !== blue.tag[i]) {
-        blue.tag[i] = mask;
-        if (clones > 0) {
-          stage.sfx.playGateCue('small');
-          if (i % 6 === 0) stage.popup(pos.x, 1.6, pos.z, `×${clones + 1}`, '#7fd0ff');
-        }
-        for (let k = 0; k < clones + bonus; k++) {
-          const spread = k < clones ? 0.25 : 1.4;
-          blue.add(pos.x + (Math.random() - 0.5) * spread, pos.z - Math.random() * spread, Math.PI, mask);
-        }
-      }
     }
+    this.collectGate();
 
     // ---- Red soldiers ----
     for (let i = 0; i < red.count; i++) {
@@ -622,7 +636,7 @@ class ForestGame implements Game {
     stage.setStatus(
       atCastle
         ? `Castle · garrison <b>${garrisonLeft}</b> · gate <b>${Math.max(0, this.doorHp)}</b>`
-        : `Beat ${beat + 1}/${BEATS.length} · ${BEATS[beat].note}${blue.count >= BLUE_CAP ? ' · <b>MAX</b>' : ''}`
+        : `Beat ${beat + 1}/${BEATS.length} · ${BEATS[beat].note}`
     );
   }
 
@@ -677,7 +691,7 @@ async function boot(): Promise<void> {
   const game = new ForestGame(stage);
   // `?debug=1`: poke at the run from the console
   if (stage.debug) (window as unknown as { __proto?: unknown }).__proto = game;
-  stage.start(game);
+  stage.start(game, { waitForPlay: true });
 }
 
 void boot();

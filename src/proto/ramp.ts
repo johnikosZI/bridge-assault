@@ -48,7 +48,7 @@ const T = {
   /** Rifle upgrade: targets a bullet passes through, and it ignores juggernaut shields. */
   riflePierce: 3,
   /** Share of a bullet a juggernaut's tower shield absorbs. */
-  shieldBlock: 0.8,
+  shieldBlock: 0.9,
   /** Bonus damage per "power" barrel. */
   powerBonus: 0.25,
   hordeSpeed: 3.2,
@@ -75,11 +75,11 @@ interface Wave {
   at: number;
   name: string;
   /** Shootable +N gate in the left lane: +1 trooper per `per` damage, up to `max`. */
-  gate: { t: number; start: number; max: number; per: number };
-  raiders: Array<{ t: number; count: number; hp: number }>;
+  gate: { t: number; start: number; max: number; per: number; offset?: number };
+  raiders: Array<{ t: number; count: number; hp: number; offset?: number }>;
   /** `cost` is the troopers lost if it reaches the line (its negative label). */
-  juggernauts: Array<{ t: number; hp: number; cost: number }>;
-  barrels: Array<{ t: number; hp: number; reward: Reward; gold?: boolean }>;
+  juggernauts: Array<{ t: number; hp: number; cost: number; offset?: number }>;
+  barrels: Array<{ t: number; hp: number; reward: Reward; offset: number; gold?: boolean }>;
 }
 
 /** Three waves, about 75-90 s from 2 troopers. */
@@ -87,26 +87,40 @@ const WAVES: Wave[] = [
   {
     at: 0,
     name: 'Recruit',
-    gate: { t: 0, start: 3, max: 20, per: 3 },
-    raiders: [{ t: 1.8, count: 14, hp: 1 }, { t: 8, count: 14, hp: 2 }],
-    juggernauts: [],
-    barrels: [{ t: 1, hp: 22, reward: 'smg' }],
+    gate: { t: 0, start: 3, max: 20, per: 2.8, offset: -5 },
+    raiders: [{ t: 0, count: 42, hp: 1, offset: -1 }, { t: 0, count: 21, hp: 2, offset: 10 }],
+    juggernauts: [{ t: 0, hp: 165, cost: 8, offset: 6 }],
+    barrels: [
+      { t: 0, hp: 42, reward: 'smg', offset: -11, gold: true },
+      { t: 0, hp: 96, reward: 'power', offset: -1 },
+      { t: 0, hp: 170, reward: 'rocket', offset: 10, gold: true },
+    ],
   },
   {
     at: 28,
     name: 'Shield wall',
     gate: { t: 0, start: 5, max: 30, per: 14 },
     raiders: [{ t: 1.8, count: 35, hp: 8 }, { t: 8, count: 28, hp: 8 }, { t: 15, count: 35, hp: 10 }],
-    juggernauts: [{ t: 5, hp: 420, cost: 10 }, { t: 13, hp: 520, cost: 10 }],
-    barrels: [{ t: 2, hp: 280, reward: 'rocket' }, { t: 11, hp: 380, reward: 'power' }],
+    juggernauts: [{ t: 5, hp: 480, cost: 12 }, { t: 13, hp: 620, cost: 14 }],
+    barrels: [
+      { t: 1, hp: 180, reward: 'rocket', offset: -5 },
+      { t: 1, hp: 280, reward: 'power', offset: 5 },
+      { t: 1, hp: 420, reward: 'rifle', offset: 16, gold: true },
+      { t: 12, hp: 380, reward: 'power', offset: 7 },
+    ],
   },
   {
     at: 62,
     name: 'Last stand',
     gate: { t: 0, start: 8, max: 40, per: 30 },
     raiders: [{ t: 1.8, count: 42, hp: 22 }, { t: 8, count: 42, hp: 22 }, { t: 15, count: 42, hp: 28 }, { t: 21, count: 35, hp: 28 }],
-    juggernauts: [{ t: 4, hp: 900, cost: 20 }, { t: 11, hp: 900, cost: 20 }, { t: 18, hp: 1200, cost: 24 }],
-    barrels: [{ t: 1, hp: 800, reward: 'rifle', gold: true }, { t: 9, hp: 700, reward: 'power' }, { t: 17, hp: 900, reward: 'power', gold: true }],
+    juggernauts: [{ t: 4, hp: 1050, cost: 24 }, { t: 11, hp: 1250, cost: 28 }, { t: 18, hp: 1500, cost: 32 }],
+    barrels: [
+      { t: 1, hp: 450, reward: 'rifle', offset: -5, gold: true },
+      { t: 1, hp: 650, reward: 'power', offset: 5 },
+      { t: 1, hp: 900, reward: 'power', offset: 16, gold: true },
+      { t: 15, hp: 800, reward: 'power', offset: 5, gold: true },
+    ],
   },
 ];
 
@@ -364,10 +378,10 @@ class RampGame implements Game {
     this.events = [];
     WAVES.forEach((wave, index) => {
       const add = (t: number, run: () => void) => this.events.push({ time: wave.at + t, wave: index, run });
-      add(wave.gate.t, () => this.spawnGate(wave.gate.start, wave.gate.max, wave.gate.per));
-      for (const r of wave.raiders) add(r.t, () => this.spawnRaiders(r.count, r.hp));
-      for (const j of wave.juggernauts) add(j.t, () => this.spawnJuggernaut(j.hp, j.cost));
-      for (const b of wave.barrels) add(b.t, () => this.spawnBarrel(b.hp, b.reward, Boolean(b.gold)));
+      add(wave.gate.t, () => this.spawnGate(wave.gate.start, wave.gate.max, wave.gate.per, wave.gate.offset));
+      for (const r of wave.raiders) add(r.t, () => this.spawnRaiders(r.count, r.hp, r.offset));
+      for (const j of wave.juggernauts) add(j.t, () => this.spawnJuggernaut(j.hp, j.cost, j.offset));
+      for (const b of wave.barrels) add(b.t, () => this.spawnBarrel(b.hp, b.reward, b.offset, Boolean(b.gold)));
     });
     this.events.sort((a, b) => a.time - b.time);
   }
@@ -377,41 +391,43 @@ class RampGame implements Game {
     disposeObject3D(root);
   }
 
-  private spawnGate(start: number, max: number, per: number): void {
+  private spawnGate(start: number, max: number, per: number, offset = 0): void {
     const visual = buildGateModel('add', start, GATE_WIDTH, false, true);
-    visual.root.position.set(LEFT_X, 0, -T.spawnDistance);
+    const z = -T.spawnDistance - offset;
+    visual.root.position.set(LEFT_X, 0, z);
     this.stage.scene.add(visual.root);
-    this.gates.push({ visual, z: -T.spawnDistance, start, max, per, charge: 0, value: start });
+    this.gates.push({ visual, z, start, max, per, charge: 0, value: start });
   }
 
-  private spawnRaiders(count: number, hp: number): void {
+  private spawnRaiders(count: number, hp: number, offset = 0): void {
     const step = (LANE_HALF - 1) / (RAIDER_COLUMNS - 1);
     for (let i = 0; i < count && this.raiders < RAIDER_CAP; i++) {
       const row = Math.floor(i / RAIDER_COLUMNS);
       const col = i % RAIDER_COLUMNS;
       const n = this.raiders++;
       this.rx[n] = -LANE_HALF + 0.5 + (col + (row % 2 ? 0.5 : 0)) * step * 0.93 + (Math.random() - 0.5) * 0.12;
-      this.rz[n] = -T.spawnDistance - row * 0.62 - Math.random() * 0.15;
+      this.rz[n] = -T.spawnDistance - offset - row * 0.62 - Math.random() * 0.15;
       this.rHp[n] = hp;
       this.rPhase[n] = Math.random() * 6.28;
     }
   }
 
-  private spawnJuggernaut(hp: number, cost: number): void {
-    const visual = buildEnemyModel('shieldbearer', hp, 2.2, { isBoss: true, biome: 'toxic' });
+  private spawnJuggernaut(hp: number, cost: number, offset = 0): void {
+    const visual = buildEnemyModel('shieldbearer', hp, 1.65, { isBoss: true, biome: 'toxic' });
     const label = makeLabel(`-${cost}`, '#ff4a3a', 1.5);
-    label.sprite.position.set(0, 8, 0);
+    label.sprite.position.set(0, 6, 0);
     visual.root.add(label.sprite);
-    visual.root.position.set(LEFT_X, 0, -T.spawnDistance);
+    const z = -T.spawnDistance - offset;
+    visual.root.position.set(LEFT_X, 0, z);
     visual.root.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) child.castShadow = QUALITY.shadows;
     });
     visual.slamRing.visible = visual.slamFill.visible = visual.shieldAura.visible = false;
     this.stage.scene.add(visual.root);
-    this.juggernauts.push({ visual, label, x: LEFT_X, z: -T.spawnDistance, hp, maxHp: hp, cost, flash: 0 });
+    this.juggernauts.push({ visual, label, x: LEFT_X, z, hp, maxHp: hp, cost, flash: 0 });
   }
 
-  private spawnBarrel(hp: number, reward: Reward, gold: boolean): void {
+  private spawnBarrel(hp: number, reward: Reward, offset: number, gold: boolean): void {
     const info = REWARD_INFO[reward];
     const root = new THREE.Group();
     const spin = buildRollingBarrel(BARREL_RADIUS, BARREL_WIDTH, gold);
@@ -428,7 +444,7 @@ class RampGame implements Game {
     label.position.set(0, BARREL_RADIUS + 2.15, 0);
     root.add(label);
 
-    const z = -T.spawnDistance;
+    const z = -T.spawnDistance - offset;
     root.position.set(RIGHT_X, rampY(z) + BARREL_RADIUS, z);
     this.stage.scene.add(root);
     this.barrels.push({ root, spin, mount, hpSprite, z, hp, reward });
@@ -742,7 +758,7 @@ class RampGame implements Game {
 
       if (kind < 0) {
         this.bz[i] = z1;
-        if (z1 < -T.spawnDistance - 8) this.removeBullet(i);
+        if (z1 < -DECK_FAR) this.removeBullet(i);
         continue;
       }
 
@@ -896,7 +912,7 @@ class RampGame implements Game {
     flushSpriteRedraws(performance.now());
 
     const cx = this.squadX * 0.16;
-    stage.setCamera(cx, 13.5, 12.5, cx, 0.8, -11);
+    stage.setCamera(cx, 16.5, 13, cx, 0.5, -12);
   }
 }
 
@@ -905,6 +921,7 @@ async function boot(): Promise<void> {
     title: 'Split-Lane Barrel Ramp',
     biome: 'toxic',
     horizontalFov: 34,
+    sunIntensity: 1.75,
   });
   // Juggernaut and weapon models are optional: the procedural fallbacks appear if they are slow
   await Promise.all([preloadModels(2500), detailTexturesReady(1200)]);
