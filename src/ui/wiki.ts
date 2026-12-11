@@ -54,7 +54,7 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
     case 'Weapons':
       return WEAPON_CATALOG.map<Entry>(w => ({ id: w.kind, icon: w.icon, name: w.name, text: weaponText[w.kind] })).concat(MASTERIES.map(m => ({ id: m.ammo, icon: '◆', name: m.label, text: m.effect + ' Collect from a cache for 12 seconds. ' + (hasAmmo(save, m.ammo) ? 'Mastered.' : 'Open the chest in ' + m.name + '.') })));
     case 'Commanders':
-      return COMMANDER_CATALOG.map(c => {
+      return [...COMMANDER_CATALOG].sort((a, b) => a.bossStage - b.bossStage).map(c => {
         const level = getCommanderLevel(save, c.id);
         return { id: `commander-${c.id}`, icon: c.icon, name: c.name, text: `${save.unlockedCommanders.includes(c.id) ? 'Recruited · Lv. ' + level : 'Defeat stage ' + c.bossStage + ' to recruit'} · ${c.passive(level)}. ${c.ultName} — ${c.describeUltimate(level)}` };
       });
