@@ -1,4 +1,4 @@
-import { betterDailyBest, createEndlessRun, veteranUnlocked, type EndlessMode } from './endless';
+import { betterDailyBest, createEndlessRun, getEndlessDifficultyWave, VETERAN_START_REINFORCEMENTS, veteranUnlocked, type EndlessMode } from './endless';
 import { ownsUniform } from './uniforms';
 import { LINKED_GATE_TRIAL, GateDefense } from './linkedGates';
 import { GearGlints, SquadTrail } from './squadTrail';
@@ -12,7 +12,7 @@ import { bankCrossing, canCross, nextAfterBoss, crossingById, CROSSING_BORDER, t
 import { CrossingBattle, buildCrossingPad } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
-import { albedoScale, QUALITY, type LitMaterial } from './perf';
+import { albedoScale, createGameRenderer, QUALITY, type LitMaterial } from './perf';
 import { FxSprites } from './fxSprites';
 import {
   buildAegisDomeModel,
@@ -37,6 +37,7 @@ import {
   createEndlessChunk,
   getEndlessBiome,
   getEndlessLaneCount,
+  getEndlessThreat,
   mobHealth,
   seededRandom,
   STAGES,
@@ -756,7 +757,7 @@ export class BridgeGameEngine {
   private trophyVisual: SquadTrophy | null = null;
   private gearGlints: GearGlints | null = null;
   private orderedReward: CacheReward | null = null;
-  private startingOrder = false;
+  private startingRun = false;
   private contract: typeof CONTRACTS[number] | undefined;
   private crossing: CrossingBattle | null = null;
 
@@ -776,6 +777,9 @@ export class BridgeGameEngine {
   private endlessNextWave = 1;
   private endlessSpawnedZ = 0;
   private endlessCurrentWave = 1;
+  private get endlessDifficultyWave(): number {
+    return getEndlessDifficultyWave(this.endlessCurrentWave, this.endlessRun.mode);
+  }
   private endlessChunks: Array<{ wave: number; startZ: number; length: number }> = [];
   private endlessEnvCheck = false;
   private cleanupTimer = 0;
@@ -985,21 +989,9 @@ export class BridgeGameEngine {
     this.onPopup = onPopup;
     this.onFx = onFx;
 
-    // Phones (see QUALITY in perf.ts): no MSAA, no shadow-map pass, 1.35x device pixels. On a 3x iPhone
-    // that is ~55% fewer pixels than 2x and no 4-sample resolve, from the very first frame.
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: QUALITY.antialias,
-      powerPreference: 'high-performance',
-      // Nothing reads the stencil buffer: skipping it trims per-pixel memory traffic
-      stencil: false,
-    });
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, QUALITY.pixelRatioSteps[0]);
-    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer = createGameRenderer();
+    this.pixelRatio = this.renderer.getPixelRatio();
     this.renderer.setSize(container.clientWidth || 393, container.clientHeight || 852);
-    this.renderer.shadowMap.enabled = QUALITY.shadows;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -1515,6 +1507,7 @@ export class BridgeGameEngine {
     this.idleTimer = 0;
     this.bossReliefTime = 0;
     this.squadCount = course?.start ?? (this.isTutorial ? 10 : getStartingSquad(this.save));
+    if (this.isEndless && this.endlessRun.mode === 'veteran') this.squadCount += VETERAN_START_REINFORCEMENTS;
     this.runCoins = 0;
     this.kills = 0;
     this.fireRateBonus = 1;
@@ -1604,7 +1597,7 @@ export class BridgeGameEngine {
     if (this.isEndless) {
       // Stream the first chunks ahead (infinite streaming continues as distance grows!)
       this.campaignGoal = 1;
-      this.refHordeHp = Math.round(24 * Math.pow(1.115, this.endlessCurrentWave - 1));
+      this.refHordeHp = Math.round(24 * getEndlessThreat(this.endlessDifficultyWave));
       this.streamEndlessChunks();
     } else if (this.isGateTrial) {
       this.campaignGoal = 1;
@@ -1673,7 +1666,8 @@ export class BridgeGameEngine {
    */
   private streamEndlessChunks(): void {
     while (!this.finisher && !this.endlessEnvCheck && !this.isBossAlive() && this.endlessSpawnedZ - this.distance < SPAWN_AHEAD) {
-      const chunk = createEndlessChunk(this.endlessNextWave, this.endlessSpawnedZ, this.endlessRun.seed);
+      const difficultyWave = getEndlessDifficultyWave(this.endlessNextWave, this.endlessRun.mode);
+      const chunk = createEndlessChunk(this.endlessNextWave, this.endlessSpawnedZ, this.endlessRun.seed, difficultyWave);
       const offset = this.distance;
       this.lootRandom = seededRandom(this.endlessRun.seed ^ Math.imul(chunk.wave, 0x43414349));
       this.spawnLaneCount = chunk.laneCount;
@@ -1854,7 +1848,8 @@ export class BridgeGameEngine {
     this.stageRoot.add(visual.root);
 
     // Slam telegraphs tighten from 0.68s on Stage 1 down to 0.60s on Stage 10
-    const tier = this.isEndless ? Math.min(9, (this.endlessNextWave - 1) * 0.75) : this.campaignTier();
+    const tier = this.isEndless ? Math.min(9, (getEndlessDifficultyWave(this.endlessNextWave, this.endlessRun.mode) - 1) * 0.75)
+      : this.campaignTier();
     const knightWindup = 0.68 - tier * (0.08 / 9);
     const world = this.stage.worldId ?? 1;
     const earlyContract = isBoss && this.contract && world <= 3;
@@ -2355,25 +2350,26 @@ export class BridgeGameEngine {
   // -------------------------------------------------------------------------
 
   async startGame(stageId?: number, endlessMode: EndlessMode = 'classic'): Promise<void> {
-    sound.unlock();
     const targetStage = stageId ?? this.save.selectedStage;
     const course = crossingById(targetStage);
     if (course && !canCross(this.save, course)) return;
     if (STAGES.some(s => s.id === targetStage) && targetStage > this.save.unlockedStage) return;
-    if (this.startingOrder) return;
+    if (this.startingRun) return;
     let reward: CacheReward | null = null;
-    if (this.save.supplyOrder && STAGES.find(s => s.id === targetStage)?.barrels.length) {
-      this.startingOrder = true;
-      try {
+    this.startingRun = true;
+    try {
+      const audioReady = sound.prepareRun();
+      if (this.save.supplyOrder && STAGES.find(s => s.id === targetStage)?.barrels.length) {
         reward = await updateWallet(this.save, current => {
           const order = current.supplyOrder;
           if (!order || !canOrder(current, order)) return null;
           current.supplyOrder = null;
           return order;
         });
-      } finally {
-        this.startingOrder = false;
       }
+      if (audioReady) await audioReady;
+    } finally {
+      this.startingRun = false;
     }
     if (targetStage === 99) {
       const mode = endlessMode === 'veteran' && !veteranUnlocked(this.save) ? 'classic' : endlessMode;
@@ -2730,7 +2726,7 @@ export class BridgeGameEngine {
 
     // Endless smooth scroll speed ramp capped at 13.8 m/s
     const activeScrollSpeed = this.isEndless
-      ? Math.min(13.8, this.stage.scrollSpeed + (this.endlessCurrentWave - 1) * 0.24)
+      ? Math.min(13.8, this.stage.scrollSpeed + (this.endlessDifficultyWave - 1) * 0.24)
       : this.stage.scrollSpeed;
     const stride = activeScrollSpeed * edt;
     const scrollDz = this.crossing ? this.crossing.scrollStep(this.distance, stride) : anchoredBoss || celebrating ? 0 : stride;
@@ -6154,7 +6150,7 @@ export class BridgeGameEngine {
   /** AMBUSH SURGE: fast raider packs burst out of the smoke in every lane, each worth a fat bounty. */
   private spawnAmbush(): void {
     const lanes = this.layout.laneXs;
-    const tier = this.isEndless ? this.endlessCurrentWave : 1 + this.campaignTier();
+    const tier = this.isEndless ? this.endlessDifficultyWave : 1 + this.campaignTier();
     const count = 12 + Math.round(Math.min(10, tier));
     for (let i = 0; i < lanes.length; i++) {
       const z = -48 - i * 6;
@@ -6393,7 +6389,7 @@ export class BridgeGameEngine {
     k.castFlash = 0.4;
     k.summonsLeft -= 1;
 
-    const tier = this.isEndless ? Math.min(9, this.endlessCurrentWave * 0.6) : this.campaignTier();
+    const tier = this.isEndless ? Math.min(9, this.endlessDifficultyWave * 0.6) : this.campaignTier();
     const sz = k.z + 6;
     const horde = this.spawnHordeAt(k.x, sz, Math.round(8 + tier), this.refHordeHp, 3.2, 8, this.layout.laneCount);
     horde.appear = 0;

@@ -1,5 +1,6 @@
 import { ACTION_CUES, type ActionSound } from './actionSounds';
 import { GAME_ASSET_BASE } from './assetBase';
+import type { SaveData } from './types';
 
 // Minimal valid 1-sample silent PCM WAV data URI (44-byte header + 2 silent bytes).
 // Playing a looping silent HTMLAudioElement inside a user gesture switches iOS Safari's
@@ -25,6 +26,12 @@ const SFX_KEYS = [
 ] as const;
 type SfxKey = (typeof SFX_KEYS)[number];
 const RIFLE_TAKES = ['shot_1', 'shot_2', 'shot_3'] as const;
+const BARREL_TAKES = ['barrel_1', 'barrel_2'] as const;
+const OPENING_SFX = new Set<SfxKey>([
+  ...RIFLE_TAKES, ...BARREL_TAKES, 'step_1', 'step_2', 'latch_small', 'latch_big', 'gate_pos', 'gate_big',
+  'drum_low', 'drum_skin', 'drum_rim', 'brass',
+]);
+const AUDIO_START_TIMEOUT_MS = 900;
 type ShotKind = 'normal' | 'heavy' | 'sniper' | 'spread';
 type LoopKey = 'rotor' | 'minigun';
 interface CombatLoop {
@@ -95,14 +102,18 @@ class SoundEngine {
   private runSpeed = 1;
 
   private buffers = new Map<SfxKey, AudioBuffer>();
-  private loadingStarted = false;
+  private sampleRequests = new Map<SfxKey, Promise<ArrayBuffer | null>>();
+  private openingSounds: Promise<void> | null = null;
+  private openingSoundsReady = false;
+  private resumePending: Promise<void> | null = null;
+  private initialized = false;
 
   private muted = false;
   private unlocked = false;
   private lastShotAt: Record<ShotKind, number> = { normal: -1, heavy: -1, sniper: -1, spread: -1 };
   private rifleTake = 0;
   private lastBarrelAt = -1;
-  private nextBarrel: SfxKey = 'barrel_1';
+  private barrelTake = 0;
   private loops: Record<LoopKey, CombatLoop> = {
     rotor: { active: false, source: null, gain: null },
     minigun: { active: false, source: null, gain: null },
@@ -120,6 +131,7 @@ class SoundEngine {
   private lastBreachAt = -10;
   private lastBreachImpactAt = -10;
   private shotFallback: AudioBuffer | null = null;
+  private barrelFallback: AudioBuffer | null = null;
   private voiceEnds = new Float64Array(VOICE_HARD_CAP);
   private voiceGains: GainNode[] = [];
 
@@ -135,6 +147,42 @@ class SoundEngine {
   private trackBuffers = new Map<Exclude<MusicMode, 'off'>, AudioBuffer>();
   private trackSource: AudioBufferSourceNode | null = null;
   private trackLoading = false;
+
+  initialize(settings: Pick<SaveData, 'muted' | 'musicMuted' | 'sfxVolume'>): void {
+    this.setMuted(settings.muted);
+    this.setMusicMuted(settings.musicMuted ?? false);
+    this.setSfxVolume(settings.sfxVolume ?? 1);
+    if (this.initialized) return;
+    this.initialized = true;
+
+    // Fetch the short opening cues before the first gesture. Decode them once the browser allows audio.
+    if (!this.muted) for (const key of OPENING_SFX) void this.fetchSample(key);
+    const unlock = () => this.unlock();
+    const options = { capture: true, passive: true };
+    for (const type of ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'] as const) {
+      window.addEventListener(type, unlock, options);
+    }
+    const syncVisibility = () => this.setBackgrounded(document.hidden);
+    document.addEventListener('visibilitychange', syncVisibility);
+    window.addEventListener('pagehide', () => this.setBackgrounded(true));
+    window.addEventListener('pageshow', syncVisibility);
+    window.addEventListener('focus', syncVisibility);
+    syncVisibility();
+  }
+
+  /** Invoke from the Play gesture before the run clock starts. */
+  prepareRun(): Promise<void> | undefined {
+    this.unlock();
+    if (this.muted || !this.ctx || (this.sfxVolume === 0 && this.musicMuted)) return;
+    if (this.openingSoundsReady && !this.resumePending) return;
+    return this.waitForOpening(Promise.all([this.openingSounds, this.resumePending]));
+  }
+
+  private waitForOpening(ready: Promise<unknown>): Promise<void> {
+    let timeout: number;
+    const deadline = new Promise<void>(resolve => { timeout = window.setTimeout(resolve, AUDIO_START_TIMEOUT_MS); });
+    return Promise.race([ready, deadline]).then(() => window.clearTimeout(timeout));
+  }
 
   setSfxVolume(volume: number): void {
     this.sfxVolume = Math.max(0, Math.min(1, volume));
@@ -387,28 +435,42 @@ class SoundEngine {
     }
   }
 
-  private preloadBuffers(): void {
-    if (this.loadingStarted || !this.ctx) return;
-    this.loadingStarted = true;
-    const ctx = this.ctx;
+  private fetchSample(key: SfxKey): Promise<ArrayBuffer | null> {
+    const pending = this.sampleRequests.get(key);
+    if (pending) return pending;
+    const request = fetch(`${BASE}sfx/${key}.mp3?v=3`)
+      .then(response => response.ok ? response.arrayBuffer() : null)
+      .catch(() => null);
+    this.sampleRequests.set(key, request);
+    return request;
+  }
 
-    const load = async (start: number): Promise<void> => {
-      for (let i = start; i < SFX_KEYS.length; i += SAMPLE_LOAD_CONCURRENCY) {
-        const key = SFX_KEYS[i];
-        try {
-          const res = await fetch(`${BASE}sfx/${key}.mp3?v=3`);
-          if (!res.ok) continue;
-          this.buffers.set(key, await ctx.decodeAudioData(await res.arrayBuffer()));
-          if (key === 'rotor' || key === 'minigun') this.refreshLoop(key);
-        } catch {
-          // One missing sample shouldn't prevent the rest from loading.
-        }
-      }
-    };
-    for (let i = 0; i < SAMPLE_LOAD_CONCURRENCY; i++) {
-      void load(i);
+  private async decodeSample(ctx: AudioContext, key: SfxKey): Promise<void> {
+    try {
+      const bytes = await this.fetchSample(key);
+      if (!bytes) return;
+      this.buffers.set(key, await ctx.decodeAudioData(bytes));
+      if (key === 'rotor' || key === 'minigun') this.refreshLoop(key);
+    } catch {
+      // Keep other effects available when one recording fails to decode.
+    } finally {
+      this.sampleRequests.delete(key);
     }
-    this.loadMusicTracks(ctx);
+  }
+
+  private preloadBuffers(ctx: AudioContext): void {
+    this.openingSounds = Promise.all([...OPENING_SFX].map(key => this.decodeSample(ctx, key))).then(() => {
+      this.openingSoundsReady = true;
+    });
+    const remaining = SFX_KEYS.filter(key => !OPENING_SFX.has(key));
+    const load = async (start: number): Promise<void> => {
+      for (let i = start; i < remaining.length; i += SAMPLE_LOAD_CONCURRENCY) await this.decodeSample(ctx, remaining[i]);
+    };
+    // Give the first playable cues priority over the long music files and later combat effects.
+    void this.waitForOpening(this.openingSounds).then(() => {
+      for (let i = 0; i < SAMPLE_LOAD_CONCURRENCY; i++) void load(i);
+      this.loadMusicTracks(ctx);
+    });
   }
 
   /**
@@ -461,12 +523,13 @@ class SoundEngine {
           this.voiceGains.push(gain);
         }
         this.shotFallback = this.makeShotFallback(this.ctx);
-        this.preloadBuffers();
+        this.barrelFallback = this.makeBarrelFallback(this.ctx);
+        this.preloadBuffers(this.ctx);
       }
 
       const state = this.ctx.state as string;
-      if (forceResume || state === 'suspended' || state === 'interrupted') {
-        void this.ctx.resume().catch(() => {});
+      if ((forceResume || state === 'suspended' || state === 'interrupted') && !this.resumePending) {
+        this.resumePending = this.ctx.resume().catch(() => {}).finally(() => { this.resumePending = null; });
       }
 
       if (this.ctx && (!this.unlocked || state !== 'running')) {
@@ -501,6 +564,17 @@ class SoundEngine {
       const body = mid * 0.6 * Math.exp(-time / 0.015);
       const pressure = 0.35 * Math.sin(2 * Math.PI * (72 * time + 2 * (1 - Math.exp(-55 * time))));
       samples[i] = (crack + body + pressure * Math.exp(-time / 0.018)) * Math.min(1, time / 0.0006);
+    }
+    return buffer;
+  }
+
+  private makeBarrelFallback(ctx: AudioContext): AudioBuffer {
+    const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.09), ctx.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / ctx.sampleRate;
+      const ring = Math.sin(2 * Math.PI * 173 * t) + 0.32 * Math.sin(2 * Math.PI * 428 * t);
+      samples[i] = 0.6 * ring * Math.min(1, t / 0.001) * Math.exp(-t / 0.017);
     }
     return buffer;
   }
@@ -646,8 +720,11 @@ class SoundEngine {
     const ctx = this.ready();
     if (!ctx || ctx.currentTime - this.lastBarrelAt < 0.085) return;
     this.lastBarrelAt = ctx.currentTime;
-    this.playSample(this.nextBarrel, 0.39, 0.94 + Math.random() * 0.13, true);
-    this.nextBarrel = this.nextBarrel === 'barrel_1' ? 'barrel_2' : 'barrel_1';
+    const take = this.barrelTake;
+    this.barrelTake = (take + 1) % BARREL_TAKES.length;
+    const buffer = this.buffers.get(BARREL_TAKES[take]) ?? this.buffers.get(BARREL_TAKES[this.barrelTake]);
+    if (buffer) this.playEffect(ctx, buffer, 0.39, 0.94 + Math.random() * 0.13, true);
+    else if (this.barrelFallback) this.playEffect(ctx, this.barrelFallback, 0.22, 1, true);
   }
 
   playLaserPulse(): void {

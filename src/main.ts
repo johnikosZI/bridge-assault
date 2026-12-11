@@ -1,5 +1,5 @@
 import { LINKED_GATE_TRIAL } from './game/linkedGates';
-import { endlessDay, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
+import { endlessDay, VETERAN_START_REINFORCEMENTS, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
 import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, nextAfterBoss, crossingAfter, crossingById } from './game/crossings';
 import { createSupplyOrder } from './ui/supplyOrder';
 import { createAppearance } from './ui/appearance';
@@ -239,8 +239,7 @@ let viewedCommander: CommanderId = save.selectedCommander ?? 'vanguard';
 if (!crossingById(save.selectedStage) && save.selectedStage !== 99 && (save.selectedStage < 1 || save.selectedStage > STAGES.length)) {
   save.selectedStage = Math.min(save.unlockedStage, STAGES.length);
 }
-sound.setMuted(save.muted);
-sound.setMusicMuted(Boolean(save.musicMuted));
+sound.initialize(save);
 const volumeInput = document.querySelector<HTMLInputElement>('#sfx-volume')!;
 const steeringInput = document.querySelector<HTMLInputElement>('#steering-sensitivity')!;
 const turboInput = document.querySelector<HTMLInputElement>('#settings-turbo')!;
@@ -286,22 +285,6 @@ hapticsInput.onchange = () => {
   if (save.haptics) navigator.vibrate?.(25);
   writeSave(save);
 };
-
-// Mobile audio unlock on all gestures
-const unlockAudio = (): void => {
-  sound.unlock();
-};
-const gestureOptions: AddEventListenerOptions = { capture: true, passive: true };
-for (const type of ['touchstart', 'touchend', 'pointerdown', 'click'] as const) {
-  window.addEventListener(type, unlockAudio, gestureOptions);
-}
-window.addEventListener('keydown', unlockAudio, { capture: true });
-document.addEventListener('visibilitychange', () => sound.setBackgrounded(document.hidden));
-window.addEventListener('pagehide', () => sound.setBackgrounded(true));
-window.addEventListener('pageshow', () => sound.setBackgrounded(document.hidden));
-window.addEventListener('focus', () => {
-  if (!document.hidden) sound.setBackgrounded(false);
-});
 
 type HomeTab = 'play' | 'market' | 'worlds';
 type MarketSubTab = 'commanders' | 'squad' | 'weapons';
@@ -1601,11 +1584,12 @@ function openEndless(): void {
   const day = endlessDay();
   const best = save.dailyEndlessBest;
   const dailyDetail = document.getElementById('endless-daily-detail')!;
-  dailyDetail.textContent = `Wave 1 · ${day} UTC · ${best?.day === day ? 'Best ' + best.metres + 'm' : 'Shared layout'}`;
+  dailyDetail.textContent = `Wave 1 · ${day} PT · ${best?.day === day ? 'Best ' + best.metres + 'm' : 'Shared layout'}`;
   const canSkip = veteranUnlocked(save);
   document.querySelector<HTMLButtonElement>('#endless-veteran')!.disabled = !canSkip;
   document.getElementById('endless-veteran-detail')!.textContent = canSkip
-    ? `Wave ${VETERAN_WAVE} · New layout every run` : `Clear Stage ${STAGES.length} to start at Wave ${VETERAN_WAVE}`;
+    ? `Wave ${VETERAN_WAVE} · +${VETERAN_START_REINFORCEMENTS} starting troops · New layout`
+    : `Clear Stage ${STAGES.length} to start at Wave ${VETERAN_WAVE}`;
   endlessDialog.showModal();
 }
 for (const mode of ['classic', 'daily', 'veteran'] satisfies EndlessMode[]) {
@@ -1623,7 +1607,6 @@ function playSelectedMission(): void {
     openEndless();
     return;
   }
-  sound.unlock();
   engine.startGame(save.selectedStage);
   showDragHintBriefly();
 }
@@ -1634,7 +1617,6 @@ btnEndlessQuick.addEventListener('click', openEndless);
 
 
 const startTutorial = () => {
-  sound.unlock();
   overlaySettings.classList.add('hidden');
   engine.startGame(TUTORIAL_STAGE_ID);
   showDragHintBriefly();
@@ -1647,7 +1629,6 @@ btnPrototypeLevels.addEventListener('click', () => prototypeDialog.showModal());
 document.getElementById('btn-linked-gates')!.addEventListener('click', () => {
   prototypeDialog.close();
   overlaySettings.classList.add('hidden');
-  sound.unlock();
   engine.startGame(LINKED_GATE_TRIAL.id);
 });
 

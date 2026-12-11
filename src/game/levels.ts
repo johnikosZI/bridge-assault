@@ -1991,8 +1991,13 @@ const ENDLESS_REWARDS: SuperWeaponKind[] = [
   'sniper',
 ];
 
+/** Escalating threat used by both generated encounters and dynamically summoned hordes. */
+export function getEndlessThreat(difficultyWave: number): number {
+  return Math.pow(1.115, difficultyWave - 1);
+}
+
 // Streams one encounter chunk at a time, forever!
-export function createEndlessChunk(wave: number, startZ: number, seed: number): EndlessChunk {
+export function createEndlessChunk(wave: number, startZ: number, seed: number, difficultyWave = wave): EndlessChunk {
   const laneCount = getEndlessLaneCount(wave);
   const biome = getEndlessBiome(wave);
   const hasBoss = wave % 3 === 0;
@@ -2009,12 +2014,12 @@ export function createEndlessChunk(wave: number, startZ: number, seed: number): 
   const turrets: TurretSpec[] = [];
 
   // Smooth ~11.5% escalating threat per wave (gentle early, ruthless past Wave 12+)
-  const threat = Math.pow(1.115, wave - 1);
+  const threat = getEndlessThreat(difficultyWave);
   const random = seededRandom(seed ^ Math.imul(wave, 0x9e3779b1));
   const r1 = random();
   const r2 = random();
   const gateWidth = laneGateWidth(laneCount);
-  const slam = Math.min(0.3, 0.22 + wave * 0.005);
+  const slam = Math.min(0.3, 0.22 + difficultyWave * 0.005);
 
   let cascadeLane: Lane;
   let dangerLane: Lane;
@@ -2069,7 +2074,7 @@ export function createEndlessChunk(wave: number, startZ: number, seed: number): 
     hp: Math.round(760 * threat),
     archetype: 'knight',
     scale: 1.05 + Math.min(0.28, (wave - 1) * 0.015),
-    speed: 2.2 + Math.min(1.1, wave * 0.05),
+    speed: 2.2 + Math.min(1.1, difficultyWave * 0.05),
     slamPercent: slam,
     coinReward: Math.round(45 + wave * 10),
   });
@@ -2089,14 +2094,14 @@ export function createEndlessChunk(wave: number, startZ: number, seed: number): 
   hordes.push({
     z: startZ + (hasBoss ? 40 : 50),
     lane: cascadeLane,
-    count: Math.min(72, Math.round(22 + wave * 2.8)),
+    count: Math.min(72, Math.round(22 + difficultyWave * 2.8)),
     hpPerEnemy: Math.round(24 * threat),
-    speed: 2.5 + Math.min(1.0, wave * 0.05),
+    speed: 2.5 + Math.min(1.0, difficultyWave * 0.05),
     coinReward: Math.round(40 + wave * 9),
   });
 
   // 5. Mortar Fireball Lane Hazard(s) forcing active movement
-  const mortarDamage = Math.min(0.25, 0.17 + wave * 0.005);
+  const mortarDamage = Math.min(0.25, 0.17 + difficultyWave * 0.005);
   hazards.push({
     z: startZ + (hasBoss ? 34 : 46),
     lane: r2 > 0.45 ? dangerLane : cascadeLane,
@@ -2193,7 +2198,7 @@ export function createEndlessChunk(wave: number, startZ: number, seed: number): 
         z: startZ + 62,
         lane: dangerLane,
         width: laneCount === 3 ? 3.2 : 3.5,
-        damagePercent: Math.min(0.25, 0.18 + wave * 0.004),
+        damagePercent: Math.min(0.25, 0.18 + difficultyWave * 0.004),
       });
     }
     if (wave >= 4 && wave % 2 === 0) {
@@ -2251,7 +2256,7 @@ export function createEndlessChunk(wave: number, startZ: number, seed: number): 
       hp: Math.round(900 * threat),
       archetype: 'sawblade',
       scale: 1.0 + Math.min(0.12, wave * 0.006),
-      speed: 8.5 + Math.min(2, wave * 0.1),
+      speed: 8.5 + Math.min(2, difficultyWave * 0.1),
       slamPercent: Math.min(0.34, slam + 0.06),
       coinReward: Math.round(55 + wave * 10),
     });
