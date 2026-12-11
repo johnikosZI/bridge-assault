@@ -10,7 +10,7 @@ import {
   createGateTexture,
   createHazardStripeTexture,
   createHpBarSprite,
-  createRewardIconSprite,
+  createRewardLabelSprite,
   createRockTexture,
   drawGateCanvas,
   getMysteryFrameTexture,
@@ -18,7 +18,8 @@ import {
   type BiomeTheme,
   type HpBarSprite,
 } from './textures';
-import type { BiomeId, CommanderId, EnemyArchetype, GateOp, Lane, CacheReward } from './types';
+import { AMMO_COLORS, isAmmo } from './mastery';
+import type { AmmoKind, BiomeId, CommanderId, EnemyArchetype, GateOp, Lane, CacheReward } from './types';
 import { blasterModel, characterTemplate, tankModelTemplate } from './characterModels';
 
 // ---------------------------------------------------------------------------
@@ -107,9 +108,10 @@ export interface HazardVisual {
 export interface BarrelVisual {
   root: THREE.Group;
   barrelsGroup: THREE.Group;
-  rewardSprite: THREE.Sprite;
-  /** v2: spinning 3D gun in front of the reward icon (Kenney Blaster Kit), when this reward has one. */
-  rewardModel: THREE.Object3D | null;
+  /** Floating container holding the 3D weapon pickup and its caption label. */
+  rewardPickup: THREE.Group;
+  /** Spinning 3D weapon/vehicle/ammo pickup model. */
+  rewardModel: THREE.Object3D;
   hpSprite: { sprite: THREE.Sprite; update: (hp: number) => void };
   barrelMaterials: LitMaterial[];
 }
@@ -1582,6 +1584,140 @@ function getBarrelWallGeometry(): { drums: THREE.BufferGeometry; bands: THREE.Bu
   return barrelGeoCache;
 }
 
+/** Centers `obj`, scales its longest side to `targetSize`, and wraps it with a slight tilt for the angled camera. */
+function normalizePickupModel(obj: THREE.Object3D, targetSize: number, tiltX = 0.24): THREE.Group {
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+
+  const inner = new THREE.Group();
+  obj.position.sub(center);
+  inner.add(obj);
+  inner.scale.setScalar(targetSize / maxDim);
+  inner.rotation.x = tiltX;
+  inner.traverse(child => {
+    const mesh = child as THREE.Mesh;
+    if (mesh.isMesh) mesh.castShadow = false;
+  });
+
+  const spinGroup = new THREE.Group();
+  spinGroup.add(inner);
+  return spinGroup;
+}
+
+/** Three chunky 3D brass-and-glow cartridges for mastery ammo pickups. */
+function buildAmmoPickupModel(kind: AmmoKind): THREE.Group {
+  const root = new THREE.Group();
+  const color = AMMO_COLORS[kind];
+  const casingMat = lit({
+    color: 0xd9a840,
+    emissive: 0x4a3208,
+    emissiveIntensity: 0.45,
+    roughness: 0.3,
+    metalness: 0.78,
+  });
+  const collarMat = lit({
+    color: 0x262a33,
+    roughness: 0.4,
+    metalness: 0.7,
+  });
+  const tipMat = lit({
+    color,
+    emissive: color,
+    emissiveIntensity: 0.75,
+    roughness: 0.2,
+    metalness: 0.35,
+  });
+
+  const offsets: [number, number, number][] = [
+    [-0.44, -0.06, 0.06],
+    [0, 0.14, 0],
+    [0.44, -0.06, -0.06],
+  ];
+  for (const [x, y, z] of offsets) {
+    const round = new THREE.Group();
+    round.position.set(x, y, z);
+
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.1, 10), collarMat);
+    rim.position.y = -0.5;
+    const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.17, 0.72, 10), casingMat);
+    casing.position.y = -0.1;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 10), collarMat);
+    band.position.y = 0.28;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.48, 10), tipMat);
+    tip.position.y = 0.56;
+
+    round.add(rim, casing, band, tip);
+    root.add(round);
+  }
+  return root;
+}
+
+/** Procedural 3D heavy blaster fallback if a GLB blaster has not loaded yet. */
+function buildFallbackGunPickupModel(): THREE.Group {
+  const root = new THREE.Group();
+  const bodyMat = lit({ color: 0x2f3640, roughness: 0.38, metalness: 0.7 });
+  const goldMat = lit({
+    color: 0xffd046,
+    emissive: 0x664800,
+    emissiveIntensity: 0.5,
+    roughness: 0.3,
+    metalness: 0.78,
+  });
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x72f2ff });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 1.1), bodyMat);
+  const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.95), goldMat);
+  shroud.position.set(0, 0.04, -0.78);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.1, 8), bodyMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0.04, -0.95);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.48, 0.26), bodyMat);
+  grip.position.set(0, -0.34, 0.22);
+  grip.rotation.x = 0.25;
+  const core = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.52), glowMat);
+  core.position.set(0, 0.08, -0.1);
+  root.add(body, shroud, barrel, grip, core);
+  return root;
+}
+
+/** Builds a spinning 3D pickup model for every cache reward (no 2D weapon icons). */
+export function buildRewardPickupModel(reward: CacheReward): THREE.Object3D {
+  if (isAmmo(reward)) {
+    return normalizePickupModel(buildAmmoPickupModel(reward), 2.1, 0.22);
+  }
+  if (reward === 'helicopter') {
+    return normalizePickupModel(buildHelicopterModel().root, 2.75, 0.26);
+  }
+  if (reward === 'tank') {
+    return normalizePickupModel(buildTankModel(false).root, 2.45, 0.28);
+  }
+  if (reward === 'airstrike') {
+    return normalizePickupModel(buildJetModel().root, 2.65, 0.38);
+  }
+  if (reward === 'drone') {
+    const pair = new THREE.Group();
+    const left = buildDroneModel().root;
+    left.position.set(-0.85, 0.14, 0.12);
+    const right = buildDroneModel().root;
+    right.position.set(0.85, -0.1, -0.12);
+    pair.add(left, right);
+    return normalizePickupModel(pair, 2.55, 0.28);
+  }
+
+  const blaster = blasterModel(reward);
+  if (blaster) {
+    const spinGroup = new THREE.Group();
+    blaster.scale.multiplyScalar(2.55);
+    blaster.rotation.x = 0.2;
+    spinGroup.add(blaster);
+    return spinGroup;
+  }
+  return normalizePickupModel(buildFallbackGunPickupModel(), 2.4, 0.2);
+}
+
 export function buildBarrelBarricade(initialHp: number, reward: CacheReward): BarrelVisual {
   const root = new THREE.Group();
   const barrelsGroup = new THREE.Group();
@@ -1611,28 +1747,23 @@ export function buildBarrelBarricade(initialHp: number, reward: CacheReward): Ba
   hpSprite.sprite.position.set(0, 1.08, 0.72);
   root.add(hpSprite.sprite);
 
-  // Glowing golden Super-Weapon holographic pickup hovering above/behind the barrels
-  const rewardSprite = createRewardIconSprite(reward);
-  rewardSprite.position.set(0, 2.45, -1.25);
-  root.add(rewardSprite);
+  // Floating 3D weapon pickup + clean caption pill underneath (no old 2D icon behind it)
+  const rewardPickup = new THREE.Group();
+  rewardPickup.position.set(0, 2.45, -1.25);
+  root.add(rewardPickup);
 
-  // v2: the actual gun spins in front of its holographic icon. It rides on the sprite (so it bobs and
-  // hides with it); the sprite's 3.2 x 2.0 scale is undone so the gun keeps its own proportions.
-  const rewardModel = blasterModel(reward);
-  if (rewardModel) {
-    const holder = new THREE.Group();
-    holder.scale.set(1 / 3.2, 1 / 2.0, 1);
-    rewardModel.scale.multiplyScalar(2.4);
-    rewardModel.position.z = 0.6;
-    holder.add(rewardModel);
-    rewardSprite.add(holder);
-    (rewardSprite.material as THREE.SpriteMaterial).opacity = 0.55;
-  }
+  const rewardModel = buildRewardPickupModel(reward);
+  rewardModel.position.set(0, 0.38, 0);
+  rewardPickup.add(rewardModel);
+
+  const labelSprite = createRewardLabelSprite(reward);
+  labelSprite.position.set(0, -0.78, 0.45);
+  rewardPickup.add(labelSprite);
 
   return {
     root,
     barrelsGroup,
-    rewardSprite,
+    rewardPickup,
     rewardModel,
     hpSprite,
     barrelMaterials: [barrelMat, bandMat],
@@ -2024,7 +2155,7 @@ export function buildHelicopterModel(): HelicopterVisual {
   return { root, mainRotor, tailRotor };
 }
 
-export function buildTankModel(): TankVisual {
+export function buildTankModel(withShadow = true): TankVisual {
   const template = tankModelTemplate();
   if (template) {
     // v2: Quaternius tank. Hull keeps its olive paint; the turret is gilded like the original
@@ -2057,7 +2188,7 @@ export function buildTankModel(): TankVisual {
     });
     const turret = (model.getObjectByName('turret') as THREE.Group | undefined) ?? new THREE.Group();
     root.add(model);
-    addContactShadow(root, 1.45, 1.75);
+    if (withShadow) addContactShadow(root, 1.45, 1.75);
     return { root, turret };
   }
   const root = new THREE.Group();
@@ -2090,7 +2221,7 @@ export function buildTankModel(): TankVisual {
   }
 
   mergeStaticMeshes(root);
-  addContactShadow(root, 1.45, 1.75);
+  if (withShadow) addContactShadow(root, 1.45, 1.75);
 
   const turret = new THREE.Group();
   turret.position.set(0, 0.92, 0.05);

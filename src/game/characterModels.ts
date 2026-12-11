@@ -26,7 +26,6 @@ const BLASTER_FILES: Partial<Record<CacheReward, string>> = {
   minigun: 'blaster-p',
   sniper: 'blaster-e',
   spread: 'blaster-o',
-  tank: 'blaster-b',
   tesla: 'blaster-i',
   laser: 'blaster-h',
 };
