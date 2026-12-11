@@ -3,10 +3,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { FxSprites } from '../game/fxSprites';
 import { buildCastleFinish, buildGateModel, type GateVisual } from '../game/models';
 import { QUALITY, lit, paint } from '../game/perf';
-import { createRockTexture, detailTexturesReady } from '../game/textures';
+import { createTrooperMaterial, getEquippedTrooperGeometry, getRaiderGeometry, getRaiderMaterials } from '../game/soldiers';
+import { createBridgeTexture, createRockTexture, createSquadCounterSprite, detailTexturesReady } from '../game/textures';
 import {
-  BLUE_ARMY,
-  RED_ARMY,
   Crowd,
   pushOutOfBoulders,
   steerAroundBoulders,
@@ -99,74 +98,6 @@ const RED_SPACING = 0.4;
 // Procedural ground
 // ---------------------------------------------------------------------------
 
-function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number, count: number, colors: string[], min: number, max: number): void {
-  for (let i = 0; i < count; i++) {
-    ctx.fillStyle = colors[Math.floor(rand() * colors.length)];
-    const r = min + rand() * (max - min);
-    ctx.beginPath();
-    ctx.ellipse(rand() * w, rand() * h, r, r * (0.6 + rand() * 0.6), rand() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function dirtRoadTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  const rand = mulberry(11);
-  const base = ctx.createLinearGradient(0, 0, 256, 0);
-  base.addColorStop(0, '#6f5a3a');
-  base.addColorStop(0.12, '#a5855a');
-  base.addColorStop(0.5, '#b8966a');
-  base.addColorStop(0.88, '#a5855a');
-  base.addColorStop(1, '#6f5a3a');
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, 256, 512);
-  speckle(ctx, 256, 512, rand, 900, ['rgba(70,52,30,0.16)', 'rgba(214,184,138,0.16)', 'rgba(120,96,62,0.2)'], 1, 5);
-  // Two cart ruts
-  for (const x of [88, 168]) {
-    const rut = ctx.createLinearGradient(x - 14, 0, x + 14, 0);
-    rut.addColorStop(0, 'rgba(60,44,26,0)');
-    rut.addColorStop(0.5, 'rgba(60,44,26,0.3)');
-    rut.addColorStop(1, 'rgba(60,44,26,0)');
-    ctx.fillStyle = rut;
-    ctx.fillRect(x - 14, 0, 28, 512);
-  }
-  speckle(ctx, 256, 512, rand, 70, ['#8f8676', '#746c5e', '#a59c8b'], 1.5, 4);
-  // Grass creeping in from both verges
-  for (let i = 0; i < 260; i++) {
-    const side = rand() < 0.5 ? 0 : 1;
-    const x = side ? 256 - rand() * rand() * 30 : rand() * rand() * 30;
-    ctx.fillStyle = rand() < 0.5 ? '#4f8a3a' : '#3f7430';
-    ctx.fillRect(x, rand() * 512, 2 + rand() * 3, 3 + rand() * 6);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 4;
-  return texture;
-}
-
-function grassTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  const rand = mulberry(23);
-  ctx.fillStyle = '#4c8a38';
-  ctx.fillRect(0, 0, 256, 256);
-  speckle(ctx, 256, 256, rand, 500, ['rgba(92,160,62,0.35)', 'rgba(44,104,40,0.35)', 'rgba(130,180,70,0.22)'], 2, 9);
-  for (let i = 0; i < 500; i++) {
-    ctx.fillStyle = rand() < 0.5 ? 'rgba(160,210,90,0.5)' : 'rgba(34,84,34,0.5)';
-    ctx.fillRect(rand() * 256, rand() * 256, 1.5, 3 + rand() * 4);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  return texture;
-}
-
 function pineGeometry(): THREE.BufferGeometry {
   const parts = [
     paint(new THREE.CylinderGeometry(0.16, 0.24, 1.1, 5).translate(0, 0.55, 0), 0x5b4027),
@@ -214,23 +145,21 @@ interface Gate extends GateSpec {
 }
 
 class ForestGame implements Game {
-  private blue = new Crowd(BLUE_CAP, BLUE_ARMY, 1.25);
-  private red = new Crowd(RED_CAP, RED_ARMY, 1.25);
+  private blue: Crowd;
+  private red = new Crowd(RED_CAP, getRaiderGeometry(), getRaiderMaterials().body);
   private blueDead = new Uint8Array(BLUE_CAP);
   private redDead = new Uint8Array(RED_CAP);
   private fx = new FxSprites();
   private boulders: Boulder[] = [];
   private gates: Gate[] = [];
   private clusters: Cluster[] = [];
-  private squadLabel = makeLabel('30', '#7fd0ff', 1.5);
+  private squadLabel = createSquadCounterSprite();
   private doorLabel = makeLabel('', '#ffd84d', 1.7);
   private door!: THREE.Mesh;
 
   private leaderX = 0;
   private leaderD = 0;
   private engaged = 0;
-  private clashStep = 0;
-  private clashQuiet = 0;
   private doorHp = 0;
   private batterCooldown = 0;
   private won = false;
@@ -240,6 +169,7 @@ class ForestGame implements Game {
   private pos = { x: 0, z: 0 };
 
   constructor(private stage: Stage) {
+    this.blue = new Crowd(BLUE_CAP, getEquippedTrooperGeometry(stage.settings), createTrooperMaterial());
     this.buildScenery();
     stage.scene.add(this.blue.mesh, this.red.mesh, this.fx.group, this.squadLabel.sprite);
     stage.tune(T);
@@ -253,17 +183,18 @@ class ForestGame implements Game {
     const length = CASTLE_AT + 70;
     const midZ = -(length / 2 - 25);
 
-    const grass = grassTexture();
-    grass.repeat.set(40, length / 4);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, length + 60), lit({ map: grass, roughness: 1 }));
+    const groundTexture = createRockTexture('canyon');
+    groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping;
+    groundTexture.repeat.set(28, length / 6);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, length + 60), lit({ map: groundTexture, color: 0x668353, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.02, midZ);
     ground.receiveShadow = true;
     scene.add(ground);
 
-    const dirt = dirtRoadTexture();
-    dirt.repeat.set(1, length / 14);
-    const roadMat = lit({ map: dirt, roughness: 1 });
+    const deck = createBridgeTexture('canyon');
+    deck.repeat.set(1, length / 14);
+    const roadMat = lit({ map: deck, roughness: 0.88 });
     const road = new THREE.Mesh(new THREE.PlaneGeometry(T.roadHalf * 2 + 1, length), roadMat);
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0, midZ);
@@ -271,7 +202,7 @@ class ForestGame implements Game {
     scene.add(road);
 
     // The road opens into a plaza in front of the castle
-    const plazaTex = dirtRoadTexture();
+    const plazaTex = deck.clone();
     plazaTex.repeat.set(1, 3);
     const plaza = new THREE.Mesh(new THREE.PlaneGeometry(T.plazaHalf * 2 + 1.2, 34), lit({ map: plazaTex, roughness: 1 }));
     plaza.rotation.x = -Math.PI / 2;
@@ -388,7 +319,6 @@ class ForestGame implements Game {
     this.leaderX = 0;
     this.leaderD = 0;
     this.engaged = 0;
-    this.clashStep = 0;
     this.doorHp = Math.round(T.castleGateHp);
     this.batterCooldown = 0;
     this.won = false;
@@ -553,14 +483,14 @@ class ForestGame implements Game {
           g.used = true;
           g.visual.root.visible = false;
           stage.popup(g.x, 2.4, g.z, `+${g.v}`, '#7fd0ff');
-          stage.sfx.chime();
+          stage.sfx.playGateCue('big');
           this.fx.burst(g.x, 1.4, g.z, 0x4fc3ff, 14, 5);
         }
       }
       if (mask !== blue.tag[i]) {
         blue.tag[i] = mask;
         if (clones > 0) {
-          stage.sfx.chime();
+          stage.sfx.playGateCue('small');
           if (i % 6 === 0) stage.popup(pos.x, 1.6, pos.z, `×${clones + 1}`, '#7fd0ff');
         }
         for (let k = 0; k < clones + bonus; k++) {
@@ -628,7 +558,7 @@ class ForestGame implements Game {
         if (!c.flankShown && c.n > 3) {
           c.flankShown = true;
           stage.popup(c.cx, 2.6, c.cz, `FLANK ×${T.flankBonus}`, '#ffd84d');
-          stage.sfx.chime();
+          stage.sfx.playPowerup();
         }
       }
     }
@@ -643,13 +573,9 @@ class ForestGame implements Game {
       blue.remove(i);
     }
     if (kills) {
-      this.clashQuiet = 0;
-      this.clashStep += kills * 0.35;
-      stage.sfx.clash(this.clashStep);
+      stage.sfx.playAction('swing');
+      stage.sfx.playMetalHit();
       stage.shake(0.05 + Math.min(0.12, kills * 0.03));
-    } else {
-      this.clashQuiet += dt;
-      if (this.clashQuiet > 0.7) this.clashStep = 0;
     }
     garrisonLeft = 0;
     for (let i = 0; i < red.count; i++) if (this.clusters[red.tag[i]].garrison) garrisonLeft++;
@@ -664,7 +590,7 @@ class ForestGame implements Game {
         this.doorHp--;
         this.batterCooldown = T.batterInterval;
         this.engaged = 0.3;
-        stage.sfx.thud();
+        stage.sfx.playAction('stoneChip');
         stage.shake(0.1);
         break;
       }
@@ -680,7 +606,7 @@ class ForestGame implements Game {
       this.door.visible = false;
       this.doorLabel.sprite.visible = false;
       this.fx.burst(0, 2, castleZ + 0.4, 0xffd84d, 26, 8);
-      stage.sfx.boom();
+      stage.sfx.playAction('rubbleFall');
       stage.shake(0.9);
       stage.hitstop(40);
       stage.end(true, 'VICTORY', `The gate is down with <b>${blue.count}</b> soldiers standing`);
@@ -702,8 +628,8 @@ class ForestGame implements Game {
 
   frame(dt: number): void {
     const { stage, blue, red } = this;
-    blue.sync(stage.time, dt, Math.PI);
-    red.sync(stage.time, dt, 0);
+    blue.sync(stage.time, dt, Math.PI, -this.leaderD);
+    red.sync(stage.time, dt, 0, -this.leaderD);
 
     // Count over the swarm
     let sx = 0;
@@ -714,7 +640,7 @@ class ForestGame implements Game {
     }
     this.squadLabel.sprite.visible = blue.count > 0;
     if (blue.count) {
-      this.squadLabel.set(String(blue.count));
+      this.squadLabel.update(blue.count);
       this.squadLabel.sprite.position.set(sx / blue.count, 2.5, sz / blue.count);
     }
     // Readable risk: white when the swarm outnumbers a cluster, red when the cluster is stronger
@@ -740,8 +666,8 @@ class ForestGame implements Game {
 async function boot(): Promise<void> {
   const stage = new Stage({
     title: 'Forest Swarm Clash',
+    biome: 'canyon',
     background: 0xa9d6ee,
-    fogDensity: 0.011,
     horizontalFov: 31,
     sky: 0xfff6dc,
     ground: 0x56703c,

@@ -294,13 +294,22 @@
           </nav>
         </section>
 
-        <dialog id="endless-launch" aria-labelledby="endless-title">
+        <dialog id="endless-launch" class="mode-picker" aria-labelledby="endless-title">
           <header><h2 id="endless-title">Endless Bridge</h2>
             <form method="dialog"><button class="look-close" aria-label="Close Endless">×</button></form>
           </header>
-          <button class="endless-option" id="endless-classic"><strong>Classic</strong><small>Wave 1 · New layout every run</small></button>
-          <button class="endless-option" id="endless-daily"><strong>Daily bridge</strong><small id="endless-daily-detail"></small></button>
-          <button class="endless-option" id="endless-veteran"><strong>Veteran</strong><small id="endless-veteran-detail"></small></button>
+          <button class="mode-option" id="endless-classic"><strong>Classic</strong><small>Wave 1 · New layout every run</small></button>
+          <button class="mode-option" id="endless-daily"><strong>Daily bridge</strong><small id="endless-daily-detail"></small></button>
+          <button class="mode-option" id="endless-veteran"><strong>Veteran</strong><small id="endless-veteran-detail"></small></button>
+        </dialog>
+
+        <dialog id="prototype-levels" class="mode-picker" aria-labelledby="prototype-title">
+          <header><h2 id="prototype-title">Prototype Levels</h2>
+            <form method="dialog"><button class="look-close" aria-label="Close Prototype Levels">×</button></form>
+          </header>
+          <button class="mode-option" id="btn-linked-gates" type="button"><strong>Linked Gates Trial</strong></button>
+          <a class="mode-option" href="./proto/forest.html"><strong>Forest Swarm Clash</strong></a>
+          <a class="mode-option" href="./proto/ramp.html"><strong>Split-Lane Barrel Ramp</strong></a>
         </dialog>
 
         <!-- Settings Modal -->
@@ -327,7 +336,7 @@
               <label class="setting-check">Share anonymous diagnostics <input id="settings-diagnostics" type="checkbox"></label>
               <button id="btn-settings-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">RUN GUIDE</button>
               <button id="btn-settings-tutorial" class="btn-secondary">BOOT CAMP TUTORIAL</button>
-              <button id="btn-linked-gates" class="btn-secondary">LINKED GATES TRIAL</button>
+              <button id="btn-prototype-levels" class="btn-secondary" type="button" aria-haspopup="dialog" aria-controls="prototype-levels">PROTOTYPE LEVELS</button>
               <button id="btn-settings-install" class="btn-secondary">ADD TO HOME SCREEN</button>
               <button id="btn-save-slots" class="btn-secondary">SAVE SLOTS · <span id="active-slot-label">SLOT 1</span></button>
               <button id="btn-new-game" class="btn-danger-outline">NEW GAME</button>

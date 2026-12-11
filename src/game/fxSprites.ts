@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GAME_ASSET_BASE } from './assetBase';
 import { QUALITY } from './perf';
 
 /**
@@ -10,7 +11,7 @@ import { QUALITY } from './perf';
  * Three instanced draws share the atlas: scorch and smoke use normal blending, glows are additive.
  */
 
-const ATLAS_URL = `${import.meta.env.BASE_URL}fx/fx-atlas.webp`;
+const ATLAS_URL = `${GAME_ASSET_BASE}fx/fx-atlas.webp`;
 const SMOKE_MAX = Math.max(48, Math.round(140 * Math.min(1, QUALITY.burstScale)));
 const GLOW_MAX = Math.max(96, Math.round(240 * Math.min(1, QUALITY.burstScale)));
 const SCORCH_MAX = QUALITY.mobile ? 24 : 48;

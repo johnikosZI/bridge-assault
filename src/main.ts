@@ -1641,8 +1641,13 @@ const startTutorial = () => {
 };
 
 btnSettingsTutorial.addEventListener('click', startTutorial);
+const prototypeDialog = document.querySelector<HTMLDialogElement>('#prototype-levels')!;
+const btnPrototypeLevels = document.getElementById('btn-prototype-levels')!;
+btnPrototypeLevels.addEventListener('click', () => prototypeDialog.showModal());
 document.getElementById('btn-linked-gates')!.addEventListener('click', () => {
+  prototypeDialog.close();
   overlaySettings.classList.add('hidden');
+  sound.unlock();
   engine.startGame(LINKED_GATE_TRIAL.id);
 });
 
@@ -1679,18 +1684,28 @@ btnCloseInstall.addEventListener('click', () => {
 
 const build = import.meta.env.VITE_GAME_BUILD || 'local';
 document.getElementById('game-build')!.textContent = build;
-btnSettings.addEventListener('click', () => {
+function openSettings(): void {
   void checkPublishedBuild(build, document.getElementById('build-status')!).then(async publishedUpdate => {
     const reportPublishedUpdate = await gameUpdates;
     reportPublishedUpdate?.(publishedUpdate);
   });
   sound.unlock();
   overlaySettings.classList.remove('hidden');
-});
+}
+btnSettings.addEventListener('click', openSettings);
 
 btnCloseSettings.addEventListener('click', () => {
   overlaySettings.classList.add('hidden');
 });
+
+const returnUrl = new URL(location.href);
+if (returnUrl.searchParams.has('prototypes')) {
+  returnUrl.searchParams.delete('prototypes');
+  history.replaceState(history.state, '', returnUrl);
+  openSettings();
+  btnPrototypeLevels.focus();
+  prototypeDialog.showModal();
+}
 
 // Save slots: three separate campaigns. Switching reloads so every system reads the new save.
 const overlaySlots = document.getElementById('overlay-slots')!;

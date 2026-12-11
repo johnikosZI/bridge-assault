@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GAME_ASSET_BASE } from './assetBase';
 import type { CacheReward, EnemyArchetype } from './types';
 
 /**
@@ -11,8 +12,6 @@ import type { CacheReward, EnemyArchetype } from './types';
  *
  * Everything here is optional: if a file is missing or slow, the original procedural models are used.
  */
-
-const BASE = import.meta.env.BASE_URL;
 
 const CHARACTER_FILES: Partial<Record<EnemyArchetype, string>> = {
   knight: 'knight',
@@ -50,13 +49,13 @@ export function preloadModels(timeoutMs = 4000): Promise<void> {
     const loader = new GLTFLoader();
     const jobs: Promise<void>[] = [];
     for (const [archetype, file] of Object.entries(CHARACTER_FILES) as [EnemyArchetype, string][]) {
-      jobs.push(loader.loadAsync(`${BASE}models/characters/${file}.glb`).then(gltf => {
+      jobs.push(loader.loadAsync(`${GAME_ASSET_BASE}models/characters/${file}.glb`).then(gltf => {
         markShared(gltf.scene);
         characters.set(archetype, gltf.scene);
       }).catch(() => {}));
     }
     for (const [reward, file] of Object.entries(BLASTER_FILES) as [CacheReward, string][]) {
-      jobs.push(loader.loadAsync(`${BASE}models/blaster/${file}.glb`).then(gltf => {
+      jobs.push(loader.loadAsync(`${GAME_ASSET_BASE}models/blaster/${file}.glb`).then(gltf => {
         const model = gltf.scene;
         // Centre the gun and scale its longest side to 1 unit
         const box = new THREE.Box3().setFromObject(model);
@@ -80,7 +79,7 @@ export function preloadModels(timeoutMs = 4000): Promise<void> {
       }).catch(() => {}));
     }
     // Quaternius "Tank" (CC0), baked into a hull and a turret group
-    jobs.push(loader.loadAsync(`${BASE}models/characters/tank.glb`).then(gltf => {
+    jobs.push(loader.loadAsync(`${GAME_ASSET_BASE}models/characters/tank.glb`).then(gltf => {
       markShared(gltf.scene);
       tankTemplate = gltf.scene;
     }).catch(() => {}));

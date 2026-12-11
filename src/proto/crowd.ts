@@ -1,40 +1,23 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { QUALITY, lit } from '../game/perf';
+import { QUALITY } from '../game/perf';
+import { SOLDIER_HIP_Y, SOLDIER_LEG_X, type RaiderGeometry, type TrooperGeometry } from '../game/soldiers';
 
 /**
  * Instanced crowds for the swarm prototype: one low-poly figure per soldier, a uniform spatial hash
  * for neighbour queries, and the steering helpers both armies share.
  */
 
-export interface InfantryPalette {
-  tunic: number;
-  head: number;
-  visor: number;
-  legs: number;
-  weapon: number;
-}
-
-/** Bridge Assault trooper blues and raider reds. */
-export const BLUE_ARMY: InfantryPalette = { tunic: 0x2a7bf0, head: 0x8fd0ff, visor: 0x10233f, legs: 0x1c3a6e, weapon: 0xd8dde2 };
-export const RED_ARMY: InfantryPalette = { tunic: 0xe63e4a, head: 0xff7771, visor: 0x351b2b, legs: 0x542631, weapon: 0xa8acae };
-
-/** Copy of `src/game/infantry.ts` with the colours as an argument. Feet at y = 0, facing +Z. */
-export function infantryGeometry(palette: InfantryPalette): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  function part(geometry: THREE.BufferGeometry, color: number, x: number, y: number, z: number) {
-    geometry.translate(x, y, z);
-    const tint = new THREE.Color(color);
-    const colors = new Float32Array(geometry.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) tint.toArray(colors, i);
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    parts.push(geometry);
+/** Bake the main game's soldier parts into one standing mesh facing +Z for the instanced crowd. */
+function crowdGeometry(soldier: TrooperGeometry | RaiderGeometry): THREE.BufferGeometry {
+  const parts = [soldier.body.clone().translate(0, SOLDIER_HIP_Y, 0)];
+  for (const side of [-1, 1]) {
+    parts.push(soldier.leg.clone().translate(side * SOLDIER_LEG_X, SOLDIER_HIP_Y, 0));
   }
-  part(new THREE.BoxGeometry(0.26, 0.26, 0.18), palette.tunic, 0, 0.31, 0);
-  part(new THREE.CylinderGeometry(0.12, 0.14, 0.18, 6), palette.head, 0, 0.53, 0);
-  part(new THREE.BoxGeometry(0.19, 0.045, 0.035), palette.visor, 0, 0.52, 0.12);
-  for (const side of [-1, 1]) part(new THREE.BoxGeometry(0.095, 0.18, 0.13), palette.legs, side * 0.072, 0.095, 0);
-  part(new THREE.BoxGeometry(0.07, 0.35, 0.07), palette.weapon, 0.18, 0.34, 0.04);
+  if ('rifle' in soldier) {
+    parts.push(soldier.rifle.clone().translate(0, SOLDIER_HIP_Y, 0));
+    for (const part of parts) part.rotateY(Math.PI);
+  }
   const geometry = mergeGeometries(parts)!;
   for (const p of parts) p.dispose();
   return geometry;
@@ -239,7 +222,7 @@ export class Crowd {
   private phase: Float32Array;
   private dummy = new THREE.Object3D();
 
-  constructor(readonly capacity: number, palette: InfantryPalette, private scale = 1) {
+  constructor(readonly capacity: number, soldier: TrooperGeometry | RaiderGeometry, material: THREE.Material) {
     this.x = new Float32Array(capacity);
     this.z = new Float32Array(capacity);
     this.vx = new Float32Array(capacity);
@@ -249,8 +232,7 @@ export class Crowd {
     this.heading = new Float32Array(capacity);
     this.phase = new Float32Array(capacity);
     this.hash = new SpatialHash(capacity, 1);
-    const material = lit({ vertexColors: true, roughness: 0.6, metalness: 0.1 });
-    this.mesh = new THREE.InstancedMesh(infantryGeometry(palette), material, capacity);
+    this.mesh = new THREE.InstancedMesh(crowdGeometry(soldier), material, capacity);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = QUALITY.shadows;
@@ -295,11 +277,12 @@ export class Crowd {
   }
 
   /** Writes the instance matrices: soldiers face where they move and bob as they run. */
-  sync(time: number, dt: number, restHeading: number): void {
+  sync(time: number, dt: number, restHeading: number, focusZ: number): void {
     const d = this.dummy;
-    d.scale.setScalar(this.scale);
     const turn = Math.min(1, dt * 10);
+    let visible = 0;
     for (let i = 0; i < this.count; i++) {
+      if (this.z[i] < focusZ - 55 || this.z[i] > focusZ + 20) continue;
       const speed = Math.hypot(this.vx[i], this.vz[i]);
       const want = speed > 0.6 ? Math.atan2(this.vx[i], this.vz[i]) : restHeading;
       let delta = want - this.heading[i];
@@ -307,14 +290,14 @@ export class Crowd {
       this.heading[i] += delta * turn;
       const run = Math.min(1, speed / 3);
       const w = time * 12 + this.phase[i];
-      d.position.set(this.x[i], Math.abs(Math.sin(w)) * 0.07 * run * this.scale, this.z[i]);
+      d.position.set(this.x[i], Math.abs(Math.sin(w)) * 0.07 * run, this.z[i]);
       d.rotation.set(0.14 * run, this.heading[i], Math.sin(w) * 0.08 * run);
       d.updateMatrix();
-      this.mesh.setMatrixAt(i, d.matrix);
+      this.mesh.setMatrixAt(visible++, d.matrix);
     }
-    this.mesh.count = this.count;
+    this.mesh.count = visible;
     this.mesh.instanceMatrix.clearUpdateRanges();
-    this.mesh.instanceMatrix.addUpdateRange(0, this.count * 16);
+    this.mesh.instanceMatrix.addUpdateRange(0, visible * 16);
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 }

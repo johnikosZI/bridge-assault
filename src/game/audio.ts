@@ -1,4 +1,5 @@
 import { ACTION_CUES, type ActionSound } from './actionSounds';
+import { GAME_ASSET_BASE } from './assetBase';
 
 // Minimal valid 1-sample silent PCM WAV data URI (44-byte header + 2 silent bytes).
 // Playing a looping silent HTMLAudioElement inside a user gesture switches iOS Safari's
@@ -32,7 +33,7 @@ interface CombatLoop {
   gain: GainNode | null;
 }
 
-const BASE = import.meta.env.BASE_URL;
+const BASE = GAME_ASSET_BASE;
 const SAMPLE_LOAD_CONCURRENCY = 6;
 const MASTER_VOLUME = 0.80;
 
