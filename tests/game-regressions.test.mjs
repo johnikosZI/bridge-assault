@@ -112,3 +112,44 @@ test('opening sounds fetch once and a barrel hit plays while its recordings load
   assert.equal(requested.filter(key => key === 'shot_1').length, 1);
   assert.equal(sound.prepareRun(), undefined);
 });
+
+test('all bridge spans fit in one opaque draw and keep the lane clear', async () => {
+  const { buildSpan, SPAN_LENGTH } = await server.ssrLoadModule('/src/game/art/spans.ts');
+  for (const biome of ['canyon', 'magma', 'frost', 'toxic', 'crimson']) {
+    for (const edge of [4.5, 6.3]) {
+      const span = buildSpan(biome, edge, 2, SPAN_LENGTH, false);
+      assert.equal(span.children.length, 1);
+      const [mesh] = span.children;
+      assert.equal(mesh.material.transparent, false);
+      const { position, color } = mesh.geometry.attributes;
+      assert.equal(position.count, color.count);
+      assert.ok(position.count / 3 < 6000, biome);
+      for (let i = 0; i < position.count; i++) {
+        assert.ok(Math.abs(position.getX(i)) >= edge - 0.27, biome);
+      }
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+  }
+});
+
+test('sculpted guards have separate joints and a common flash material', async () => {
+  const { sculptGuard } = await server.ssrLoadModule('/src/game/art/guard.ts');
+  const palette = { main: 0xaa0000, dark: 0x330000, trim: 0xffee00, visor: 0xffffff, emissive: 0, emissiveIntensity: 0 };
+  for (const kind of ['knight', 'charger', 'shieldbearer']) {
+    const guard = sculptGuard(kind, palette);
+    assert.equal(!!guard.towerShield, kind === 'shieldbearer');
+    assert.equal(guard.rightArm.parent, guard.torso);
+    assert.equal(guard.leftLeg.parent, guard.body);
+    assert.notEqual(guard.rightArm, guard.leftArm);
+    assert.equal(guard.rightArm.children[0].material, guard.flashMaterials[0]);
+    guard.body.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const { position, normal, color } = mesh.geometry.attributes;
+      assert.equal(position.count, color.count);
+      assert.ok(normal.array.every(Number.isFinite));
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    });
+  }
+});

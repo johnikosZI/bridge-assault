@@ -599,19 +599,21 @@ body {
 .brand-lockup {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
-  padding: 8px 14px 8px 9px;
-  border-radius: 18px;
-  background: rgba(12, 16, 24, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  gap: 7px;
+  padding: 5px 17px 5px 10px;
+  background: linear-gradient(120deg, #132949, #081329 78%);
+  border-block: 2px solid #ffcb63;
+  clip-path: polygon(0 0, 100% 0, 100% 72%, 95% 100%, 5% 100%, 0 72%);
 }
 
 .brand-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 11px;
-  object-fit: cover;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  width: 54px;
+  height: 49px;
+}
+
+.brand-text h1 span {
+  color: #ffd06b;
+  font-size: 0.84em;
 }
 
 .brand-text {
@@ -622,7 +624,9 @@ body {
 
 .brand-text h1 {
   margin: 0;
-  font-size: 19px;
+  font-size: clamp(15px, 5.1vw, 21px);
+  text-shadow: 0 2px 0 #3269a4;
+  white-space: nowrap;
   font-weight: 950;
   letter-spacing: 0.06em;
   line-height: 1;
@@ -2570,3 +2574,15 @@ a.btn-secondary {
 .look-card[data-shine][data-state=Locked]::after { opacity: .35; }
 @keyframes look-shine { 0%, 55% { transform: translateX(-60%); } 85%, 100% { transform: translateX(60%); } }
 @media (prefers-reduced-motion: reduce) { .look-card[data-shine]::after, .look-model[data-shine]::after { animation: none; display: none; } }
+
+.fps-label:not(:empty):not([hidden]) {
+  position: absolute;
+  right: 12px;
+  top: calc(env(safe-area-inset-top, 0px) + 63px);
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #081329de;
+  color: #acffde;
+  font: 700 11px monospace;
+  pointer-events: none;
+}

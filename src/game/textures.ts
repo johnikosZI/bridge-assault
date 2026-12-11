@@ -22,10 +22,10 @@ function loadDetail(path: string): HTMLImageElement | null {
 const DECK_DETAIL = loadDetail('textures/deck-detail.webp');
 const ROCK_DETAIL = loadDetail('textures/rock-detail.webp');
 const DECK_DETAIL_STRENGTH: Record<BiomeId, number> = {
-  canyon: 0.38,
-  magma: 0.36,
+  canyon: 0.13,
+  magma: 0.19,
   frost: 0.16,
-  toxic: 0.3,
+  toxic: 0.14,
   crimson: 0.18,
 };
 
@@ -115,8 +115,8 @@ export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
     label: 'Canyon',
     accentCss: '#e0a85a',
     sky: 0x221f1c,
-    fog: 0x25211e,
-    fogDensity: 0.0105,
+    fog: 0xffb16c,
+    fogDensity: 0.010,
     hemiSky: 0xfff1d6,
     hemiGround: 0x3b4459,
     hemiIntensity: 0.94,
@@ -137,8 +137,8 @@ export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
     label: 'Magma',
     accentCss: '#ff6a2a',
     sky: 0x1c0b06,
-    fog: 0x2e120a,
-    fogDensity: 0.0112,
+    fog: 0xed5636,
+    fogDensity: 0.0102,
     hemiSky: 0xffd0a6,
     hemiGround: 0x8a2f0c,
     hemiIntensity: 0.96,
@@ -159,8 +159,8 @@ export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
     label: 'Frost',
     accentCss: '#7fd8ff',
     sky: 0x1b2c3f,
-    fog: 0x3a5068,
-    fogDensity: 0.0118,
+    fog: 0x96e2ff,
+    fogDensity: 0.0108,
     hemiSky: 0xeaf8ff,
     hemiGround: 0x4f7396,
     hemiIntensity: 1.05,
@@ -181,8 +181,8 @@ export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
     label: 'Toxic',
     accentCss: '#7dff4a',
     sky: 0x0b130c,
-    fog: 0x14260f,
-    fogDensity: 0.0115,
+    fog: 0x86cd78,
+    fogDensity: 0.0105,
     hemiSky: 0xdfffd6,
     hemiGround: 0x23661f,
     hemiIntensity: 0.95,
@@ -203,8 +203,8 @@ export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
     label: 'Crimson',
     accentCss: '#ffcc4d',
     sky: 0x170a10,
-    fog: 0x271019,
-    fogDensity: 0.0105,
+    fog: 0xed6b79,
+    fogDensity: 0.010,
     hemiSky: 0xffe6cc,
     hemiGround: 0x54192a,
     hemiIntensity: 0.96,
@@ -248,11 +248,11 @@ interface DeckStyle {
 const DECK_STYLES: Record<BiomeId, DeckStyle> = {
   canyon: {
     stops: [
-      [0, '#6e634f'],
-      [0.18, '#978560'],
-      [0.5, '#a59268'],
-      [0.82, '#8f8065'],
-      [1, '#58534d'],
+      [0, '#795044'],
+      [0.18, '#c38a69'],
+      [0.5, '#e3ae7b'],
+      [0.82, '#c88c64'],
+      [1, '#734339'],
     ],
     noiseLight: 'rgba(255,244,210,0.06)',
     noiseDark: 'rgba(25,20,14,0.09)',
@@ -264,11 +264,11 @@ const DECK_STYLES: Record<BiomeId, DeckStyle> = {
   },
   magma: {
     stops: [
-      [0, '#1c1614'],
-      [0.2, '#3a2c27'],
-      [0.5, '#46342d'],
-      [0.8, '#3a2c27'],
-      [1, '#1c1614'],
+      [0, '#231927'],
+      [0.2, '#4f3b4d'],
+      [0.5, '#614854'],
+      [0.8, '#4f3b4d'],
+      [1, '#231927'],
     ],
     noiseLight: 'rgba(255,170,110,0.05)',
     noiseDark: 'rgba(0,0,0,0.16)',
@@ -296,11 +296,11 @@ const DECK_STYLES: Record<BiomeId, DeckStyle> = {
   },
   toxic: {
     stops: [
-      [0, '#161b17'],
-      [0.2, '#2a322c'],
-      [0.5, '#333d35'],
-      [0.8, '#2a322c'],
-      [1, '#161b17'],
+      [0, '#122029'],
+      [0.2, '#28414c'],
+      [0.5, '#48616a'],
+      [0.8, '#28414c'],
+      [1, '#122029'],
     ],
     noiseLight: 'rgba(170,255,150,0.04)',
     noiseDark: 'rgba(0,0,0,0.14)',
@@ -343,6 +343,7 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
     // Dark iron grating: glowing acid visible through the perforations
     for (let y = 4; y < S; y += 16) {
       for (let x = 4; x < S; x += 16) {
+        if (x > 60 && x < S - 60) continue;
         ctx.fillStyle = (x + y) % 32 === 8 ? 'rgba(96, 255, 70, 0.3)' : 'rgba(70, 220, 60, 0.17)';
         ctx.fillRect(x, y, 8, 8);
       }
@@ -456,6 +457,45 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
     for (let y = 10; y < S; y += 64) {
       ctx.fillRect(x - 2, y, 4, 30);
     }
+  }
+
+  // Staggered paving blocks, chamfer highlights and inlaid brass lane studs.
+  for (let y = 0; y < S; y += 64) {
+    for (let x = y % 128 ? -64 : 0; x < S; x += 128) {
+      ctx.fillStyle = 'rgba(21,10,29,0.24)';
+      ctx.fillRect(x, y, 2, 64);
+      ctx.fillRect(x, y, 128, 2);
+      ctx.fillStyle = 'rgba(255,240,205,0.23)';
+      ctx.fillRect(x+2, y+2, 126, 2);
+      ctx.fillRect(x+2, y+2, 2, 62);
+    }
+    for (const f of laneDividerFractions(laneCount)) {
+      ctx.save();
+      ctx.translate(S*f, y+32);
+      ctx.scale(1, 0.8);
+      ctx.rotate(Math.PI/4);
+      ctx.fillStyle = '#392a39';
+      ctx.fillRect(-7,-7,14,14);
+      ctx.fillStyle = biome === 'frost' ? '#caffff' : '#ffcf69';
+      ctx.fillRect(-4,-4,8,8);
+      ctx.restore();
+    }
+  }
+  for (const side of [1,-1]) {
+    ctx.save();
+    if (side === -1) { ctx.translate(S,0); ctx.scale(-1,1); }
+    const shade = ctx.createLinearGradient(0,0,68,0);
+    shade.addColorStop(0,'rgba(20,8,30,0.68)');
+    shade.addColorStop(1,'rgba(20,8,30,0)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0,0,68,S);
+    ctx.fillStyle = '#281d32aa';
+    ctx.fillRect(12,0,18,S);
+    ctx.fillStyle = biome === 'frost' ? '#9aedff' : '#eda950';
+    ctx.fillRect(14,0,2,S);
+    ctx.fillRect(26,0,2,S);
+    for (let y = 0; y < S; y += 16) ctx.fillRect(18,y+2,6,4);
+    ctx.restore();
   }
 
   // Edge gutters beside each curb
@@ -600,9 +640,9 @@ export function createChasmTexture(biome: BiomeId): THREE.CanvasTexture {
     blobs(12, ['rgba(120,14,34,0.7)', 'rgba(70,10,24,0.7)'], 30, 80);
     veins(22, 'rgba(232, 184, 72, 0.85)', 1.6, '#f0c040');
   } else {
-    ctx.fillStyle = '#161413';
+    ctx.fillStyle = '#217b89';
     ctx.fillRect(0, 0, S, S);
-    blobs(14, ['rgba(70,60,50,0.5)', 'rgba(40,36,32,0.6)'], 24, 70);
+    blobs(14, ['rgba(95,226,224,0.55)', 'rgba(27,57,81,0.6)'], 24, 70);
     veins(8, 'rgba(90, 80, 68, 0.35)', 2, null);
   }
 
@@ -700,40 +740,61 @@ export function drawGateCanvas(
   ctx.clearRect(0, 0, w, h);
 
   const positive = isGatePositive(op, value);
+  const rim = isMaxed ? '#ffe978' : positive ? '#77fcff' : '#ffad66';
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  if (isMaxed) {
-    grad.addColorStop(0, '#4be0ff');
-    grad.addColorStop(0.5, '#0b8fff');
-    grad.addColorStop(1, '#0056d6');
-  } else if (positive) {
-    grad.addColorStop(0, '#36b7ff');
-    grad.addColorStop(0.5, '#0b7fff');
-    grad.addColorStop(1, '#0051cc');
-  } else {
-    grad.addColorStop(0, '#ff5c5c');
-    grad.addColorStop(0.5, '#d91f26');
-    grad.addColorStop(1, '#8c0a12');
-  }
-
-  // Panel fill
-  ctx.fillStyle = grad;
-  ctx.fillRect(4, 4, w - 8, h - 8);
-
-  // Inner bright highlight border
-  const borderWidth = compact ? 8 : 6;
-  ctx.strokeStyle = isMaxed ? '#ffe46b' : positive ? '#9be4ff' : '#ffb0b0';
-  ctx.lineWidth = borderWidth;
-  ctx.strokeRect(8, 8, w - 16, h - 16);
-
-  // Subtle glossy diagonal sheen
-  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  grad.addColorStop(0, positive ? '#18c9ff' : '#ff5745');
+  grad.addColorStop(0.42, positive ? '#086bee' : '#dc1744');
+  grad.addColorStop(1, positive ? '#04237a' : '#670d33');
+  const borderWidth = compact ? 6 : 5;
+  ctx.fillStyle = '#081431';
+  ctx.fillRect(0,0,w,h);
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(w * 0.65, 0);
-  ctx.lineTo(w * 0.25, h);
-  ctx.lineTo(0, h);
+  ctx.moveTo(6,24);
+  ctx.lineTo(24,6);
+  ctx.lineTo(w-24,6);
+  ctx.lineTo(w-6,24);
+  ctx.lineTo(w-6,h-24);
+  ctx.lineTo(w-24,h-6);
+  ctx.lineTo(24,h-6);
+  ctx.lineTo(6,h-24);
   ctx.closePath();
+  ctx.fillStyle = grad;
   ctx.fill();
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = borderWidth;
+  ctx.stroke();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = '#ffffff12';
+  for (let x = -h; x < w; x += 45) {
+    ctx.beginPath();
+    ctx.moveTo(x,h);
+    ctx.lineTo(x+h*0.56,0);
+    ctx.lineTo(x+h*0.56+14,0);
+    ctx.lineTo(x+14,h);
+    ctx.fill();
+  }
+  ctx.restore();
+  if (compact && !moving && op === 'add' && Math.abs(value) < 10) {
+    // Wing stripes leave the number clear even in a dense staircase.
+    for (const side of [-1,1]) {
+      ctx.save();
+      ctx.translate(side === 1 ? 0 : w,h/2);
+      ctx.scale(side,1);
+      ctx.fillStyle = rim;
+      for (const x of [24,48]) {
+        ctx.beginPath();
+        ctx.moveTo(x,-26);
+        ctx.lineTo(x+12,-26);
+        ctx.lineTo(x+32,0);
+        ctx.lineTo(x+12,26);
+        ctx.lineTo(x,26);
+        ctx.lineTo(x+20,0);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
 
   // Side arrows marking a moving (oscillating) gate
   const arrowReserve = moving && !compact ? 26 : 0;
@@ -784,8 +845,8 @@ export function drawGateCanvas(
     drawLine(title, topY + titleH * 0.58, 34, 16, titleH * 0.95, 7);
     drawLine(main, topY + titleH + mainH * 0.5, 96, 30, mainH * 0.92, strokeWidth);
   } else {
-    const start = compact ? 106 : main.length > 3 ? 84 : 96;
-    drawLine(main, topY + boxH * 0.5 + 3, start, 28, boxH * 0.86, strokeWidth);
+    const start = compact ? 83 : main.length > 3 ? 84 : 96;
+    drawLine(main, compact ? h / 2 + 2 : topY + boxH * 0.5 + 3, start, 28, boxH * 0.86, strokeWidth);
   }
 
   if (captionH > 0) {
@@ -1097,6 +1158,8 @@ export function createHpBarSprite(initialHp: number, initialMaxHp: number): HpBa
     map: texture,
     transparent: true,
     depthTest: false,
+    toneMapped: false,
+    fog: false,
   });
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(3.4, 1.0, 1);

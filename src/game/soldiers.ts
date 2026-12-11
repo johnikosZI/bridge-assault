@@ -247,7 +247,7 @@ export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = fa
   if (cached) return cached;
   const armor = uniform ? UNIFORMS[uniform].palette : FIELD_ARMOR;
 
-  // Chunky "toy soldier" proportions to sit beside the KayKit enemies: a big round helmet over a face,
+  // Chunky toy soldier proportions: a big round helmet over a face,
   // a short rounded vest, capped shoulders, gloves and a backpack with a bedroll (what the chase camera sees).
   const SKIN = 0xf2c39b;
   const GLOVE = 0x3b3128;
@@ -329,6 +329,9 @@ function addHat(b: PartBuilder, hat: HatId | null, armor: ArmorPalette): void {
       .dome(0.185, 0.18, 8, 0, 0.49, 0, armor.helmet, 1.06, 1.12)
       .cyl(0.214, 0.214, 0.034, 8, 0, 0.49, 0, armor.panel)
       .cyl(0.19, 0.19, 0.036, 8, 0, 0.555, 0, armor.suit)
+      .box(0.056, 0.037, 0.22, 0, 0.663, 0, armor.trim)
+      .box(0.056, 0.037, 0.14, 0, 0.612, 0.144, armor.trim, 0.8)
+      .box(0.13, 0.038, 0.035, 0, 0.5, 0.203, armor.beacon)
       .box(0.22, 0.06, 0.05, 0, 0.565, -0.185, armor.trim)
       .ball(0.038, 0.054, 0.565, -0.212, armor.visor)
       .ball(0.038, -0.054, 0.565, -0.212, armor.visor);
@@ -383,7 +386,8 @@ function addPack(b: PartBuilder, pack: PackId | null, armor: ArmorPalette): void
     b.box(0.24, 0.2, 0.12, 0, 0.2, 0.165, armor.pack)
       .box(0.25, 0.05, 0.13, 0, 0.285, 0.165, armor.panel)
       .rod(0.052, 0.3, 8, 0, 0.335, 0.165, 0xa9bdd4, 0, 0, Math.PI / 2)
-      .box(0.075, 0.075, 0.02, 0, 0.19, 0.228, armor.beacon);
+      .box(0.115, 0.04, 0.02, 0.043, 0.19, 0.228, armor.beacon, 0, 0, 0.48)
+      .box(0.115, 0.04, 0.02, -0.043, 0.19, 0.228, armor.beacon, 0, 0, -0.48);
   } else if (pack === 'radio') {
     b.box(0.25, 0.26, 0.13, 0, 0.21, 0.17, 0x3d4a32)
       .box(0.18, 0.08, 0.02, 0, 0.26, 0.24, 0x1f2619)
