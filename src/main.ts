@@ -1056,6 +1056,10 @@ function renderCoach(snap: HudSnapshot): void {
     }
   }
   btnUltimate.classList.toggle('coach-spot', Boolean(coach?.spotUltimate) && snap.ultimateReady);
+  // Defense-line lesson: float the card just above the cyan line with an arrow pointing down at it.
+  const lineY = coach?.pointLine ? coach.lineY : undefined;
+  coachCard.classList.toggle('point-line', lineY !== undefined);
+  coachCard.style.bottom = lineY !== undefined ? `${Math.max(0, canvasHost.clientHeight - lineY) + 20}px` : '';
 }
 
 const FLASH_DEFAULT: Keyframe[] = [{ opacity: 0.5 }, { opacity: 0 }];
