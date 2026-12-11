@@ -1,7 +1,7 @@
-// Bakes v2 character models: starts the v2 dev server, opens tools/bake-characters.html in headless
+// Bakes character models: starts a dev server, opens tools/bake-characters.html in headless
 // Chromium and writes public/models/characters/<name>.glb. Needs the KayKit sources (CC0) in
 // tools/src-models/ and playwright-core with a Chromium install:
-//   CHROME=/path/to/chrome node v2/scripts/bake-characters.mjs
+//   CHROME=/path/to/chrome node scripts/bake-characters.mjs
 import { createServer } from 'vite';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';

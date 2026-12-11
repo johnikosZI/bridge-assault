@@ -1,5 +1,5 @@
 /**
- * Offline bake for v2 character models. Run with `npm run dev:v2` and open /tools/bake-characters.html
+ * Offline bake for character models. Run with `npm run dev` and open /tools/bake-characters.html
  * (scripts/bake-characters.mjs drives it headlessly and writes public/models/characters/*.glb).
  *
  * Each KayKit source (CC0, ~3.6 MB with 76 animations) is posed on one animation frame, its skinning is
