@@ -53,6 +53,10 @@ import {
   getUpgradeCost,
   loadSave,
   resetSave,
+  activeSlot,
+  slotSummaries,
+  switchSlot,
+  type SaveSlot,
   updateWallet,
   watchSave,
   writeSave,
@@ -1646,6 +1650,53 @@ btnSettings.addEventListener('click', () => {
 
 btnCloseSettings.addEventListener('click', () => {
   overlaySettings.classList.add('hidden');
+});
+
+// Save slots: three separate campaigns. Switching reloads so every system reads the new save.
+const overlaySlots = document.getElementById('overlay-slots')!;
+const slotList = document.getElementById('slot-list')!;
+const btnSaveSlots = document.getElementById('btn-save-slots')!;
+const btnCloseSlots = document.getElementById('btn-close-slots')!;
+btnCloseSlots.innerHTML = SVG.close;
+document.getElementById('active-slot-label')!.textContent = `SLOT ${activeSlot()}`;
+document.getElementById('reset-slot-label')!.textContent = `Slot ${activeSlot()}`;
+
+function renderSlots(): void {
+  slotList.replaceChildren(...slotSummaries().map(info => {
+    const card = document.createElement('button');
+    const isActive = info.slot === activeSlot();
+    card.className = 'slot-card' + (isActive ? ' active' : '');
+    card.dataset.slot = String(info.slot);
+    const detail = info.empty
+      ? 'Empty: start a fresh campaign'
+      : `Stage ${Math.min(info.stage, STAGES.length)} · ${info.gold.toLocaleString()} gold · ${info.stars} ★`;
+    const action = isActive ? 'PLAYING' : info.empty ? 'NEW' : 'LOAD';
+    card.innerHTML = `<span><strong>SLOT ${info.slot}</strong><small></small></span><span class="slot-action">${action}</span>`;
+    card.querySelector('small')!.textContent = detail;
+    if (isActive) card.setAttribute('aria-current', 'true');
+    card.setAttribute('aria-label', `Slot ${info.slot}, ${detail}${isActive ? ', playing now' : ''}`);
+    return card;
+  }));
+}
+
+btnSaveSlots.addEventListener('click', () => {
+  sound.unlock();
+  renderSlots();
+  overlaySettings.classList.add('hidden');
+  overlaySlots.classList.remove('hidden');
+});
+btnCloseSlots.addEventListener('click', () => {
+  overlaySlots.classList.add('hidden');
+  overlaySettings.classList.remove('hidden');
+  btnSaveSlots.focus();
+});
+slotList.addEventListener('click', event => {
+  const card = (event.target as HTMLElement).closest<HTMLButtonElement>('.slot-card');
+  const slot = Number(card?.dataset.slot) as SaveSlot;
+  if (!card || !slot || slot === activeSlot()) return;
+  sound.unlock();
+  writeSave(save);
+  if (switchSlot(slot, save)) location.reload();
 });
 
 // Sound, Music, Chests & Reset
