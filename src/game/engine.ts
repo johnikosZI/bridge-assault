@@ -2593,8 +2593,8 @@ export class BridgeGameEngine {
       k.visual.torso.rotation.x = 0.08 + Math.sin(k.animPhase) * 0.05;
     }
     for (const b of this.barrels) {
-      b.visual.rewardSprite.position.y = 2.45 + Math.sin(this.animTime * 3.5) * 0.2;
-      if (b.visual.rewardModel) b.visual.rewardModel.rotation.y = this.animTime * 1.8 + b.x;
+      b.visual.rewardPickup.position.y = 2.45 + Math.sin(this.animTime * 3.5) * 0.2;
+      b.visual.rewardModel.rotation.y = this.animTime * 1.8 + b.x;
     }
     for (const g of this.gates) this.positionMovingGate(g);
     for (const o of this.obstacles) this.animateObstacle(o);
@@ -3654,8 +3654,8 @@ export class BridgeGameEngine {
       b.visual.root.position.z = b.z;
       b.visual.root.scale.setScalar(this.stepAppear(b, dt));
 
-      b.visual.rewardSprite.position.y = (b.broken ? 1.55 : 2.45) + Math.sin(this.animTime * 4.4 + b.x) * 0.2;
-      if (b.visual.rewardModel) b.visual.rewardModel.rotation.y = this.animTime * 1.8 + b.x;
+      b.visual.rewardPickup.position.y = (b.broken ? 1.55 : 2.45) + Math.sin(this.animTime * 4.4 + b.x) * 0.2;
+      b.visual.rewardModel.rotation.y = this.animTime * 1.8 + b.x;
 
       if (b.shakeTimer > 0) {
         b.shakeTimer -= dt;
@@ -3725,7 +3725,7 @@ export class BridgeGameEngine {
       // Cache destroyed by ramming — no free super-weapon!
       b.destroyedByCrash = true;
       b.collected = true;
-      b.visual.rewardSprite.visible = false;
+      b.visual.rewardPickup.visible = false;
       b.visual.root.visible = false;
     }
   }

@@ -1214,260 +1214,33 @@ export const WEAPON_LABELS: Record<CacheReward, string> = {
   tesla: 'TESLA CANNON',
 };
 
-export function createRewardIconSprite(kind: CacheReward): THREE.Sprite {
-  const [canvas, ctx] = makeCanvas(256, 160);
+export function createRewardLabelSprite(kind: CacheReward): THREE.Sprite {
+  const [canvas, ctx] = makeCanvas(256, 68);
+  const accent = isAmmo(kind) ? `#${AMMO_COLORS[kind].toString(16).padStart(6, '0')}` : '#ffef6b';
 
-  // Golden glow halo for every holographic super-weapon pickup
+  // Compact dark pill with subtle accent rim so the weapon name stays legible on any deck
   ctx.save();
-  ctx.shadowColor = '#ffe44d';
-  ctx.shadowBlur = 22;
-  ctx.strokeStyle = '#ffef6b';
-  ctx.fillStyle = '#231f10';
-  ctx.lineWidth = 8;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  if (isAmmo(kind)) {
-    ctx.fillStyle = '#' + AMMO_COLORS[kind].toString(16);
-    for (const x of [92, 128, 164]) {
-      ctx.beginPath(); ctx.moveTo(x, 24); ctx.lineTo(x+11, 48); ctx.lineTo(x+11, 102);
-      ctx.lineTo(x-11, 102); ctx.lineTo(x-11, 48); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-  } else if (kind === 'helicopter') {
-    // Rotor mast & spinning blades
-    ctx.beginPath();
-    ctx.moveTo(42, 42);
-    ctx.lineTo(204, 42);
-    ctx.moveTo(124, 42);
-    ctx.lineTo(124, 62);
-    ctx.stroke();
-
-    // Tail boom & tail rotor
-    ctx.beginPath();
-    ctx.moveTo(156, 76);
-    ctx.lineTo(222, 66);
-    ctx.lineTo(232, 46);
-    ctx.lineTo(232, 74);
-    ctx.stroke();
-
-    // Fuselage body
-    ctx.beginPath();
-    ctx.moveTo(70, 96);
-    ctx.quadraticCurveTo(56, 72, 92, 62);
-    ctx.lineTo(152, 62);
-    ctx.quadraticCurveTo(176, 68, 162, 96);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Landing skids
-    ctx.beginPath();
-    ctx.moveTo(78, 114);
-    ctx.lineTo(162, 114);
-    ctx.moveTo(96, 96);
-    ctx.lineTo(96, 114);
-    ctx.moveTo(142, 96);
-    ctx.lineTo(142, 114);
-    ctx.stroke();
-  } else if (kind === 'minigun') {
-    // Heavy rotary minigun silhouette
-    ctx.beginPath();
-    ctx.roundRect(44, 62, 78, 38, 8);
-    ctx.fill();
-    ctx.stroke();
-    // Multi-barrel cluster
-    for (const y of [68, 80, 92]) {
-      ctx.beginPath();
-      ctx.moveTo(122, y);
-      ctx.lineTo(214, y);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.moveTo(162, 62);
-    ctx.lineTo(162, 98);
-    ctx.moveTo(196, 62);
-    ctx.lineTo(196, 98);
-    ctx.stroke();
-  } else if (kind === 'tank') {
-    // Armored tank silhouette
-    ctx.beginPath();
-    ctx.roundRect(52, 86, 152, 34, 16);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.roundRect(84, 54, 74, 34, 8);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(158, 66);
-    ctx.lineTo(222, 58);
-    ctx.stroke();
-  } else if (kind === 'spread') {
-    // Triple Spread Cannon icon
-    for (const angle of [-0.36, 0, 0.36]) {
-      ctx.save();
-      ctx.translate(78, 84);
-      ctx.rotate(angle);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(116, 0);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(116, 0);
-      ctx.lineTo(96, -12);
-      ctx.moveTo(116, 0);
-      ctx.lineTo(96, 12);
-      ctx.stroke();
-      ctx.restore();
-    }
-  } else if (kind === 'laser') {
-    // Plasma emitter housing + continuous cyan-gold beam with an impact starburst
-    ctx.beginPath();
-    ctx.roundRect(34, 62, 62, 40, 9);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(96, 72);
-    ctx.lineTo(112, 82);
-    ctx.lineTo(96, 92);
-    ctx.stroke();
-    ctx.save();
-    ctx.strokeStyle = '#8ff3ff';
-    ctx.shadowColor = '#5ee6ff';
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.moveTo(114, 82);
-    ctx.lineTo(206, 82);
-    ctx.stroke();
-    ctx.restore();
-    ctx.lineWidth = 6;
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(212 + Math.cos(a) * 8, 82 + Math.sin(a) * 8);
-      ctx.lineTo(212 + Math.cos(a) * 24, 82 + Math.sin(a) * 24);
-      ctx.stroke();
-    }
-  } else if (kind === 'airstrike') {
-    // Stealth delta-wing jet in profile-from-above + falling carpet bombs
-    ctx.beginPath();
-    ctx.moveTo(214, 60);
-    ctx.lineTo(120, 30);
-    ctx.lineTo(136, 54);
-    ctx.lineTo(48, 50);
-    ctx.lineTo(66, 62);
-    ctx.lineTo(48, 74);
-    ctx.lineTo(136, 68);
-    ctx.lineTo(120, 92);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.lineWidth = 7;
-    for (const bx of [84, 128, 172]) {
-      ctx.beginPath();
-      ctx.moveTo(bx, 100);
-      ctx.lineTo(bx - 6, 116);
-      ctx.stroke();
-    }
-  } else if (kind === 'sniper') {
-    // Long railgun rifle with scope + crosshair reticle
-    ctx.beginPath();
-    ctx.moveTo(30, 96);
-    ctx.lineTo(62, 76);
-    ctx.lineTo(112, 76);
-    ctx.lineTo(112, 92);
-    ctx.lineTo(70, 92);
-    ctx.lineTo(44, 108);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(112, 82);
-    ctx.lineTo(196, 82);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.roundRect(78, 56, 48, 12, 5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(214, 82, 17, 0, Math.PI * 2);
-    ctx.moveTo(214, 58);
-    ctx.lineTo(214, 106);
-    ctx.moveTo(190, 82);
-    ctx.lineTo(238, 82);
-    ctx.stroke();
-  } else if (kind === 'tesla') {
-    // Tesla coil: stacked rings on a pylon + forked electric arcs
-    ctx.beginPath();
-    ctx.roundRect(64, 104, 62, 16, 5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(95, 104);
-    ctx.lineTo(95, 50);
-    ctx.stroke();
-    for (const [ry, rw] of [
-      [92, 26],
-      [76, 20],
-      [60, 14],
-    ]) {
-      ctx.beginPath();
-      ctx.ellipse(95, ry, rw, 6, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.arc(95, 40, 13, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.save();
-    ctx.strokeStyle = '#9fe8ff';
-    ctx.shadowColor = '#5ee6ff';
-    ctx.lineWidth = 7;
-    for (const arc of [
-      [108, 38, 136, 30, 150, 52, 184, 40, 204, 62],
-      [108, 46, 140, 66, 158, 58, 182, 86, 214, 92],
-    ]) {
-      ctx.beginPath();
-      ctx.moveTo(arc[0], arc[1]);
-      for (let i = 2; i < arc.length; i += 2) ctx.lineTo(arc[i], arc[i + 1]);
-      ctx.stroke();
-    }
-    ctx.restore();
-  } else {
-    // Twin hovering combat drones
-    for (const cx of [84, 172]) {
-      ctx.beginPath();
-      ctx.roundRect(cx - 26, 72, 52, 24, 9);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(cx - 40, 56);
-      ctx.lineTo(cx - 8, 56);
-      ctx.moveTo(cx + 8, 56);
-      ctx.lineTo(cx + 40, 56);
-      ctx.moveTo(cx - 24, 56);
-      ctx.lineTo(cx - 20, 72);
-      ctx.moveTo(cx + 24, 56);
-      ctx.lineTo(cx + 20, 72);
-      ctx.moveTo(cx, 96);
-      ctx.lineTo(cx, 112);
-      ctx.stroke();
-    }
-  }
+  ctx.fillStyle = 'rgba(14, 16, 22, 0.82)';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3.5;
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.roundRect(10, 12, 236, 44, 14);
+  ctx.fill();
+  ctx.stroke();
   ctx.restore();
 
-  // Crisp gold caption underneath (auto-fit so long names never clip)
   const label = WEAPON_LABELS[kind];
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  fitFont(ctx, label, 236, 28, 16);
-  ctx.lineWidth = 7;
+  fitFont(ctx, label, 214, 26, 15);
+  ctx.lineWidth = 6;
   ctx.lineJoin = 'round';
   ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-  ctx.strokeText(label, 128, 140);
-  ctx.fillStyle = '#fff08a';
-  ctx.fillText(label, 128, 140);
+  ctx.strokeText(label, 128, 35);
+  ctx.fillStyle = isAmmo(kind) ? '#ffffff' : '#fff08a';
+  ctx.fillText(label, 128, 35);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1477,7 +1250,7 @@ export function createRewardIconSprite(kind: CacheReward): THREE.Sprite {
     depthWrite: false,
   });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(3.2, 2.0, 1);
+  sprite.scale.set(2.8, 0.74, 1);
   return sprite;
 }
 
