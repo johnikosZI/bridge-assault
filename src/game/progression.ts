@@ -136,7 +136,7 @@ export function getPaladinRegenSeconds(level: number): number {
 }
 
 export function getPaladinDomeDuration(level: number): number {
-  return 8.0 + (level - 1) * 1.2;
+  return Math.min(5, 3 + Math.max(0, level - 1) * 0.5);
 }
 
 export function getPyroDamageMult(level: number): number {

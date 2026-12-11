@@ -9,6 +9,14 @@ after(() => server.close());
 
 const { betterDailyBest, endlessDay, getEndlessDifficultyWave } = await server.ssrLoadModule('/src/game/endless.ts');
 const { createEndlessChunk } = await server.ssrLoadModule('/src/game/levels.ts');
+const { COMMANDER_CATALOG, getPaladinDomeDuration } = await server.ssrLoadModule('/src/game/progression.ts');
+
+test('Paladin’s Aegis Dome scales up to five seconds at max level', () => {
+  const paladin = COMMANDER_CATALOG.find(commander => commander.id === 'paladin');
+  assert.deepEqual(Array.from({ length: paladin.maxLevel }, (_, i) => getPaladinDomeDuration(i + 1)), [3, 3.5, 4, 4.5, 5]);
+  assert.equal(getPaladinDomeDuration(paladin.maxLevel + 1), 5);
+  assert.equal(paladin.upgradeStats.find(stat => stat.label === 'Dome duration').value(paladin.maxLevel), '5 s');
+});
 
 test('daily runs change date at Pacific midnight in winter and summer', () => {
   assert.equal(endlessDay(new Date('2026-12-12T07:59:59Z')), '2026-12-11');

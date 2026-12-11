@@ -34,9 +34,9 @@ const basics: Entry[] = [
 ];
 
 function entriesFor(section: Section, save: SaveData): Entry[] {
+  const dome = getPaladinDomeDuration(getCommanderLevel(save, 'paladin'));
   switch (section) {
     case 'Perks': {
-      const dome = getPaladinDomeDuration(getCommanderLevel(save, 'paladin'));
       const text: Record<PerkId, string> = {
         aegis: `Each pick banks one charge. A hit or a group crossing the defense line spends one charge and costs zero troops. Paladin’s Overdrive instead protects you for ${dome}s and saves your charges while the Dome is active. Gate penalties still apply.`,
         cryo: 'Open the chest in Glacier Narrows to unlock Cryo Ammo for caches and this perk for drafts. Collected Cryo rounds start with a 25% slow for 2.5 seconds. Each perk pick adds 10 percentage points of slow (up to 55%) and half a second of chill.',
@@ -62,7 +62,7 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
       return [...basics,
         { id: 'meteor', icon: '☄️', name: 'Meteor Strike', text: 'A short barrage of meteors targets enemies ahead. It occupies the pickup slot until the last impact.' },
         { id: 'overcharge', icon: '🌩️', name: 'Tesla Overcharge', text: 'Cross a mystery gate showing Tesla Overcharge to fire faster violet chain lightning for 8 seconds.' },
-        { id: 'effect-aegis', icon: '🛡️', name: 'Aegis Dome', text: 'Paladin’s dome blocks every hit and defense-line breach while active. Your Shield charges stay banked until it expires.' },
+        { id: 'effect-aegis', icon: '🛡️', name: 'Aegis Dome', text: `Paladin’s dome blocks every hit and defense-line breach for ${dome}s. Your Shield charges stay banked until it expires.` },
         { id: 'effect-chrono', icon: '⏱️', name: 'Bullet Time', text: 'Chrono slows enemy movement and speeds up squad fire.' },
         { id: 'effect-mech', icon: '🤖', name: 'Titan Mech', text: 'The mech fights beside your squad with plasma cannons and rockets.' },
         { id: 'effect-titan', icon: '🦾', name: 'Titan Squad', text: 'The mystery gate turns your troops into giants and doubles their damage while active.' },
