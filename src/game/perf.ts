@@ -42,6 +42,20 @@ export const QUALITY = {
   spriteRedrawsPerFrame: IS_MOBILE ? 1 : 3,
 } as const;
 
+export function createGameRenderer(): THREE.WebGLRenderer {
+  const renderer = new THREE.WebGLRenderer({
+    antialias: QUALITY.antialias,
+    powerPreference: 'high-performance',
+    stencil: false,
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY.pixelRatioSteps[0]));
+  renderer.shadowMap.enabled = QUALITY.shadows;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  return renderer;
+}
+
 // ---------------------------------------------------------------------------
 // Lit material factory
 // ---------------------------------------------------------------------------

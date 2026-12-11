@@ -691,7 +691,7 @@ async function boot(): Promise<void> {
   const game = new ForestGame(stage);
   // `?debug=1`: poke at the run from the console
   if (stage.debug) (window as unknown as { __proto?: unknown }).__proto = game;
-  stage.start(game, { waitForPlay: true });
+  stage.start(game);
 }
 
 void boot();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { sound } from '../game/audio';
-import { QUALITY } from '../game/perf';
+import { createGameRenderer, QUALITY } from '../game/perf';
 import { loadSave } from '../game/storage';
 import { BIOME_THEMES } from '../game/textures';
 import type { BiomeId } from '../game/types';
@@ -193,21 +193,8 @@ export class Stage {
     app.appendChild(this.shell);
     document.body.appendChild(app);
 
-    const { settings } = this;
-    sound.setMuted(settings.muted);
-    sound.setSfxVolume(settings.sfxVolume ?? 1);
-    sound.setMusicMuted(settings.musicMuted ?? false);
-
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: QUALITY.antialias,
-      powerPreference: 'high-performance',
-      stencil: false,
-    });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY.pixelRatioSteps[0]));
-    this.renderer.shadowMap.enabled = QUALITY.shadows;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    sound.initialize(this.settings);
+    this.renderer = createGameRenderer();
     this.shell.appendChild(this.renderer.domElement);
 
     const theme = BIOME_THEMES[options.biome];
@@ -278,7 +265,6 @@ export class Stage {
     const target = this.shell;
     target.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('a,button')) return;
-      this.sfx.unlock();
       if (this.ended) {
         if (performance.now() - this.endShownAt >= RESTART_ARM_MS) this.restart();
         return;
@@ -301,7 +287,6 @@ export class Stage {
     target.addEventListener('pointercancel', release);
 
     window.addEventListener('keydown', (e) => {
-      this.sfx.unlock();
       const key = e.key.toLowerCase();
       if (key === 'r' || ((key === ' ' || key === 'enter') && this.ended)) {
         if (!this.ended || performance.now() - this.endShownAt >= RESTART_ARM_MS) this.restart();
@@ -322,7 +307,6 @@ export class Stage {
       // Coming back from a hidden tab must not replay the time spent away
       this.lastTime = 0;
       this.acc = 0;
-      sound.setBackgrounded(document.hidden);
     });
   }
 
@@ -354,29 +338,30 @@ export class Stage {
 
   // -- loop -----------------------------------------------------------------
 
-  start(game: Game, { waitForPlay = false } = {}): void {
+  start(game: Game): void {
     this.game = game;
-    let playing = !waitForPlay;
-    if (waitForPlay) {
-      const launch = el('div', 'pk-end show');
-      const card = el('div', 'modal-card');
-      const play = document.createElement('button');
-      play.className = 'btn-primary';
-      play.type = 'button';
-      play.textContent = 'Play';
-      play.addEventListener('click', () => {
-        sound.unlock(true);
-        sound.setMusicMode('march');
-        playing = true;
-        this.lastTime = 0;
-        launch.remove();
-      }, { once: true });
-      card.appendChild(play);
-      launch.appendChild(card);
-      this.shell.appendChild(launch);
-    } else {
+    let playing = false;
+    const launch = el('div', 'pk-end show');
+    const card = el('div', 'modal-card');
+    const play = document.createElement('button');
+    play.className = 'btn-primary';
+    play.type = 'button';
+    play.textContent = 'Play';
+    play.addEventListener('click', async () => {
+      const audioReady = sound.prepareRun();
+      if (audioReady) {
+        play.disabled = true;
+        play.textContent = 'Loading sound…';
+        await audioReady;
+      }
       sound.setMusicMode('march');
-    }
+      playing = true;
+      this.lastTime = 0;
+      launch.remove();
+    }, { once: true });
+    card.appendChild(play);
+    launch.appendChild(card);
+    this.shell.appendChild(launch);
 
     const tick = (now: number) => {
       requestAnimationFrame(tick);
