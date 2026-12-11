@@ -19,12 +19,15 @@ void document.fonts?.load('32px "Russo One"').catch(() => {});
 document.getElementById('game-shell')!.addEventListener('touchstart', event => {
   if (event.target instanceof HTMLCanvasElement) event.preventDefault();
 }, { passive: false });
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    const button = document.querySelector<HTMLButtonElement>('#btn-update')!;
-    void registerGameUpdates(button, () => lastSnap?.phase === 'title').catch(error => console.warn('Offline installation failed', error));
-  });
-}
+const gameUpdates = import.meta.env.PROD && 'serviceWorker' in navigator
+  ? new Promise<void>(resolve => window.addEventListener('load', () => resolve(), { once: true }))
+    .then(() => registerGameUpdates(
+      document.querySelector<HTMLButtonElement>('#btn-update')!,
+      document.querySelector<HTMLButtonElement>('#btn-settings-update')!,
+      () => lastSnap?.phase === 'title',
+    ))
+    .catch(error => console.warn('Offline installation failed', error))
+  : undefined;
 import { MASTERIES, CONTRACTS, clearedStage, openContract, hasAmmo } from './game/mastery';
 import { sound } from './game/audio';
 import { BridgeGameEngine, type FxKind } from './game/engine';
@@ -1677,7 +1680,10 @@ btnCloseInstall.addEventListener('click', () => {
 const build = import.meta.env.VITE_GAME_BUILD || 'local';
 document.getElementById('game-build')!.textContent = build;
 btnSettings.addEventListener('click', () => {
-  void checkPublishedBuild(build, document.getElementById('build-status')!);
+  void checkPublishedBuild(build, document.getElementById('build-status')!).then(async publishedUpdate => {
+    const reportPublishedUpdate = await gameUpdates;
+    reportPublishedUpdate?.(publishedUpdate);
+  });
   sound.unlock();
   overlaySettings.classList.remove('hidden');
 });
