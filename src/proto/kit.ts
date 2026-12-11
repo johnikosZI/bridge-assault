@@ -30,7 +30,7 @@ const CSS = `
 .pk-count.hurt{animation:pk-hurt .22s ease-out}
 @keyframes pk-pop{0%{transform:scale(1.45)}100%{transform:scale(1)}}
 @keyframes pk-hurt{0%{transform:scale(.8);color:var(--red)}100%{transform:scale(1)}}
-.pk-status{position:absolute;left:0;right:0;top:calc(104px + env(safe-area-inset-top));text-align:center;
+.pk-status{position:absolute;left:0;right:0;top:calc(60px + env(safe-area-inset-top));text-align:center;
   font-weight:600;font-size:13px;pointer-events:none;text-shadow:0 1px 3px #000,0 0 8px #000}
 .pk-status b{color:#ffd84d}
 .pk-pops{position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -197,7 +197,6 @@ export class Stage {
     sound.setMuted(settings.muted);
     sound.setSfxVolume(settings.sfxVolume ?? 1);
     sound.setMusicMuted(settings.musicMuted ?? false);
-    sound.setMusicMode('march');
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: QUALITY.antialias,
@@ -278,8 +277,8 @@ export class Stage {
   private bindInput(): void {
     const target = this.shell;
     target.addEventListener('pointerdown', (e) => {
-      this.sfx.unlock();
       if ((e.target as HTMLElement).closest('a,button')) return;
+      this.sfx.unlock();
       if (this.ended) {
         if (performance.now() - this.endShownAt >= RESTART_ARM_MS) this.restart();
         return;
@@ -355,8 +354,30 @@ export class Stage {
 
   // -- loop -----------------------------------------------------------------
 
-  start(game: Game): void {
+  start(game: Game, { waitForPlay = false } = {}): void {
     this.game = game;
+    let playing = !waitForPlay;
+    if (waitForPlay) {
+      const launch = el('div', 'pk-end show');
+      const card = el('div', 'modal-card');
+      const play = document.createElement('button');
+      play.className = 'btn-primary';
+      play.type = 'button';
+      play.textContent = 'Play';
+      play.addEventListener('click', () => {
+        sound.unlock(true);
+        sound.setMusicMode('march');
+        playing = true;
+        this.lastTime = 0;
+        launch.remove();
+      }, { once: true });
+      card.appendChild(play);
+      launch.appendChild(card);
+      this.shell.appendChild(launch);
+    } else {
+      sound.setMusicMode('march');
+    }
+
     const tick = (now: number) => {
       requestAnimationFrame(tick);
       if (document.hidden) return;
@@ -364,7 +385,7 @@ export class Stage {
       this.lastTime = now;
 
       if (this.hitstopLeft > 0) this.hitstopLeft -= real;
-      else {
+      else if (playing) {
         this.acc += real * this.timeScale;
         while (this.acc >= STEP) {
           this.acc -= STEP;
@@ -374,7 +395,7 @@ export class Stage {
       }
       game.frame(real);
 
-      if (this.hintLeft > 0) {
+      if (playing && this.hintLeft > 0) {
         this.hintLeft -= real;
         if (this.hintLeft <= 0) this.hintEl.style.opacity = '0';
       }

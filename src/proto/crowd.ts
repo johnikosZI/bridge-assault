@@ -222,7 +222,7 @@ export class Crowd {
   private phase: Float32Array;
   private dummy = new THREE.Object3D();
 
-  constructor(readonly capacity: number, soldier: TrooperGeometry | RaiderGeometry, material: THREE.Material) {
+  constructor(readonly capacity: number, soldier: TrooperGeometry | RaiderGeometry, material: THREE.Material, drawLimit = capacity) {
     this.x = new Float32Array(capacity);
     this.z = new Float32Array(capacity);
     this.vx = new Float32Array(capacity);
@@ -232,7 +232,7 @@ export class Crowd {
     this.heading = new Float32Array(capacity);
     this.phase = new Float32Array(capacity);
     this.hash = new SpatialHash(capacity, 1);
-    this.mesh = new THREE.InstancedMesh(crowdGeometry(soldier), material, capacity);
+    this.mesh = new THREE.InstancedMesh(crowdGeometry(soldier), material, drawLimit);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = QUALITY.shadows;
@@ -281,7 +281,9 @@ export class Crowd {
     const d = this.dummy;
     const turn = Math.min(1, dt * 10);
     let visible = 0;
-    for (let i = 0; i < this.count; i++) {
+    const samples = Math.min(this.count, this.mesh.instanceMatrix.count);
+    for (let sample = 0; sample < samples; sample++) {
+      const i = Math.floor(sample * this.count / samples);
       if (this.z[i] < focusZ - 55 || this.z[i] > focusZ + 20) continue;
       const speed = Math.hypot(this.vx[i], this.vz[i]);
       const want = speed > 0.6 ? Math.atan2(this.vx[i], this.vz[i]) : restHeading;
