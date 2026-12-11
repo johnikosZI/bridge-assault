@@ -5,11 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc --noEmit && vite build && node scripts/build-firehouse.mjs && node scripts/build-offline.mjs && npm run build:v2",
+    "build": "tsc --noEmit && vite build && node scripts/build-firehouse.mjs && node scripts/build-offline.mjs",
     "preview": "vite preview --host",
-    "typecheck": "tsc --noEmit",
-    "dev:v2": "vite v2 --host",
-    "build:v2": "tsc --noEmit -p v2 && vite build v2 && node v2/scripts/build-offline.mjs"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "three": "^0.175.0"
