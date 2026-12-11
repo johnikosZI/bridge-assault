@@ -15,38 +15,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: 'npm'
-      - name: Install dependencies
-        run: npm install
-      - name: Build
-        env:
-          VITE_GAME_BUILD: ${{ github.run_number }}
-          # Anonymous diagnostics collector (telemetry-server/, Railway). Empty = diagnostics off.
-          VITE_TELEMETRY_URL: https://collector-production-ca3b74d7.up.railway.app/v1/events
-        run: npm run build
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: './dist'
-
   deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore node_modules
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Build
+        env:
+          VITE_GAME_BUILD: ${{ github.run_number }}
+          # Anonymous diagnostics collector (telemetry-server/, Railway). Empty = diagnostics off.
+          VITE_TELEMETRY_URL: https://collector-production-ca3b74d7.up.railway.app/v1/events
+        run: node scripts/build.mjs
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './dist'
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          reporting_interval: 1000
