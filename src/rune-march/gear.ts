@@ -130,9 +130,9 @@ export function sell(s: Shopper, i: number) {
   for (const slot of slots) if (s[slot] > i) s[slot]--;
   return true;
 }
-// A boss-only playthrough can fill every slot. Vaults offer different pieces sooner.
+// Each campaign awards all eight slots in the first eight victories.
 const drops: Slot[] = ['armor', 'boots', 'shoulders', 'head', 'weapon', 'hands', 'neck', 'legs'];
-export const dropSlot = (stage: number, chest: boolean) => drops[(stage + (chest ? 4 : 0)) % drops.length];
+export const dropSlot = (stage: number) => drops[stage % drops.length];
 const wares: Slot[] = ['weapon', 'armor', 'head', 'hands', 'boots', 'shoulders', 'neck', 'legs'];
 export function stock(s: Shopper): Item[] {
   const level = 1 + s.stars.filter(Boolean).length;

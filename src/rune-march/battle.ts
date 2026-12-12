@@ -28,10 +28,11 @@ export type Strike = {
   width: number;
   time: number;
   life: number;
-  type: 'slam' | 'fire' | 'hex';
+  type: 'slam' | 'fire' | 'hex' | 'wheel';
   delay?: number;
+  targeted?: boolean;
 };
-export type Bolt = { x: number; d: number; target: Unit; power: number };
+export type Bolt = { x: number; d: number; target: Unit; power: number; counter: boolean };
 export type Cue =
   | 'cast'
   | 'bow'
@@ -55,6 +56,7 @@ export type Cue =
   | 'chime'
   | 'hurt'
   | 'warning'
+  | 'roll'
   | 'star'
   | 'chest'
   | 'boss'
@@ -99,6 +101,43 @@ function schedule(waves: string, speed: number) {
   });
 }
 
+type Roll = { at: number; pattern: 'aim' | 'split' | 'flank' | 'return' };
+
+// Schedule by arrival time. Leave space to commit to a gate, collect the full
+// coin trail, and recover from a fire sweep before the next dodge.
+function wheelRuns(waves: string, offsets: number[], speed: number, stage: number, end: number) {
+  const reserved: [number, number][] = [];
+  for (let i = 0; i < waves.length; i++) {
+    const start = offsets[i] / speed;
+    const arrival = start + (i ? 28 : 19) / speed;
+    const code = waves[i];
+    if ('abcp'.includes(code)) reserved.push([arrival - 1.05, arrival + 1.05]);
+    if (code === 'r') reserved.push([arrival - 8 / speed - 1.2, arrival + 1.9]);
+    if ('ws'.includes(code)) reserved.push([start + 0.65, start + (code === 's' ? 5.4 : 3.85)]);
+    if (code === 't') reserved.push([start + 2.9, start + 4.8]);
+  }
+  const open = (t: number) => t < end - 0.85 && reserved.every(([a, b]) => t < a || t > b);
+  const runs: Roll[] = [];
+  let beat = 0;
+  for (let t = 6; t < end; ) {
+    if (!open(t)) {
+      t += 0.2;
+      continue;
+    }
+    const pair = beat % 3 === 1;
+    const flank = stage >= 4 && beat % 6 === 4;
+    runs.push({ at: t, pattern: flank ? 'flank' : pair ? 'split' : 'aim' });
+    beat++;
+    // Later chapters follow the pair with a strike on the new position.
+    if (pair && stage >= 2 && open(t + 1.65)) {
+      t += 1.65;
+      runs.push({ at: t, pattern: 'return' });
+    }
+    t += stage < 2 ? 3.8 : stage < 6 ? 3.25 : 2.8;
+  }
+  return runs;
+}
+
 // Positive d is distance ahead of the party. The bridge stops during the boss duel.
 export class Battle {
   readonly stage: number;
@@ -108,13 +147,13 @@ export class Battle {
   readonly gear: Outfit;
   readonly move: number;
   private readonly offsets: number[];
+  private readonly rolls: Roll[];
   readonly tutorial: boolean;
   guard: number;
   lesson = 0;
   walls: { x: number; d: number }[] = [];
   coins: { x: number; d: number }[] = [];
-  loot: Item[] = [];
-  found: Item[] = [];
+  found?: Item;
   salvage = 0;
   private rotation: number;
 
@@ -132,6 +171,7 @@ export class Battle {
   gold = 0;
   losses = 0;
   charge = 0;
+  counterReady = false;
   starTime = 0;
   frost = 0;
   ward = 0;
@@ -149,6 +189,7 @@ export class Battle {
   private nextId = 0;
   private beat = 0;
   private cooldown = 0;
+  private shotInterval = 0;
   private attack = 0.7;
   private attacks = 0;
   private shot = 0;
@@ -174,6 +215,9 @@ export class Battle {
     this.speed = 5 + stage * 0.1;
     this.offsets = schedule(this.chapter.waves, this.speed);
     this.length = this.tutorial ? 6 : this.offsets[this.offsets.length - 1] + 33;
+    this.rolls = this.tutorial
+      ? []
+      : wheelRuns(this.chapter.waves, this.offsets, this.speed, stage, this.length / this.speed);
     if (this.tutorial) {
       this.party = 5;
       this.guard = 0;
@@ -188,22 +232,23 @@ export class Battle {
   bank(save: Save) {
     if (this.resolved || this.status === 'playing') return;
     this.resolved = true;
+    let item: Item | undefined;
     if (this.tutorial) {
       this.gold = save.trained ? 0 : 60;
-      if (!save.trained) this.loot = [{ slot: 'weapon', level: 1, style: 0 }];
+      if (!save.trained) item = { slot: 'weapon', level: 1, style: 0 };
       save.trained = true;
     } else {
       save.rotation++;
       if (this.stars)
-        this.loot.push({
-          slot: dropSlot(this.stage, false),
+        item = {
+          slot: dropSlot(this.stage),
           level: this.stage + 2,
           style: (this.rotation + this.stage + 2) % 3,
-        });
+        };
     }
-    for (const it of this.loot) {
-      if (receive(save, it)) this.found.push(it);
-      else this.salvage += refund(it);
+    if (item) {
+      if (receive(save, item)) this.found = item;
+      else this.salvage = refund(item);
     }
     this.gold += this.salvage;
     if (this.stars) {
@@ -286,7 +331,22 @@ export class Battle {
 
   private mark(x: number, width: number, life: number, type: Strike['type'], delay = 0) {
     this.strikes.push({ x, width, life, time: life, type, delay });
-    if (!delay) this.cue('warning', x, 0);
+    if (!delay && type !== 'wheel') this.cue('warning', x, 0);
+  }
+
+  private roll(pattern: Roll['pattern'], life: number) {
+    this.cue('roll', this.x, 15);
+    if (pattern === 'split' || pattern === 'flank') {
+      // From the second realm on, some pairs leave the far side open.
+      const gap = pattern === 'split' ? 0 : this.x < 0 ? 2.74 : -2.74;
+      for (const lane of [-2.74, 0, 2.74]) {
+        if (lane !== gap) this.mark(lane, gap ? 1.38 : 1.57, life, 'wheel');
+      }
+      this.coins.push({ x: gap, d: life * this.speed });
+    } else {
+      // Lock the path once, so stepping clear always works.
+      this.mark(clamp(this.x, -2.95, 2.95), 1.34, life, 'wheel');
+    }
   }
 
   private drakeX(age: number) {
@@ -333,7 +393,7 @@ export class Battle {
     if (!amount) return;
     // The impact sound and shake belong to a damaging strike. Fully blocked
     // strikes already have shield feedback, and misses should pass quietly.
-    if (strike) this.cue(strike.type === 'slam' ? 'smash' : strike.type, strike.x, 0);
+    if (strike) this.cue(strike.type === 'slam' || strike.type === 'wheel' ? 'smash' : strike.type, strike.x, 0);
     this.losses += Math.min(amount, this.party);
     this.party = Math.max(0, this.party - amount);
     this.ward = 0.65;
@@ -388,13 +448,7 @@ export class Battle {
       this.charge = Math.min(100, this.charge + (u.kind === 'brute' || u.kind === 'thief' ? 22 : 9));
     if (u.kind === 'chest') {
       this.frost = 8;
-      if (!this.tutorial)
-        this.loot.push({
-          slot: dropSlot(this.stage, true),
-          level: this.stage + 1,
-          style: (this.rotation + 1) % 3,
-        });
-      this.cue('chest', u.x, u.d, this.tutorial ? 'Chest opened!' : 'Gear +25 · Frost');
+      this.cue('chest', u.x, u.d, this.tutorial ? 'Chest opened!' : '+25 gold · Frost');
     } else this.cue('chime', u.x, u.d);
   }
 
@@ -402,8 +456,10 @@ export class Battle {
     return Math.abs(u.x - this.x) <= heroes[this.hero].width + (u.boss ? 0.38 : 0);
   }
 
-  private impact(t: Unit, power: number) {
-    this.hit(t, power);
+  private impact({ target: t, power, counter }: Bolt) {
+    // Small parties can turn a duel around by dodging and lining up again.
+    // Only the marked boss takes the bonus, never the splash targets.
+    this.hit(t, power + (counter ? t.max * 0.07 : 0));
     const ranger = this.hero === 'ranger';
     const width = ranger ? 0.72 : this.hero === 'mage' ? 1.54 : 1.92;
     for (const other of this.units) {
@@ -414,6 +470,10 @@ export class Battle {
         if (!this.starTime) break;
       } else if (Math.abs(other.d - t.d) < 2.2) this.hit(other, power * (this.hero === 'mage' ? 0.52 : 0.75));
     }
+  }
+
+  get recoil() {
+    return this.shotInterval > 0 ? Math.max(0, this.cooldown / this.shotInterval) ** 2 : 0;
   }
 
   private fire() {
@@ -434,12 +494,22 @@ export class Battle {
       pending.set(target, (pending.get(target) ?? 0) + power);
       const source = this.shot++ % this.party;
       const origin = formation(source, this.party, this.x);
-      this.bolts.push({ x: this.x + origin.x + 0.27, d: origin.d, target, power });
+      const archer = this.hero === 'ranger';
+      const counter = this.counterReady && target.boss;
+      if (counter) this.counterReady = false;
+      this.bolts.push({
+        x: this.x + origin.x + (archer ? (source ? -0.12 : -0.31) : 0.27),
+        d: origin.d + (archer && !source ? 1.58 : 0),
+        target,
+        power,
+        counter,
+      });
     }
     this.cooldown =
       (stats.interval * 100) /
       (this.baseHaste + this.haste) /
       (this.starTime ? (this.hero === 'ranger' ? 2.5 : 1.55) : 1);
+    this.shotInterval = this.cooldown;
     this.cue(this.hero === 'ranger' ? 'bow' : this.hero === 'paladin' ? 'hammer' : 'cast', this.x, 0);
   }
 
@@ -536,6 +606,13 @@ export class Battle {
       }
     }
     this.walls = this.walls.filter((w) => w.d > 0);
+    // Advance the gap coin and its pair of blades on the same frame.
+    const next = this.rolls[0];
+    const approach = next?.pattern === 'return' ? 1.44 : Math.max(1.28, 1.85 - this.stage * 0.06);
+    if (next && this.time + approach >= next.at) {
+      this.rolls.shift();
+      this.roll(next.pattern, next.at - this.time + dt);
+    }
     for (const coin of this.coins) {
       coin.d -= scroll;
       if (coin.d <= 0 && Math.abs(this.x - coin.x) < 1.12) {
@@ -567,10 +644,16 @@ export class Battle {
         if (strike.delay <= 0) this.cue('warning', strike.x, 0);
         continue;
       }
+      // Check where the leader was when the warning became visible,
+      // including the delayed half of a sweep. Camping outside earns nothing.
+      if (strike.time === strike.life) {
+        strike.targeted = !!this.boss && !this.tutorial && Math.abs(this.x - strike.x) < strike.width;
+      }
       strike.time -= dt;
       if (strike.time > 0) continue;
       this.dodged = Math.abs(this.x - strike.x) >= strike.width;
       if (!this.dodged) this.hurt(Math.ceil(this.party * (this.boss ? 0.34 : 0.24)), strike);
+      else if (strike.targeted && !this.starTime && !this.ward) this.counterReady = true;
     }
     this.strikes = this.strikes.filter((s) => s.time > 0);
     for (const u of this.units) {
@@ -603,7 +686,7 @@ export class Battle {
       const step = dt * 42;
       bolt.x += (t.x - bolt.x) * Math.min(1, step / Math.max(0.001, t.d - bolt.d));
       bolt.d += step;
-      if (bolt.d >= t.d) this.impact(t, bolt.power);
+      if (bolt.d >= t.d) this.impact(bolt);
     }
     this.bolts = this.bolts.filter((b) => b.target.hp > 0 && b.d < b.target.d);
     this.units = this.units.filter((u) => u.hp > 0);

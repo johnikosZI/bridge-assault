@@ -106,7 +106,7 @@ test('dodged strikes resolve silently and a fire impact requires actual damage',
   }
   const b = new Battle(0, readSave(null));
   b.step(0.016); // Consume the first footstep.
-  for (const type of ['fire', 'slam', 'hex']) assert.deepEqual(resolve(b, 2, type), []);
+  for (const type of ['fire', 'slam', 'hex', 'wheel']) assert.deepEqual(resolve(b, 2, type), []);
   assert.equal(b.losses, 0);
   b.guard = 2;
   assert.deepEqual(resolve(b, 0), ['block']);
@@ -251,7 +251,8 @@ test('old gear survives loading and Snowtracks rewards are separate from hypothe
   );
   const before = startingStats(s);
   const b = new Battle(0, s);
-  b.loot.push({ slot: 'weapon', level: 1, style: 1 });
+  const bow = { slot: 'weapon', level: 1, style: 1 };
+  receive(s, bow);
   b.status = 'won';
   b.party = 8;
   b.losses = 2;
@@ -259,16 +260,17 @@ test('old gear survives loading and Snowtracks rewards are separate from hypothe
   b.bank(s);
   assert.equal(b.gold, 156);
   assert.equal(s.gold, 165);
-  assert.equal(b.found.length, 2);
+  assert.equal(s.bag.length, 4);
+  assert.deepEqual(b.found, { slot: 'armor', level: 2, style: 2 });
   assert.deepEqual(startingStats(s), before);
   assert.equal(s.weapon, 0);
   assert.equal(s.armor, 1);
-  const card = reward(s, b.found[0]);
+  const card = reward(s, bow);
   assert.match(card, /In bag.*Weapon/s);
   assert.match(card, /\+4% power · \+3% haste/);
   assert.match(card, /Equipped · Weapon · Lv. 1 Fine.*Dawn Longbow of Might.*\+7% power/s);
   assert.match(card, /If equipped.*class="loss">−3% power.*class="gain">\+3% haste/s);
-  const chest = reward(s, b.found[1]);
+  const chest = reward(s, b.found);
   assert.match(chest, /Dawn Leathers of Balance.*Equipped · Chest.*Dawn Leathers of Wind/s);
   assert.match(chest, /If equipped.*−2% haste.*\+3 guard/s);
   const screen = inventory(s, bagPage(s, { filter: 'weapon', sort: 'newest', page: 0, selected: 2 }));
@@ -282,7 +284,7 @@ test('old gear survives loading and Snowtracks rewards are separate from hypothe
   assert.equal(march.baseHaste, 103);
   assert.equal(march.basePower, 104);
   assert.equal(s.gold, 165);
-  const worn = reward(s, b.found[0]);
+  const worn = reward(s, bow);
   assert.match(worn, /Equipped · Weapon.*Dawn Longbow of Wind/s);
   assert.doesNotMatch(worn, /If equipped|Longbow of Might/);
   b.bank(s);
@@ -446,7 +448,7 @@ test('all eight slots give real bonuses, swap for free and stay correctly indexe
     assert.equal(new Battle(0, s).move, 1);
     assert.equal(s.gold, price);
   }
-  assert.deepEqual(new Set(slots.map((_, i) => dropSlot(i, false))), new Set(slots));
+  assert.deepEqual(new Set(slots.map((_, i) => dropSlot(i))), new Set(slots));
 });
 
 test('each hero wears only equipped items in both the portrait and the marching model', () => {
@@ -501,20 +503,150 @@ test('the bag preview and the next march retain the saved outfit through sales a
   assert.deepEqual(new Battle(0, restored).gear, before);
 });
 
+test('treasure slows enemies and pays gold without a second gear roll, even on defeat', () => {
+  for (const status of ['won', 'lost']) {
+    const s = readSave(null, 'ranger');
+    const b = new Battle(0, s);
+    b.hit(b.spawn('chest', 0, 15), 100);
+    assert.equal(b.frost, 8);
+    assert.equal(b.gold, 25);
+    assert.doesNotMatch(b.effects.find((e) => e.sound === 'chest').text, /gear/i);
+    b.status = status;
+    b.bank(s);
+    b.bank(s);
+    assert.equal(s.bag.length, status === 'won' ? 1 : 0);
+    if (status === 'lost') assert.equal(s.gold, 25);
+  }
+});
+
+test('spinning blades lock the lane, leave a safe path and skip First Steps', () => {
+  assert.deepEqual(new Battle(-1, readSave(null)).rolls, []);
+  for (const hero of classes) {
+    for (let n = 0; n < 12; n++) {
+      const b = new Battle(n, readSave(null, hero));
+      assert.ok(b.rolls.length >= 5);
+      assert.ok(b.rolls.some((r) => r.pattern === 'split'));
+      // Check the full approach including the start and end of every coin trail.
+      for (const { at } of b.rolls) {
+        for (const [i, wave] of [...b.chapter.waves].entries()) {
+          const start = b.offsets[i] / b.speed;
+          const arrival = start + (i ? 28 : 19) / b.speed;
+          if ('abcp'.includes(wave)) assert.ok(Math.abs(at - arrival) >= 1);
+          if (wave === 'r') assert.ok(at < arrival - 8 / b.speed - 1 || at > arrival + 1.8);
+          if ('ws'.includes(wave)) assert.ok(at < start + 0.7 || at > start + (wave === 's' ? 5 : 3.8));
+        }
+      }
+    }
+  }
+  const b = new Battle(0, readSave(null, 'ranger'));
+  b.aim = 2;
+  play(b, (b) => !!b.strikes.length);
+  const first = b.strikes[0];
+  assert.equal(first.type, 'wheel');
+  assert.equal(first.x, 2);
+  assert.ok(first.time > 1.7);
+  b.aim = -2;
+  play(b, (b) => first.time <= 0);
+  assert.equal(first.x, 2);
+  assert.equal(b.losses, 0);
+  play(b, (b) => b.strikes.length === 2);
+  assert.ok(b.strikes.every((s) => s.type === 'wheel' && Math.abs(s.x) - s.width > 1));
+  const gapCoin = b.coins.find((c) => c.x === 0);
+  assert.ok(Math.abs(gapCoin.d / b.speed - b.strikes[0].time) < 0.001);
+});
+
+test('later pairs leave a reachable outer gap and only warn once, with a follow-up after the pair', () => {
+  for (const side of [-1, 1]) {
+    const b = new Battle(8, readSave(null, 'ranger'));
+    assert.ok(b.rolls.some((r) => r.pattern === 'flank'));
+    assert.ok(b.rolls.some((r) => r.pattern === 'return'));
+    b.x = edge * side;
+    b.roll('flank', 1.28);
+    const gap = b.coins[0].x;
+    assert.equal(Math.sign(gap), -side);
+    assert.ok(b.strikes.every((s) => Math.abs(s.x - gap) > s.width + 1));
+    assert.equal(b.effects.filter((e) => e.sound === 'roll').length, 1);
+    assert.ok(!b.effects.some((e) => e.sound === 'warning'));
+    play(
+      b,
+      (b) => b.time > 0.5,
+      (b) => (b.aim = b.x),
+    );
+    b.aim = gap;
+    play(b, (b) => !b.strikes.length);
+    assert.equal(b.gold, 3);
+    assert.equal(b.losses, 0);
+  }
+});
+
+test('a boss counter needs an active dodge and only empowers the next aimed shot', () => {
+  for (const hero of classes) {
+    const b = new Battle(4, readSave(null, hero));
+    b.boss = b.spawn('titan', 0, 20);
+    b.cooldown = 2;
+    b.mark(3, 1.2, 0.25, 'slam');
+    b.step(0.26);
+    assert.equal(b.counterReady, false); // already outside
+    b.mark(0, 1.2, 0.35, 'fire');
+    b.step(0.08);
+    b.aim = 3;
+    b.step(0.28);
+    assert.equal(b.counterReady, true);
+    const boss = b.boss;
+    assert.equal(boss.hp, boss.max);
+    assert.ok(!b.effects.some((e) => e.sound === 'fire' || e.sound === 'hurt'));
+    b.fire();
+    assert.equal(b.bolts.length, 0); // out of lane
+    b.x = 0;
+    b.fire();
+    assert.equal(b.counterReady, false);
+    assert.equal(b.bolts.filter((bolt) => bolt.counter).length, 1);
+    const shot = b.bolts[0];
+    b.impact(shot);
+    assert.ok(Math.abs(boss.hp - (boss.max * 0.93 - shot.power)) < 0.001);
+    b.starTime = 2;
+    b.aim = 0;
+    b.mark(0, 1.2, 0.3, 'hex');
+    b.step(0.05);
+    b.aim = -3;
+    b.step(0.26);
+    assert.equal(b.counterReady, false);
+  }
+});
+
+test('the Ranger bow animates in sync with a shot and recovers before the next one', () => {
+  const b = new Battle(0, readSave(null, 'ranger'));
+  const model = heroModel(true, b.hero, b.gear);
+  const release = model.morphAttributes.position[0];
+  assert.equal(release.count, model.attributes.position.count);
+  assert.notDeepEqual(release.array, model.attributes.position.array);
+  assert.ok(release.array.every(Number.isFinite));
+  model.dispose();
+  b.spawn('chest', 0, 22);
+  b.step(1 / 60);
+  assert.ok(b.effects.some((e) => e.sound === 'bow'));
+  assert.equal(b.recoil, 1);
+  assert.ok(b.bolts[0].d > 1.5 && b.bolts[0].x < 0);
+  b.step(0.12);
+  assert.ok(b.recoil > 0 && b.recoil < 0.4);
+  b.units = [];
+  b.step(0.13);
+  assert.equal(b.recoil, 0);
+});
+
 test('duplicate drops pay once and never appear as new items', () => {
   const s = readSave(null);
   const b = new Battle(0, s);
-  const it = { slot: 'head', level: 2, style: 1 };
+  const it = { slot: 'armor', level: 2, style: 2 };
   receive(s, it);
-  b.loot.push(it);
-  b.status = 'lost';
+  b.status = 'won';
   b.bank(s);
   b.bank(s);
-  assert.deepEqual(b.found, []);
-  assert.equal(s.gold, refund(it));
-  assert.equal(b.salvage, s.gold);
+  assert.equal(b.found, undefined);
+  assert.equal(b.salvage, refund(it));
+  assert.equal(s.gold, 40 + 35 + b.stars * 10 + refund(it));
   assert.equal(s.bag.length, 1);
-  assert.equal(s.head, -1);
+  assert.equal(s.armor, -1);
 });
 
 test('Snowtracks leaves time for the coins, gap and full bat pack with human reaction delay and no Volley', () => {
@@ -533,6 +665,8 @@ test('Snowtracks leaves time for the coins, gap and full bat pack with human rea
         let aim = target?.x ?? b.x;
         if (row && row.d / b.speed < 1.25) aim = row.right.kind === 'mages' ? 2 : -2;
         if (wall && wall.d / b.speed < 2.7) aim = wall.x;
+        const blades = b.strikes.filter((s) => s.type === 'wheel' && s.time < 1.15);
+        if (blades.length) aim = blades.length === 2 ? 0 : -Math.sign(blades[0].x || 1) * 2.8;
         queued.set(frame + delay, aim);
       }
       if (queued.has(frame)) b.aim = queued.get(frame);
@@ -546,7 +680,7 @@ test('Snowtracks leaves time for the coins, gap and full bat pack with human rea
       }
       b.effects.length = 0;
     }
-    assert.equal(coins, 4);
+    assert.equal(coins, 5); // The pincer coin plus all four on the approach to the gap.
     assert.equal(cleared, true);
     assert.equal(bats, 6);
     assert.equal(batReward, true);
@@ -672,7 +806,9 @@ test('each campaign has 12 distinct maps and can finish with earned gold and fou
       assert.equal(b.status, 'won', b.chapter.name);
       b.bank(s);
       assert.equal(s.rotation, n + 1);
-      assert.ok(b.loot.length > 0);
+      assert.equal(s.bag.length, n + 1);
+      assert.equal(b.found.slot, dropSlot(n));
+      assert.equal(b.found.level, n + 2);
       s.bag.forEach((item, i) => {
         if (item.level > (s.bag[s[item.slot]]?.level ?? 0)) equip(s, i);
       });
