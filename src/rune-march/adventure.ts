@@ -37,7 +37,7 @@ export class Adventure extends Itinerary {
   readonly fury = new Fury();
   readonly reserve = new Reserve();
   deploy(b: Battle) {
-    return this.pirates.board(b) || this.vanguard.post(b) || this.reserve.deploy(b);
+    return this.pirates.board(b) || this.vanguard.post(b);
   }
   readonly reversal = new Reversal();
   readonly signature = new Signature(this.realm);
@@ -129,11 +129,12 @@ export class Adventure extends Itinerary {
   }
   precision = 0;
   get required() {
-    return [2, 3, 4, 4, 5, 5, 6, 6][Math.floor(this.stage / 4)];
+    return [2, 4, 5, 6, 6, 7, 7, 8][Math.floor(this.stage / 4)];
   }
   get feats() {
     return (
       Number(this.fury.cancelled) +
+      Number(this.signature.dueling && this.signature.turns > 0) +
       Number(this.company.won) +
       Number(this.ambush.charged) +
       Number(this.herald === 'broken') +
@@ -201,7 +202,10 @@ export class Adventure extends Itinerary {
   }
   override get title() {
     if (this.pirates.active) return 'Sky raiders';
-    if (this.breakout.active) return this.breakout.spec[0];
+    if (this.breakout.active)
+      return this.special
+        ? (this.route === 'village' ? 'Free the knights' : 'Break the vault') + ' · ' + this.breakout.hits + '/2'
+        : this.breakout.spec[0];
     if (this.eclipse) return 'Blood Moon';
     if (this.sailing) return 'Cloud regatta';
     if (this.segment === 'ambush') return this.route === 'vault' ? 'Vault escape' : 'Beacon watch';

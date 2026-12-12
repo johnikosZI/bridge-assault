@@ -172,7 +172,7 @@ export class Battlefield {
     new T.MeshBasicMaterial({ transparent: true, opacity: 0.34, depthWrite: false }),
     2,
   );
-  private army = this.batch(heroModel(false), paint, 44);
+  private army = this.batch(heroModel(false), paint, 60);
   private fire = flameMaterial();
   private flames = this.batch(plane, this.fire, 4);
   private leaderBoots = this.batch(leg(), paint, 2);
@@ -1315,8 +1315,35 @@ export class Battlefield {
       ice = 0x65eaff,
       red = 0xff4025;
     const col = m.escape ? red : m.canAct(b) ? gold : m.aligned(b) ? 0x76ffcd : 0xffdb75;
+    if (m.raid && (!m.finish || !m.landed)) {
+      const village = b.journey!.route === 'village';
+      const crate = village ? this.lockBox : this.strongbox;
+      crate.put(m.targetX, 0, -9.53, 1.48, 1.48, 1.48, white, 0, -0.18 * Math.sign(m.targetX));
+      this.seal.put(m.targetX, 0.1, -9.53, 3.5, 3.5, 1, gold, ground, 0, t);
+    }
+    if (m.opportunity(b) || m.trapped || m.bonus) {
+      const tint = b.hero === 'mage' ? 0xc5a6ff : b.hero === 'paladin' ? gold : ice;
+      this.seal.put(m.trapped ? m.x : b.x, 0.1, -1.3, 3.64, 3.64, 1, tint, ground, 0, t * 2);
+    }
     if (m.finish) {
       const k = 1 - m.finish / 0.72;
+      if (m.raid && m.landed)
+        for (const side of [-1, 0, 1]) {
+          if (b.journey!.route === 'village')
+            this.army.put(m.targetX + side * 0.79, 0, -9.4 + k * 7, 0.8, 0.8, 0.8, ice);
+          else
+            this.coins.put(
+              m.targetX + side * 0.79,
+              1 + Math.sin(k * Math.PI) * 1.8,
+              -9.4 + k * 7,
+              1.25,
+              1.25,
+              1.25,
+              gold,
+              1,
+              k * 5,
+            );
+        }
       const px = m.realm === 6 ? m.locked! : x;
       for (let i = 0; i < 16; i++) {
         const a = (i * Math.PI) / 8;
@@ -1378,22 +1405,48 @@ export class Battlefield {
         return;
       }
     } else if (m.realm === 3) {
-      for (let i = 0; i < 10; i++) {
-        const a = (i * Math.PI) / 5;
-        const r = m.loaded ? 1.6 * Math.min(1, m.remaining) : 1.6;
+      // Inflating poison pod and hinged jaws. Teeth converge toward
+      // the bite line, while a green ring tracks the hold visually.
+      const open = m.loaded ? Math.min(1, m.remaining * 1.22) : 0.6 + 0.3 * m.power;
+      const size = 0.6 + 0.62 * m.power;
+      this.gem.put(x, 1.32, -d, 1.3 * size, 1.69 * size, 1.29 * size, 0x96ff5f, 0, t);
+      this.orb.put(x, 1.32, -d, 3.1 * size, 3.1 * size, 1, 0xb5ff4a, -this.angle);
+      for (let i = 0; i < 16; i++) {
+        const a = (i * Math.PI) / 8;
+        const dx = Math.sin(a),
+          dy = Math.cos(a);
         this.gem.put(
-          x + Math.cos(a) * r,
-          1 + Math.sin(a) * r,
-          -d,
-          0.39,
-          1,
-          0.37,
-          m.loaded ? red : 0xff80ee,
+          x + dx * 1.24,
+          1.35 + dy * 1.14,
+          -d - 0.19,
+          0.71,
+          1.1,
+          0.45,
+          i % 2 ? 0xfd4599 : 0xc62f89,
           0,
           0,
-          a - 1.57,
+          -a,
         );
+        if (i < m.power * 16) this.orb.put(x + dx, 1.35 + dy, -d + 0.62, 0.34, 0.34, 1, white, -this.angle);
       }
+      for (const side of [-1, 1])
+        for (let i = -3; i <= 3; i++) {
+          const y = 1.44 + side * (open * 1.3 - 0.05 * i * i);
+          this.gem.put(
+            x + i * 0.45,
+            y,
+            -d + 0.6,
+            0.7,
+            0.62,
+            0.68,
+            m.loaded ? red : 0x791047,
+            0,
+            0,
+            -side * i * 0.16,
+          );
+          this.gem.put(x + i * 0.45, y - side * 0.38, -d + 0.65, 0.28, 0.66, 0.3, 0xffefbe, 0, 0, -side * i * 0.1);
+        }
+      return;
     } else if (m.realm === 5) {
       for (let i = 0; i < 20; i++)
         this.orb.put(
@@ -1539,7 +1592,7 @@ export class Battlefield {
       if (ready && j.echo === 'venom')
         this.sigil.put(b.x, 0.09, 0, 1 + b.art.planted * 2, 1 + b.art.planted * 2, 1, color, ground, 0, t);
     }
-    if (j.breakout.active) this.drawBreakout(b, t);
+    if (j.breakout.active && !j.special) this.drawBreakout(b, t);
     if (j.moth.time) {
       const f = j.moth,
         x = f.x,
@@ -1717,7 +1770,22 @@ export class Battlefield {
     }
     if (j.heroStar.armed) this.orb.put(b.x, 3.27, -0.3, 2.72, 2.72, 1, 0x90ccff, -this.angle);
     if (j.signature.active) this.drawSignature(b, t);
-    if (j.fury.active && b.boss) {
+    if (j.fury.active && j.fury.escort && b.boss) {
+      const p = 1 - j.fury.returnTime / 1.68;
+      const boss = b.boss;
+      const color = j.route === 'village' ? 0x70fffc : gold;
+      for (const side of [-1, 1])
+        for (let n = 0; n < 3; n++) {
+          const q = Math.min(1, p * (1.34 - n * 0.14)),
+            s = q * q * (3 - 2 * q);
+          const x = side * (3.6 - 0.54 * n) * (1 - s) + s * boss.x;
+          const d = 1.2 + (boss.d - 2) * q;
+          this.army.put(x, Math.sin(Math.PI * q) * 1.8, -d, 0.89, 0.89, 0.89, color);
+          this.orb.put(x, 1 + Math.sin(Math.PI * q) * 1.8, -d, 2.18, 2.34, 1, color, -this.angle);
+          this.bar.put(x, 0.28, -d + 1.24, 0.095, 0.05, 2.48, color);
+        }
+      this.seal.put(boss.x, 1.8, -boss.d + 1, 3 + p * 3, 3 + p * 3, 1, color, -this.angle, 0, 4 * t);
+    } else if (j.fury.active && b.boss) {
       const f = j.fury;
       const p = f.returnTime ? 1 - f.returnTime / 0.58 : 0;
       const x = f.x + (b.boss.x - f.x) * p,

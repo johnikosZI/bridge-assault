@@ -22,6 +22,7 @@ export class Fury {
   x = 0;
   returnTime = 0;
   outcome?: 'broken' | 'clipped' | 'released';
+  escort = false;
   get active() {
     return !!(this.left || this.returnTime);
   }
@@ -33,6 +34,13 @@ export class Fury {
   }
   begin(b: Battle) {
     if (this.outcome || this.active || b.stage < 2) return false;
+    if (b.journey?.special && b.journey.breakout.cleared) {
+      this.escort = true;
+      this.outcome = 'broken';
+      this.returnTime = 1.68;
+      b.cue('swarm', b.x, 1);
+      return true;
+    }
     this.left = this.duration;
     this.x = relicPath(b.realm, 0);
     b.cue('warning', this.x, 7);
@@ -74,7 +82,13 @@ export class Fury {
           boss = b.boss!;
         b.cue('smash', boss.x, boss.d);
         b.hit(boss, boss.max * 0.18);
-        j.announce(b, '★ ' + furies[b.realm][0] + ' shattered', 1.55);
+        j.announce(
+          b,
+          this.escort
+            ? (j.route === 'village' ? 'Knights' : 'Vault spirits') + ' · Opening strike'
+            : '★ ' + furies[b.realm][0] + ' shattered',
+          1.55,
+        );
         j.mend(b, true);
       }
       return;

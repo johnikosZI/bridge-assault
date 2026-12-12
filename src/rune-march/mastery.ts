@@ -89,6 +89,36 @@ export function masteryCards(s: Save, stage: number) {
       .join('')}</div>`;
 }
 
+export function highPoint(b: Battle) {
+  const j = b.journey;
+  if (!j) return '';
+  const { counter, signature: m, sky } = j;
+  const line = (symbol: string, feat: string, score: string) =>
+    `<div class="high-point">${icon(symbol)}<b>${feat}</b><span>${score}</span></div>`;
+  if (m.dueling && m.done && m.turns && m.hits) {
+    return line(
+      'storm',
+      { mage: 'Blink reversal', ranger: 'Snare reversal', paladin: 'Holy reversal' }[b.hero],
+      m.name + ' · −' + m.damage + '%',
+    );
+  }
+  if (sky.breaks === 2) return line('wings', 'Skywing returned', 'Both rings · Shield shattered');
+  if (counter.kills > 0 && counter.count >= 2) {
+    const name = { mage: 'Afterimage', ranger: 'Shatter', paladin: 'Retribution' }[b.hero];
+    return line('storm', name + ' ×' + counter.count, counter.kills + (counter.kills === 1 ? ' kill' : ' kills'));
+  }
+  if (m.dueling && m.perfect) return line('crystal', m.name, 'Both rounds · −22%');
+  if (j.pirates.won)
+    return line('banner', 'Skyship captured', j.pirates.crew === 'home' ? 'Full crew · +90g' : 'Raiders repelled');
+  if (j.reversal.perfect) return line('orbit', 'Perfect return', '−18% boss health');
+  if (j.reserve.state === 'flanked')
+    return line('banner', 'Reserve flank', '−' + j.reserve.percent + '% boss health');
+  if (j.runeHits >= 2) return line('crystal', 'Rune strikes', 'Phases hit · ' + j.runeHits + '/3');
+  if (j.company.won) return line('banner', 'Squad victory', 'Starforged loot');
+  if (b.perfects) return line('wind', 'Perfect dodges', '×' + b.perfects);
+  return '';
+}
+
 export function starGoals(b: Battle) {
   const goal = b.journey?.goal;
   const need = b.journey?.required ?? 0;
@@ -121,7 +151,8 @@ export function finesseReport(b: Battle) {
     ['ambush', Number(j.ambush.outcome === 'repelled')],
     ['Reversal', Number(j.reversal.perfect)],
     [j.signature.name, Number(!j.signature.opening && j.signature.perfect)],
-    ['Fury', Number(j.fury.cancelled)],
+    [j.fury.escort ? 'Escort' : 'Fury', Number(j.fury.cancelled)],
+    ['Turnabout', Number(j.signature.dueling && j.signature.turns > 0)],
     [j.special ? 'Echo' : 'Opening throw', Number(j.ambush.charged)],
     ['squad', Number(j.company.won)],
     ['breach', Number(j.herald === 'broken')],
@@ -149,9 +180,13 @@ export function finesseReport(b: Battle) {
         : j.pirates.finished && !j.pirates.won
           ? 'Stand on the mark and tap your second skill on ★ to board for +1.'
           : j.breakout.round && !j.breakout.cleared
-            ? 'Save your first spell. Collect the relic and Throw at both locks.'
+            ? j.special
+              ? 'Break both locks with ' + j.signature.name + ' for an escort.'
+              : 'Save your first spell. Collect the relic and Throw at both locks.'
             : j.breakout.cleared && !j.breakout.stars
-              ? 'Wait for ★ to throw at a lock for +1.'
+              ? j.special
+                ? 'Try a perfect dodge or a late interrupt.'
+                : 'Wait for ★ to throw at a lock for +1.'
               : casts === 2
                 ? '2/3 enemy casts interrupted · One more earns +1.'
                 : j.secret && !j.caches

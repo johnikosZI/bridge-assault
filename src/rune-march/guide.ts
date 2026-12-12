@@ -33,7 +33,7 @@ const basics = [
   [
     'haste',
     'Breakouts',
-    'On the second and fourth chapter of a world, save your first spell for two locks. Collect the local magic, aim at a cage or strongbox and tap Throw. Throw at ★ for 35 gold. Break both for the raid bonus. In chapter two this also earns a return throw. The optional six-scout wager replaces this encounter with a moth chase. ' +
+    'In a finale, turn the guardian’s attack against both cages or chests. Knights or vault spirits then stop its opening attack. Against the Duchess or Owl, Trap before red and dodge, Blink during red or parry with Heal in the last instant. Earn 35g at a lock or hit back for an extra 6% in the duel. Against Jack and in chapter two, save your first spell for two locks. Collect the local magic, aim at a cage or strongbox and tap Throw. Throw at ★ for 35 gold. Break both for the raid bonus. In chapter two this also earns a return throw. The optional six-scout wager replaces this encounter with a moth chase. ' +
       breakouts.map(([name, , text]) => name + ' · ' + text).join(' '),
   ],
   [
@@ -64,7 +64,7 @@ const basics = [
   [
     'haste',
     'Reserve and flank',
-    'From chapter four, tap Reserve at 32 allies or more (R). Eight allies leave to save the next diamond. Once the boss is exposed, tap Flank to spend them for up to 16% damage instead. Unused reserves rejoin at victory. Rally once per march.',
+    'From chapter four, tap Reserve at 32 allies or more (V). Eight allies leave to save the next diamond. Once the boss is exposed, tap Flank to spend them for up to 16% damage instead. Unused reserves rejoin at victory. Rally once per march.',
   ],
   [
     'banner',
@@ -134,7 +134,7 @@ const basics = [
   [
     'cross',
     'Intercepts',
-    'From chapter three, tap Block 6 on the party counter (R) when red targets you. You need 12 allies. Six hold the line. Stay there to sacrifice them and block that strike, or dodge before impact to bring them back with 30 star charge and a counter. The first rescue earns Finesse. The order takes 10s to recover.',
+    'From chapter three, tap Block 6 below the ally count (R) when red targets you. You need 12 allies. Six hold the line. Stay there to sacrifice them and block that strike, or dodge before impact to bring them back with 30 star charge and a counter. The first rescue earns Finesse. The order takes 10s to recover.',
   ],
   [
     'power',

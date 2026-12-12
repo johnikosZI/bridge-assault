@@ -81,7 +81,9 @@ export function routeCards(b: Battle, prompt: Prompt) {
   const move = j.pirates.planned(j)
     ? 'Raiders take allies · Save ' + techniques[b.hero][1].short + ' for ★'
     : j.breakout.planned(j)
-      ? j.breakout.spec[1] + ' · Save ' + techniques[b.hero][0].short + ' to throw'
+      ? j.special
+        ? (j.route === 'village' ? 'Free the knights' : 'Break the vault') + ' · ' + j.signature.name
+        : j.breakout.spec[1] + ' · Save ' + techniques[b.hero][0].short + ' to throw'
       : j.stage >= 4
         ? 'Use your rune move to call the golden moth'
         : 'Choose a second rune';
@@ -114,7 +116,7 @@ export function routeCards(b: Battle, prompt: Prompt) {
       camp
         ? `${!j.prologue ? '</details>' : ''}<details class="rune-notes"><summary>Rune details &amp; star power</summary>
     ${j.pirates.planned(j) ? '<p>Catch the ship to recover your allies. Tap Crew 6 to boost your tailwinds. Get all three for the crew and 90g.</p>' : ''}
-    ${j.breakout.planned(j) ? '<p>' + j.breakout.spec[2] + ' Aim at the lock and tap Throw. Both locks earn a return throw in the duel. ★ throws also earn 35g.</p>' : ''}
+    ${j.breakout.planned(j) ? (j.special ? '<p>Turn the guardian’s move against both locks. The rescued knights or vault spirits cancel its opening attack.</p>' : '<p>' + j.breakout.spec[2] + ' Aim at the lock and tap Throw. Both locks earn a return throw in the duel. ★ throws also earn 35g.</p>') : ''}
     ${b.stage >= 2 ? '<p>When red targets you, tap Block 6 (R). Dodge to return all six allies with 30 star charge. Hold still to lose them and block the attack.</p>' : ''}
     <p><b>${awakenings[b.hero].name}</b> ${awakenings[b.hero].text}</p>
     ${prompt.options.map((c, i) => `<p><b>${c.name} · ${echoes[c.rune as Echo].name}</b> ${!i && pairing ? pairing : c.text} ${echoes[c.rune as Echo].text}</p>`).join('')}
@@ -163,23 +165,27 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
   buttons.forEach((button, i) => {
     const order = journey?.company.fighting && journey.company.button(b) === i ? journey.company : undefined;
     const reverse = !i && journey?.reversal.active ? journey.reversal : undefined;
-    const volley = !i && journey?.fury.active ? journey.fury : undefined;
+    const volley = !i && journey?.fury.active && !journey.fury.escort ? journey.fury : undefined;
     const hatch = !i && journey?.sky.egg;
     const special = journey?.signature.active ? journey.signature : undefined;
+    const reply = i === 1 && special?.opportunity(b);
     const move = !i && special?.verb;
     const cool = special || hatch || order || reverse || volley ? 0 : b.art.cool[i];
     const breakout = !i && journey?.breakout.carrying ? journey.breakout : undefined;
-    const label = move
-      ? move
-      : hatch
-        ? 'Hatch'
-        : volley
-          ? 'Break'
-          : reverse || breakout
-            ? 'Throw'
-            : order
-              ? orders[b.hero].verb
-              : techniques[b.hero][i].short;
+    const label =
+      i && special?.bait && !special.opening && b.hero === 'paladin'
+        ? 'Parry'
+        : move
+          ? move
+          : hatch
+            ? 'Hatch'
+            : volley
+              ? 'Break'
+              : reverse || breakout
+                ? 'Throw'
+                : order
+                  ? orders[b.hero].verb
+                  : techniques[b.hero][i].short;
     const caption = button.querySelector('small')!;
     if (caption.textContent !== label) {
       caption.textContent = label;
@@ -199,27 +205,36 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
       button.querySelector('i svg')!.outerHTML = icon(glyph);
       button.setAttribute(
         'aria-label',
-        move || hatch || order || reverse || breakout || volley ? label : techniques[b.hero][i].name,
+        label === 'Parry' || move || hatch || order || reverse || breakout || volley
+          ? label
+          : techniques[b.hero][i].name,
       );
-      button.title = move
-        ? move
-        : hatch
-          ? 'Line up with the egg to hatch Skywing.'
-          : volley
-            ? 'Break the first wave now or wait for the star to reflect every wave.'
-            : breakout
-              ? 'Aim at the lock and throw.'
-              : reverse
-                ? 'Catch the relic, then aim at the boss and throw.'
-                : order
-                  ? orders[b.hero].detail
-                  : techniques[b.hero][i].text;
+      button.title =
+        label === 'Parry'
+          ? 'Parry just before impact to turn the attack.'
+          : move
+            ? move
+            : hatch
+              ? 'Line up with the egg to hatch Skywing.'
+              : volley
+                ? 'Break the first wave now or wait for the star to reflect every wave.'
+                : breakout
+                  ? 'Aim at the lock and throw.'
+                  : reverse
+                    ? 'Catch the relic, then aim at the boss and throw.'
+                    : order
+                      ? orders[b.hero].detail
+                      : techniques[b.hero][i].text;
     }
     const locked =
-      !!(special && !move) || journey?.riding || journey?.lesson.active || (b.tutorial && b.lesson !== 6 + i);
+      (!!journey?.fury.escort && journey.fury.active) ||
+      !!(special && !move && !reply) ||
+      journey?.riding ||
+      journey?.lesson.active ||
+      (b.tutorial && b.lesson !== 6 + i);
     const value = locked ? '–' : cool ? String(Math.ceil(cool)) : '';
     button.disabled =
-      !!(special && !special.canAct(b)) ||
+      !!(special && !reply && !special.canAct(b)) ||
       !!(hatch && !egg) ||
       !!(volley && !volley.aimed(b)) ||
       !!(reverse && (!reverse.held || !b.inLane(reverse.target(b)) || reverse.flight)) ||
@@ -248,7 +263,7 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
     button.classList.toggle(
       'lit',
       !button.disabled &&
-        (move
+        (reply || move
           ? true
           : volley
             ? volley.gold
@@ -262,43 +277,49 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
       (breakout?.late && breakout.aimed(b)) ||
       (!i && mirror?.gold && mirror.aim(b) && mirror.shining(journey!)) ||
       (order?.ready(b) && b.hero === 'paladin');
-    button.classList.toggle('winter', !!timing || !!freeze || !!combo);
+    button.classList.toggle('winter', !!reply || !!timing || !!freeze || !!combo);
     button.classList.toggle('surge', !!charged);
-    const tag = special
-      ? ''
-      : journey?.sky.egg
+    const tag = reply
+      ? b.hero === 'paladin'
+        ? 'Parry'
+        : b.hero === 'ranger'
+          ? 'Snare'
+          : 'Blink!'
+      : special
         ? ''
-        : timing
-          ? '★ Now'
-          : volley
-            ? ''
-            : combo
-              ? { mage: 'Echo', ranger: 'Shatter', paladin: 'Parry' }[b.hero]
-              : capture
-                ? 'Now'
-                : order
-                  ? ''
-                  : breakout
-                    ? breakout.late
-                      ? '★'
-                      : 'Throw'
-                    : reverse
-                      ? reverse.late
+        : journey?.sky.egg
+          ? ''
+          : timing
+            ? '★ Now'
+            : volley
+              ? ''
+              : combo
+                ? { mage: 'Echo', ranger: 'Shatter', paladin: 'Parry' }[b.hero]
+                : capture
+                  ? 'Now'
+                  : order
+                    ? ''
+                    : breakout
+                      ? breakout.late
                         ? '★'
-                        : ''
-                      : !i && journey?.gates.siege && b.boss && !cool
-                        ? 'Siege'
-                        : catching
-                          ? 'Catch'
-                          : parry
-                            ? 'Parry'
-                            : freeze
-                              ? 'Freeze'
-                              : charged === 'power'
-                                ? 'Blast'
-                                : charged === 'haste'
-                                  ? 'Haste'
-                                  : '';
+                        : 'Throw'
+                      : reverse
+                        ? reverse.late
+                          ? '★'
+                          : ''
+                        : !i && journey?.gates.siege && b.boss && !cool
+                          ? 'Siege'
+                          : catching
+                            ? 'Catch'
+                            : parry
+                              ? 'Parry'
+                              : freeze
+                                ? 'Freeze'
+                                : charged === 'power'
+                                  ? 'Blast'
+                                  : charged === 'haste'
+                                    ? 'Haste'
+                                    : '';
     if (button.dataset.tag !== tag) button.dataset.tag = tag;
     button.style.setProperty('--turn', 360 * (1 - cool / techniques[b.hero][i].seconds) + 'deg');
   });
@@ -487,16 +508,20 @@ export function expeditionHUD(
       labelText.textContent = move.hint(b);
       fill.style.width = 100 * (move.remaining / move.duration) + '%';
     } else if (fury) {
-      labelText.textContent = fury.returnTime
-        ? 'Reflected!'
-        : fury.gold
-          ? fury.aimed(b)
-            ? '★ Break now · Reflect all!'
-            : 'Aim at relic + Break'
-          : fury.aimed(b)
-            ? 'Break one · ★ reflects all'
-            : 'Track relic · ★ reflects all';
-      fill.style.width = (100 * fury.left) / fury.duration + '%';
+      labelText.textContent = fury.escort
+        ? j?.route === 'village'
+          ? 'Knights attack!'
+          : 'Vault spirits attack!'
+        : fury.returnTime
+          ? 'Reflected!'
+          : fury.gold
+            ? fury.aimed(b)
+              ? '★ Break now · Reflect all!'
+              : 'Aim at relic + Break'
+            : fury.aimed(b)
+              ? 'Break one · ★ reflects all'
+              : 'Track relic · ★ reflects all';
+      fill.style.width = (fury.escort ? (100 * fury.returnTime) / 1.68 : (100 * fury.left) / fury.duration) + '%';
     } else if (ship) {
       labelText.textContent = ship.hint(b);
       fill.style.width = (100 * ship.left) / ship.duration + '%';
@@ -573,9 +598,8 @@ export function expeditionHUD(
       const label = target
         ? 'Broodmother · ' + Math.ceil(j.duration - j.elapsed) + 's'
         : j.sealed
-          ? j.rite.hint + ' · ' + Math.ceil(j.sealsLeft) + 's'
-          : (j.channel <= 0.85 ? '★ Ruin · ' : 'Ruin · ') +
-            (b.boss && b.inLane(b.boss) ? action : 'Aim + ' + action);
+          ? (j.previewing ? '' : '◆ ') + j.rite.hint + ' · ' + Math.ceil(j.sealsLeft) + 's'
+          : (j.channel <= 0.85 ? '★ ' : '') + 'Ruin · ' + j.channel.toFixed(1) + 's';
       const pct = target
         ? target.hp / target.max
         : j.sealed
@@ -672,7 +696,9 @@ export function expeditionHUD(
       const name = move
         ? move.name + ' · ' + (move.round + 1) + '/2' + (j.ambush.charged && !move.rescued ? ' ✦' : '')
         : fury
-          ? furies[b.realm][0]
+          ? fury.escort
+            ? b.chapter.boss
+            : furies[b.realm][0]
           : b.chapter.boss + ' · ' + ['I', 'II', 'III'][j.phase - 1] + (j.lantern ? ' ✦' : '');
       if (bossName.textContent !== name) bossName.textContent = name;
     }

@@ -39,6 +39,7 @@
           <span><b>Moonhart</b>Second skill freezes boss</span>
         </div>
         <button id="send" data-do="send" hidden><i data-icon="banner"></i>Send 4 · Enchant loot</button>
+        <div id="cast-risk" hidden></div>
         <div id="peril" aria-hidden="true" hidden></div>
         <div id="diamonds" hidden role="img"></div>
         <div id="finesse" hidden></div>
@@ -49,9 +50,11 @@
         <div id="callout" role="status"></div>
         <div id="foot">
           <div id="stats">
-            <button id="deploy" data-do="deploy" disabled><strong><i data-icon="party"></i><span id="party"></span></strong><small></small></button>
-            <div id="buffs"><div id="power"></div><div id="haste"></div></div>
+            <strong><i data-icon="party"></i><span id="party"></span></strong>
             <div id="guard"></div>
+            <button id="deploy" data-do="deploy" hidden></button>
+            <button id="reserve" data-do="reserve" hidden></button>
+            <div id="buffs"><div id="power"></div><div id="haste"></div></div>
           </div>
           <div id="hint"></div>
           <div id="hotbar"></div>
