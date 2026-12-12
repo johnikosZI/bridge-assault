@@ -1,5 +1,9 @@
 import { challenge, levels } from './levels.js'
 
+// Each ride starts with a fitting joke. Repeated taps still find every prank.
+const openingJoke = { bay: 7, hills: 4, peaks: 6, candy: 7, canyon: 1, pond: 3, sky: 5, cave: 1, castle: 2 }
+export const popTime = 2.12
+
 // Ride time only advances while active. There is no deadline for a greeting.
 // Leave room for the longer rainbow punchline before the bike comes down.
 export const prankDuration = (index) => (index === 2 ? 4.55 : 3.5)
@@ -7,7 +11,7 @@ export function ride(emit, initial = levels[0]) {
   const state = { mode: 'home' }
   let nextPrank
   function reset(level) {
-    nextPrank = 0
+    nextPrank = openingJoke[level.id] ?? 0
     Object.assign(state, {
       level,
       phase: 'cruise',
@@ -63,7 +67,7 @@ export function ride(emit, initial = levels[0]) {
   function prank() {
     if (state.mode !== 'ride' || (state.prank !== -1 && state.prankAge < 0.34)) return
     state.prank = nextPrank
-    nextPrank = (nextPrank + 1) % 4
+    nextPrank = (nextPrank + 1) % 8
     state.prankAge = 0
     emit('prank', state.prank)
     attempt('prank')
@@ -108,6 +112,7 @@ export function ride(emit, initial = levels[0]) {
     if (state.mode !== 'ride' && state.mode !== 'win') return
     // Let a last-second jump land and a prank finish during the celebration.
     state.jumpAge += dt
+    if (state.prank === 7 && state.prankAge < popTime && state.prankAge + dt >= popTime) emit('gumPop')
     state.prankAge += dt
     if (state.prankAge > prankDuration(state.prank)) state.prank = -1
     if (state.mode === 'win') return

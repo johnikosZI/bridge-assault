@@ -1,5 +1,8 @@
 import { ride, prankDuration } from './ride.js'
 import { progress } from './levels.js'
+import { closet } from './closet.js'
+import { rainbow } from './rainbow.js'
+import { nursery } from './nursery.js'
 import { rideMap } from './map.js'
 import { activities } from './activities.js'
 import { effects, stickers } from './effects.js'
@@ -13,7 +16,7 @@ import { trailer } from './trailer.js'
 import { dinosaur, flyer } from './dinos.js'
 import { wardrobe } from './hats.js'
 import { valley } from './valley.js'
-import { V, sin, cos, smooth, clamp } from './toys.js'
+import { group, V, sin, cos, smooth, clamp } from './toys.js'
 
 const $ = (id) => document.getElementById(id)
 const view = $('valley')
@@ -40,12 +43,13 @@ const rim = new T.DirectionalLight(0xfff5c7, 2.28)
 rim.position.set(2, 4, -4)
 scene.add(new T.HemisphereLight(0xfffaff, 0xffdfdf, 1.753), sun, rim)
 const scape = valley($('scenery'))
-const dad = rider(scene, true),
-  kid = rider(scene, false)
+const cast = group(scene)
+const dad = rider(cast, true),
+  kid = rider(cast, false)
 const buggy = trailer(dad)
 let towing = true
-const buddy = flyer(scene)
-const pals = [0, 1, 2].map((id) => dinosaur(scene, id))
+const buddy = flyer(cast)
+const pals = [0, 1, 2].map((id) => dinosaur(cast, id))
 const dress = wardrobe()
 
 const fx = effects($('fx'))
@@ -56,6 +60,18 @@ const game = ride(event, book.current)
 const map = rideMap(game, book)
 const activity = activities($('activity'), game, fx, audio)
 const state = game.state
+const trail = rainbow($('actors'), game, audio, fx)
+const nest = nursery(scene, state, audio, fx, pitch)
+$('nursery').addEventListener('close', () => draw(0))
+const outfits = closet(state, (id) => {
+  wear(id)
+  draw(0)
+})
+function wear(id) {
+  dad.wear(id)
+  kid.wear(id)
+  buggy.wear(id)
+}
 const friend = $('friend')
 const spot = V()
 let W, H, unit, width, height, base, compact, ratio, region
@@ -87,9 +103,7 @@ function resize() {
   renderer.setSize(width, height, false)
   const pixels = Math.min(1.4, ratio)
   region = state.level.id
-  dad.wear(region)
-  kid.wear(region)
-  buggy.wear(region)
+  wear(outfits.current())
   scape.resize(Math.round(width * pixels), Math.round(height * pixels), unit * pixels, base, region)
   scape.paint(distance)
   fx.resize(width, height, unit, ratio)
@@ -98,6 +112,7 @@ function resize() {
 function event(type, i, fresh) {
   switch (type) {
     case 'mode':
+      trail.clear()
       view.dataset.mode = i
       $('play').setAttribute(
         'aria-label',
@@ -106,6 +121,7 @@ function event(type, i, fresh) {
       if (i === 'home' || (i === 'ride' && fresh)) {
         book.remember(state.level)
         map.label()
+        nest.label()
         activity.clear()
         if (state.level.id !== region) {
           distance = 0
@@ -149,9 +165,14 @@ function event(type, i, fresh) {
       fx.burst(width * 0.5, height * 0.12, 'star', 9)
       break
     case 'jump':
+      nest.jump()
       audio.jump()
       dadLines.jump()
       fx.burst(kidSpot[0], kidSpot[1] + unit * 1.29, 'star', 7)
+      break
+    case 'gumPop':
+      audio.pop()
+      fx.burst(...point(dad.face, -0.313, 1.64), 'bubble', 12)
       break
     case 'prank':
       audio.prank(i)
@@ -270,6 +291,14 @@ function draw(dt) {
           : phase === 'cruise'
             ? 0
             : 1
+  cast.visible = !nest.open
+  nest.draw({ dt, time, width, height, unit, base, moving: pose < 0.98 })
+  if (nest.open) {
+    renderer.render(scene, camera)
+    fx.paint(dt, region, time)
+    return
+  }
+  const costume = outfits.current()
   const speed = home ? 0.48 : 2.15 * (1 - pose)
   distance += dt * speed
   run += dt * (home ? 0.61 : speed)
@@ -297,6 +326,7 @@ function draw(dt) {
     run,
     pose,
     prank,
+    prankAge,
     amount: boost,
     talk: audio.speaking(),
     expression,
@@ -354,11 +384,11 @@ function draw(dt) {
     const pal = pals[id]
     pal.root.visible = home ? id === 0 : id === game.friend() && phase !== 'cruise'
     if (!pal.root.visible) continue
-    dress(pal, region)
+    dress(pal, costume)
     const slide = approaching ? (1 - pose) * (W * 0.5 + 1.7) : leaving ? (1 - pose) * (W * 0.5 + 1.7) : 0
     const scale =
       (id === 1 ? 0.929 : id === 2 ? 0.943 : 1) * (towing ? 1 - 0.12 * compact : 1 - 0.086 * inset)
-    pal.root.scale.setScalar(scale * (region === 'valley' ? 1 : 0.943))
+    pal.root.scale.setScalar(scale * (costume === 'valley' ? 1 : 0.943))
     pal.root.position.set(
       2.659 - compact * (towing ? 0.54 : 1.124) + slide,
       0,
@@ -380,18 +410,20 @@ function draw(dt) {
   }
   if (speed || dt === 0) scape.paint(distance)
   renderer.render(scene, camera)
-  fx.paint(dt, region, time)
+  fx.paint(dt, region, time, trail)
 }
 function frame(now) {
   requestAnimationFrame(frame)
   if (state.mode !== 'ride' && now - last < 32) return
   const dt = Math.min(0.098, (now - last) * 0.001)
   last = now
-  if (state.mode === 'paused' || document.hidden) return
+  if ((state.mode === 'paused' && !nest.open) || document.hidden) return
   time += dt
-  joy = Math.max(0, joy - dt)
-  bellAge += dt
-  game.step(dt)
+  if (!nest.open) {
+    joy = Math.max(0, joy - dt)
+    bellAge += dt
+    game.step(dt)
+  }
   if (state.mode === 'ride') audio.music(region)
   draw(dt)
 }
@@ -400,7 +432,8 @@ resize()
 requestAnimationFrame(frame)
 
 setupFamilyVoice(audio.hasVoice)
-const updates = gameUpdates(() => state.mode === 'home')
+const updates = gameUpdates(() => state.mode === 'home' && !document.querySelector('dialog[open]'))
+document.addEventListener('close', updates.onHome, true)
 // Opening the family link over the public URL may only change its fragment.
 window.addEventListener('hashchange', () => {
   if (new URLSearchParams(location.hash.slice(1)).has('voice')) updates.reloadAtHome()

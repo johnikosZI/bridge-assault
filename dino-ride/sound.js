@@ -133,7 +133,40 @@ export function sound() {
           tone(599, 298, 0.227, 0.091, 'sawtooth', t, 14)
           tone(980, 595, 0.189, 0.123, 'triangle', t)
         }
+        break
+      case 4:
+        for (const t of [0, 0.174, 0.354, 0.788])
+          tone(881, t === 0.354 ? 1253 : 418, 0.176, 0.124, 'triangle', t, 27)
+        break
+      case 5:
+        for (let n = 0; n < 7; n++) chime(392 * 2 ** (n / 5), 0.102, 0.067 * n, 0.361)
+        break
+      case 6:
+        tone(923, 112, 0.43, 0.124, 'triangle', 0, 31)
+        tone(123, 433, 0.235, 0.135, 'sine', 0.346, 13)
+        break
+      case 7:
+        tone(232, 878, 1.94, 0.102, 'sine', 0, 5)
+        break
     }
+  }
+  function twinkle(key) {
+    chime([392, 440, 523, 587, 659, 784, 880, 1047][key], 0.072, 0, 0.44)
+  }
+  function chirp(note) {
+    tone(note, note * 1.64, 0.187, 0.12, 'sine', 0, 11)
+    tone(note * 1.23, note * 0.93, 0.28, 0.127, 'triangle', 0.146, 8)
+  }
+  function munch() {
+    for (let i = 0; i < 3; i++) tone(375 - i * 29, 105, 0.121, 0.129, 'triangle', 0.59 + i * 0.269, 34)
+  }
+  let nextLullaby = 0,
+    note = 0
+  function lullaby() {
+    if (muted || !ctx || ctx.state !== 'running' || nextLullaby > ctx.currentTime) return
+    nextLullaby = ctx.currentTime + 0.63
+    const melody = [392, 523, 659, 587, 523, 392, 330, 294, 349, 440, 523, 494, 440, 349, 330, 262]
+    chime(melody[note++ % melody.length], 0.068, 0, 1.63)
   }
   function hello(i) {
     if (i === 0) {
@@ -183,6 +216,10 @@ export function sound() {
     stop,
     bell,
     jump,
+    chirp,
+    twinkle,
+    munch,
+    lullaby,
     prank,
     hello,
     pop,

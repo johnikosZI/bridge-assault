@@ -1,4 +1,5 @@
 import { group, oval, arc, bake, star, taper, milk, gold, rose, PI, sin, cos } from './toys.js'
+import { surprises } from './silliness.js'
 import { helmetCover } from './outfits.js'
 
 export const dadStyle = { skin: 0xefaa83, hair: 0x342027, iris: 0x70402a }
@@ -210,21 +211,24 @@ export function head(parent, dad, clothes) {
   const mouth = smile(face, dad)
   hairline(face, dad, hair)
   helmet(face, dad, clothes)
+  const joke = dad ? surprises(face) : null
   const glasses = dad ? sillyGlasses(face) : null
   bake(face)
   return {
     face,
-    animate({ time, run, pose, talk, prank, amount, expression, lookBack = 0 }) {
+    animate({ time, run, pose, talk, prank, prankAge, amount, expression, lookBack = 0 }) {
       const reacting = dad && expression != null
       const talking = reacting || talk
       face.rotation.y = 1.179 + sin(time * 1.81) * 0.079 - pose * 0.443
       if (dad) face.rotation.y += lookBack * (-0.064 - face.rotation.y)
+      if (prank >= 4 && prank <= 6) face.rotation.y += (0.79 - face.rotation.y) * amount
       face.rotation.x = -0.135 + sin(run * 1.97) * 0.036 - (talking ? 0.115 : 0) - pose * 0.134
       face.rotation.z = pose * sin(time * 2) * 0.082 + amount * sin(time * 14) * 0.092
       mouth.scale.y = reacting ? 0.74 + expression * 1.452 : talk ? 1 + 0.52 * sin(time * 21) : 1
       for (const b of brows) b.position.y = 0.119 + (reacting ? 0.042 + expression * 0.042 : 0)
       for (const e of eyes)
         e.scale.y = 1 - 0.965 * Math.pow(Math.max(0, cos(time * 1.79 + (dad ? 1.6 : 0))), 180)
+      joke?.(prank, time, prankAge, amount)
       if (glasses) glasses.visible = prank === 1
     },
   }

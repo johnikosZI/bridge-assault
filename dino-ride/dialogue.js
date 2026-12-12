@@ -4,6 +4,10 @@ const pranks = [
   ['glasses', 'Hey! Who put these on my nose?'],
   ['rainbow', 'Pardon me! Was that you, Oliver?'],
   ['duck', 'Quack quack! I’m a duck!'],
+  [null, 'Bawk bawk! Who put a chicken on my head?'],
+  [null, 'Look at my rainbow hair, Oliver!'],
+  [null, 'I’m an ice cream sundae!'],
+  [null, 'How big can I blow this bubble?'],
 ]
 const prompts = [
   [['green', 'tickle'], 'Can you tap the green dinosaur?'],
@@ -40,8 +44,8 @@ export function dialogue(say, random = Math.random) {
     prank(i) {
       const [cue, text] = pranks[i]
       prankCount++
-      const first = prankCount <= pranks.length
-      const id = first || (prankCount > 5 && random() < 0.4) ? cue : anotherJoke()
+      const first = prankCount <= 4
+      const id = cue && (first || (prankCount > 5 && random() < 0.4)) ? cue : anotherJoke()
       say([id], text, 'prank', 0.17)
     },
     prompt(i) {

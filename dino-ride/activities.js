@@ -16,7 +16,7 @@ const labels = {
 const smile = `<g fill="#322252"><circle cx="39" cy="48" r="4"/><circle cx="61" cy="48" r="4"/>
   <path d="M43 57Q50 66 57 57" fill="none" stroke="#322252" stroke-width="4" stroke-linecap="round"/></g>`
 const shine = '<path d="M22 2L26 14 38 18 26 22 22 34 18 22 6 18 18 14Z" fill="#fffedb"/>'
-const drawings = {
+export const drawings = {
   star: () =>
     `<path d="M50 5L64 32 94 37 72 59 77 89 50 75 23 89 28 59 6 37 36 32Z" fill="#ffdc14" stroke="#f5890f" stroke-width="6"/>${smile}${shine}`,
   bubbles: (

@@ -115,9 +115,10 @@ export function effects(canvas) {
     }
     ctx.restore()
   }
-  function paint(dt, region, time) {
+  function paint(dt, region, time, trail) {
     ctx.clearRect(0, 0, width, height)
     atmosphere(region, time)
+    trail?.paint(ctx, dt, unit)
     for (let p of parts) {
       p.age += dt
       if (p.age < 0) continue
@@ -132,7 +133,18 @@ export function effects(canvas) {
       ctx.fillStyle = p.color
       const r = p.size * unit * clamp(p.age * 11)
       if (p.kind === 'bubble') bubble(ctx, r)
-      else if (p.kind === 'music') {
+      else if (p.kind === 'heart') {
+        ctx.scale(r * 1.4, r * 1.4)
+        ctx.beginPath()
+        ctx.moveTo(0, 1)
+        ctx.bezierCurveTo(-2, -0.42, -0.67, -1.61, 0, -0.72)
+        ctx.bezierCurveTo(0.67, -1.61, 2, -0.42, 0, 1)
+        ctx.fillStyle = '#ff3371'
+        ctx.fill()
+        ctx.lineWidth = 0.14
+        ctx.strokeStyle = '#fff6ee'
+        ctx.stroke()
+      } else if (p.kind === 'music') {
         ctx.rotate(cos(p.age * 3) * 0.25)
         ctx.font = 'bold ' + Math.max(1, r * 2.6) + 'px sans-serif'
         ctx.strokeStyle = '#ffffef'
