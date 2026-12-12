@@ -1,4 +1,4 @@
-import { Sculpt, membrane } from './models.ts';
+import { Sculpt, crest, membrane } from './models.ts';
 import type { Role } from './expedition.ts';
 
 const ink = 0x201427,
@@ -112,9 +112,7 @@ export function trailModel(role: Role) {
       if (role === 'goblin') m.gem(hood, 0.6 * s, 1.44, 0, 0.61, 0.4, 0.2, s * 0.6);
     }
     if (role === 'shield') {
-      m.box(ink, 0, 0.8, 0.51, 1.42, 1.21, 0.25);
-      for (const s of sides) m.box(gilt, 0.61 * s, 0.8, 0.65, 0.1, 1.22, 0.1);
-      m.gem(color, 0, 0.88, 0.67, 0.87, 1.2, 0.17);
+      crest(m, 0, 0.78, 0.61, 1.52, 0x23204c, gilt, color);
     } else if (role === 'commander') {
       m.link(gilt, [-0.62, 0.12, 0], [-0.62, 2.65, 0], 0.09);
       m.box(color, -0.13, 2.16, 0, 0.96, 0.72, 0.12);

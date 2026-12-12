@@ -811,10 +811,16 @@ export class Battle {
   }
 
   hurt(amount: number, strike?: Strike, source = 'Enemy contact') {
-    if (this.starTime > 0 || this.ward > 0 || this.status !== 'playing') return;
+    if (this.status !== 'playing') return;
+    if (this.starTime > 0) {
+      if (this.time - this.motion.blockedAt > 0.18) this.motion.blockedAt = this.time;
+      return;
+    }
+    if (this.ward > 0) return;
     // Guard still protects allies, but every unprotected impact cracks
     // the crown once. The normal grace period prevents a swarm double hit.
     if (strike && this.art.parry > 0) {
+      this.motion.blockedAt = this.time;
       this.art.parry = 0;
       if (this.journey && !this.journey.counter.life) this.journey.counter.start(this, this.x, 0);
       this.counterReady = true;
@@ -823,7 +829,10 @@ export class Battle {
       this.cue('shield', this.x, 0, 'Counter!');
       return;
     }
-    if (strike && this.art.shield(this)) return;
+    if (strike && this.art.shield(this)) {
+      this.motion.blockedAt = this.time;
+      return;
+    }
     if (strike && this.journey) {
       this.journey.strike(this);
       if (this.status !== 'playing') return;
@@ -840,6 +849,7 @@ export class Battle {
     if (this.guard > 0) {
       const blocked = Math.min(this.guard, amount);
       this.guard -= blocked;
+      this.motion.blockedAt = this.time;
       if (strike && this.art.alt.has('armor') && this.boss && !this.journey?.sealed) {
         this.art.spark(this.boss, 0x91ff69, { x: this.x, d: 1 });
         this.hit(this.boss, this.boss.max * 0.08);
@@ -854,6 +864,7 @@ export class Battle {
     }
     if (this.tutorial) amount = Math.min(amount, this.party - 1);
     if (!amount) return;
+    this.motion.injuredAt = this.time;
     // The impact sound and shake belong to a damaging strike. Fully blocked
     // strikes already have shield feedback, and misses should pass quietly.
     if (strike)

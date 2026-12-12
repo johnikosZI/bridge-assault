@@ -91,7 +91,7 @@ export class Counter {
       if (boss && (this.struck || b.journey?.sealed)) continue;
       if (ice ? Math.hypot(this.x - u.x, (this.d - u.d) * 0.44) > p * 17 + 1 : !mage && u.d > p * 38 + 2) continue;
       if (boss) this.struck = true;
-      b.art.spark(u, mage ? 0x977fff : ice ? 0x76ffff : 0xffda42, chain);
+      b.art.spark(u, mage ? 0x977fff : ice ? 0x76ffff : 0xffda42, chain, mage);
       chain = u;
       b.hit(u, u.max * (boss ? 0.11 : 1.6), ice, true);
       if (mage || b.status !== 'playing') break;

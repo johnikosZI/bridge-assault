@@ -1033,6 +1033,58 @@ test('all three equipped heroes attack on a real volley, with grounded feet and 
   captain.mesh.material.dispose();
 });
 
+test('armor, parry and Sanctuary animate contact while misses and immunity stay quiet', () => {
+  const b = new Battle(0, readSave(null, 'paladin'));
+  const captain = new Captain();
+  captain.dress(b);
+  const pose = () => captain.pose(b, 0, 0xffffff);
+  const { left, body } = captain.joints;
+  b.mark(3, 1, 0.01, 'fire');
+  b.step(0.02);
+  assert.equal(b.motion.blockedAt, -Infinity);
+  assert.equal(b.motion.injuredAt, -Infinity);
+  b.hurt(1);
+  assert.equal(b.motion.blockedAt, b.time);
+  b.time += 0.05;
+  pose();
+  assert.ok(left.rotation.z < -0.48);
+  const lastBlock = b.motion.blockedAt;
+  b.hurt(2);
+  assert.equal(b.motion.blockedAt, lastBlock);
+  assert.equal(b.motion.injuredAt, -Infinity);
+  b.ward = 0;
+  b.guard = 0;
+  b.time += 0.5;
+  b.hurt(1);
+  b.time += 0.05;
+  pose();
+  assert.ok(body.rotation.x > 0.18);
+  assert.equal(b.motion.reaction(b.time, 'block'), 0);
+  b.time += 0.5;
+  b.starTime = 2;
+  b.hurt(1);
+  assert.equal(b.motion.blockedAt, b.time);
+  assert.equal(b.motion.reaction(b.time, 'injury'), 0);
+  captain.mesh.geometry.dispose();
+  captain.mesh.skeleton.dispose();
+  captain.mesh.material.dispose();
+});
+
+test('a chain cast keeps its discharge at each original point of contact', () => {
+  const b = new Battle(0, readSave(null, 'mage'));
+  b.spawn('redcap', 0, 8);
+  b.spawn('redcap', 1, 10);
+  assert.ok(b.use(0));
+  const links = b.art.flashes.filter((f) => f.lightning);
+  assert.equal(links.length, 2);
+  assert.deepEqual(links[1].from, { x: 0, d: 8 });
+  b.units[0].x = 3;
+  assert.equal(links[0].x, 0);
+  assert.equal(links[1].from.x, 0);
+  for (let i = 0; i < 18; i++) b.step(1 / 60);
+  assert.ok(!b.art.flashes.some((f) => f.lightning));
+});
+
 test('rapid volleys finish one attack gesture without lowering the bow between shots', () => {
   const motion = new Motion();
   motion.strike('ranger', 0);
@@ -2791,6 +2843,7 @@ test('a full party cannot farm guard from healing, and a timed parry converts on
   assert.equal(b.guard, b.baseGuard);
   assert.ok(b.counterReady);
   assert.equal(b.art.parry, 0);
+  assert.equal(b.motion.blockedAt, b.time);
   b.losses = 2;
   b.party -= 2;
   b.guard = b.baseGuard + 1;

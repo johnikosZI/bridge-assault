@@ -13,6 +13,17 @@ export class Motion {
   phase = 0;
   run = 0;
   strafe = 0;
+  blockedAt = -Infinity;
+  injuredAt = -Infinity;
+
+  // A quick catch, then a longer recovery. Sample on the battle clock so
+  // pausing or dropping a render frame cannot repeat the impact.
+  reaction(now: number, type: 'block' | 'injury') {
+    const elapsed = now - (type === 'block' ? this.blockedAt : this.injuredAt);
+    if (elapsed < 0 || elapsed >= 0.34) return 0;
+    return elapsed < 0.05 ? elapsed / 0.05 : ((0.34 - elapsed) / 0.29) ** 2;
+  }
+
   private lastStep = -Infinity;
   private released = -Infinity;
   private raised = -Infinity;

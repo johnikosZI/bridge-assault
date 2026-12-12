@@ -136,6 +136,70 @@ export class Sculpt {
   }
 }
 
+// Layer each half around a raised spine so light moves across the enamel
+// as the shield arm turns. All pieces belong to the current joint.
+export function crest(
+  m: Sculpt,
+  x: number,
+  y: number,
+  z: number,
+  size: number,
+  enamel: number,
+  trim: number,
+  jewel: number,
+) {
+  const point = (a: number, b: number, c: number): Point => [x + a * size, y + b * size, z + c * size];
+  for (const s of [-1, 1]) {
+    const rim = [
+      [0, 0.56],
+      [0.18, 0.39],
+      [0.43, 0.45],
+      [0.36, -0.1],
+      [0, -0.54],
+    ];
+    for (let i = 1; i < rim.length; i++) {
+      const [a, b] = rim[i - 1],
+        [c, d] = rim[i];
+      const p = point(s * a, b, 0),
+        q = point(s * c, d, 0);
+      const u = point(s * a * 0.8, b * 0.8, 0.05),
+        v = point(s * c * 0.8, d * 0.8, 0.05);
+      m.facet(i === 4 ? brass : trim, ...p, ...q, ...v, ...p, ...v, ...u);
+      m.facet(enamel, ...u, ...v, ...point(0, 0.05, 0.146));
+      const back = point(s * a, b, -0.082);
+      m.facet(iron, ...p, ...back, ...q, ...q, ...back, ...point(s * c, d, -0.082));
+    }
+    m.facet(trim, ...point(0, 0.08, 0.167), ...point(0.31 * s, 0.29, 0.094), ...point(0.23 * s, 0.085, 0.112));
+    m.gem(gold, ...point(s * 0.336, 0.33, 0.052), size * 0.086, size * 0.11, size * 0.089);
+  }
+  m.gem(trim, ...point(0, -0.015, 0.14), size * 0.315, size * 0.78, size * 0.16);
+  m.gem(jewel, ...point(0, 0.065, 0.22), size * 0.192, size * 0.347, size * 0.12);
+}
+
+export function lineShield() {
+  const m = new Sculpt();
+  crest(m, 0, 0, 0, 1, 0x144779, 0xffdb79, ice);
+  return m.finish();
+}
+
+export function hammer() {
+  const m = new Sculpt();
+  m.cone(leather, 0, -0.12, 0, 0.067, 0.076, 0.53);
+  m.gem(gold, 0, -0.37, 0, 0.16, 0.18, 0.16);
+  m.box(iron, 0, 0.14, 0, 0.51, 0.26, 0.28);
+  for (const s of [-1, 1]) m.box(gold, s * 0.208, 0.14, 0, 0.117, 0.31, 0.33);
+  m.gem(bone, 0, 0.14, 0.14, 0.21, 0.25, 0.11);
+  return m.finish();
+}
+
+export function arrow() {
+  const m = new Sculpt();
+  m.box(bone, 0, 0, 0, 0.055, 0.055, 1.08);
+  m.gem(gold, 0, 0, -0.46, 0.25, 0.14, 0.45);
+  for (const s of [-1, 1]) m.facet(0x56ffe0, 0, 0, 0.134, 0, 0, 0.48, s * 0.156, 0, 0.594);
+  return m.finish();
+}
+
 // The hero is rigged. Recruits keep a lightweight instanced mesh.
 export function heroModel(leader: boolean, hero: Hero = 'mage', gear: Outfit = {}) {
   const model = pose(leader, hero, gear, false);
@@ -329,8 +393,16 @@ function pose(leader: boolean, hero: Hero, gear: Outfit, released: boolean) {
       m.gem(0xff9932, 0, 1.579, 0.204, 0.363, 0.474, 0.447, 0, 0.37);
     }
     m.joint = 'left';
-    m.rock(armor?.trim ?? leather, -0.558, 0.65, 0.157, 0.464, 0.776, 0.25);
-    m.gem(cloak, -0.558, 0.65, 0.305, 0.398, 0.618, 0.115);
+    crest(
+      m,
+      -0.61,
+      0.66,
+      0.24,
+      leader ? 0.96 : 0.78,
+      armor?.enamel ?? 0x22377c,
+      armor?.trim ?? gold,
+      armor?.light ?? ice,
+    );
     m.joint = 'elbow';
     m.cone(weapon?.enamel ?? leather, 0.625, 0.877, -0.092, 0.094, 0.094, 1.34 * reach, -0.207);
     const y = 1.41 * reach;
