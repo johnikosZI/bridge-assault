@@ -3251,3 +3251,85 @@ test('moth scouts change the catch for every class and settle six allies once', 
       assert.equal(b.gold, win ? 180 : 0);
     }
 });
+
+test('all eight breakouts use local movement to open locks on both routes and award a return throw', async () => {
+  const { relicModel } = await server.ssrLoadModule('/src/rune-march/trailModels.ts');
+  const art = new Set();
+  for (let realm = 0; realm < 8; realm++) {
+    const model = relicModel(realm);
+    const positions = model.getAttribute('position').array;
+    assert.ok(positions.every(Number.isFinite));
+    art.add(positions.join(','));
+    model.dispose();
+    for (const road of [0, 1])
+      for (const late of [false, true]) {
+        const b = new Battle(realm * 4 + 1, readSave(null, 'mage')),
+          j = b.journey,
+          r = j.breakout;
+        b.travel = b.length;
+        b.beat = b.chapter.waves.length;
+        b.rolls = [];
+        b.guard = 999;
+        j.fork();
+        b.choose(road);
+        j.camp();
+        b.choose(0);
+        assert.ok(r.active);
+        assert.equal(j.moth.available(j), false);
+        play(
+          b,
+          () => j.segment === 'ambush',
+          () => {
+            b.aim = r.lane();
+            if (r.carrying && r.aimed(b) && (!late || r.late)) {
+              assert.ok(b.use(0));
+              assert.equal(r.carrying, false);
+            }
+          },
+        );
+        assert.equal(r.hits, 2, 'world ' + realm);
+        assert.equal(r.stars, late ? 2 : 0);
+        assert.equal(j.raidBonus, true);
+        assert.equal(j.secret, !!road);
+        assert.equal(j.rescued, road ? 0 : 6);
+        assert.ok(!j.moth.time);
+        assert.ok(!b.strikes.length && b.units.every((u) => u.age <= 1 / 60) && r.done);
+        j.enter('boss');
+        b.boss = b.spawn('sovereign', 1, 13);
+        b.boss.hp = b.boss.max * 0.34;
+        j.phase = 2;
+        j.ambush.outcome = 'escaped';
+        j.step(b, 0.01);
+        assert.ok(j.reversal.active);
+      }
+  }
+  assert.equal(art.size, 8);
+});
+test('a spent technique cannot throw early and missing both locks leaves a playable crossing', () => {
+  const b = new Battle(19, readSave(null)),
+    j = b.journey,
+    r = j.breakout;
+  b.travel = b.length;
+  b.beat = b.chapter.waves.length;
+  b.rolls = [];
+  b.guard = 999;
+  j.fork();
+  b.choose(1);
+  j.camp();
+  b.choose(2);
+  play(
+    b,
+    () => r.carrying,
+    () => {
+      b.aim = r.x;
+    },
+  );
+  b.x = r.lock;
+  b.art.cool[0] = 1;
+  assert.equal(b.use(0), false);
+  play(b, () => j.segment === 'ambush');
+  assert.equal(r.hits, 0);
+  assert.equal(j.secret, false);
+  assert.equal(j.raidBonus, false);
+  assert.equal(b.status, 'playing');
+});

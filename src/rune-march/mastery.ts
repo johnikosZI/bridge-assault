@@ -116,6 +116,7 @@ export function finesseReport(b: Battle) {
     ['sky rings', Number(j.sky.rings === 2)],
     ['wing strike', Number(j.sky.breaks === 2)],
     ['moth', Number(j.moth.perfect)],
+    ['★ lock', Number(j.breakout.stars > 0)],
     ['Flank', Number(j.vanguard.saves > 0)],
     ['ambush', Number(j.ambush.outcome === 'repelled')],
     ['Reversal', Number(j.reversal.perfect)],
@@ -138,22 +139,26 @@ export function finesseReport(b: Battle) {
     )
     .join(' · ');
   const hint =
-    casts === 2
-      ? '2/3 enemy casts interrupted · One more earns +1.'
-      : j.secret && !j.caches
-        ? 'Hold a gold cache for 0.8s before breaking the last seal.'
-        : j.crossing.collected === 2
-          ? '2/3 collected. Finish the set for +1.'
-          : j.rift.outcome && !j.rift.prize
-            ? 'Wait for ★ before striking a gold mirror.'
-            : j.bond.ally && !j.company.won && b.party >= 8
-              ? 'Send four allies in the chase. Land two orders for +1.'
-              : !j.raidBonus
-                ? j.route === 'vault'
-                  ? 'Catch both the gilded beast and goblin.'
-                  : 'Open all three village cages for +1.'
-                : b.perfects < 2
-                  ? 'Dodge as the gold ring lights up.'
-                  : 'Stop a cast in its final 0.85s for +1.';
+    j.breakout.round && !j.breakout.cleared
+      ? 'Save your first spell. Collect the relic and Throw at both locks.'
+      : j.breakout.cleared && !j.breakout.stars
+        ? 'Wait for ★ to throw at a lock for +1.'
+        : casts === 2
+          ? '2/3 enemy casts interrupted · One more earns +1.'
+          : j.secret && !j.caches
+            ? 'Hold a gold cache for 0.8s before breaking the last seal.'
+            : j.crossing.collected === 2
+              ? '2/3 collected. Finish the set for +1.'
+              : j.rift.outcome && !j.rift.prize
+                ? 'Wait for ★ before striking a gold mirror.'
+                : j.bond.ally && !j.company.won && b.party >= 8
+                  ? 'Send four allies in the chase. Land two orders for +1.'
+                  : !j.raidBonus
+                    ? j.route === 'vault'
+                      ? 'Catch both the gilded beast and goblin.'
+                      : 'Open all three village cages for +1.'
+                    : b.perfects < 2
+                      ? 'Dodge as the gold ring lights up.'
+                      : 'Stop a cast in its final 0.85s for +1.';
   return `<div class="finesse-report"><b>☆ Finesse ${b.feats}/${j.required}</b>${list ? ' · ' + list : ''}<span>${hint}</span></div>`;
 }

@@ -2,6 +2,7 @@ import { perfectWindow } from './diamondLesson.ts';
 import { roomFloor, roomSky, type Room } from './rooms.ts';
 import { isRaider, leapTime } from './raids.ts';
 import {
+  relicModel,
   mothWing,
   drake,
   companion,
@@ -600,6 +601,16 @@ export class Battlefield {
     this.leader.visible = b.party > 0;
     if (!this.leader.visible) return;
     const lift = this.drawSkywing(b);
+    const critical = b.journey && b.journey.limit - b.journey.mistakes === 1;
+    if (critical) {
+      const hue = b.journey!.cracked ? 0xff103d : 0xfd7188;
+      this.seal.put(b.x, 0.122, 0.34, 4.5, 4.5, 1, hue, ground, 0, this.reduceMotion ? 0 : t * 0.83);
+      for (const side of [-1, 1])
+        for (let i = 0; i < 7; i++) {
+          const n = 0.2 + 0.12 * Math.cos((this.reduceMotion ? 0 : 4 * t) - i);
+          this.gem.put(side * 4.04, 0.22, -i * 0.97, n, 0.7, n, hue);
+        }
+    }
     const split = b.journey?.gates.split(b);
     if (split) {
       for (const s of [-1, 1]) this.aim.put(-b.x + s * style.width, 0.06, -8, 0.065, 16, 1, 0x62eaff, ground);
@@ -634,7 +645,15 @@ export class Battlefield {
         );
       }
       const lean = -aim * 0.35 + 0.041 * Math.sin(stride);
-      const color = b.starTime ? 0xffe190 : b.ward > 0.35 ? 0xffb8ad : white;
+      const color = b.starTime
+        ? 0xffe190
+        : critical
+          ? i
+            ? 0xfb6979
+            : 0xffc6b8
+          : b.ward > 0.35
+            ? 0xffb8ad
+            : white;
       if (i) this.army.put(x, bob, z, n, n, n, wing ? 0x80eaff : color, 0, wing ? aim : -aim, lean);
       else {
         this.leader.position.set(x, bob, z);
@@ -1063,6 +1082,112 @@ export class Battlefield {
     }
   }
 
+  private relicArt = new Map<number, Batch>();
+  private drawRelic(b: Battle, x: number, y: number, d: number, t: number) {
+    let art = this.relicArt.get(b.realm);
+    if (!art) {
+      art = this.batch(relicModel(b.realm), paint, 1);
+      this.relicArt.set(b.realm, art);
+    }
+    art.put(x, y, -d, 1.11, 1.11, 1.11, white, -this.angle, 0.18 * Math.sin(t * 3.62), 0.16 * Math.sin(t * 2.1));
+  }
+  private lockBox = this.batch(trailModel('cage'), paint, 1);
+  private strongbox = this.batch(monster('chest'), paint, 1);
+  private drawBreakout(b: Battle, t: number) {
+    const j = b.journey!,
+      r = j.breakout;
+    const col = j.rite.spec.color;
+    const { x, d, lock } = r;
+    const side = lock < 0 ? -1 : 1;
+    const lit = r.held && r.aimed(b);
+    const ink = lit ? (r.late ? gold : 0x69ffcb) : 0xffc24f;
+    if (r.settling && !r.flight) {
+      if (r.flash) this.seal.put(lock, 1.22, -11, 5.1, 5.1, 1, ink, -this.angle, 0, t);
+      return;
+    }
+    // The prize stays elevated at the far end. Incoming enemies pass
+    // underneath. The rune always marks the steering lane, even in the tide.
+    const h = 1.52 + 0.15 * Math.sin(t * 4);
+    this.bar.put(lock, h - 0.32, -11.5, 2.15, 0.47, 2.15, 0x42203b, 0, 0.78);
+    this.bar.put(lock, h - 0.14, -11.5, 2.18, 0.14, 2.18, ink, 0, 0.78);
+    const crate = j.route === 'village' ? this.lockBox : this.strongbox;
+    crate.put(lock, h, -11.5, 1.22, 1.22, 1.22, white, 0, -side * 0.22);
+    this.halo.put(lock, h + 1.12, -11.64, 1.86, 1.86, 1, ink, -0.45);
+    if (r.held) {
+      this.sigil.put(lock, h + 1.12, -10.63, 3.6, 3.6, 1, ink, -this.angle, 0, -t);
+      for (let i = 0; i < 13; i++) {
+        const a = i / 13;
+        this.orb.put(b.x + (lock - b.x) * a, 2.63, -1.37 - a * 9.5, 0.3, 0.3, 1, ink, -this.angle);
+      }
+      const y = 2.84 + 2.34 * Math.sin((r.flight * Math.PI) / 0.4);
+      this.drawRelic(b, x, y, d, t);
+      this.seal.put(x, y, -d, 2.26, 2.26, 1, ink, -this.angle, 0, t);
+      return;
+    }
+    const u = r.lane();
+    const y = 1.7;
+    const zone = Math.abs(b.x - u) < 1.18 ? 0x63ffae : gold;
+    this.bar.put(u, 0.075, -2.25, 0.092, 0.083, 4.6, zone);
+    this.arc.put(u, 0.19, -2.5, 2.45, 2.45, 1, zone, ground, 0, t);
+    if (!r.locked) {
+      this.drawSeal({ x, d, age: t }, b, col);
+      this.orb.put(x, y, -d, 3.18, 3.18, 1, col, -this.angle);
+      this.drawRelic(b, x, y, d, t);
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6;
+        const n = i < r.charge * 12 ? 0.32 : 0.115;
+        this.gem.put(
+          x + 1.13 * Math.sin(a),
+          y + 1.1 * Math.cos(a),
+          -d + 0.3,
+          n,
+          n,
+          n,
+          i < r.charge * 12 ? white : gold,
+        );
+      }
+    }
+    if (b.realm === 0) {
+      for (const s of [-1, 1])
+        for (let i = 0; i < 12; i++) {
+          const a = i / 12;
+          this.gem.put(
+            s * (4.48 - a * 1.68),
+            0.64 + a * 0.72 + 0.23 * Math.sin(i * 1.65),
+            -10 + a * 4,
+            0.52,
+            0.73,
+            0.55,
+            s * x > 0 ? col : 0x417150,
+            0,
+            t,
+          );
+        }
+    } else if (b.realm === 1) {
+      for (let i = 0; i < 14; i++) {
+        const dx = 2.76 * Math.sign(-lock) * Math.cos((r.age + i * 0.084) * 1.48);
+        this.orb.put(dx, 0.16, -6 - i * 0.63, 1.38, 1.46, 1, 0x72caff, ground);
+      }
+    } else if (b.realm === 3 && r.split) {
+      this.gem.put(-x, y, -d, 1.22, 1.41, 1.22, 0xc04ea2, -this.angle, t);
+      for (const s of [-1, 1]) {
+        this.gem.put(x + s * 0.68, y + 0.44, -d, 1.05, 0.43, 0.48, 0xffecd4, -this.angle, 0, s * Math.cos(t * 12));
+      }
+      this.seal.put(x, y, -d + 0.5, 2.56, 2.56, 1, gold, -this.angle, 0, t);
+    } else if (b.realm === 5) {
+      this.bar.put(-b.x, 0.78, -4.03, 1.88, 0.58, 1, 0x5b2223);
+      this.bar.put(-b.x, 1.76, -4.03, 0.13, 2.37, 0.16, 0x421d21);
+      for (let i = 0; i < 8; i++) {
+        const w = 1.12 - 0.1 * i;
+        this.bar.put(-b.x + w * 0.5, 1.29 + i * 0.196, -4.03, w, 0.205, 0.13, i % 3 === 0 ? 0xed4634 : white);
+        this.orb.put(b.x * (1 - i * 0.25), 0.54, -i * 0.45, 0.44, 0.44, 1, col, -this.angle);
+      }
+    } else if (b.realm === 7) {
+      this.bar.put(b.x, 0.14, -4.24, 1.92, 0.1, 8.62, 0x834e39);
+      this.orb.put(b.x, 1.55, -6, 3.73, 3.73, 1, gold, -this.angle);
+    }
+  }
+
   private drawCompany(b: Battle, t: number) {
     const team = b.journey!.company;
     if (!team.deployed) return;
@@ -1294,6 +1419,7 @@ export class Battlefield {
       if (ready && j.echo === 'venom')
         this.sigil.put(b.x, 0.09, 0, 1 + b.art.planted * 2, 1 + b.art.planted * 2, 1, color, ground, 0, t);
     }
+    if (j.breakout.active) this.drawBreakout(b, t);
     if (j.moth.time) {
       const f = j.moth,
         x = f.x,
@@ -1430,7 +1556,7 @@ export class Battlefield {
         this.bar.put(x, 0.08, -(d / 2), 0.11, 0.08, d, col);
       }
       const y = 1.94 + (r.held ? 1 : 0) + 2 * Math.sin((r.flight / 0.42) * Math.PI);
-      this.gem.put(x, y, -d, 1.16, 1.6, 1.16, col, -this.angle, t);
+      this.drawRelic(b, x, y, d, t);
       this.orb.put(x, y, -d, 3.2, 3.2, 1, col, -this.angle);
       this.seal.put(x, y, -d + 0.1, 2.35, 2.35, 1, col, -this.angle, 0, t);
       if (r.held && !r.flight)

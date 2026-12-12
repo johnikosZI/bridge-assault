@@ -1,6 +1,8 @@
 import type { Adventure } from './adventure.ts';
 import type { Battle } from './battle.ts';
 
+export const swing = (t: number) => 2.85 * Math.tanh(2 * Math.cos(t * 2.1));
+
 const relics = ['vine', 'shard', 'ember', 'bloom', 'pendulum', 'pearl', 'star', 'sun'];
 
 // A guardian repelled on the road leaves its own magic vulnerable.
@@ -75,7 +77,7 @@ export class Reversal {
         this.x = 2.5 * Math.sin(t * 1.3);
         break;
       case 4:
-        this.x = 2.85 * Math.tanh(2 * Math.cos(t * 2.1));
+        this.x = swing(t);
         break;
       case 5:
         this.x = 2.8 * Math.cos(t * 1.14);

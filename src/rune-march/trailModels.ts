@@ -335,3 +335,75 @@ export function mothWing(side: number) {
   }
   return m.finish();
 }
+
+// The same object travels from the breakout to the guardian's last spell.
+// Model it facing the player so its silhouette survives a small phone screen.
+export function relicModel(realm: number) {
+  const m = new Sculpt();
+  const wheel = (n: number, place: (x: number, y: number, i: number) => void) => {
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * i) / n;
+      place(Math.sin(a), Math.cos(a), i);
+    }
+  };
+  if (realm === 0) {
+    m.rock(0x963a14, 0, -0.13, 0, 1.02, 1.18, 1.02);
+    m.cone(0x52230d, 0, 0.23, 0, 1.36, 0.66, 0.41);
+    m.cone(gilt, 0, 0.085, 0, 1.33, 1.36, 0.1);
+    m.link(ink, [0, 0.37, 0], [0.17, 0.78, 0], 0.14, 0.09);
+    for (const s of sides) m.gem(s === 1 ? 0x75f958 : 0x359232, 0.42 * s, 0.54, 0.16, 0.96, 0.48, 0.49, 0.48 * s);
+    m.gem(glow, 0, -0.21, 0.55, 0.29, 0.48, 0.21);
+  } else if (realm === 1) {
+    wheel(6, (x, y) => {
+      m.link(0x49c9ff, [0, 0, 0], [x * 0.9, y * 0.9, 0], 0.21, 0.11);
+      for (const s of sides)
+        m.link(ivory, [x * 0.45, y * 0.45, 0], [x * 0.68 + y * s * 0.22, y * 0.68 - x * s * 0.22, 0], 0.13, 0.066);
+    });
+    m.gem(0x4477fa, 0, 0, 0.07, 0.83, 0.93, 0.79);
+    m.gem(0xabfeff, 0, 0, 0.39, 0.53, 0.66, 0.49);
+  } else if (realm === 2) {
+    m.rock(0x67152b, 0, -0.19, 0, 1.33, 1.24, 1.34);
+    for (let k = -1; k <= 1; k++) {
+      m.gem(0xf7480d, k * 0.32, 0.26, 0.32, 0.54, 1.51 - Math.abs(k) * 0.43, 0.66, -k * 0.24);
+      m.gem(0xffab0c, k * 0.26, -0.014, 0.58, 0.41, 1.11 - Math.abs(k) * 0.44, 0.35);
+    }
+    m.rock(0xfff5ba, 0, -0.26, 0.73, 0.39, 0.51, 0.36);
+  } else if (realm === 3) {
+    m.rock(ink, 0, 0, 0, 1.07, 1.31, 1.1);
+    m.cone(gilt, 0, -0.22, 0, 0.92, 1.09, 0.24);
+    m.rock(0xffad14, 0, 0.2, 0.19, 1.05, 0.73, 0.92);
+    for (const s of sides) {
+      m.gem(0xb3f5ff, s * 0.66, 0.27, -0.21, 0.66, 1.32, 0.48, -s * 0.81);
+      eye(m, s * 0.22, 0.21, 0.59);
+    }
+    m.cone(gilt, 0, -0.61, 0, 0.03, 0.45, 0.45);
+  } else if (realm === 4) {
+    for (const [z, size, tint] of [
+      [0, 1.65, 0x6d3212],
+      [0.18, 1.54, gilt],
+      [0.31, 1.29, ink],
+    ]) {
+      m.cone(tint, 0, 0, z, size, size, 0.24, 0, Math.PI / 2, 16);
+    }
+    wheel(12, (x, y) => m.box(ivory, 0.54 * x, 0.54 * y, 0.46, 0.095, 0.095, 0.07));
+    m.link(gilt, [0, 0, 0.47], [-0.28, 0.19, 0.47], 0.14);
+    m.link(gilt, [0, 0, 0.47], [0.21, 0.42, 0.47], 0.12);
+    m.rock(0xff5243, 0, 0, 0.51, 0.21, 0.21, 0.22);
+  } else if (realm === 5) {
+    wheel(10, (x, y) => m.gem(0x2683b9, x * 0.59, y * 0.59, -0.12, 0.49, 0.57, 0.54));
+    m.rock(0x81fcf4, 0, 0, 0, 1.28, 1.28, 1.28);
+    m.rock(ivory, -0.19, 0.23, 0.46, 0.51, 0.49, 0.26);
+  } else if (realm === 6) {
+    wheel(5, (x, y) => m.link(0xffcd47, [0, 0, 0], [x * 0.97, y * 0.97, 0], 0.83, 0.03));
+    m.gem(ivory, 0, 0, 0.34, 0.68, 0.87, 0.59);
+  } else {
+    wheel(12, (x, y, i) =>
+      m.link(i % 2 ? gilt : 0xff600d, [x * 0.56, y * 0.56, 0], [x * 0.96, y * 0.96, 0], 0.34, 0.04),
+    );
+    m.rock(ink, 0, 0, 0, 1.44, 1.44, 1.44);
+    m.rock(0xffedaa, 0, 0, 0.56, 1.11, 0.64, 0.23);
+    m.rock(0xe8382b, 0, 0, 0.68, 0.48, 0.58, 0.24);
+    m.gem(ink, 0, 0, 0.79, 0.16, 0.47, 0.15);
+  }
+  return m.finish();
+}

@@ -35,6 +35,19 @@ The first rescue or heist leads straight into the duel, about 70–90 seconds. T
 5. **Chase** — Steer left for a Phoenix that burns enemies when you interrupt, or right for a Moonhart that freezes the boss for two seconds when you use the second technique. You can still open caches and break seals. Incoming strikes shatter as time resumes, readying a counterattack. Each world has its own moving hazards. Leaving a red lane in the last 0.44 seconds without protection earns 12 star charge, reduces both technique cooldowns by one second and triggers your echo after camp. With at least eight allies, tap **Send 4** or press F to try a squad mission. Land two orders before you miss twice. Mages steer their squad opposite their own lane and use Link. Rangers track a flying falcon and tap Snipe. Paladins move into the hammer lane and Parry in the last second. Win to get the four troops back, one Finesse and a Starforged drop with two extra points each of haste and move speed. Guardian levels add a siege or a gauntlet. Breach its seal to skip the rest of the defence and earn another Finesse mark. In Cloud Regatta, stay inside the moving slipstream for three seconds to gain power and star charge.
 6. **Duel** — At 68% and 34% health, solve a timed challenge unique to that kingdom. Look up each seal in the Guide under Worlds. After repelling a guardian on the approach, you can steal its last attack. Track its relic for a quarter second, then aim at the boss and tap Throw (Q). A hit deals 8% of the boss’s maximum health. A late throw in the final 1.15 seconds deals 18% and grants Finesse. If you caught the vault goblin, stand on the gold circle for 0.8 seconds before the last seal breaks for 35 gold. Aim and press Q to stop Ruin. Failed challenges and completed Ruin casts break a diamond even through protection. The first world grants four diamonds, later worlds three.
 
+On the second and fourth chapters of a world, the normal cage rescue or heist becomes a **breakout**. Save the first technique, steer to collect the local relic, aim at the lock and tap Throw. Both locks open the guardian’s return throw. Waiting for the star pays 35 gold per throw and the first one earns Finesse. Failed rounds release extra enemies. A six-scout wager at camp takes the golden moth route instead.
+
+| World | How to charge a throw |
+| --- | --- |
+| Amber Vale | Stretch the vines by touching both roots in order. |
+| Frostwild | Track the ice as it slides across the lane. |
+| The Cinderlands | Light the vent, then dodge the eruption. |
+| Gloam Garden | Wake the hive in the center and catch the golden bee. |
+| Clockwork Carnival | Catch the weight as it swings back. |
+| Sunken Sky | Pilot a ship in the mirror lane to reach a pearl. |
+| Moonfall | Intercept two falling stars. |
+| The Last Eclipse | Find the eye, then hold still under it. |
+
 The first Skywing flight lifts you above the bridge. Fly through both rings and sweep the bats behind them. Your road and spell timers resume on landing. In later chapters, keep dodging while you fly.
 
 Starting in world two, 18 or more allies unlock a camp bounty. Send six scouts to catch the moth. Follow the gold circle and use your second technique. Blink across from the opposite lane, set a Trap ahead of the moth or follow it for half a second and Heal. Catch it to bring all six home with 120 gold. If it escapes, those allies are lost.

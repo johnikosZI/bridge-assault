@@ -157,6 +157,20 @@ function decide(b, player, rand) {
     const safe = [-3, -1.5, 0, 1.5, 3].filter((x) => !risky(x));
     aim = safe.sort((a, c) => Math.abs(a - aim) - Math.abs(c - aim))[0] ?? aim;
   }
+  const breakout = b.journey?.breakout;
+  if (breakout?.active && !breakout.settling) {
+    return {
+      aim: breakout.lane() + (rand() * 2 - 1) * player.spread,
+      first:
+        args.techniques &&
+        breakout.carrying &&
+        breakout.aimed(b) &&
+        (!args.late || breakout.late) &&
+        rand() > player.miss,
+      second: false,
+      cast: false,
+    };
+  }
   const reversal = b.journey?.reversal;
   if (reversal?.active) {
     return {
@@ -387,6 +401,7 @@ function play(b, player, rand, repeat) {
     gates: b.journey?.gates.picks,
     flanks: b.journey?.vanguard.saves,
     sacrifices: b.journey?.vanguard.spent,
+    locks: b.journey?.breakout.round ? b.journey.breakout.hits : undefined,
     throw: b.journey?.reversal.held,
     riposte: b.journey?.reversal.perfect,
     pursued: b.journey?.pursued,
@@ -503,6 +518,9 @@ function campaign(profile, hero, seed) {
       }
       const gold = save.gold;
       b.bank(save);
+      run.xp = b.xp;
+      run.level = levelOf(save.xp);
+      run.shortcutXP = b.shortcutXP;
       if (stage >= 0)
         results.push({
           ...where,

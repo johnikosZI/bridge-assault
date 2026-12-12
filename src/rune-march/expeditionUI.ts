@@ -64,6 +64,13 @@ function firelight() {
 export function routeCards(b: Battle, prompt: Prompt) {
   const j = b.journey!;
   const moon = j.moon.active;
+  const bounty = j.moth.bounty === 'ready';
+  const risks = Number(bounty) + Number(moon);
+  const move = j.breakout.planned(j)
+    ? j.breakout.spec[1] + ' · Save ' + techniques[b.hero][0].short + ' to throw'
+    : j.stage >= 4
+      ? 'Use your rune move to call the golden moth'
+      : 'Choose a second rune';
   const camp = prompt.kind === 'camp';
   const rune = runeList(b);
   const first = b.journey?.runes.values().next().value;
@@ -79,9 +86,10 @@ export function routeCards(b: Battle, prompt: Prompt) {
     : '';
   return `<div class="trail-view" style="background-image:linear-gradient(#250f0a00,#2a100979),url('${worldArt[b.realm]}')">
     ${camp ? firelight() : ''}<span>${camp ? 'Equipped · ' + rune : worlds[b.realm].name + ' · ' + b.chapter.name}</span></div>
-    <p class="trail-caption">${camp ? (j.stage >= 4 ? 'Your move reveals the golden moth' : 'Choose a second rune') : prompt.caption}</p>
+    <p class="trail-caption">${camp ? move : prompt.caption}</p>
     <div class="trail-choices">${prompt.options.map((c, i) => card(b, c, i, prompt.kind, pairing)).join('')}</div>
-    ${camp && j.moth.offer(b) ? `<button class="moon-choice bounty" data-do="bounty" aria-pressed="${j.moth.bounty === 'ready'}"><b>✦ ${j.moth.bounty === 'ready' ? 'Send 6 ✓' : 'Send 6'}</b>Risk six allies for 120g. ${j.moth.order(b)} to catch the moth.</button>` : ''}
+    ${camp && !j.prologue ? `<details class="rune-notes wagers" ${risks ? 'open' : ''}><summary>Optional wagers · ${risks ? risks + ' active' : j.moth.offer(b) ? '120g or better loot' : 'Better loot'}</summary>` : ''}
+    ${camp && j.moth.offer(b) ? `<button class="moon-choice bounty" data-do="bounty" aria-pressed="${j.moth.bounty === 'ready'}"><b>✦ ${j.moth.bounty === 'ready' ? 'Send 6 ✓' : 'Send 6'}</b>${j.stage % 2 ? 'Take the moth route. ' : ''}Risk six allies for 120g. ${j.moth.order(b)} to catch the moth.</button>` : ''}
     ${
       camp && !j.prologue
         ? `<button class="moon-choice" data-do="eclipse" aria-pressed="${moon}">
@@ -90,7 +98,8 @@ export function routeCards(b: Battle, prompt: Prompt) {
     }
     ${
       camp
-        ? `<details class="rune-notes"><summary>Rune details &amp; star power</summary>
+        ? `${!j.prologue ? '</details>' : ''}<details class="rune-notes"><summary>Rune details &amp; star power</summary>
+    ${j.breakout.planned(j) ? '<p>' + j.breakout.spec[2] + ' Aim at the lock and tap Throw. Both locks earn a return throw in the duel. ★ throws also earn 35g.</p>' : ''}
     ${b.stage >= 2 ? '<p>When red targets you, tap Block 6 (R). Dodge to return all six allies with 30 star charge. Hold still to lose them and block the attack.</p>' : ''}
     <p><b>${awakenings[b.hero].name}</b> ${awakenings[b.hero].text}</p>
     ${prompt.options.map((c, i) => `<p><b>${c.name} · ${echoes[c.rune as Echo].name}</b> ${!i && pairing ? pairing : c.text} ${echoes[c.rune as Echo].text}</p>`).join('')}
@@ -139,27 +148,32 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
     const order = journey?.company.fighting && journey.company.button(b) === i ? journey.company : undefined;
     const reverse = !i && journey?.reversal.active ? journey.reversal : undefined;
     const cool = order || reverse ? 0 : b.art.cool[i];
-    const label = reverse ? 'Throw' : order ? orders[b.hero].verb : techniques[b.hero][i].short;
+    const breakout = !i && journey?.breakout.carrying ? journey.breakout : undefined;
+    const label = reverse || breakout ? 'Throw' : order ? orders[b.hero].verb : techniques[b.hero][i].short;
     const caption = button.querySelector('small')!;
     if (caption.textContent !== label) {
       caption.textContent = label;
-      const glyph = reverse
-        ? 'orbit'
-        : order
-          ? { mage: 'orbit', ranger: 'target', paladin: 'forge' }[b.hero]
-          : techniques[b.hero][i].icon;
+      const glyph =
+        reverse || breakout
+          ? 'orbit'
+          : order
+            ? { mage: 'orbit', ranger: 'target', paladin: 'forge' }[b.hero]
+            : techniques[b.hero][i].icon;
       button.querySelector('i svg')!.outerHTML = icon(glyph);
-      button.setAttribute('aria-label', order || reverse ? label : techniques[b.hero][i].name);
-      button.title = reverse
-        ? 'Catch the relic, then aim at the boss and throw.'
-        : order
-          ? orders[b.hero].detail
-          : techniques[b.hero][i].text;
+      button.setAttribute('aria-label', order || reverse || breakout ? label : techniques[b.hero][i].name);
+      button.title = breakout
+        ? 'Aim at the lock and throw.'
+        : reverse
+          ? 'Catch the relic, then aim at the boss and throw.'
+          : order
+            ? orders[b.hero].detail
+            : techniques[b.hero][i].text;
     }
     const locked = journey?.riding || journey?.lesson.active || (b.tutorial && b.lesson !== 6 + i);
     const value = locked ? '–' : cool ? String(Math.ceil(cool)) : '';
     button.disabled =
       !!(reverse && (!reverse.held || !b.inLane(b.boss!) || reverse.flight)) ||
+      !!(breakout && !breakout.aimed(b)) ||
       !!order?.waiting ||
       locked ||
       !!cool ||
@@ -170,37 +184,41 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
       i === 1 && journey?.bond.ready && b.boss && !cool && (journey.sealed || journey.channel || b.strikes.length);
     const catching = i === 1 && journey?.moth.time && journey.moth.aimed(b);
     const parry = i === 1 && b.art.canParry(b) && !order;
-    const charged = !reverse && !order && i === 0 && !mirror && b.art.charges[0];
+    const charged = !breakout && !reverse && !order && i === 0 && !mirror && b.art.charges[0];
     button.classList.toggle(
       'lit',
       !button.disabled &&
-        (reverse || order
-          ? !!reverse || order!.ready(b)
+        (breakout || reverse || order
+          ? !!breakout || !!reverse || order!.ready(b)
           : b.tutorial || !!catching || parry || (!i && (!!channel || !!egg))),
     );
     button.classList.toggle('winter', !!freeze);
     button.classList.toggle('surge', !!charged);
-    const tag = reverse
-      ? reverse.late
+    const tag = breakout
+      ? breakout.late
         ? '★'
-        : ''
-      : !i && journey?.gates.siege && b.boss && !cool
-        ? 'Siege'
-        : catching
-          ? 'Catch'
-          : parry
-            ? 'Parry'
-            : !i && egg
-              ? 'Hatch'
-              : order?.ready(b)
-                ? 'Now'
-                : freeze
-                  ? 'Freeze'
-                  : charged === 'power'
-                    ? 'Blast'
-                    : charged === 'haste'
-                      ? 'Haste'
-                      : '';
+        : 'Throw'
+      : reverse
+        ? reverse.late
+          ? '★'
+          : ''
+        : !i && journey?.gates.siege && b.boss && !cool
+          ? 'Siege'
+          : catching
+            ? 'Catch'
+            : parry
+              ? 'Parry'
+              : !i && egg
+                ? 'Hatch'
+                : order?.ready(b)
+                  ? 'Now'
+                  : freeze
+                    ? 'Freeze'
+                    : charged === 'power'
+                      ? 'Blast'
+                      : charged === 'haste'
+                        ? 'Haste'
+                        : '';
     if (button.dataset.tag !== tag) button.dataset.tag = tag;
     button.style.setProperty('--turn', 360 * (1 - cool / techniques[b.hero][i].seconds) + 'deg');
   });
@@ -331,6 +349,7 @@ export function expeditionHUD(
     omen.hidden =
       !j ||
       !(
+        j.breakout.active ||
         j.moth.available(j) ||
         j.channel ||
         j.ambush.casting ||
@@ -343,29 +362,35 @@ export function expeditionHUD(
         sky?.flying ||
         sky?.egg
       );
-    const zone = j?.reversal.left
-      ? 1.15 / j.reversal.duration
-      : j?.moth.time
-        ? 1.35 / j.moth.span
-        : rift?.gold
-          ? rift.zone
-          : j?.channel
-            ? 0.85 / j.castWindow
-            : j?.ambush.casting
-              ? 0.85 / (j.castWindow + 0.6)
-              : 0;
+    const zone = j?.breakout.active
+      ? 1.25 / j.breakout.duration
+      : j?.reversal.left
+        ? 1.15 / j.reversal.duration
+        : j?.moth.time
+          ? 1.35 / j.moth.span
+          : rift?.gold
+            ? rift.zone
+            : j?.channel
+              ? 0.85 / j.castWindow
+              : j?.ambush.casting
+                ? 0.85 / (j.castWindow + 0.6)
+                : 0;
     omen.classList.toggle('timing', !!zone);
     if (zone) omen.style.setProperty('--perfect', 100 * zone + '%');
     omen.classList.toggle('decoy', !!rift && !rift.gold);
     omen.classList.toggle(
       'shining',
-      !!j?.reversal.late ||
+      !!(j?.breakout.active && j.breakout.late) ||
+        !!j?.reversal.late ||
         !!j?.moth.late ||
         !!sky?.ready(b) ||
         !!(j?.ambush.casting && j.ambush.left <= 0.85) ||
         !!(j && (rift?.shining(j) || (j.channel && j.channel <= 0.85))),
     );
-    if (j?.reversal.active) {
+    if (j?.breakout.active) {
+      labelText.textContent = j.breakout.hint(b);
+      fill.style.width = (100 * j.breakout.left) / j.breakout.duration + '%';
+    } else if (j?.reversal.active) {
       labelText.textContent =
         j.reversal.held && !j.reversal.flight
           ? j.reversal.late
@@ -415,10 +440,11 @@ export function expeditionHUD(
         ? 'Mirrors · ' + rift.score + '/3'
         : rift.gold
           ? (rift.shining(j) ? '★ ' : '') +
-            (rift.aim(b) ? (rift.shining(j) ? action + ' now!' : action + ' or wait for ★') : 'Aim + ' + action) +
-            ' · ' +
-            rift.score +
-            '/3'
+            (rift.aim(b)
+              ? rift.shining(j)
+                ? action + ' now · Loot!'
+                : action + ' now or ★ for loot'
+              : 'Aim + ' + action + ' · ★ for loot')
           : 'Decoy · Wait for gold';
       fill.style.width = (rift.gold ? rift.fraction(j) * 100 : 0) + '%';
     } else if (b.tutorial && b.lesson === 6) {
@@ -448,42 +474,44 @@ export function expeditionHUD(
       objective.classList.toggle('returned', stolen.active && stolen.held);
       objective.classList.toggle('treasure', cache);
       if (cache) objective.style.setProperty('--hold', 360 * j.rite.charge + 'deg');
-      const text = stolen.active
-        ? stolen.flight
-          ? ''
-          : stolen.held
-            ? b.inLane(b.boss!)
-              ? 'Throw'
-              : 'Aim'
-            : 'Catch'
-        : sky?.dueling
-          ? '1 breaks shield · 2 strike back'
-          : !send.hidden || j.company.fighting
+      const text = j.breakout.active
+        ? (j.route === 'village' ? 'Cages' : 'Vault') + ' · ' + j.breakout.hits + '/2'
+        : stolen.active
+          ? stolen.flight
             ? ''
-            : j.eclipse
+            : stolen.held
+              ? b.inLane(b.boss!)
+                ? 'Throw'
+                : 'Aim'
+              : 'Catch'
+          : sky?.dueling
+            ? '1 breaks shield · 2 strike back'
+            : !send.hidden || j.company.fighting
               ? ''
-              : b.mastery?.star
-                ? b.mastery.label(b) + ' · ' + b.mastery.star.time.toFixed(1) + 's'
-                : cache
-                  ? '35g'
-                  : j.sailing
-                    ? 'Tailwind · ' + j.crossing.collected + '/3 · +' + 8 * j.crossing.collected + '% power'
-                    : j.segment === 'ambush'
-                      ? j.route === 'vault'
-                        ? 'Idols · ' +
-                          j.crossing.collected +
-                          '/3' +
-                          (j.crossing.collected < 3
-                            ? ' · Next +' + 10 * (1 + j.crossing.collected) + 'g'
-                            : ' · +60g')
-                        : 'Beacons · ' + j.crossing.collected + '/3'
-                      : j.segment === 'village'
-                        ? 'Cages · ' + j.rescued / 2 + '/3'
-                        : j.segment === 'vault' && j.secret
-                          ? 'Vault key ◆'
-                          : j.segment === 'vault' && b.stage % 4 === 0
-                            ? '☆ Catch the goblin'
-                            : (b.mastery?.label(b) ?? '');
+              : j.eclipse
+                ? ''
+                : b.mastery?.star
+                  ? b.mastery.label(b) + ' · ' + b.mastery.star.time.toFixed(1) + 's'
+                  : cache
+                    ? '35g'
+                    : j.sailing
+                      ? 'Tailwind · ' + j.crossing.collected + '/3 · +' + 8 * j.crossing.collected + '% power'
+                      : j.segment === 'ambush'
+                        ? j.route === 'vault'
+                          ? 'Idols · ' +
+                            j.crossing.collected +
+                            '/3' +
+                            (j.crossing.collected < 3
+                              ? ' · Next +' + 10 * (1 + j.crossing.collected) + 'g'
+                              : ' · +60g')
+                          : 'Beacons · ' + j.crossing.collected + '/3'
+                        : j.segment === 'village'
+                          ? 'Cages · ' + j.rescued / 2 + '/3'
+                          : j.segment === 'vault' && j.secret
+                            ? 'Vault key ◆'
+                            : j.segment === 'vault' && b.stage % 4 === 0
+                              ? '☆ Catch the goblin'
+                              : (b.mastery?.label(b) ?? '');
       if (text !== lastText) {
         objective.textContent = lastText = text;
         objective.hidden = !text;

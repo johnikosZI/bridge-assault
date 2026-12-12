@@ -3,6 +3,7 @@ import { GateArts } from './gateArts.ts';
 import { DiamondLesson } from './diamondLesson.ts';
 import { Vanguard, HeroStar } from './vanguard.ts';
 import { Reversal } from './reversal.ts';
+import { Breakout } from './breakout.ts';
 import { Moth } from './moth.ts';
 import { Ambush } from './ambush.ts';
 import { Skywing } from './skywing.ts';
@@ -30,6 +31,7 @@ export class Adventure extends Itinerary {
   readonly reversal = new Reversal();
   readonly ambush = new Ambush();
   readonly moth = new Moth();
+  readonly breakout = new Breakout(this.realm);
   readonly vanguard = new Vanguard();
   readonly heroStar = new HeroStar();
   readonly lesson = new DiamondLesson();
@@ -59,7 +61,7 @@ export class Adventure extends Itinerary {
   private gilded = false;
   sweep = false;
   get raidBonus() {
-    return this.route === 'vault' ? this.gilded && this.secret : this.rescued >= 6;
+    return this.breakout.cleared || (this.route === 'vault' ? this.gilded && this.secret : this.rescued >= 6);
   }
   get eclipse() {
     return this.segment === 'ambush' && this.moon.active;
@@ -70,7 +72,10 @@ export class Adventure extends Itinerary {
   pursued = false;
   get pursuit() {
     if (this.stage < 4) return '';
-    if (this.finale) return this.ambush.outcome === 'repelled' && this.moth.caught ? 'Guardian trapped' : '';
+    if (this.finale)
+      return this.ambush.outcome === 'repelled' && (this.moth.caught || this.breakout.cleared)
+        ? 'Guardian trapped'
+        : '';
     if (this.stage % 4 === 1) return this.ambush.outcome === 'repelled' ? 'Guardian exposed' : '';
     if (this.stage % 4 === 2) return this.sky.rings === 2 ? 'Skywing dive' : '';
     return this.moth.perfect ? 'Golden path' : '';
@@ -116,7 +121,7 @@ export class Adventure extends Itinerary {
       Number(this.sky.rings === 2) +
       Number(this.sky.breaks === 2) +
       Number(this.reversal.perfect) +
-      Number(this.moth.perfect) +
+      Number(this.moth.perfect || this.breakout.stars > 0) +
       Number(this.vanguard.saves > 0) +
       Number(this.ambush.outcome === 'repelled') +
       this.precision +
@@ -151,6 +156,7 @@ export class Adventure extends Itinerary {
     return this.stage === 0 && this.segment === 'road' && this.sky.flying;
   }
   get room() {
+    if (this.breakout.active) return undefined;
     if (this.riding) return 'sky';
     if (this.segment === 'rift') return 'rift';
     if (this.eclipse) return 'moon';
@@ -163,6 +169,7 @@ export class Adventure extends Itinerary {
     return undefined;
   }
   override get title() {
+    if (this.breakout.active) return this.breakout.spec[0];
     if (this.eclipse) return 'Blood Moon';
     if (this.sailing) return 'Cloud regatta';
     if (this.segment === 'ambush') return this.route === 'vault' ? 'Vault escape' : 'Beacon watch';
@@ -278,7 +285,8 @@ export class Adventure extends Itinerary {
       if (this.cursed) b.power += 65;
     }
     if (kind === 'camp') {
-      this.moth.send(b);
+      if (this.breakout.planned(this)) this.breakout.begin(this, b);
+      else this.moth.send(b);
       b.guard += 2;
       b.art.cool = [0, 0];
       // A fresh formation showcases the combination before the next encounter.
@@ -531,14 +539,17 @@ export class Adventure extends Itinerary {
         }
       }
     }
-    this.moth.step(this, dt, b);
+    if (this.breakout.active) {
+      this.breakout.step(this, b, dt);
+      if (this.breakout.done) this.exitAt = this.elapsed + 0.15;
+    } else this.moth.step(this, dt, b);
     if (this.moth.missed) this.moth.settle(b);
     if (this.segment === 'rift') this.rift.step(this, b);
     if (this.eclipse) this.moon.step(this, b);
     else if (this.segment === 'ambush') this.crossing.step(this, b, dt);
     if (b.status !== 'playing') return 0;
     // A clean route opens the door as soon as the last threat clears.
-    if (!this.exitAt && !this.moth.away) {
+    if (!this.exitAt && !this.breakout.active && !this.moth.away) {
       if ((this.segment === 'village' && this.rescued >= 6) || (this.segment === 'vault' && this.secret))
         this.exitAt = this.elapsed + 0.92;
       if (
@@ -557,6 +568,7 @@ export class Adventure extends Itinerary {
       !this.previewing &&
       !(this.crossingFinal && this.herald === 'ready' && this.elapsed >= 5.5 && this.elapsed < 11) &&
       !this.shortcut &&
+      !this.breakout.active &&
       this.elapsed >= this.next &&
       this.duration - this.elapsed > (moving ? 4 : 5)
     ) {
@@ -760,7 +772,8 @@ export class Adventure extends Itinerary {
     if (this.phase < 3 && boss.hp <= boss.max * (this.phase === 1 ? 0.68 : 0.34)) {
       this.phase++;
       if (this.phase === 3 && this.sky.hatched && this.stage % 4 === 0) this.sky.returnFlight(b);
-      else if (this.phase === 3 && this.ambush.outcome === 'repelled') this.reversal.start(b);
+      else if (this.phase === 3 && (this.ambush.outcome === 'repelled' || this.breakout.cleared))
+        this.reversal.start(b);
       else this.rite.start(this, b);
     }
   }
