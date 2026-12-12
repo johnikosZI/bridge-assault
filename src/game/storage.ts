@@ -44,6 +44,7 @@ const DEFAULT_SAVE: SaveData = {
   tutorialCompleted: false,
   slalomBest: undefined,
   masteryWins: [], contracts: [], trophies: [], equippedTrophy: null, equippedTrail: null, equippedUniform: null, supplyOrder: null,
+  ownedGear: [], equippedHat: null, equippedPack: null, equippedGun: null,
   unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
   weaponLevels: {},
   commanderRefundGold: undefined,
@@ -58,10 +59,12 @@ const DEFAULT_SAVE: SaveData = {
 export const TUTORIAL_GRADUATION_BONUS = 250;
 
 // A tab may finish a run while another spends gold or collects a trophy.
-type Wallet = Pick<SaveData, 'gold' | 'supplyOrder' | 'equippedTrophy' | 'equippedTrail' | 'equippedUniform'>;
+type Wallet = Pick<SaveData, 'gold' | 'supplyOrder' | 'equippedTrophy' | 'equippedTrail' | 'equippedUniform'
+  | 'equippedHat' | 'equippedPack' | 'equippedGun'>;
 const lastSaved = new WeakMap<SaveData, Wallet>();
 function remember(save: SaveData): SaveData {
-  lastSaved.set(save, { gold: save.gold, supplyOrder: save.supplyOrder, equippedTrophy: save.equippedTrophy, equippedTrail: save.equippedTrail, equippedUniform: save.equippedUniform });
+  const { gold, supplyOrder, equippedTrophy, equippedTrail, equippedUniform, equippedHat, equippedPack, equippedGun } = save;
+  lastSaved.set(save, { gold, supplyOrder, equippedTrophy, equippedTrail, equippedUniform, equippedHat, equippedPack, equippedGun });
   return save;
 }
 export function loadSave(): SaveData {
@@ -153,6 +156,9 @@ export function writeSave(save: SaveData): void {
         if (previous.equippedUniform === save.equippedUniform) save.equippedUniform = stored.equippedUniform ?? null;
         if (previous.equippedTrail === save.equippedTrail) save.equippedTrail = stored.equippedTrail ?? null;
         if (previous.equippedTrophy === save.equippedTrophy) save.equippedTrophy = stored.equippedTrophy ?? null;
+        if (previous.equippedHat === save.equippedHat) save.equippedHat = stored.equippedHat ?? null;
+        if (previous.equippedPack === save.equippedPack) save.equippedPack = stored.equippedPack ?? null;
+        if (previous.equippedGun === save.equippedGun) save.equippedGun = stored.equippedGun ?? null;
       }
       // An open tab can finish a run after another tab refunds the retired purchases.
       if (stored.commanderRefundGold !== undefined && save.commanderRefundGold === undefined) {
@@ -184,6 +190,7 @@ export function writeSave(save: SaveData): void {
       save.masteryWins = [...new Set([...(stored.masteryWins ?? []), ...(save.masteryWins ?? [])])];
       save.contracts = [...new Set([...(stored.contracts ?? []), ...(save.contracts ?? [])])];
       save.trophies = [...new Set([...(stored.trophies ?? []), ...(save.trophies ?? [])])];
+      save.ownedGear = [...new Set([...(stored.ownedGear ?? []), ...(save.ownedGear ?? [])])];
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
     remember(save);

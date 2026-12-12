@@ -5,7 +5,7 @@ import { Facets, noise, painted } from './facets';
 // Shadow, middle, light, metal, lamp, fabric
 export const colors = {
   canyon: [0x472538, 0xb65a3b, 0xed9356, 0xffbf59, 0x60fff4, 0x06868e],
-  magma: [0x21172d, 0x4f2941, 0x964039, 0xf9662b, 0xffdd57, 0xf63412],
+  magma: [0x17172c, 0x392742, 0x8d454b, 0xf9662b, 0xffdd57, 0xf63412],
   frost: [0x183261, 0x2865a8, 0x76ccf4, 0xd4ffff, 0x80fffd, 0x306ee7],
   toxic: [0x102435, 0x245359, 0x4a8990, 0xd8ae4a, 0xbfff42, 0x62e225],
   crimson: [0x211730, 0x59234b, 0xb53559, 0xffbc4d, 0xffed99, 0xe21d46],
@@ -49,6 +49,38 @@ function watchtower(b: Facets, x: number, z: number, top: number, biome: BiomeId
   standard(b, x, top - 0.4, z + 1.55, 0.68, 3.8, cloth, trim);
 }
 
+/** Towering horned smelter. The spill, vent slits and crown bake into the span. */
+function smelter(b: Facets, x: number, z: number, s: number) {
+  const iron = 0x212038, steel = 0x434365, gold = 0xe48a41, hot = 0xff4b12, core = 0xffed86;
+  b.loft(x,z,8,[
+    [-18,2.35,2.58,iron],[-2,1.58,1.85,steel],[-.37,1.74,1.95,gold],
+    [-.1,1.86,2.14,iron],[.42,1.85,2.16,steel],[2.88,1.63,1.84,iron],
+    [3.35,1.81,2.02,gold],[3.58,1.94,2.17,iron],[4,1.85,2.11,hot],[4.15,1.52,1.82,core],
+  ]);
+  for (const side of [-1,1]) {
+    b.loft(x + side*1.1,z+.94,5,[
+      [3.52,.63,.7,steel],[4.43,.45,.5,gold,side*.23],[4.63,.41,.46,iron,side*.31],
+      [5.33,.32,.32,steel,side*.45],[6.47,0,0,gold,side*.33],
+    ]);
+    for (const [w, y, dz, tint] of [[1.15,2.85,1.9,iron],[.92,2.66,1.93,hot],[.68,2.55,1.95,core]]) {
+      b.triangle([side*.13+x,2.03,z+dz],[side*w+x,y,z+dz],[side*.85*w+x,1.94,z+dz],tint);
+    }
+    b.block(x+side*.94,1.29,z+1.67,.33,1.14,.34,gold,.67);
+    b.gem(x+side*.93,.64,z+1.78,.16,.82,core);
+  }
+  b.gem(x,3.08,z+2,.37,1.21,gold);
+  b.gem(x,3.08,z+2.24,.19,.72,core);
+  b.block(x,1.04,z+1.97,1.61,1.13,.48,iron);
+  b.block(x,.77,z+2.24,1.24,.79,.2,hot);
+  for (let i=-2;i<=2;i++) {
+    b.block(x+i*.21,1.15,z+2.37,.12,.86,.12,steel);
+    b.block(x+i*.21,-7,z+2.36,.23,15.58,.32,i%2 ? 0xff9c11 : core, .76);
+  }
+  for (let i=0; i<3; i++) b.block(x-s*1.62,1.74,z+i*.49-.48,.16,1.98,.23,hot);
+  b.gem(x,5.32,z,.61,2.97,hot,-s*.38);
+  b.gem(x,4.84,z+.48,.38,1.86,core,s*.23);
+}
+
 function landmark(b: Facets, biome: BiomeId, x: number, z: number, s: number, variant: number) {
   const [dark, stone, light, trim, fire, cloth] = colors[biome];
   if (biome === 'canyon') {
@@ -78,6 +110,7 @@ function landmark(b: Facets, biome: BiomeId, x: number, z: number, s: number, va
       b.gem(x, 3.03, z, 0.66, 2.1, fire);
     }
   } else if (biome === 'magma') {
+    if (variant) return smelter(b, x, z, s);
     // A fractured basalt chimney, with a bright seam and lava spilling over the lip.
     for (let i = -1; i <= 1; i++) {
       const h = i ? 0.6 + i : 3.7 + variant;

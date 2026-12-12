@@ -3,9 +3,11 @@ import { buildCitadel, buildSpan, SPAN_LENGTH, type LivingSpan } from './art/spa
 import { paintSky } from './art/sky';
 import { sculptGuard, type EnemyPalette } from './art/guard';
 import { atmosphere } from './art/atmosphere';
+import { drawFork, furnace, splitDeck } from './art/crossing';
+import type { Side } from './fork';
 import { Facets } from './art/facets';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addContactShadow, lit, mergeStaticMeshes, paint, type LitMaterial } from './perf';
+import { QUALITY, addContactShadow, lit, mergeStaticMeshes, paint, type LitMaterial } from './perf';
 import {
   BIOME_THEMES,
   createBarrelHpSprite,
@@ -81,6 +83,7 @@ export function laneToX(lane: Lane, laneCount: 2 | 3 = 2): number {
 // ---------------------------------------------------------------------------
 
 export interface KnightVisual {
+  distantBody?: THREE.Group;
   root: THREE.Group;
   body: THREE.Group;
   torso: THREE.Group;
@@ -191,7 +194,7 @@ const DECK_CENTER_Z = -75;
 export function buildBridgeEnvironment(
   biome: BiomeId,
   laneCount: 2 | 3,
-  stretch?: { from: number; to: number; fadeIntoNext?: boolean; treasury?: boolean }
+  stretch?: { from: number; to: number; fadeIntoNext?: boolean; fork?: Side; treasury?: boolean }
 ): BridgeEnvironment {
   const deckLength = stretch ? stretch.to - stretch.from : DECK_LENGTH;
   const centerZ = stretch ? -(stretch.from + stretch.to) / 2 : DECK_CENTER_Z;
@@ -234,7 +237,9 @@ export function buildBridgeEnvironment(
     deckMat.emissiveMap = bridgeTexture;
     deckMat.emissiveIntensity = 0.2;
   }
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 1.2, deckLength), deckMat);
+  const surface = stretch?.fork ? splitDeck(width, stretch.from, stretch.to) : new THREE.BoxGeometry(width, 1.2, deckLength);
+  if (stretch?.fork) root.add(drawFork(stretch.fork));
+  const deck = new THREE.Mesh(surface, deckMat);
   deck.position.set(0, -0.6, centerZ);
   deck.receiveShadow = true;
   root.add(deck);
@@ -779,6 +784,7 @@ export function buildEnemyModel(
   return {
     root: root as THREE.Group,
     body: twin(proto.body),
+    distantBody: proto.distantBody && twin(proto.distantBody),
     torso: twin(proto.torso),
     rightArm: twin(proto.rightArm),
     leftArm: twin(proto.leftArm),
@@ -812,6 +818,18 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
   const root = new THREE.Group();
   const guard = sculptGuard(archetype, pal, isBoss ? options.biome ?? 'canyon' : undefined);
   root.add(guard.body);
+  // Bake one stationary pose per archetype, sharing geometry across all spawns.
+  // Full joints take over before the attack telegraph comes into view.
+  let distantBody: THREE.Group | undefined;
+  if (QUALITY.mobile && !isBoss) {
+    distantBody = guard.body.clone();
+    distantBody.traverse(node => {
+      if (node instanceof THREE.Mesh) node.geometry.userData.shared = true;
+    });
+    mergeStaticMeshes(distantBody, {deep: true});
+    distantBody.visible = false;
+    root.add(distantBody);
+  }
   buildGroundShadow(guard.body, 1.55);
 
   // Charger: bright red lane rush arrow painted down the bridge during its telegraph
@@ -844,6 +862,7 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
   return {
     root,
     ...guard,
+    distantBody,
     bodyColor: pal.main,
     baseEmissive: pal.emissive,
     baseEmissiveIntensity: pal.emissiveIntensity,
@@ -1246,31 +1265,7 @@ function getObstacleBody(biome: BiomeId, width: number, sliding: boolean): THREE
       body.add(stake);
     }
   } else if (biome === 'magma') {
-    // Molten basalt pillars with glowing lava bands
-    const basalt = lit({
-      color: 0x231a18,
-      emissive: 0xff3c00,
-      emissiveIntensity: 0.2,
-      roughness: 0.6,
-      flatShading: true,
-    });
-    const lava = new THREE.MeshBasicMaterial({ color: 0xff7a1e });
-    const xs = [-half * 0.55, 0, half * 0.55];
-    const hs = [2.5, 3.2, 2.2];
-    for (let i = 0; i < 3; i++) {
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.66, hs[i], 6), basalt);
-      pillar.position.set(xs[i], hs[i] / 2, i === 1 ? 0 : 0.2);
-      pillar.castShadow = true;
-      body.add(pillar);
-      for (const f of [0.3, 0.68]) {
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.62, 0.12, 6), lava);
-        band.position.set(xs[i], hs[i] * f, i === 1 ? 0 : 0.2);
-        body.add(band);
-      }
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.34, 7, 5), lava);
-      cap.position.set(xs[i], hs[i] + 0.05, i === 1 ? 0 : 0.2);
-      body.add(cap);
-    }
+    body.add(furnace(width));
   } else if (biome === 'frost') {
     // Jagged ice pillar cluster (opaque: five overlapping alpha-blended, shadow-casting shards per
     // blocker were pure overdraw on phones, and Frostbite Viaduct has more blockers than any earlier stage)
@@ -1927,23 +1922,20 @@ export function buildDefenseLine(): DefenseLineVisual {
   const capMat = new THREE.MeshBasicMaterial({ color: 0x4fe3ff, toneMapped: false });
   const postGeo = new THREE.BoxGeometry(0.3, 0.42, 0.3);
   const capGeo = new THREE.BoxGeometry(0.2, 0.1, 0.2);
-  const posts: THREE.Mesh[] = [];
-  for (const side of [-1, 1]) {
-    const post = new THREE.Mesh(postGeo, postMat);
-    post.position.y = 0.21;
-    const cap = new THREE.Mesh(capGeo, capMat);
-    cap.position.y = 0.26;
-    post.add(cap);
-    post.userData.side = side;
-    posts.push(post);
-    root.add(post);
-  }
-
+  const posts = new THREE.InstancedMesh(postGeo, postMat, 2);
+  const caps = new THREE.InstancedMesh(capGeo, capMat, 2);
+  root.add(posts, caps);
+  const matrix = new THREE.Matrix4();
   const setWidth = (bridgeWidth: number) => {
-    const span = bridgeWidth - 0.5;
-    glow.scale.x = span;
-    core.scale.x = span;
-    for (const post of posts) post.position.x = (post.userData.side as number) * (bridgeWidth / 2 - 0.1);
+    glow.scale.x = core.scale.x = bridgeWidth - .5;
+    for (let i = 0; i < 2; i++) {
+      const x = (2 * i - 1) * (bridgeWidth / 2 - .1);
+      posts.setMatrixAt(i, matrix.makeTranslation(x, .21, 0));
+      caps.setMatrixAt(i, matrix.makeTranslation(x, .47, 0));
+    }
+    posts.instanceMatrix.needsUpdate = caps.instanceMatrix.needsUpdate = true;
+    posts.computeBoundingSphere();
+    caps.computeBoundingSphere();
   };
   setWidth(BRIDGE_WIDTH);
 

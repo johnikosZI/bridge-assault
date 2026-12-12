@@ -275,9 +275,59 @@ export interface TrooperGeometry {
 
 const trooperCache = new Map<string, TrooperGeometry>();
 
-export function getEquippedTrooperGeometry(save: SaveData): TrooperGeometry {
+export function getEquippedTrooperGeometry(save: SaveData, mobile = false): TrooperGeometry {
   const uniform = save.equippedUniform;
-  return getTrooperGeometry(uniform && ownsUniform(save, uniform) ? uniform : null, false, equippedLoadout(save));
+  const owned = uniform && ownsUniform(save, uniform) ? uniform : null;
+  const gear = equippedLoadout(save);
+  return mobile ? mobileTrooper(owned, gear) : getTrooperGeometry(owned, false, gear);
+}
+
+/** From the phone chase camera each soldier is about 20 pixels high. Preserve
+ * the helmet stripe, loadout, uniform and independent stride, but leave out
+ * details hidden by the pack or smaller than a pixel in a moving formation. */
+function mobileTrooper(uniform: BiomeId | null, gear: Loadout): TrooperGeometry {
+  const key = 'march:' + (uniform ?? 'standard') + ':' + loadoutKey(gear);
+  const cached = trooperCache.get(key);
+  if (cached) return cached;
+  const a = uniform ? UNIFORMS[uniform].palette : FIELD_ARMOR;
+  const b = new PartBuilder()
+    .box(.31, .32, .22, 0, .155, 0, a.plate)
+    .box(.27, .2, .23, 0, .43, 0, 0xf2c39b);
+  for (const s of [-1, 1]) {
+    b.box(.11, .19, .16, s*.2, .187, -.022, a.suit, -.26)
+      .box(.135, .083, .192, s*.194, .269, 0, a.shoulder)
+      .box(.098, .09, .22, s*.103, .154, -.173, a.panel, 0, .65*s);
+  }
+  if (gear.hat) addHat(b, gear.hat, a, false);
+  else {
+    b.dome(.19, .18, 7, 0, .49, 0, a.helmet, 1.06, 1.12)
+      .box(.31, .12, .08, 0, .44, .1, a.helmet)
+      .cyl(.214, .214, .044, 7, 0, .49, 0, a.panel)
+      .box(.058, .036, .25, 0, .663, 0, a.trim)
+      .box(.058, .04, .146, 0, .61, .15, a.trim, .8)
+      .box(.126, .04, .032, 0, .51, .207, a.beacon);
+    if (uniform === 'crimson') b.box(.046, .114, .245, 0, .7, .025, a.beacon);
+  }
+  if (gear.pack || uniform === 'toxic') addPack(b, gear.pack, a, false);
+  else {
+    b.box(.247,.24,.13,0,.193,.165,a.pack)
+      .box(.29,.087,.1,0,.322,.165,0xa9bdd4);
+    for (const s of [-1,1]) b.box(.12,.044,.02,.046*s,.19,.238,a.beacon,0,0,.48*s);
+  }
+  if (uniform === 'toxic' && !gear.pack) {
+    for (const s of [-1,1]) b.box(.083,.225,.08,.08*s,.21,.26,a.panel).box(.084,.036,.085,.08*s,.287,.26,a.beacon);
+  }
+  if (uniform === 'crimson' && !gear.pack) b.box(.26,.24,.02,0,.12,.26,a.shoulder,-.12);
+  if (uniform === 'canyon' || uniform === 'frost') b.box(.26,.054,.23,0,.335,0,a.trim);
+  const leg = new PartBuilder()
+    .box(.14,.335,.165,0,-.167,0,a.plate)
+    .box(.16,.085,.23,0,-.378,-.03,0x121722).build();
+  const gun = gear.gun ? buildGun(gear.gun, a, false) : new PartBuilder()
+    .box(.078,.103,.39,.02,.185,-.16,0x39424f)
+    .box(.045,.043,.16,.02,.19,-.427,0xaab7c8);
+  const geometry = { body: b.build({directional:true}), leg, rifle: gun.build({directional:true}) };
+  trooperCache.set(key, geometry);
+  return geometry;
 }
 
 export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = false, gear: Loadout = NO_GEAR): TrooperGeometry {
@@ -316,8 +366,8 @@ export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = fa
     .box(0.1, 0.11, 0.17, -0.195, 0.2, -0.06, armor.suit, -0.55)
     .box(0.09, 0.085, 0.2, -0.1, 0.165, -0.2, armor.panel, 0, -0.84)
     .ball(0.052, -0.005, 0.17, -0.29, GLOVE);
-  addHat(upper, gear.hat, armor);
-  addPack(upper, gear.pack, armor);
+  addHat(upper, gear.hat, armor, portrait);
+  addPack(upper, gear.pack, armor, portrait);
   if (uniform === 'frost' || uniform === 'canyon') {
     // Scarf and a diagonal chest strap
     upper.box(0.25, 0.05, 0.22, 0, 0.335, 0, armor.trim)
@@ -352,7 +402,7 @@ export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = fa
     .box(0.16, 0.08, 0.23, 0, -0.38, -0.03, 0x121722)
     .build();
 
-  const rifle = buildGun(gear.gun, armor).build({ directional: !portrait });
+  const rifle = buildGun(gear.gun, armor, portrait).build({ directional: !portrait });
 
   const geometry = { body, leg, rifle };
   trooperCache.set(key, geometry);
@@ -360,8 +410,12 @@ export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = fa
 }
 
 
+// Prestige pieces share enamel, gold and crystal vertex colors. Small inlays
+// are exclusive to portraits, where the front faces and fine details show up.
+const ENAMEL = 0x19204c, GOLD = 0xffad22, SUN = 0xffe085, GEM = 0x22eaff;
+
 // Head of the trooper is a 0.27 x 0.2 x 0.23 box centred 0.43 above the hip (top at 0.53).
-function addHat(b: PartBuilder, hat: HatId | null, armor: ArmorPalette): void {
+function addHat(b: PartBuilder, hat: HatId | null, armor: ArmorPalette, portrait: boolean): void {
   if (!hat) {
     // Standard round helmet: back skirt, shell, brim, strap band and goggles pushed up on the front
     b.box(0.3, 0.11, 0.08, 0, 0.45, 0.1, armor.helmet)
@@ -407,6 +461,24 @@ function addHat(b: PartBuilder, hat: HatId | null, armor: ArmorPalette): void {
       .box(0.32, 0.03, 0.28, 0, 0.35, 0, 0x7d8da0)
       .box(0.05, 0.13, 0.24, 0, 0.71, 0.04, 0xd8282c)
       .box(0.04, 0.08, 0.1, 0, 0.69, 0.18, 0xb01d22, 0.5);
+  } else if (hat === 'sunCrown') {
+    b.box(.31, .21, .29, 0, .445, 0, ENAMEL)
+      .dome(.185, .145, 8, 0, .53, 0, 0x35358a)
+      .cyl(.218, .198, .071, 8, 0, .538, 0, GOLD)
+      .cone(.093, .23, 0, .665, 0, SUN)
+      .box(.095, .095, .036, 0, .555, .194, GEM, 0, 0, Math.PI / 4);
+    for (const side of [-1, 1]) {
+      b.cone(.076, .23, side * .215, .624, 0, GOLD, 0, -side * .53);
+      if (portrait) {
+        b.box(.113, .032, .014, side * .077, .452, -.146, GEM, 0, 0, side * .18)
+          .box(.035, .132, .04, side * .143, .402, -.14, GOLD, 0, 0, -side * .15)
+          .cone(.04, .125, side * .125, .632, -.115, SUN, 0, -side * .2);
+      }
+    }
+    if (portrait) {
+      b.box(.119, .119, .042, 0, .563, -.202, SUN, 0, 0, Math.PI / 4)
+        .box(.076, .076, .044, 0, .563, -.215, GEM, 0, 0, Math.PI / 4);
+    }
   } else {
     // Wizard: wide brim, bent cone, gold band and a little star
     b.box(0.29, 0.1, 0.07, 0, 0.46, 0.1, 0x3a2a6a)
@@ -420,7 +492,7 @@ function addHat(b: PartBuilder, hat: HatId | null, armor: ArmorPalette): void {
 }
 
 // The standard pack sits behind the vest at z 0.165, y 0.2 (the chase camera sees it most).
-function addPack(b: PartBuilder, pack: PackId | null, armor: ArmorPalette): void {
+function addPack(b: PartBuilder, pack: PackId | null, armor: ArmorPalette, portrait: boolean): void {
   if (!pack) {
     b.box(0.24, 0.2, 0.12, 0, 0.2, 0.165, armor.pack)
       .box(0.25, 0.05, 0.13, 0, 0.285, 0.165, armor.panel)
@@ -444,6 +516,23 @@ function addPack(b: PartBuilder, pack: PackId | null, armor: ArmorPalette): void
       .box(0.3, 0.035, 0.18, 0, 0.3, 0.19, 0x5b636e)
       .box(0.3, 0.035, 0.18, 0, 0.14, 0.19, 0x5b636e)
       .box(0.12, 0.05, 0.02, 0, 0.22, 0.28, 0xffd54a);
+  } else if (pack === 'sunWings') {
+    b.box(.205, .205, .098, 0, .203, .17, ENAMEL, 0, 0, Math.PI / 4);
+    // Each feather fans out from a common pivot behind the jewel.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const angle = .78 + i * .44, length = .46 - i * .085;
+        b.cone(.084, length, side * (.056 + Math.sin(angle) * length / 2),
+          .19 + Math.cos(angle) * length / 2, .22 + i * .01, [SUN, GOLD, 0xe97417][i], 0, -side * angle);
+        if (portrait) {
+          b.cone(.03, length * .68, side * (.065 + Math.sin(angle) * length * .34),
+            .19 + Math.cos(angle) * length * .34, .276 + i * .01, SUN, 0, -side * angle);
+        }
+      }
+    }
+    b.box(.156, .156, .046, 0, .182, .302, GOLD, 0, 0, Math.PI / 4)
+      .box(.1, .1, .056, 0, .182, .319, 0x168aff, 0, 0, Math.PI / 4);
+    if (portrait) b.box(.06, .06, .04, 0, .19, .344, GEM, 0, 0, Math.PI / 4);
   } else {
     // Rocket pack: twin tanks, nozzles and hot exhaust glow
     b.box(0.2, 0.18, 0.06, 0, 0.22, 0.14, 0x3a4250);
@@ -457,7 +546,7 @@ function addPack(b: PartBuilder, pack: PackId | null, armor: ArmorPalette): void
 }
 
 // Guns are held on the centreline (x 0.02, y 0.185 above the hip) with the muzzle near z -0.5.
-function buildGun(gun: GunId | null, armor: ArmorPalette): PartBuilder {
+function buildGun(gun: GunId | null, armor: ArmorPalette, portrait: boolean): PartBuilder {
   const x = 0.02;
   const y = 0.185;
   const g = new PartBuilder();
@@ -499,6 +588,17 @@ function buildGun(gun: GunId | null, armor: ArmorPalette): PartBuilder {
       .box(0.06, 0.07, 0.17, x, y, -0.34, 0x2b3228)
       .box(0.03, 0.03, 0.12, x, y + 0.006, -0.47, 0x9aa6b5)
       .box(0.025, 0.06, 0.025, x, y + 0.05, -0.4, armor.beacon);
+  }
+  if (gun === 'starLance') {
+    g.box(.088, .112, .365, x, y, -.137, ENAMEL)
+      .box(.12, .15, .068, x, y, -.32, GOLD)
+      .cone(.068, .202, x, y, -.545, GEM, -Math.PI / 2)
+      .cone(.068, .068, x, y, -.41, 0x398dff, Math.PI / 2);
+    for (const side of [-1, 1]) {
+      g.cone(.06, .27, x, y + side * .09, -.423, SUN, -Math.PI / 2 + .21 * side);
+      if (portrait) g.box(.021, .048, .22, x + side * .044, y, -.17, GEM);
+    }
+    return g;
   }
   // Long rifle
   return g

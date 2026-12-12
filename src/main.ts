@@ -1573,7 +1573,6 @@ const appearance = createAppearance(save, (uniform, trophy, trail) => {
   engine.setSave(save);
   renderHome();
 }, () => {
-  writeSave(save);
   engine.setSave(save);
   refreshControls();
   renderHome();

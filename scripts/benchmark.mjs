@@ -69,12 +69,26 @@ try {
       return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     });
     console.log(mobile ? 'Touch profile' : 'Desktop profile', gpu);
-    for (const stage of [1, 3, 4, 8, 15, 22, 29, 'stress']) {
+    for (const stage of [1, 3, 4, 7, 8, 15, 22, 29, 'fork', 'retreat', 'stress']) {
       const sample = await page.evaluate(async (stage) => {
         const g = window.game;
         g.save.tutorialCompleted = true;
         g.save.keeps = { 3: { survivors: 55, crowns: 3 }, 34: { survivors: 55, crowns: 3 } };
-        g.loadStage(stage === 'stress' ? 35 : stage, true);
+        const crossing = stage === 'fork' || stage === 'retreat';
+        if (crossing) g.save.stageStars[7] = 3;
+        g.loadStage(crossing ? 201 : stage === 'stress' ? 35 : stage, true);
+        if (crossing) {
+          // Seek to the fork or the turn without queuing a minute of sound at once.
+          const stop = stage === 'fork' ? 171 : 345;
+          window.audio.setMuted(true);
+          for (let i = 0; i < 5000 && g.distance < stop; i++) {
+            g.squadCount = 207;
+            g.stepFrame(1 / 60);
+          }
+          if (g.distance < stop) throw new Error('Missed crossing sample');
+          g.targetX = 3.8;
+          window.audio.setMuted(false);
+        }
         let boss;
         if (stage === 'stress') {
           // Fill the visible squad, then place a durable mid-boss and three
