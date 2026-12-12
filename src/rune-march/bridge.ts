@@ -308,59 +308,31 @@ export function battlements(realm: number) {
 }
 
 const colors = { mages: '#38fff0', power: '#ffbe48', haste: '#d59aff' };
-export function gateArt(gift: Reward, party: string, move?: string) {
+export function gateArt(gift: Reward, party: string) {
   const { kind, amount } = gift;
   const color = colors[kind];
   return painted(512, 258, (c) => {
-    const edge = new Path2D(
-      'M 16 48 L 65 48 L 84 28 L 200 28 L 256 4 L 312 28 L 428 28 L 447 48 L 496 48 L 496 220 L 458 250 L 54 250 L 16 220 Z',
-    );
-    const grad = c.createLinearGradient(0, 0, 0, 250);
-    grad.addColorStop(0, color);
-    grad.addColorStop(0.18, '#182238');
-    grad.addColorStop(0.75, '#10182bf9');
-    grad.addColorStop(1, color);
+    const edge = new Path2D();
+    edge.roundRect(16, 24, 480, 216, 38);
+    const grad = c.createLinearGradient(0, 24, 0, 240);
+    grad.addColorStop(0, '#233147');
+    grad.addColorStop(1, '#111523');
     c.fillStyle = grad;
     c.fill(edge);
-    c.strokeStyle = '#22111e';
+    c.strokeStyle = '#111523';
     c.lineWidth = 16;
     c.stroke(edge);
-    c.strokeStyle = '#eab967';
-    c.lineWidth = 8;
-    c.stroke(edge);
     c.strokeStyle = color;
-    c.lineWidth = 4;
-    c.beginPath();
-    c.moveTo(31, 207);
-    c.lineTo(31, 60);
-    c.lineTo(128, 60);
-    c.moveTo(481, 207);
-    c.lineTo(481, 60);
-    c.lineTo(384, 60);
-    c.stroke();
-    c.fillStyle = color;
-    for (const x of [61, 451, 256]) {
-      const y = x === 256 ? 30 : 139;
-      c.beginPath();
-      c.moveTo(x - 14, y);
-      c.lineTo(x, y - 22);
-      c.lineTo(x + 14, y);
-      c.lineTo(x, y + 22);
-      c.fill();
-    }
+    c.lineWidth = 6;
+    c.stroke(edge);
     c.textAlign = 'center';
-    c.shadowColor = 'black';
-    c.shadowBlur = 8;
-    if (move) {
-      c.font = '900 37px Georgia,serif';
-      c.fillText(move.toUpperCase(), 256, 76, 246);
-    }
-    c.font = move ? '900 86px Georgia,serif' : '900 109px Georgia,serif';
+    c.font = '800 100px system-ui, sans-serif';
     c.fillStyle = '#fffbea';
-    c.fillText('+' + amount + (kind === 'mages' ? '' : '%'), 256, move ? 153 : 146);
-    c.font = '900 53px Georgia,serif';
+    c.fillText('+' + amount + (kind === 'mages' ? '' : '%'), 256, 139);
+    c.font = '650 54px system-ui, sans-serif';
     c.fillStyle = color;
-    c.fillText((kind === 'mages' ? party : kind).toUpperCase(), 256, 209, 374);
+    const label = kind === 'mages' ? party : kind;
+    c.fillText(label[0].toUpperCase() + label.slice(1), 256, 205, 415);
   });
 }
 

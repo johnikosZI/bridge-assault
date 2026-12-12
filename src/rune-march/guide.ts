@@ -18,12 +18,37 @@ const basics = [
   [
     'party',
     'Steering and aim',
-    'Drag anywhere on the bridge, or use A / D or the arrow keys. Your company attacks automatically between your two aim lines.',
+    'Drag to aim. Your hero fires automatically. On a keyboard, use A/D or the arrow keys.',
+  ],
+  [
+    'pause',
+    'Help during a fight',
+    'Tap a timer or pause to see your next move. Open This march to check your bonuses and diamonds.',
   ],
   [
     'map',
-    'Expeditions',
-    'The first clear of chapter one takes you from a rescue or heist straight to the duel. Chapter two adds the crossing. Detours and Blood Moon open on chapter three or a replay. Choose a route and its first rune on the bridge. At camp, matching runes boost your first spell. Unpaired Stormcaller adds 1.5s to a seal once by crossing both rails, Ricochet can grant guard up to starting guard +3, Fireworks doubles blast damage to seals and poison adds 22% against bosses. Necromancy spends three shades to block a strike every 12s. Tap a sign or steer to choose as its bar runs out. Rescue all three cages or catch the goblin for an early exit. Pick your second rune by the fire, steal idols to risk closing lanes in the vault or catch lanterns to clear enemies and earn guard in the village, then take a detour or continue. Breach a guardian’s first seal during the siege or gauntlet for a shortcut and a Finesse mark. Its pattern changes in the duel. In chapter two, if you repelled the guardian on the bridge, catch the glowing relic in your lane at its last shield. Aim at the boss and tap Throw. Wait for the star to deal 18% instead of 8% and earn Finesse. The third chapter of each world takes you to the clouds. From world two you can earn a direct duel for 80 gold and 200 XP on victory. Winning after a successful mirror shortcut earns 120 XP. In chapter one, catch the golden moth late. In two, repel the opening ambush. In three, fly through both rings. In four, repel the ambush and either open both locks or catch the moth.',
+    'Fork and camp',
+    'Tap or steer left for allies, right for gold. Pick another rune at camp. Both last this march. Pair them to strengthen your first spell.',
+  ],
+  [
+    'wind',
+    'Detours and army orders',
+    'Open Play options in Pause to turn on side paths or army buttons. You can also turn them on at camp from chapter three or on replays.',
+  ],
+  [
+    'haste',
+    'Crossings',
+    'Free three cages or catch the goblin to leave early. Catch lanterns for guard or idols for gold. Dodge the closing lane after each idol.',
+  ],
+  [
+    'shield',
+    'Return throws',
+    'Repel the chapter two ambush to catch a relic at the last shield. Aim at the boss and tap Throw. Gold deals 18% damage and earns Finesse.',
+  ],
+  [
+    'star',
+    'Direct duels',
+    'From world two, enable detours for a chance to skip to the boss. Win for 80 gold and 200 XP. Catch the moth late in chapter one, repel the ambush in two or fly both rings in three. In four, repel the ambush and open both locks or catch the moth.',
   ],
   [
     'wings',
@@ -54,7 +79,7 @@ const basics = [
   [
     'haste',
     'Diamonds',
-    'From world two, two red strikes break one diamond. A red warning follows your hero when a hit is imminent. Slide clear as it turns gold to mend a crack. The first crossing includes a safe practice strike. Guard still protects allies. Dodge, parry or use a protective power to keep your diamonds. A cracked diamond looks like ◈. Broken diamonds look like ◇. Lose them all and the march ends.',
+    'From world two, two red hits break a diamond, even with guard. Dodge at the last instant to repair a crack. The march ends when all diamonds break.',
   ],
   [
     'star',
@@ -117,7 +142,7 @@ const basics = [
   [
     'star',
     'XP and levels',
-    'Enemy kills fill the violet bar under your gold. Reinforcement packs grant 1 XP per member. Keep XP even on defeat. XP settles on the result screen. Escaped foes, chests and wards give none. Replaying training gives no XP.',
+    'Kills fill the violet XP bar under your gold. You keep XP on defeat. Replaying training gives none.',
   ],
   [
     'skills',
@@ -139,7 +164,17 @@ const basics = [
   [
     'power',
     'Gates',
-    'Your leader chooses a gate at the crossing. Recruits, power and haste stack for this march. Gold and violet gates also ready your first technique. Hit a foe with it for a shockwave (power) or three spectral archers and a free recast (haste). Each surge adds 2 guard if you have fewer than 10 allies. Extra recruits above 36 turn into 5 gold each. Cross two gates of one type to learn a move for the rest of this march. Pincer (recruits) sends four allies into the opposite lane when you steer wide with at least eight allies. Siege (power) lets your first skill destroy exposed seals or take 13% off the boss. Rush (haste) doubles fire rate and wards you briefly when you cross both rails, once every four seconds.',
+    'Steer through a gate to gain allies, power or haste for this march. Each recruit above 36 earns 5 gold.',
+  ],
+  [
+    'star',
+    'Gate pairs',
+    'Take two of the same kind. Recruits split fire when you steer wide with eight allies. Power lets your first skill break seals. Haste doubles fire and shields you briefly when you cross both rails.',
+  ],
+  [
+    'power',
+    'Gate surges',
+    'Power and haste gates recharge your first skill. Hit a foe for a shockwave with power or three archers and a free recast with haste. Gain 2 guard if you have fewer than 10 allies.',
   ],
   [
     'crystal',
@@ -263,7 +298,7 @@ const foes = [
 ] as const;
 
 function entry(glyph: string, name: string, body: string) {
-  return `<article class="lesson">${icon(glyph)}<div><b>${name}</b><p>${body}</p></div></article>`;
+  return `<article class="lesson"><details class="fold"><summary>${icon(glyph)}<span>${name}</span></summary><p>${body}</p></details></article>`;
 }
 
 export function fieldGuide(active: Hero, paused: boolean) {
@@ -301,8 +336,8 @@ export function fieldGuide(active: Hero, paused: boolean) {
       .map((realm, i) => {
         const w = worlds[realm];
         return `<article class="guide-world" style="--realm:${w.tint}"><div style="background-image:linear-gradient(transparent,#031225ed),url('${worldArt[realm]}')">${i + 1} · ${w.name}</div>
-      <p><b>${w.enemy}</b> · ${w.field}</p><p><b>${w.rune}</b> · ${w.boon}</p>
-      <p><b>Chase</b> · ${chaseTips[realm]}</p><p><b>${w.boss}</b> · ${w.duel}</p><p><b>${signatures[realm][0]}</b> · ${signatures[realm][1]}</p><p><b>${rites[realm].name}</b> · ${rites[realm].text}</p></article>`;
+      <details class="fold"><summary>${w.enemy} &amp; ${w.rune}</summary><p><b>${w.enemy}</b> · ${w.field}</p><p><b>${w.rune}</b> · ${w.boon}</p>
+      <p><b>Chase</b> · ${chaseTips[realm]}</p></details><details class="fold"><summary>${w.boss}</summary><p>${w.duel}</p><p><b>${signatures[realm][0]}</b> · ${signatures[realm][1]}</p><p><b>${rites[realm].name}</b> · ${rites[realm].text}</p></details></article>`;
       })
       .join(''),
   ];

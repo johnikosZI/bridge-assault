@@ -1,9 +1,9 @@
-import { signatures } from './signature.ts';
+import { armyOrder, explain, options, preferences, runeInfo, takeMainRoad } from './guidance.ts';
 import { furies } from './fury.ts';
 import { counters } from './counters.ts';
 import { expeditionHUD, routeCards, runeList, techniqueList } from './expeditionUI.ts';
 import { orders } from './company.ts';
-import { runes, echoes, chaseTips, techniques } from './expedition.ts';
+import { awakenings, echoes } from './expedition.ts';
 import { growthLink, skillTree, xpBar } from './growthUI.ts';
 import { available, levelOf, progress, trees, learn, unlearn, type Talent } from './talents.ts';
 import { fieldGuide, filterGuide } from './guide.ts';
@@ -24,7 +24,7 @@ import {
   type BagSort,
   type BagView,
 } from './gear.ts';
-import { battleHint, classList, face, reward, character, inventory, vendor, offer, confirmSale } from './menus.ts';
+import { classList, face, reward, character, inventory, vendor, offer, confirmSale } from './menus.ts';
 import './style.css';
 import { Battle, edge, type Effect } from './battle.ts';
 import {
@@ -43,7 +43,6 @@ import {
 import { portrait } from './portrait.ts';
 import { icon } from './icons.ts';
 import { worlds, perWorld, isFinale, trialLimit, crownLives } from './worlds.ts';
-import { perfectWindow } from './diamondLesson.ts';
 import { clock as marchTime } from './campaign.ts';
 import { highPoint, finesseReport, masteryCards, starGoals, vows } from './mastery.ts';
 import { paintWorld, worldArt } from './worldArt.ts';
@@ -77,7 +76,28 @@ let lastFrame = 0,
 let pointer: number | undefined;
 let startX = 0,
   startAim = 0;
-let callUntil = 0;
+const preferenceKey = 'rune-march:display';
+const prefs = preferences(
+  (() => {
+    try {
+      return localStorage.getItem(preferenceKey);
+    } catch {
+      return null;
+    }
+  })(),
+);
+panel.addEventListener('change', (event) => {
+  const box = event.target;
+  if (!(box instanceof HTMLInputElement)) return;
+  const key = box.dataset.pref;
+  if (key !== 'orders' && key !== 'detours') return;
+  prefs[key] = box.checked;
+  try {
+    localStorage.setItem(preferenceKey, JSON.stringify(prefs));
+  } catch {
+    /* Use the choice for this session. */
+  }
+});
 let volatile = false;
 const keys = new Set<string>();
 
@@ -244,11 +264,11 @@ function map(region = Math.floor(unlocked(save) / perWorld)) {
     <p class="story">${hero.story[region]}</p>
     <div class="levels">${levels}</div>
     ${save.stars[start] ? '<small class="crest-key">' + icon('banner') + ' Tap a flag for Mastery · ' + (earned === 12 ? 'Wings earned' : '12 stars unlock wings') + '</small>' : ''}
-    <div class="atlas-notes">
+    <details class="fold"><summary>World tips</summary><div class="atlas-notes">
       <p><b>${w.enemy}</b> ${w.field}</p>
       <p><b>${w.rune}</b> ${w.boon}</p>
       <p><b>${w.boss}</b> ${w.duel}</p>
-    </div>
+    </div></details>
     ${
       save.stars[final]
         ? `<button class="flat rematch" data-do="trial-${final}">${icon('star')} Crown Trial · ${best ? 'Best ' + best.toFixed(1) + 's' : trialLimit + 's'}</button>
@@ -278,7 +298,6 @@ function forge() {
         </div>`;
         })
         .join('') +
-      '<p>Upgrades apply to every march. Earn gold from enemies, chests and victories.</p>' +
       button(
         'start',
         trainingFirst()
@@ -339,10 +358,8 @@ function start(stage: number, trial = false, vow = -1, drill = false) {
     : (battle.tutorial ? 'Tutorial' : stage + 1) + ' · ' + battle.chapter.name;
   el('enemy').textContent = battle.chapter.boss;
 
-  el('callout').textContent = '';
   for (const gain of gains) gain.node.remove();
   gains.length = 0;
-  callUntil = 0;
   lastFrame = 0;
   keys.clear();
   pointer = undefined;
@@ -360,7 +377,7 @@ function showStop(b: Battle) {
   keys.clear();
   pointer = undefined;
   score.play(choice.kind === 'camp' ? 'chest' : 'gate');
-  modal(choice.title, routeCards(b, choice), false);
+  modal(choice.title, routeCards(b, choice, prefs), false);
 }
 
 function pause() {
@@ -374,39 +391,57 @@ function pause() {
 function showPause() {
   if (!battle) return;
   page = 'pause';
+  const b = battle,
+    j = b.journey;
+  const stats = j
+    ? `<details class="fold"><summary>This march</summary>
+    <p>${b.party} allies · ${b.guard} guard · ${b.gold}g</p>
+    <p>+${b.power}% power · +${b.haste}% haste</p>
+    <p>${j.limit - j.mistakes} of ${j.limit} diamonds. Failed challenges cost one.${b.stage >= 4 ? ' Two red hits also cost one.' : ''}</p>
+    ${j.cracked ? '<p>One diamond is cracked. Dodge at the last instant to repair it.</p>' : ''}
+    ${j.bond.companion ? '<p><b>' + j.bond.companion.name + '</b> ' + j.bond.companion.text + '</p>' : ''}
+    <p>Pair gates for a bonus this march.</p>
+    <p>${j.gates.progress('mages')} · Recruits split fire at the edge.<br>
+    ${j.gates.progress('power')} · Power breaks seals.<br>
+    ${j.gates.progress('haste')} · Haste doubles fire when you cross.</p>
+    ${runeInfo(b)}
+    <div class="pause-xp">${xpBar(b.initialXP + b.xp)}<span>${b.kills} kills · +${b.xp} XP</span></div>
+    </details>
+    <details class="fold"><summary>Star goals</summary>
+      <p>★ Win the march.</p><p>★ Finish with 10 allies or use two gate surges.</p>
+      <p>★ ${j.goal.name} and earn ${j.required} Finesse.</p>
+      <p>Finesse ${Math.min(b.feats, j.required)}/${j.required} · Dodge at the last instant or interrupt a spell on gold.</p>
+      ${b.mastery ? '<p>' + b.mastery.vow.text + '</p>' : ''}
+    </details>`
+    : '';
   modal(
     'Paused',
-    `<h3>${battle.chapter.name}</h3>
+    `<section class="now-playing">
+       <b>${b.boss ? b.chapter.boss : b.chapter.name}</b><p>${explain(b)}</p>
+    </section>
     ${button('resume', 'Resume', true)}
-    <div class="actions">${button('sound', 'Sound')}${button('help', 'Guide')}${button('quit', 'Retreat')}</div>
-    ${battle.journey?.cracked || battle.journey?.mistakes ? '<p>' + (battle.journey.breaks.at(-1) ?? 'Cracked diamond') + ' · Perfect dodges mend cracks. A late interrupt or throw can restore one lost diamond per march.</p>' : ''}
-    ${battle.journey && battle.stage >= 2 ? '<p>Block 6 · Tap Block below your ally count (R). Dodge to save the six and gain 30 charge. Stay to sacrifice them and block the hit.</p>' : ''}
-    ${battle.journey?.segment === 'chase' ? '<p>' + orders[battle.hero].name + ' · Send four allies (F). ' + orders[battle.hero].detail + ' Win two rounds to bring them back with a Starforged drop.</p>' : ''}
-    ${battle.journey?.fury.active && !battle.journey.fury.escort ? '<p>' + furies[battle.realm][0] + ' · Aim at the relic and tap Break. An early hit cancels the first wave. Gold reflects all waves and deals 18%. ' + furies[battle.realm][1] + '</p>' : ''}
-    ${battle.journey?.pirates.active ? '<p>Stand in the marked lane, wait for gold and use ' + techniques[battle.hero][1].short + ' to turn the hook. Rescue all captives before the second pass ends.</p>' : ''}
-    ${battle.journey?.sailing && battle.journey.pirates.won ? '<p>Crew 6 boosts tailwind speed by 75%. Get all three to recover the crew with 90g or lose the six.</p>' : ''}
-    ${battle.journey?.signature.active ? '<p>' + signatures[battle.realm][1] + (battle.journey.signature.bait ? ' Set a trap before red, Blink through it or parry at impact for extra damage.' : '') + '</p>' : battle.journey?.breakout.active ? '<p>' + battle.journey.breakout.spec[2] + ' Save your first technique to throw at each lock. Two hits win the raid bonus.</p>' : ''}
-    ${battle.journey?.eclipse ? '<p>Lure the meteor onto gold. Dodge after the reticle turns red. Break all three chains for +1 loot level and +3% power on your drop.</p>' : ''}
-    ${battle.journey ? '<p>★ Win · ' + (battle.companyStar ? '★' : '☆') + ' 10 allies or 2 surges (' + battle.art.surges + ')' + (battle.journey.route ? ' · ' + (battle.journey.goal.met && battle.feats >= battle.journey.required ? '★ ' : '☆ ') + battle.journey.goal.name : '') + '</p>' : ''}
-    ${battle.journey?.liveFork ? routeCards(battle, battle.journey.roadPrompt) : ''}
-    ${battle.journey?.segment === 'road' ? '<p>Power and haste charge your first skill. Hit a foe for a blast or three archers. Pair gates to learn Pincer (recruits fire across the bridge), Siege (first skill breaks seals) or Rush (cross rails for speed).</p>' : ''}
-    ${battle.journey?.echo ? '<p>' + runes[battle.journey.echo].name + ' · ' + echoes[battle.journey.echo].text + ' ' + (battle.journey.echo === 'souls' ? 'Interrupt Ruin' : 'Use this move') + ' to strike the boss for 12% once per phase.</p>' : ''}
-    ${battle.journey?.bond.companion ? '<p>' + battle.journey.bond.companion.name + ' · ' + battle.journey.bond.companion.text + '</p>' : ''}
-    ${battle.journey ? '<p>Finesse ' + Math.min(battle.feats, battle.journey.required) + '/' + battle.journey.required + ' · Dodge on gold (max 2), stop three casts, interrupt late, sweep five foes with an echo or collect a full set.</p>' : ''}
-    ${battle.mastery ? '<p>' + battle.mastery.vow.name + ' · ' + battle.mastery.vow.text + '</p>' : ''}
-    ${battle.tutorial ? '' : `<p>${worlds[battle.realm].name} · ${battle.trial ? 'Crown Trial' : battle.chapter.boss}</p><p>${battle.boss && isFinale(battle.stage) ? worlds[battle.realm].duel : worlds[battle.realm].rune + ' · ' + worlds[battle.realm].boon}</p>`}
-    ${battle.trial ? '<p>Win in ' + trialLimit + 's. Three hits break the crown even with guard. Class abilities protect it.</p>' : `<p>Bonuses this march<br>+${battle.power}% power &nbsp;·&nbsp; +${battle.haste}% cast speed</p>`}
+    ${stats}
     ${
-      battle.trial
-        ? ''
-        : `<div class="techniques">${techniqueList(battle.hero)}
-      <p>${counters[battle.hero].join(' · ')}</p>
-      <p>Line up with a caster and use ${techniques[battle.hero][0].short} to stop an amber cast. Break the seals. ${battle.journey?.rite.spec.text ?? ''} Failed objectives cost a diamond. ${battle.stage >= 4 ? 'Two red hits also break a diamond, even through guard. Dodge or use a shield.' : ''}</p>
-      ${runeList(battle) ? '<p>' + runeList(battle) + '</p>' : ''}
-      ${battle.journey?.segment === 'chase' || battle.journey?.segment === 'gauntlet' ? '<p>' + chaseTips[battle.realm] + '</p>' : ''}</div>`
+      !b.trial
+        ? `<details class="fold"><summary>Abilities</summary>
+      ${techniqueList(b.hero)}<p>${counters[b.hero].join(' · ')}</p>
+      <p>${hero.ability} · ${hero.spell}</p>
+    </details>`
+        : ''
     }
-    <div class="pause-xp">${xpBar(battle.initialXP + battle.xp)}<span>${battle.kills} ${battle.kills === 1 ? 'kill' : 'kills'} · +${battle.xp} XP</span></div>
-    <p>Finish the march to keep XP and gold. Retreat forfeits both.</p>`,
+    ${
+      j
+        ? `<details class="fold"><summary>Play options</summary>${options(prefs)}
+       <details class="fold"><summary>How army orders work</summary>
+       <p>Block sends six allies into danger. Dodge to save them and charge your star.</p>
+       <p>Reserve protects one diamond. Use Flank to spend it on a boss attack instead.</p>
+       <p>On the skyship, Crew sends six allies to help. Catch three tailwinds to bring them home.</p>
+       <p>Send four allies on the road to play ${orders[b.hero].name}. ${orders[b.hero].detail} Win twice to earn Starforged gear.</p>
+       </details></details>`
+        : ''
+    }
+    <div class="actions">${button('sound', 'Sound')}${button('help', 'Guide')}${button('quit', 'Retreat')}</div>
+    <p class="leave-note">Retreating forfeits this march’s gold and XP.</p>`,
     false,
   );
 }
@@ -463,14 +498,13 @@ function results(b: Battle) {
     ${b.tutorial ? '' : '<h3>' + b.chapter.name + '</h3>'}
     ${b.tutorial ? '' : final ? '<p>' + hero.ending + '</p>' : won ? '<p class="march-clock">' + b.chapter.boss + ' · <b>' + marchTime(b.clearTime) + '</b>' + (b.record ? ' · New best' : b.previousTime ? ' · Best ' + marchTime(b.previousTime) : '') + '</p>' : ''}
     ${b.journey?.mistakes === b.journey?.limit && b.journey ? '<p>Out of diamonds. ' + (b.journey.lastDiamondFromStrike ? 'Two red hits cost one diamond, even through guard. Dodge or use a shield.' : b.journey.eclipse ? 'Wait for the meteor to lock on gold, then dodge.' : 'Interrupt Ruin and finish each seal challenge.') + '</p>' : ''}
+    ${b.journey ? '<details class="battle-recap"><summary>' + (won ? 'March recap' : 'What happened?') + '</summary>' : ''}
     ${won && !b.tutorial ? highPoint(b) + starGoals(b) + finesseReport(b) : ''}
-    ${b.journey && won ? '<details class="battle-recap"><summary>March recap</summary>' : ''}
-    ${won && b.journey?.prologue ? '<p class="run-recap">Next · ' + (!b.stage ? 'Guardian ambush & crossing' : 'Cloud race, companions & detours') + '</p>' : ''}
     ${b.found?.crowned ? '<p class="run-recap">♛ Crowned · +3% haste &amp; +3 star charge</p>' : ''}
     ${b.journey?.breachRun ? '<p class="run-recap">Gate breached · Skipped the siege</p>' : ''}
     ${b.shortcutXP ? '<p class="run-recap">Shortcut · +' + b.shortcutXP + ' XP included</p>' : ''}
     ${b.journey?.pursued ? '<p class="run-recap">✦ ' + b.journey.pursuit + ' · +80g</p>' : ''}
-    ${b.journey?.company.won && won ? '<p class="run-recap">✦ Starforged · +2% haste and move speed</p>' : ''}
+    ${b.journey?.company.won && won ? '<p class="run-recap">✦ Squad · +60g · +120 XP · Starforged gear</p>' : ''}
     ${b.journey?.breaks.map((reason) => '<p class="run-recap">−1 ◆ · ' + reason + '</p>').join('') ?? ''}
     ${b.journey && b.journey.reserve.state !== 'idle' ? '<p class="run-recap">Reserve · ' + (b.journey.reserve.state === 'flanked' ? 'Flanked for ' + b.journey.reserve.percent + '%' : b.journey.reserve.state === 'rescued' ? 'Saved one diamond' : b.journey.reserve.state === 'returned' ? 'Returned home' : 'Standing by') + '</p>' : ''}
     ${b.journey && (b.journey.vanguard.saves || b.journey.vanguard.spent) ? '<p class="run-recap">Flanks · ' + b.journey.vanguard.saves + ' won · ' + b.journey.vanguard.spent + ' allies lost</p>' : ''}
@@ -493,14 +527,12 @@ function results(b: Battle) {
     ${b.journey?.moth.bounty === 'won' ? '<p class="run-recap">Bounty · All six returned · +120g</p>' : b.journey?.moth.bounty === 'lost' ? '<p class="run-recap">Bounty lost · −6 allies</p>' : ''}
     ${b.journey?.moth.caught ? '<p class="run-recap">Moth shortcut' + (b.journey.moth.perfect ? ' · ★ +60g' : '') + '</p>' : ''}
     ${b.journey?.sky.hatched ? '<p class="run-recap">Skywing · ' + b.journey.sky.rings + '/2 rings</p>' : ''}
-    ${b.journey && won ? '</details>' : ''}
+    ${b.journey ? '<p class="run-recap">' + b.kills + ' kills · ' + b.party + (b.party === 1 ? ' ally' : ' allies') + ' left · ' + save.gold + 'g in wallet</p></details>' : ''}
     ${!won && checkpoint ? button('practice', 'Practice boss · No rewards') : ''}
-    <div class="earnings">${b.journey?.company.won && won ? '<span class="squad-effect">✦ Squad · 60g and 120 XP included</span>' : ''}<strong>${icon('coin')}+${b.gold} gold earned</strong>
-    ${b.tutorial ? '' : '<span>' + b.party + (b.party === 1 ? ' ally' : ' allies') + ' left · ' + save.gold + ' gold in wallet</span>'}</div>
+    <div class="earnings"><strong>${icon('coin')}+${b.gold} gold</strong>${b.journey ? '<span>+' + b.xp + ' XP</span>' : ''}</div>
     </div>${growthLink(save, b)}
 
     ${unlockedWorld ? `<p class="next-world">Next world · ${unlockedWorld.name}</p>` : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}
-    ${!b.tutorial && !b.trial && !save.power && !save.mages && !save.haste && save.gold >= price(0) ? '<p class="loot-hint">Spend gold at the Forge for a stronger start.</p>' : ''}
     ${won && isFinale(b.stage) ? `<div class="actions">${button('atlas-' + Math.floor(b.stage / perWorld), icon('star') + ' View Crown Trial')}</div>` : ''}
     <div class="actions result-links">${button('gear', 'Character')}${button('forge', 'Forge')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
     false,
@@ -525,6 +557,9 @@ function drawGains(now: number) {
 }
 function showGain({ gain, text, x, d }: Effect, now: number) {
   if (!gain || !text || !world) return;
+  if (gain === 'gold' && gains.length) return;
+  for (const g of gains) g.node.remove();
+  gains.length = 0;
   const label = document.createElement('span');
   label.className = 'gain-float';
   label.dataset.gain = gain;
@@ -536,7 +571,7 @@ function showGain({ gain, text, x, d }: Effect, now: number) {
   hud.append(label);
   const rise = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 36;
   gains.push({ node: label, at: now, life: gain === 'gold' ? 0.84 : 1.05, rise });
-  if (gain !== 'gold') {
+  if (gain === 'mages' || gain === 'guard' || gain === 'diamonds') {
     el(gain === 'mages' ? 'party' : gain).animate(
       [{ color: '#fff', textShadow: '0 0 8px #ffe16f' }, { color: '#ffda73', offset: 0.6 }, {}],
       850,
@@ -573,70 +608,22 @@ function drawHud(b: Battle) {
     if (preview) el('lesson').textContent = 'Practice · ' + jrn.lesson.label;
     else if (el('lesson').textContent) el('lesson').textContent = '';
   }
-  hud.classList.toggle('last-diamond', !!jrn && jrn.limit - jrn.mistakes === 1);
-  const danger = b.danger;
-  const warning = el('peril');
-  warning.hidden = !(jrn && b.stage >= 4 && (preview || danger || jrn.cracked || jrn.mistakes === jrn.limit - 1));
-  if (!warning.hidden && jrn && world) {
-    const p = world.screenPosition(b.x, 0);
-    const gold = danger && danger.time <= perfectWindow;
-    warning.classList.toggle('perfect', !!gold);
-    warning.classList.toggle('threat', !!danger);
-    warning.style.left = p.left;
-    warning.style.top = p.top;
-    warning.textContent = gold
-      ? '‹  ◆  ›'
-      : danger
-        ? jrn.cracked
-          ? '−1 ◆'
-          : '◈'
-        : jrn.cracked
-          ? '◈'
-          : jrn.mistakes === jrn.limit - 1
-            ? 'Last ◆'
-            : '◆';
-  }
-  // A cast can take a diamond with the entire party still standing.
-  // Attach that cost to its source and keep the progress bar for timing.
-  const risk = el('cast-risk');
-  const caster = jrn?.ambush.casting ? jrn.ambush.actor : jrn?.channel ? b.boss : undefined;
-  risk.hidden = !caster;
-  if (caster && jrn && world) {
-    const p = world.screenPosition(caster.x, caster.d - 2.1);
-    const near = b.inLane(caster);
-    risk.style.left = 'clamp(17%, ' + p.left + ', 83%)';
-    risk.style.top = p.top;
-    risk.classList.toggle('matched', near && !b.art.cool[0]);
-    risk.textContent =
-      (jrn.reserve.ready || jrn.lantern ? '✦ ' : '−◆ ') +
-      (near ? '' : caster.x > b.x ? '› ' : '‹ ') +
-      techniques[b.hero][0].short +
-      (b.art.cool[0] ? ' ' + Math.ceil(b.art.cool[0]) + 's' : '');
-  }
-  const cache = b.journey?.rite.cache;
-  const r = b.journey?.reversal;
-  if ((cache !== undefined || r?.active) && world) {
-    const p = r?.active
-      ? r.held
-        ? world.screenPosition(r.target(b).x, r.target(b).d - 1)
-        : world.screenPosition(r.x, 8)
-      : world.screenPosition(cache!, 0.72);
-    const objective = el('objective');
-    objective.style.setProperty('--drop-x', p.left);
-    objective.style.setProperty('--drop-y', p.top);
-  }
+  // The chapter and boss use the same header slot. The strip beneath it
+  // is reserved for the current action, never a running log of events.
+  el('stage').parentElement!.hidden = !!b.boss;
   el('boss').hidden = !b.boss;
+  if (b.trial && b.boss) el('enemy').textContent = el('stage').textContent;
   if (b.boss) el('hp').style.width = Math.max(0, (100 * b.boss.hp) / b.boss.max) + '%';
   el('party').textContent = String(b.party);
   const deploy = el('deploy') as HTMLButtonElement;
-  const posted = jrn?.vanguard.deployed;
-  const crew = jrn?.pirates.canCrew(b);
-  const block = !!jrn?.vanguard.getTarget(b);
+  const order = armyOrder(b, prefs);
+  const crew = order === 'crew';
+  const posted = order === 'dodge';
   const reserve = el('reserve') as HTMLButtonElement;
-  const tactic = jrn?.reserve.available(b);
-  deploy.hidden = !(crew || posted || block);
-  deploy.disabled = !!posted;
-  reserve.hidden = !tactic || !deploy.hidden;
+  deploy.hidden = !(crew || posted || order === 'block');
+  deploy.disabled = posted;
+  reserve.hidden = order !== 'reserve';
+  el('send').hidden = order !== 'send';
   if (!reserve.hidden) {
     reserve.textContent = jrn!.reserve.ready
       ? 'Flank ' + (b.art.alt.has('head') ? 23 : 16) + '%'
@@ -651,13 +638,10 @@ function drawHud(b: Battle) {
       ? 'Send six to boost tailwinds. Catch three to get them back with 90 gold.'
       : 'Block with six allies (R). Dodge to save them and charge your star.';
   }
-  el('buffs').hidden = !deploy.hidden || !reserve.hidden;
   el('diamonds').classList.toggle('insured', !!(jrn?.reserve.ready || jrn?.lantern));
-  el('power').textContent = '+' + b.power + '% power';
-  el('haste').textContent = '+' + b.haste + '% haste';
   if (b.awakened && ultimate.getAttribute('aria-label') !== 'Cast ' + b.ability) {
     ultimate.setAttribute('aria-label', 'Cast ' + b.ability);
-    ultimate.querySelector('small')!.textContent = b.ability;
+    ultimate.querySelector('small')!.textContent = awakenings[b.hero].short;
   }
   const ready =
     !(jrn?.fury.active && jrn.fury.escort) &&
@@ -679,52 +663,15 @@ function drawHud(b: Battle) {
     : ready
       ? jrn?.heroStar.label(b) || 'Cast'
       : Math.floor(b.charge) + '%';
-  if (b.time >= callUntil) {
-    el('callout').textContent = '';
-    el('callout').classList.remove('damage');
-  }
-  const hint = battleHint(b);
-  el('hint').classList.toggle('danger', hint.danger);
-  const buff = el('timed-buff');
-  buff.hidden = !jrn || !!b.starTime || !hint.text;
-  if (!buff.hidden) buff.textContent = hint.text;
-  el('hint').textContent = jrn || (b.starTime && !hint.danger) ? '' : hint.text;
-  const focus =
-    jrn?.signature.active ||
-    jrn?.sky.egg ||
-    jrn?.fury.active ||
-    jrn?.pirates.active ||
-    jrn?.reversal.active ||
-    jrn?.company.fighting ||
-    (jrn?.breakout.active && !jrn.breakout.settling);
-  hud.classList.toggle('concentrate', !!focus);
-  hud.classList.toggle('squad-action', !!jrn?.company.fighting);
-  if (jrn?.company.fighting && world) {
-    const pos = world.screenPosition(jrn.company.target, 9);
-    const bar = el('omen');
-    bar.style.setProperty('--cue-x', pos.left);
-    bar.style.setProperty('--cue-y', pos.top);
-  }
   drawGains(b.time);
-  if (focus) for (const g of gains) g.node.hidden = true;
+  // Only show a single numeric pickup. The wallet already counts every
+  // small coin. Sounds, hit flashes and the ability ring still respond.
+  let pickup: Effect | undefined;
   for (const event of b.effects) {
     score.play(event.sound);
-    if (focus) continue;
-    if (event.gain) showGain(event, b.time);
-    else if (event.text && !b.tutorial) {
-      el('callout').textContent = event.text;
-      el('callout').classList.toggle('damage', event.sound === 'hurt');
-      callUntil = b.time + 1.08;
-    }
+    if (event.gain && (event.gain !== 'gold' || parseInt(event.text ?? '0') >= 5)) pickup = event;
   }
-  const j = b.journey;
-  if (focus) {
-    el('callout').textContent = '';
-    callUntil = 0;
-  } else if (j && b.time < j.messageEnd && !el('callout').classList.contains('damage')) {
-    el('callout').textContent = j.message;
-    callUntil = j.messageEnd;
-  }
+  if (pickup && !b.tutorial && !preview) showGain(pickup, b.time);
 }
 
 function frame(now: number) {
@@ -742,7 +689,7 @@ function frame(now: number) {
   world.render(b, dt);
   drawHud(b);
   b.effects.length = 0;
-  if (b.journey?.prompt && b.status === 'playing') {
+  if (b.journey?.prompt && b.status === 'playing' && !takeMainRoad(b, prefs)) {
     showStop(b);
     return;
   }
@@ -918,14 +865,14 @@ document.addEventListener('click', (e) => {
       if (page === 'crossing' && battle?.journey?.moth.offer(battle)) {
         const j = battle.journey;
         j.moth.bounty = j.moth.bounty === 'ready' ? 'off' : 'ready';
-        modal(j.prompt!.title, routeCards(battle, j.prompt!), false);
+        modal(j.prompt!.title, routeCards(battle, j.prompt!, prefs), false);
       }
       break;
     case 'eclipse':
       if (page === 'crossing' && battle?.journey?.prompt?.kind === 'camp' && !battle.journey.prologue) {
         const j = battle.journey;
         j.moon.active = !j.moon.active;
-        modal(j.prompt!.title, routeCards(battle, j.prompt!), false);
+        modal(j.prompt!.title, routeCards(battle, j.prompt!, prefs), false);
       }
       break;
     case 'rest':

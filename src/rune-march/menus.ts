@@ -65,9 +65,9 @@ export function classList(profiles: Record<Hero, Save>, active: Hero) {
         return `<button class="class-pick ${key === active ? 'selected' : ''}" data-do="choose-${key}">
       ${face(key)}<span><b>${h.hero} · ${h.name}</b>
       <strong>Lv. ${levelOf(s.xp)} · ${h.campaign} &nbsp; ${s.stars.filter(Boolean).length}/${s.stars.length}</strong>
-      <small>${h.attack}</small><small><em>${h.ability}</em> · ${h.spell}</small></span></button>`;
+      <small>${h.attack}</small></span></button>`;
       })
-      .join('') + '<p>Each hero keeps their own campaign, gear, forge ranks and gold.</p>'
+      .join('') + '<p>Each hero has a separate save.</p>'
   );
 }
 const statLabels: Record<Stat, string> = {
@@ -102,13 +102,13 @@ function relic(hero: Hero, slot: Slot, item?: Item) {
   return `<i aria-hidden="true" class="tile ${atlas} ${item ? 'dyed' : ''}" style="background-position:${col * 50}% ${(row * 100) / (atlas ? 2 : 3)}%;${dye}"></i>`;
 }
 const qualities = ['Fine', 'Rare', 'Epic', 'Legendary'];
-function itemDetails(s: Save, item: Item, state: string, repeated = false) {
+function itemDetails(s: Save, item: Item, state: string, mode: 'full' | 'same-effect' | 'show-deltas' = 'full') {
   const rank = rarity(item);
-  const effect = repeated ? undefined : legend(item);
+  const effect = mode === 'same-effect' ? undefined : legend(item);
   return `${relic(s.hero, item.slot, item)}
     <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${qualities[rank]}${item.crowned ? ' · ♛ Crowned' : ''}${item.enchanted ? ' · ✦ Starforged' : ''}${item.marks ? ' · ◆ ' + item.marks * 3 + '% power included' : ''}</small>
     <b>${itemName(s.hero, item)}</b>
-    <div class="numbers">${description(item)}</div>${item.enchanted ? '<small class="squad-effect">✦ Squad · Stars summon 4 flankers</small>' : ''}${effect ? '<small class="legend-effect">' + effect.text + '</small>' : ''}</div>`;
+    ${mode === 'show-deltas' ? '' : '<div class="numbers">' + description(item) + '</div>'}${item.enchanted ? '<small class="squad-effect">✦ Squad · Stars summon 4 flankers</small>' : ''}${effect ? '<small class="legend-effect">' + effect.text + '</small>' : ''}</div>`;
 }
 function itemCard(s: Save, item: Item, state: string, action?: string) {
   const tag = action ? 'button' : 'div';
@@ -144,25 +144,28 @@ export function reward(s: Save, item: Item, tutorial = false) {
   const i = s.bag.findIndex((g) => sameItem(g, item));
   if (i < 0) return itemCard(s, item, 'Sold');
   const equipped = s.bag[s[item.slot]];
-  if (s[item.slot] === i) return itemCard(s, item, 'Equipped', 'review-' + i) + otherPower(s, s.bag[i]);
+  const alternate = otherPower(s, s.bag[i]);
+  const powers = alternate
+    ? '<details class="fold"><summary>Switch legendary power</summary>' + alternate + '</details>'
+    : '';
+  if (s[item.slot] === i) return itemCard(s, item, 'Equipped', 'review-' + i) + powers;
   const changes = statChanges(s, item)
     .map(({ delta, label, tone }) => `<strong class="${tone}">${delta} ${label}</strong>`)
     .join('');
   const worn = equipped
-    ? `<div class="reward-worn quality-${rarity(equipped)}">${itemDetails(s, equipped, 'Equipped', legend(item) === legend(equipped))}</div>`
+    ? `<div class="reward-worn quality-${rarity(equipped)}">${itemDetails(s, equipped, 'Equipped', legend(item) === legend(equipped) ? 'same-effect' : 'full')}</div>`
     : '<small class="reward-empty">Nothing equipped in this slot</small>';
   const hint = tutorial ? '<p class="loot-hint">Tap the item to compare, or Equip to wear it now.</p>' : '';
   return `${hint}<div class="gear-card reward">
     <button class="reward-review" data-do="review-${i}">
-      <div class="reward-drop quality-${rarity(item)}">${itemDetails(s, item, 'In bag')}<span class="inspect" aria-hidden="true">›</span></div>
+      <div class="reward-drop quality-${rarity(item)}">${itemDetails(s, item, 'In bag', !equipped && changes ? 'show-deltas' : 'full')}<span class="inspect" aria-hidden="true">›</span></div>
       ${worn}
     </button>
-    ${otherPower(s, s.bag[i])}
     <div class="reward-actions">
       <div class="reward-change">${changes ? '<span>If equipped</span>' + changes : 'Same starting stats'}</div>
       <button class="flat reward-equip" data-do="equip-${i}">Equip</button>
     </div>
-  </div>`;
+  </div>${powers}`;
 }
 function compare(s: Save, item: Item) {
   const rows = statChanges(s, item)
@@ -177,7 +180,7 @@ function compare(s: Save, item: Item) {
 }
 export function vendor(s: Save) {
   return (
-    `<div class="trader">${tile(9)}<div><b>Piprik’s caravan</b><small>New stock after each battle. Clear new stages for better gear. Purchases go to your bag.</small></div>${coins(s.gold)}</div>` +
+    `<div class="trader">${tile(9)}<div><b>Piprik’s caravan</b><small>Restocks after battle. Purchases go to your bag.</small></div>${coins(s.gold)}</div>` +
     stock(s)
       .map((it, i) => {
         const price = cost(it);
@@ -216,13 +219,13 @@ export function character(s: Save) {
       spares += count;
       return `<button data-do="slot-${slot}" class="slot ${item ? 'quality-' + rarity(item) : 'vacant'}">
       <span>${relic(s.hero, slot, item)}${count ? '<b aria-label="' + count + ' in bag">' + count + '</b>' : ''}
-      ${item ? '<em>Lv. ' + item.level + '</em>' : '<em>Empty</em>'}</span>${labels[slot]}</button>`;
+      ${item ? '<em>Lv. ' + item.level + '</em>' : ''}</span>${labels[slot]}${item ? '' : '<span class="empty-label"> · Empty</span>'}</button>`;
     })
     .join('');
   return `<div class="sub identity"><b>${h.hero} · ${h.name}</b>${coins(s.gold)}</div>
     ${growthLink(s)}
     <div class="paperdoll"><button class="figure" data-do="portrait" aria-label="Enlarge ${h.hero}’s portrait">${portrait(s)}${icon('expand')}</button>${slotButtons}</div>
-    <p class="slot-hint">Tap a slot to see matching gear in your bag.</p>
+    <p class="slot-hint">Tap a slot to compare gear.</p>
     <h3>Starting stats</h3><div class="attributes">${statKeys.map((k) => `<div><strong>${format(k, stats[k])}</strong>${statLabels[k]}</div>`).join('')}</div>
     <div class="actions"><button class="flat bag-link" data-do="bag">${icon('bag')} Bag (${spares})</button>
     <button class="flat" data-do="forge">Forge</button><button class="flat" data-do="vendor">Vendor</button></div>`;

@@ -12,8 +12,9 @@ export class GateArts {
   private rail = 0;
   private next = 0;
   rush = 0;
-  forecast(kind: Skill) {
-    return names[kind] + (this.picks[kind] >= 2 ? ' ✓' : ' ' + (this.picks[kind] + 1) + '/2');
+  progress(kind: Skill) {
+    const count = this.picks[kind];
+    return names[kind] + (count >= 2 ? ' ✓' : ' ' + count + '/2');
   }
   take(b: Battle, kind: Skill) {
     if (++this.picks[kind] === 2) b.journey!.announce(b, names[kind] + ' · ' + moves[kind], 2.4);

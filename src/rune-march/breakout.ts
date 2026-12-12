@@ -120,12 +120,12 @@ export class Breakout {
     return this.realm === 5 ? -this.x : this.x;
   }
   hint(b: Battle) {
-    if (this.rest) return this.cleared ? 'Duel · Return throw earned' : this.hits + ' / 2 locks';
+    if (this.rest) return this.cleared ? 'Both locks open' : this.hits + ' / 2 locks';
     if (this.flight) return 'Smash!';
     if (this.held) {
       if (b.art.cool[0] > 0.05) return 'Throw in ' + b.art.cool[0].toFixed(1) + 's';
-      if (!this.aimed(b)) return 'Aim at lock + Throw';
-      return this.late ? '★ Throw now!' : 'Throw · Wait for ★ +35g';
+      if (!this.aimed(b)) return 'Aim at the lock';
+      return this.late ? 'Tap Throw now' : 'Tap Throw on gold';
     }
     if (this.blast) return 'Dodge the fire!';
     if (this.realm === 3 && this.beat) return 'Catch the gold bee';

@@ -499,15 +499,15 @@ export class Battlefield {
     return { left: (1 + point.x) * 50 + '%', top: (1 - point.y) * 50 + '%' };
   }
 
-  private gate(gift: Reward, x: number, d: number, chosen: boolean, move?: string) {
+  private gate(gift: Reward, x: number, d: number, chosen: boolean) {
     const color = gift.kind === 'mages' ? blue : gift.kind === 'power' ? gold : 0xcf7aff;
-    const key = (gift.kind === 'mages' ? this.hero : '') + gift.kind + gift.amount + (move ?? '');
+    const key = (gift.kind === 'mages' ? this.hero : '') + gift.kind + gift.amount;
     let plaque = this.gates.get(key);
     if (!plaque) {
       plaque = this.batch(
         plane,
         new T.MeshBasicMaterial({
-          map: gateArt(gift, heroes[this.hero].party, move),
+          map: gateArt(gift, heroes[this.hero].party),
           alphaTest: 0.45,
           fog: false,
         }),
@@ -2066,8 +2066,8 @@ export class Battlefield {
         for (const side of [-1, 1])
           this.seal.put(side * 2.09, 1.68, -row.d - 0.72, 4.5, 4.5, 1, 0x7dffbb, -this.angle, 0, side * b.time);
       }
-      this.gate(row.left, -2.099, row.d, b.x <= 0, b.journey?.gates.forecast(row.left.kind));
-      this.gate(row.right, 2.099, row.d, b.x > 0, b.journey?.gates.forecast(row.right.kind));
+      this.gate(row.left, -2.099, row.d, b.x <= 0);
+      this.gate(row.right, 2.099, row.d, b.x > 0);
     }
     for (const wall of b.walls) {
       for (let i = 0; i < 16; i++) {
