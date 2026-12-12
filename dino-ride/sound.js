@@ -3,6 +3,20 @@ import { mobilePlayback } from './playback.js'
 import { loadVoice } from './voice.js'
 import { narrator, unpack } from './narrator.js'
 
+// Eighth-note spacing and the notes of each chord to pick out. A dash is a rest.
+const tunes = {
+  valley: [0.268, '01210-12'],
+  bay: [0.25, '0-12-210'],
+  hills: [0.232, '120120-2'],
+  peaks: [0.298, '2-10-121'],
+  candy: [0.218, '011-2210'],
+  canyon: [0.272, '0-20-121'],
+  pond: [0.346, '1-2-0-21'],
+  sky: [0.31, '012-21-0'],
+  cave: [0.32, '2--1-0-1'],
+  castle: [0.224, '02120122'],
+}
+
 export function sound() {
   const playback = mobilePlayback(quiet)
   const bank = loadVoice()
@@ -119,7 +133,40 @@ export function sound() {
           tone(599, 298, 0.227, 0.091, 'sawtooth', t, 14)
           tone(980, 595, 0.189, 0.123, 'triangle', t)
         }
+        break
+      case 4:
+        for (const t of [0, 0.174, 0.354, 0.788])
+          tone(881, t === 0.354 ? 1253 : 418, 0.176, 0.124, 'triangle', t, 27)
+        break
+      case 5:
+        for (let n = 0; n < 7; n++) chime(392 * 2 ** (n / 5), 0.102, 0.067 * n, 0.361)
+        break
+      case 6:
+        tone(923, 112, 0.43, 0.124, 'triangle', 0, 31)
+        tone(123, 433, 0.235, 0.135, 'sine', 0.346, 13)
+        break
+      case 7:
+        tone(232, 878, 1.94, 0.102, 'sine', 0, 5)
+        break
     }
+  }
+  function twinkle(key) {
+    chime([392, 440, 523, 587, 659, 784, 880, 1047][key], 0.072, 0, 0.44)
+  }
+  function chirp(note) {
+    tone(note, note * 1.64, 0.187, 0.12, 'sine', 0, 11)
+    tone(note * 1.23, note * 0.93, 0.28, 0.127, 'triangle', 0.146, 8)
+  }
+  function munch() {
+    for (let i = 0; i < 3; i++) tone(375 - i * 29, 105, 0.121, 0.129, 'triangle', 0.59 + i * 0.269, 34)
+  }
+  let nextLullaby = 0,
+    note = 0
+  function lullaby() {
+    if (muted || !ctx || ctx.state !== 'running' || nextLullaby > ctx.currentTime) return
+    nextLullaby = ctx.currentTime + 0.63
+    const melody = [392, 523, 659, 587, 523, 392, 330, 294, 349, 440, 523, 494, 440, 349, 330, 262]
+    chime(melody[note++ % melody.length], 0.068, 0, 1.63)
   }
   function hello(i) {
     if (i === 0) {
@@ -133,12 +180,18 @@ export function sound() {
   function pop() {
     tone(528, 1565, 0.152, 0.21)
   }
+  function prize(index, crystal = false) {
+    const f = [523, 659, 784, 1047, 1319][index]
+    chime(f, 0.17, 0, crystal ? 1.2 : 0.5)
+    if (!crystal) chime(f * 1.5, 0.14, 0.09)
+  }
   function hooray() {
     ;[523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => chime(f, 0.178, 0.131 * i, 1.16))
   }
-  function music() {
+  function music(region) {
     if (muted || !ctx || ctx.state !== 'running' || nextBeat > ctx.currentTime) return
-    nextBeat = Math.max(nextBeat + 0.268, ctx.currentTime + 0.188)
+    const [spacing, melody] = tunes[region]
+    nextBeat = Math.max(nextBeat + spacing, ctx.currentTime + spacing * 0.7)
     const chords = [
       [262, 330, 392],
       [220, 262, 330],
@@ -146,12 +199,32 @@ export function sound() {
       [196, 294, 392],
     ]
     const chord = chords[(beat >> 3) % 4]
-    const notes = [0, 1, 2, 1, 0, 2, 1, 2]
+    const note = melody[beat % 8]
     const v = reader?.busy() ? 0.012 : 0.058
     if (beat % 4 === 0) tone(chord[0] / 2, chord[0] / 2, 0.649, v * 1.716, 'triangle')
     if (beat % 4 === 2 || beat % 8 === 7) chord.forEach((f, n) => chime(f, v * 0.675, 0.022 * n, 0.39))
-    if (beat % 8 !== 5) chime(chord[notes[beat % 8]] * (beat % 4 === 0 ? 1 : 2), v * 0.552, 0, 0.431)
+    if (note !== '-') chime(chord[note] * (beat % 4 === 0 ? 1 : 2), v * 0.552, 0, 0.431)
     beat++
   }
-  return { hasVoice: bank.then(Boolean), expression, speaking, unlock, toggle, say, stop, bell, jump, prank, hello, pop, hooray, music }
+  return {
+    hasVoice: bank.then(Boolean),
+    expression,
+    speaking,
+    unlock,
+    toggle,
+    say,
+    stop,
+    bell,
+    jump,
+    chirp,
+    twinkle,
+    munch,
+    lullaby,
+    prank,
+    hello,
+    pop,
+    prize,
+    hooray,
+    music,
+  }
 }

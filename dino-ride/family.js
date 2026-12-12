@@ -1,11 +1,11 @@
 import { group, oval, arc, bake, star, taper, milk, gold, rose, PI, sin, cos } from './toys.js'
+import { surprises } from './silliness.js'
+import { helmetCover } from './outfits.js'
 
-export const dadStyle = { skin: 0xefaa83, shirt: 0x83576b, hair: 0x342027, helmet: 0xff4533, iris: 0x70402a }
+export const dadStyle = { skin: 0xefaa83, hair: 0x342027, iris: 0x70402a }
 export const ollieStyle = {
   skin: 0xffc29b,
-  shirt: 0x2168db,
   hair: 0xd99142,
-  helmet: 0x1673f5,
   iris: 0x537790,
 }
 
@@ -139,12 +139,10 @@ function hairline(face, dad, hair) {
     taper(face, i === 1 ? highlight : hair, fringe[i], [0.121, 0.143, 0.099, 0.067, 0.003], 0.77)
   }
 }
-function helmet(face, dad, cap) {
+function helmet(face, dad, clothes) {
   const g = group(face, 0, dad ? 0.131 : 0.162, -0.022)
   oval(g, 0x232433, 0, 0.366, -0.047, 0.791, 0.328, 0.791)
-  oval(g, cap, 0, 0.48, -0.04, 0.815, 0.556, 0.816)
-  oval(g, cap, 0, 0.398, 0.434, 0.707, 0.088, 0.521)
-  oval(g, milk, 0, 0.514, -0.05, 0.823, 0.533, 0.14)
+  clothes.add(g, helmetCover)
   for (const s of [-1, 1]) {
     for (const i of [-1, 1]) {
       oval(g, 0x183458, s * 0.42, 0.911, i * 0.247 - 0.04, 0.082, 0.043, 0.143).rotation.z = -s * 0.48
@@ -155,8 +153,6 @@ function helmet(face, dad, cap) {
     star(patch, 0, 0, 0.036, 0.139)
     bake(patch)
   }
-  oval(g, 0xffde30, 0, 0.637, 0.739, 0.171, 0.169, 0.034).rotation.x = -0.25
-  star(g, 0, 0.637, 0.781, 0.117).rotation.x = -0.25
   bake(g)
 }
 function sillyGlasses(face) {
@@ -177,7 +173,7 @@ function sillyGlasses(face) {
   return glasses
 }
 
-export function head(parent, dad) {
+export function head(parent, dad, clothes) {
   const face = group(parent, -0.055, dad ? 2.73 : 2.78, 0)
   face.scale.setScalar(dad ? 0.94 : 1.086)
   const style = dad ? dadStyle : ollieStyle
@@ -214,22 +210,25 @@ export function head(parent, dad) {
   const { eyes, brows } = eyesAndBrows(face, dad, style)
   const mouth = smile(face, dad)
   hairline(face, dad, hair)
-  helmet(face, dad, style.helmet)
+  helmet(face, dad, clothes)
+  const joke = dad ? surprises(face) : null
   const glasses = dad ? sillyGlasses(face) : null
   bake(face)
   return {
     face,
-    animate({ time, run, pose, talk, prank, amount, expression, lookBack = 0 }) {
+    animate({ time, run, pose, talk, prank, prankAge, amount, expression, lookBack = 0 }) {
       const reacting = dad && expression != null
       const talking = reacting || talk
       face.rotation.y = 1.179 + sin(time * 1.81) * 0.079 - pose * 0.443
       if (dad) face.rotation.y += lookBack * (-0.064 - face.rotation.y)
+      if (prank >= 4 && prank <= 6) face.rotation.y += (0.79 - face.rotation.y) * amount
       face.rotation.x = -0.135 + sin(run * 1.97) * 0.036 - (talking ? 0.115 : 0) - pose * 0.134
       face.rotation.z = pose * sin(time * 2) * 0.082 + amount * sin(time * 14) * 0.092
       mouth.scale.y = reacting ? 0.74 + expression * 1.452 : talk ? 1 + 0.52 * sin(time * 21) : 1
       for (const b of brows) b.position.y = 0.119 + (reacting ? 0.042 + expression * 0.042 : 0)
       for (const e of eyes)
         e.scale.y = 1 - 0.965 * Math.pow(Math.max(0, cos(time * 1.79 + (dad ? 1.6 : 0))), 180)
+      joke?.(prank, time, prankAge, amount)
       if (glasses) glasses.visible = prank === 1
     },
   }

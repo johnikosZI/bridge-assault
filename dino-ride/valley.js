@@ -1,5 +1,6 @@
 // Paint the scenery in seamless layers. Only the relative scroll changes while riding.
 import { sin, cos, PI, TAU } from './toys.js'
+import { landscape } from './landscape.js'
 
 export function valley(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false })
@@ -40,17 +41,18 @@ export function valley(canvas) {
     surface.height = h
     c = surface.getContext('2d')
     c.setTransform(u, 0, 0, u, 0, 0)
+    // Draw the opaque ground first, then wrap overhanging plants at each edge.
+    const startSeed = seed
+    paint(w / u, h / u, c)
     if (speed) {
-      const startSeed = seed
       for (let offset of [-w / u, w / u]) {
+        seed = startSeed
         c.save()
         c.translate(offset, 0)
-        paint(w / u, h / u)
+        paint(w / u, h / u, c)
         c.restore()
-        seed = startSeed
       }
     }
-    paint(w / u, h / u)
     layers.push({ surface, speed })
   }
   function cloud(x, y, k) {
@@ -150,22 +152,26 @@ export function valley(canvas) {
         )
     })
   }
-  function resize(W, H, unit, heightFraction) {
+  function resize(W, H, unit, heightFraction, region = 'valley') {
     seed = 412
     w = canvas.width = W
     h = canvas.height = H
     u = unit
     px = unit
     base = (heightFraction * h) / u
-    layerReset()
+    layerReset(region)
   }
-  function layerReset() {
+  function layerReset(region) {
     for (const { surface } of layers) surface.width = surface.height = 1
     layers = []
     const skyline = base * 0.724,
       water = base * 0.761,
       bank = base * 0.838
     const bottom = base + (h / u - base) * 0.623
+    if (region !== 'valley') {
+      landscape(region, base, bank, bottom, { layer, rand, gradient, ellipse, path, local, cloud, palm, flower, shrub })
+      return
+    }
     layer(0, (W, H) => {
       c.fillStyle = gradient(0, 0, 0, water, '#42b6ff', '#64dafa', '#adf2f4', '#fff7c6')
       c.fillRect(0, 0, W, H)

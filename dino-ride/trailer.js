@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { group, oval, arc, rod, ring, part, bake, star, shadow, sin, cos, milk, gold } from './toys.js'
 import { head, ollieStyle } from './family.js'
 import { wheel } from './riders.js'
+import { clothes, jacket, sleeve } from './outfits.js'
 
 const trim = 0x161c27,
   yellow = 0xffcd08,
@@ -10,14 +11,16 @@ const trim = 0x161c27,
   seat = 0x334354
 const sides = [-1, 1]
 
-function passenger(car) {
+function passenger(car, kit) {
   const g = group(car, -0.097, 0, 0)
-  const { skin, shirt } = ollieStyle
-  const ollie = head(g, false)
+  const { skin } = ollieStyle
+  const ollie = head(g, false, kit)
   ollie.face.position.set(0.015, 2.083, 0)
   ollie.face.scale.setScalar(0.876)
   oval(g, skin, 0, 1.598, 0, 0.179, 0.192, 0.174)
-  oval(g, shirt, -0.03, 1.248, 0, 0.329, 0.453, 0.348).rotation.z = 0.13
+  const coat = kit.add(g, jacket, -0.03, 1.248, 0)
+  coat.rotation.z = 0.13
+  coat.scale.set(0.9, 0.87, 1)
   oval(g, seat, 0.044, 0.968, 0, 0.342, 0.154, 0.31)
   for (let s of sides) {
     // Shoulder straps and lap belt
@@ -42,54 +45,59 @@ function passenger(car) {
       ],
       0.049,
     )
-    arc(
-      g,
-      seat,
-      [
-        [0.039, 0.957, 0.163 * s],
-        [0.352, 0.932, 0.17 * s],
-        [0.607, 0.896, 0.18 * s],
-      ],
-      0.117,
-    )
-    arc(
-      g,
-      skin,
-      [
-        [0.613, 0.896, 0.181 * s],
-        [0.757, 0.675, 0.18 * s],
-      ],
-      0.091,
-    )
-    oval(g, milk, 0.84, 0.673, 0.177 * s, 0.168, 0.133, 0.126)
-    oval(g, shirt, 0.011, 1.394, 0.323 * s, 0.137, 0.148, 0.142)
   }
   oval(g, orange, 0.343, 1.122, 0, 0.064, 0.096, 0.098)
-  oval(g, skin, 0.424, 1.29, -0.431, 0.098, 0.098, 0.114)
-  arc(
-    g,
-    skin,
-    [
+  kit.add(g, (piece, look) => {
+    for (const s of sides) {
+      arc(
+        piece,
+        look.pants,
+        [
+          [0.039, 0.957, 0.163 * s],
+          [0.352, 0.932, 0.17 * s],
+          [0.607, 0.896, 0.18 * s],
+        ],
+        0.117,
+      )
+      arc(
+        piece,
+        look.long ? look.pants : skin,
+        [
+          [0.613, 0.896, 0.181 * s],
+          [0.757, 0.675, 0.18 * s],
+        ],
+        0.091,
+      )
+      oval(piece, look.shirt, 0.84, 0.673, 0.177 * s, 0.168, 0.133, 0.126)
+      oval(piece, look.shirt, 0.011, 1.394, 0.323 * s, 0.137, 0.148, 0.142)
+    }
+    const far = [
       [0.031, 1.396, -0.33],
       [0.187, 1.263, -0.451],
       [0.412, 1.29, -0.431],
-    ],
-    0.09,
+    ]
+    arc(piece, skin, far, 0.09)
+    sleeve(piece, look, far, 0.112)
+    oval(piece, look.region === 'peaks' ? look.pants : skin, 0.424, 1.29, -0.431, 0.098, 0.098, 0.114)
+  })
+  const arm = kit.add(
+    g,
+    (piece, look) => {
+      const near = [
+        [0, 0, 0],
+        [0.184, -0.087, 0.138],
+        [0.414, 0.034, 0.191],
+      ]
+      const glove = look.region === 'peaks' ? look.pants : skin
+      arc(piece, skin, near, 0.087)
+      sleeve(piece, look, near, 0.114)
+      oval(piece, glove, 0.474, 0.054, 0.191, 0.131, 0.127, 0.099)
+      oval(piece, glove, 0.441, 0.165, 0.156, 0.067)
+    },
+    0.036,
+    1.394,
+    0.343,
   )
-  const arm = group(g, 0.036, 1.394, 0.343)
-  arc(
-    arm,
-    skin,
-    [
-      [0, 0, 0],
-      [0.184, -0.087, 0.138],
-      [0.414, 0.034, 0.191],
-    ],
-    0.087,
-  )
-  oval(arm, skin, 0.474, 0.054, 0.191, 0.131, 0.127, 0.099)
-  oval(arm, skin, 0.441, 0.165, 0.156, 0.067)
-  bake(arm)
   bake(g)
   return function update(options, bellAge) {
     const { time, pose, jump, prank } = options
@@ -251,10 +259,12 @@ export function trailer(dad) {
   rod(link, 0x8c9ca3, [-0.235, 0.529, -0.853], [-0.235, 0.529, 0.853], 0.08)
   bake(link)
   const flag = carriage(car)
-  const updateChild = passenger(car)
+  const kit = clothes(false)
+  const updateChild = passenger(car, kit)
   return {
     car,
     contact,
+    wear: kit.wear,
     update(options, bellAge) {
       flag.rotation.z = 0.072 * sin(options.time * 7)
       for (const w of wheels) w.rotation.z = -options.run / 0.532
