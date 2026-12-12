@@ -566,6 +566,22 @@ p.error {
   -webkit-text-stroke: 3px #0c2334;
   paint-order: stroke fill;
 }
+.gain-float {
+  position: absolute;
+  translate: -50% -165%;
+  white-space: nowrap;
+  color: var(--gold);
+  font: 800 clamp(18px, 5.3cqw, 27px) Georgia, serif;
+  -webkit-text-stroke: 3px #091325;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 4px #040918;
+}
+.gain-float[data-gain="mages"] {
+  color: var(--aqua);
+}
+.gain-float[data-gain="haste"] {
+  color: #e3adff;
+}
 #callout.damage {
   color: #ff9776;
 }
@@ -590,9 +606,6 @@ p.error {
   gap: 7px;
   font: 700 clamp(23px, 5.8cqw, 32px) Georgia;
   color: #fff5d5;
-}
-#buffs {
-  white-space: pre-line;
 }
 #hint {
   font-size: clamp(14px, 3.8cqw, 20px);

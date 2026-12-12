@@ -16,7 +16,7 @@ import {
 } from './gear.ts';
 import { battleHint, classList, face, reward, character, inventory, vendor, offer, confirmSale } from './menus.ts';
 import './style.css';
-import { Battle, edge } from './battle.ts';
+import { Battle, edge, type Effect } from './battle.ts';
 import {
   buy,
   routes,
@@ -252,7 +252,7 @@ function help() {
         [
           'coin',
           'Break treasure chests',
-          'Line up with a chest to target it. Collect 25 gold and slow the horde for 8 seconds.',
+          'Open a chest for 25 gold and 8 seconds of Frost. Icy shots slow enemies they hit for 2 seconds.',
         ],
         [
           'bag',
@@ -319,6 +319,7 @@ function start(stage: number) {
   el('enemy').textContent = battle.chapter.boss;
 
   el('callout').textContent = '';
+  hud.querySelectorAll('.gain-float').forEach((node) => node.remove());
   callUntil = 0;
   lastFrame = 0;
   keys.clear();
@@ -375,6 +376,31 @@ function results(b: Battle) {
   );
 }
 
+function showGain({ gain, text, x, d }: Effect) {
+  if (!gain || !text || !world) return;
+  const label = document.createElement('span');
+  label.className = 'gain-float';
+  label.dataset.gain = gain;
+  label.textContent = text;
+  Object.assign(label.style, world.screenPosition(x, d));
+  hud.append(label);
+  const rise = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 36;
+  label.animate(
+    [
+      { transform: 'translateY(0)', opacity: 1 },
+      { opacity: 1, offset: 0.6 },
+      { transform: 'translateY(-' + rise + 'px)', opacity: 0 },
+    ],
+    { duration: gain === 'gold' ? 840 : 1050, easing: 'ease-out' },
+  ).onfinish = () => label.remove();
+  if (gain !== 'gold') {
+    el(gain === 'mages' ? 'party' : gain).animate(
+      [{ color: '#fff', textShadow: '0 0 8px #ffe16f' }, { color: '#ffda73', offset: 0.6 }, {}],
+      850,
+    );
+  }
+}
+
 function drawHud(b: Battle) {
   el('guard').textContent = b.guard ? 'Guard ' + b.guard : '';
   if (b.tutorial) el('lesson').textContent = b.lesson + 1 + ' / 6 · ' + b.instruction;
@@ -384,7 +410,8 @@ function drawHud(b: Battle) {
   el('boss').hidden = !b.boss;
   if (b.boss) el('hp').style.width = Math.max(0, (100 * b.boss.hp) / b.boss.max) + '%';
   el('party').textContent = String(b.party);
-  el('buffs').textContent = '+' + b.power + '% power\n+' + b.haste + '% haste';
+  el('power').textContent = '+' + b.power + '% power';
+  el('haste').textContent = '+' + b.haste + '% haste';
   const ready = b.charge >= 100;
   ultimate.disabled = !ready;
   ultimate.classList.toggle('charged', ready);
@@ -396,7 +423,8 @@ function drawHud(b: Battle) {
   el('hint').textContent = hint.text;
   for (const event of b.effects) {
     score.play(event.sound);
-    if (event.text && !b.tutorial) {
+    if (event.gain) showGain(event);
+    else if (event.text && !b.tutorial) {
       el('callout').textContent = event.text;
       el('callout').classList.toggle('damage', event.sound === 'hurt');
       callUntil = b.time + 1.08;

@@ -18,6 +18,7 @@ export interface Unit {
   max: number;
   speed: number;
   hit: number;
+  chill: number;
   boss: boolean;
   pack?: { remaining: number };
 }
@@ -32,7 +33,7 @@ export type Strike = {
   delay?: number;
   targeted?: boolean;
 };
-export type Bolt = { x: number; d: number; target: Unit; power: number; counter: boolean };
+export type Bolt = { x: number; d: number; target: Unit; power: number; counter: boolean; frost: boolean };
 export type Cue =
   | 'cast'
   | 'bow'
@@ -62,9 +63,9 @@ export type Cue =
   | 'boss'
   | 'win'
   | 'lose'
+  | 'chill'
   | 'hit';
-export type Effect = { sound: Cue; x: number; d: number; text?: string };
-const labels = { mages: 'mages', power: '% power', haste: '% haste' };
+export type Effect = { sound: Cue; x: number; d: number; text?: string; gain?: Skill | 'gold' };
 const gifts = {
   a: [
     { kind: 'mages', amount: 4 },
@@ -259,8 +260,8 @@ export class Battle {
     save.gold += this.gold;
   }
 
-  private cue(sound: Cue, x: number, d: number, text?: string) {
-    this.effects.push({ sound, x, d, text });
+  private cue(sound: Cue, x: number, d: number, text?: string, gain?: Effect['gain']) {
+    this.effects.push({ sound, x, d, text, gain });
   }
 
   cast() {
@@ -286,7 +287,20 @@ export class Battle {
       ? (810 + tier * 295 + tier ** 2 * 43) * ((tier + 1) % 4 ? 1 : this.hero === 'mage' && tier >= 7 ? 1.18 : 1.3)
       : { chest: 14, imp: 6, brute: 25, bat: 5, thief: 11 }[kind] * scale;
     const speed = kind === 'thief' ? 1 : kind === 'bat' ? 4.5 : kind === 'imp' ? 2.1 : kind === 'brute' ? 1.55 : 0;
-    const unit: Unit = { id: ++this.nextId, kind, x, origin: x, d, hp, max: hp, speed, boss, age: 0, hit: 0 };
+    const unit: Unit = {
+      id: ++this.nextId,
+      kind,
+      x,
+      origin: x,
+      d,
+      hp,
+      max: hp,
+      speed,
+      boss,
+      age: 0,
+      hit: 0,
+      chill: 0,
+    };
     this.units.push(unit);
     return unit;
   }
@@ -404,41 +418,34 @@ export class Battle {
     }
   }
 
-  private reward(gift: Reward) {
-    let { kind, amount } = gift;
+  private reward({ kind, amount }: Reward) {
+    let extraGold = 0;
     if (kind === 'mages') {
       const overflow = Math.max(0, this.party + amount - maxMages);
-      this.party += amount - overflow;
-      this.gold += overflow * 5;
-      if (overflow) this.cue('chime', this.x, 2, '+' + overflow * 5 + ' gold');
       amount -= overflow;
+      this.party += amount;
+      extraGold = overflow * 5;
+      this.gold += extraGold;
     } else this[kind] += amount;
-    this.cue(
-      'gate',
-      this.x,
-      0,
-      amount
-        ? '+' +
-            amount +
-            (kind === 'mages' ? ' ' : '') +
-            (kind === 'mages' ? heroes[this.hero].party.toLowerCase() : labels[kind])
-        : 'Full company',
-    );
+    const unit = kind === 'mages' ? ' ' + heroes[this.hero].party.toLowerCase() : '% ' + kind;
+    const gains = [amount && '+' + amount + unit, extraGold && extraGold + 'g'].filter(Boolean);
+    this.cue('gate', this.x, 0, gains.join(' · '), amount ? kind : 'gold');
   }
 
-  private hit(u: Unit, damage: number) {
+  private hit(u: Unit, damage: number, frost = false) {
     if (u.hp <= 0 || this.status !== 'playing') return;
     u.hp -= damage;
     u.hit = 0.1;
+    const icy = frost && u.kind !== 'chest';
+    if (icy) {
+      if (!u.chill) this.cue('chill', u.x, u.d);
+      u.chill = 2;
+    }
     if (u.hp > 0) {
-      this.cue('hit', u.x, u.d);
+      if (!icy) this.cue('hit', u.x, u.d);
       return;
     }
     this.gold += u.boss ? 20 : u.kind === 'chest' ? 25 : u.kind === 'brute' ? 5 : 1;
-    if (u.pack && --u.pack.remaining === 0) {
-      this.gold += 5;
-      this.cue('chime', u.x, u.d, 'Pack cleared · +5 gold');
-    }
     if (u.boss) {
       this.status = 'won';
       this.cue('win', u.x, u.d);
@@ -449,6 +456,10 @@ export class Battle {
     if (u.kind === 'chest') {
       this.frost = 8;
       this.cue('chest', u.x, u.d, this.tutorial ? 'Chest opened!' : '+25 gold · Frost');
+    } else if (u.pack && --u.pack.remaining === 0) {
+      const bonus = 5;
+      this.gold += bonus;
+      this.cue('chime', u.x, u.d, bonus + 'g', 'gold');
     } else this.cue('chime', u.x, u.d);
   }
 
@@ -456,19 +467,19 @@ export class Battle {
     return Math.abs(u.x - this.x) <= heroes[this.hero].width + (u.boss ? 0.38 : 0);
   }
 
-  private impact({ target: t, power, counter }: Bolt) {
+  private impact({ target: t, power, counter, frost }: Bolt) {
     // Small parties can turn a duel around by dodging and lining up again.
     // Only the marked boss takes the bonus, never the splash targets.
-    this.hit(t, power + (counter ? t.max * 0.07 : 0));
+    this.hit(t, power + (counter ? t.max * 0.07 : 0), frost);
     const ranger = this.hero === 'ranger';
     const width = ranger ? 0.72 : this.hero === 'mage' ? 1.54 : 1.92;
     for (const other of this.units) {
       if (other === t || other.kind === 'chest' || other.hp <= 0 || Math.abs(other.x - t.x) > width) continue;
       if (ranger) {
         if (other.d < t.d) continue;
-        this.hit(other, power * 0.8);
+        this.hit(other, power * 0.8, frost);
         if (!this.starTime) break;
-      } else if (Math.abs(other.d - t.d) < 2.2) this.hit(other, power * (this.hero === 'mage' ? 0.52 : 0.75));
+      } else if (Math.abs(other.d - t.d) < 2.2) this.hit(other, power * (this.hero === 'mage' ? 0.52 : 0.75), frost);
     }
   }
 
@@ -503,6 +514,7 @@ export class Battle {
         target,
         power,
         counter,
+        frost: this.frost > 0,
       });
     }
     this.cooldown =
@@ -657,9 +669,13 @@ export class Battle {
     }
     this.strikes = this.strikes.filter((s) => s.time > 0);
     for (const u of this.units) {
-      u.age += dt;
+      // Chill slows personal movement, including flight and lateral motion.
+      // The bridge and incoming attack timers still run in real time.
+      const motion = dt - Math.min(u.chill, dt) * (u.boss ? 0.35 : 0.65);
+      u.chill = Math.max(0, u.chill - dt);
+      u.age += motion;
       u.hit = Math.max(0, u.hit - dt);
-      u.d -= scroll + dt * u.speed * (this.frost ? 0.35 : 1);
+      u.d -= scroll + motion * u.speed;
       if (u.kind === 'bat') u.x = u.origin + 0.58 * Math.sin(u.age * 4 + u.id);
       if (u.boss && this.travel >= this.length) {
         u.d = Math.max(13, 24 - 8 * u.age);

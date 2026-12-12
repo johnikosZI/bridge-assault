@@ -12,11 +12,11 @@ Spinning blades lock onto your position when they appear. Paired blades leave a 
 
 When a boss marks your position, dodge clear without an active protection effect to ready a counterattack. Your aim lines turn gold. The next shot you line up on that boss deals an extra 7% of its maximum health. Only one counterattack can be ready at a time.
 
-Each stage awards a star for clearing it, a star for keeping at least ten allies and a star for taking no losses. Replay unlocked stages in Campaign. Clearing a full pack earns five bonus gold. Forge ranks cost gold when you buy them and apply from the next battle.
+Each stage awards a star for clearing it, a star for keeping at least ten allies and a star for taking no losses. Replay unlocked stages in Campaign. Clearing a full pack earns five bonus gold, shown as a floating **5g** where the last enemy fell. Forge ranks cost gold when you buy them and apply from the next battle.
 
 ## Equipment
 
-Each victory awards one piece of gear, cycling through all eight slots. Chests give 25 gold and slow enemies for eight seconds. The result screen shows your earnings and wallet balance. Each new item appears above the piece you have equipped in that slot. **If equipped** shows the gains and losses for that swap. Tap the reward to see the full comparison in your bag. Exact duplicates convert to gold once and are included in the earned total. Nothing equips or spends gold at the end of a march.
+Each victory awards one piece of gear, cycling through all eight slots. Chests give 25 gold and imbue shots with Frost for eight seconds. Each hit slows the target for two seconds, including enemies hit by piercing or splash damage. Further hits refresh the chill. The result screen shows your earnings and wallet balance. Each new item appears above the piece you have equipped in that slot. **If equipped** shows the gains and losses for that swap. Tap the reward to see the full comparison in your bag. Exact duplicates convert to gold once and are included in the earned total. Nothing equips or spends gold at the end of a march.
 
 Tap the **bag** beside the hero selector or open **Character → Bag**. Each hero keeps their own inventory. The grid shows spare gear, with the item level in the corner and the rarity on the border. Use the menus to filter by slot or sort by newest, level or slot. Use the page buttons to browse larger collections.
 
