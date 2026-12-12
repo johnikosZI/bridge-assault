@@ -72,14 +72,14 @@ const statLabels: Record<Stat, string> = {
   charge: 'Star charge',
 };
 const format = (k: Stat, n: number) => n + (k === 'guard' || k === 'allies' ? '' : '%');
+function statName(k: Stat, value: number) {
+  return k === 'allies' && Math.abs(value) === 1 ? 'ally' : statLabels[k].toLowerCase();
+}
 function description(item: Item) {
   const stats = bonus(item);
   return statKeys
     .filter((k) => stats[k])
-    .map(
-      (k) =>
-        '+' + format(k, stats[k]) + ' ' + (k === 'allies' && stats[k] === 1 ? 'ally' : statLabels[k].toLowerCase()),
-    )
+    .map((k) => '+' + format(k, stats[k]) + ' ' + statName(k, stats[k]))
     .join(' · ');
 }
 function relic(hero: Hero, slot: Slot, item?: Item) {
@@ -95,36 +95,62 @@ function relic(hero: Hero, slot: Slot, item?: Item) {
   return `<i aria-hidden="true" class="tile ${atlas} ${item ? 'dyed' : ''}" style="background-position:${col * 50}% ${(row * 100) / (atlas ? 2 : 3)}%;${dye}"></i>`;
 }
 const qualities = ['Fine', 'Rare', 'Epic', 'Legendary'];
-function itemCard(s: Save, item: Item, state: string, action?: string) {
+function itemDetails(s: Save, item: Item, state: string) {
   const rank = rarity(item);
-  const tag = action ? 'button' : 'div';
-  return `<${tag} class="gear-card quality-${rank}" ${action ? 'data-do="' + action + '"' : ''}>
-    ${relic(s.hero, item.slot, item)}
+  return `${relic(s.hero, item.slot, item)}
     <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${qualities[rank]}</small>
     <b>${itemName(s.hero, item)}</b>
-    <div class="numbers">${description(item)}</div></div>${action ? '<span class="inspect" aria-hidden="true">›</span>' : ''}</${tag}>`;
+    <div class="numbers">${description(item)}</div></div>`;
+}
+function itemCard(s: Save, item: Item, state: string, action?: string) {
+  const tag = action ? 'button' : 'div';
+  return `<${tag} class="gear-card quality-${rarity(item)}" ${action ? 'data-do="' + action + '"' : ''}>
+    ${itemDetails(s, item, state)}${action ? '<span class="inspect" aria-hidden="true">›</span>' : ''}</${tag}>`;
+}
+
+// Use the same starting stats and signed differences in rewards, the bag and the shop.
+function statChanges(s: Save, item: Item) {
+  const current = startingStats(s),
+    next = startingStats(s, item);
+  return statKeys
+    .filter((k) => next[k] !== current[k])
+    .map((k) => {
+      const diff = next[k] - current[k];
+      return {
+        key: k,
+        now: format(k, current[k]),
+        after: format(k, next[k]),
+        delta: (diff > 0 ? '+' : '−') + format(k, Math.abs(diff)),
+        label: statName(k, diff),
+        tone: diff > 0 ? 'gain' : 'loss',
+      };
+    });
 }
 
 export function reward(s: Save, item: Item) {
   const i = s.bag.findIndex((g) => sameItem(g, item));
-  return itemCard(
-    s,
-    item,
-    i < 0 ? 'Sold' : s[item.slot] === i ? 'Equipped' : 'In bag',
-    i < 0 ? undefined : 'review-' + i,
-  );
+  if (i < 0) return itemCard(s, item, 'Sold');
+  const equipped = s.bag[s[item.slot]];
+  if (s[item.slot] === i) return itemCard(s, item, 'Equipped', 'review-' + i);
+  const changes = statChanges(s, item)
+    .map(({ delta, label, tone }) => `<strong class="${tone}">${delta} ${label}</strong>`)
+    .join('');
+  const worn = equipped
+    ? `<div class="reward-worn quality-${rarity(equipped)}">${itemDetails(s, equipped, 'Equipped')}</div>`
+    : '<small class="reward-empty">Nothing equipped in this slot</small>';
+  return `<button class="gear-card reward" data-do="review-${i}">
+    <div class="reward-drop quality-${rarity(item)}">${itemDetails(s, item, 'In bag')}<span class="inspect" aria-hidden="true">›</span></div>
+    ${worn}
+    <div class="reward-change">${changes ? '<span>If equipped</span>' + changes : 'Same starting stats'}</div>
+  </button>`;
 }
 function compare(s: Save, item: Item) {
-  const current = startingStats(s),
-    next = startingStats(s, item);
-  const rows = statKeys
-    .filter((k) => next[k] !== current[k])
-    .map((k) => {
-      const diff = next[k] - current[k];
-      const sign = diff > 0 ? '+' : '−';
-      return `<tr><th scope="row">${statLabels[k]}</th><td>${format(k, current[k])}</td>
-        <td class="${diff > 0 ? 'gain' : 'loss'}">${sign}${format(k, Math.abs(diff))}</td><td>${format(k, next[k])}</td></tr>`;
-    })
+  const rows = statChanges(s, item)
+    .map(
+      ({ key, now, after, delta, tone }) =>
+        `<tr><th scope="row">${statLabels[key]}</th><td>${now}</td>
+        <td class="${tone}">${delta}</td><td>${after}</td></tr>`,
+    )
     .join('');
   if (!rows) return '<p>Same starting stats.</p>';
   return `<table class="compare" aria-label="Starting stats next march"><thead><tr><th>Stat</th><th>Now</th><th>Change</th><th>If equipped</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -136,7 +162,7 @@ export function vendor(s: Save) {
       .map((it, i) => {
         const price = cost(it);
         const owned = s.bag.findIndex((g) => sameItem(g, it));
-        if (owned >= 0) return reward(s, it);
+        if (owned >= 0) return itemCard(s, it, s[it.slot] === owned ? 'Equipped' : 'In bag', 'review-' + owned);
         return `<section class="offer">${itemCard(s, it, 'For sale')}
           <div class="actions"><button class="flat" data-do="compare-${i}">Compare</button>
           <button class="flat" data-do="purchase-${i}" ${price > s.gold ? 'disabled' : ''}>Buy ${coins(price)}</button></div></section>`;

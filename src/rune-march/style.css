@@ -1284,6 +1284,97 @@ dialog[data-page='portrait'] {
 .offer .actions .flat {
   gap: 4px;
 }
+dialog[data-page='result'] {
+  width: 96vw;
+  max-width: 470px;
+}
+[data-page='result'] .scroll {
+  padding: 10px 11px 14px;
+}
+[data-page='result'] .reward {
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  border-color: #637b89;
+}
+.reward-drop,
+.reward-worn,
+.reward-change {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 10px;
+}
+.reward-drop > div,
+.reward-worn > div {
+  flex: 1;
+  min-width: 0;
+}
+.reward .tile {
+  width: 44px;
+}
+.reward small,
+.reward .numbers {
+  margin: 0;
+  font-size: 12px;
+}
+.reward b {
+  margin: 1px 0;
+  font-size: 15px;
+}
+.reward-worn,
+.reward .reward-empty {
+  background: #04122299;
+  border-top: 1px solid #819eb240;
+}
+.reward-worn .tile {
+  width: 36px;
+  margin-inline: 4px;
+}
+.reward-worn b {
+  font-size: 14px;
+  color: #e0e7ed;
+}
+.reward .reward-empty {
+  padding: 6px 10px;
+  text-align: center;
+}
+.reward-change {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px 12px;
+  background: #193247;
+  border-top: 1px solid #90b2be4a;
+  color: var(--gold);
+  font:
+    600 13px/1.3 system-ui,
+    sans-serif;
+}
+.reward-change > * {
+  white-space: nowrap;
+}
+@media (max-height: 760px), (max-width: 365px) {
+  .reward-drop,
+  .reward-worn,
+  .reward-change {
+    padding: 4px 7px;
+    gap: 3px 7px;
+  }
+  .reward b {
+    font-size: 14px;
+    margin: 0;
+  }
+  .reward .tile {
+    width: 37px;
+    margin: 0;
+  }
+  .reward-change {
+    font-size: 12px;
+  }
+  [data-page='result'] .actions {
+    margin-top: 10px;
+  }
+}
 .earnings {
   display: grid;
   justify-content: center;
@@ -1313,6 +1404,29 @@ dialog[data-page='portrait'] {
 }
 .scroll [data-do='gear'].flat {
   flex-grow: 1.3;
+}
+[data-page='result'] .outcome > .stars {
+  margin: 5px auto;
+  font-size: clamp(24px, 4dvh, 39px);
+}
+@media (max-height: 760px) {
+  .outcome:has(.stars) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+  }
+  .outcome:has(.stars) .stars {
+    grid-row: 1 / 3;
+    font-size: 22px;
+    margin-inline: 4px;
+  }
+  .outcome h3,
+  .outcome p {
+    margin: 0;
+  }
+  .earnings {
+    grid-column: 1 / -1;
+  }
 }
 @media (max-height: 680px) {
   dialog[data-page='gear'] {
@@ -1367,11 +1481,35 @@ dialog[data-page='portrait'] {
     padding-bottom: 6px;
   }
   [data-page='result'] .gear-card {
-    padding: 6px;
     margin: 6px 0;
   }
 }
 @media (max-height: 610px) and (orientation: portrait) {
+  [data-page='result'] .scroll {
+    padding: 4px 7px 8px;
+  }
+  [data-page='result'] header {
+    min-height: 32px;
+    margin-bottom: 4px;
+    padding-bottom: 4px;
+  }
+  .earnings {
+    margin: 4px 0;
+    padding: 4px 0;
+    gap: 0;
+  }
+  .earnings strong {
+    font-size: 17px;
+  }
+  .reward-drop,
+  .reward-worn,
+  .reward-change {
+    padding-block: 3px;
+  }
+  .reward small,
+  .reward .numbers {
+    line-height: 1.18;
+  }
   [data-page='gear'] h3 {
     font-size: 14px;
   }

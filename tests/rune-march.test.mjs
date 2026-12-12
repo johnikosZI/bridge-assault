@@ -89,11 +89,43 @@ test('Starfall requires a full charge and protects against a marked hit for four
   mark();
   b.step(0.016);
   assert.equal(b.losses, 0);
+  assert.ok(!b.effects.some((e) => e.sound === 'fire' || e.sound === 'hurt'));
   play(b, (b) => b.time >= 4.02);
   assert.equal(b.starTime, 0);
   mark();
   b.step(0.016);
   assert.ok(b.losses > 0);
+});
+
+test('dodged strikes resolve silently and a fire impact requires actual damage', () => {
+  function resolve(b, x, type = 'fire') {
+    b.effects.length = 0;
+    b.strikes.push({ x, width: 2, time: 0.01, life: 1, type });
+    b.step(0.016);
+    return b.effects.map((e) => e.sound);
+  }
+  const b = new Battle(0, readSave(null));
+  b.step(0.016); // Consume the first footstep.
+  for (const type of ['fire', 'slam', 'hex']) assert.deepEqual(resolve(b, 2, type), []);
+  assert.equal(b.losses, 0);
+  b.guard = 2;
+  assert.deepEqual(resolve(b, 0), ['block']);
+  assert.equal(b.guard, 0);
+  assert.equal(b.losses, 0);
+  assert.deepEqual(resolve(b, 0), []); // Brief immunity after a block.
+  b.ward = 0;
+  b.guard = 1;
+  assert.deepEqual(resolve(b, 0), ['block', 'fire', 'hurt']);
+  assert.equal(b.losses, 1);
+  b.ward = 0;
+  assert.deepEqual(resolve(b, 0), ['fire', 'hurt']);
+  assert.equal(b.losses, 2);
+  const training = new Battle(-1, readSave(null));
+  training.lesson = 2;
+  assert.deepEqual(resolve(training, -3), []);
+  training.step(0.016);
+  assert.equal(training.lesson, 3);
+  assert.ok(!training.effects.some((e) => e.sound === 'wall'));
 });
 
 test('a failed march keeps earned gold exactly once and leaves the next stage locked', () => {
@@ -234,7 +266,11 @@ test('old gear survives loading and Snowtracks rewards are separate from hypothe
   const card = reward(s, b.found[0]);
   assert.match(card, /In bag.*Weapon/s);
   assert.match(card, /\+4% power · \+3% haste/);
-  assert.doesNotMatch(card, /→|loss|Equipped/);
+  assert.match(card, /Equipped · Weapon · Lv. 1 Fine.*Dawn Longbow of Might.*\+7% power/s);
+  assert.match(card, /If equipped.*class="loss">−3% power.*class="gain">\+3% haste/s);
+  const chest = reward(s, b.found[1]);
+  assert.match(chest, /Dawn Leathers of Balance.*Equipped · Chest.*Dawn Leathers of Wind/s);
+  assert.match(chest, /If equipped.*−2% haste.*\+3 guard/s);
   const screen = inventory(s, bagPage(s, { filter: 'weapon', sort: 'newest', page: 0, selected: 2 }));
   assert.match(screen, /Now.*If equipped.*107%.*104%.*102%.*105%/s);
   const next = startingStats(s, s.bag[2]);
@@ -246,9 +282,35 @@ test('old gear survives loading and Snowtracks rewards are separate from hypothe
   assert.equal(march.baseHaste, 103);
   assert.equal(march.basePower, 104);
   assert.equal(s.gold, 165);
-  assert.match(reward(s, b.found[0]), /Equipped/);
+  const worn = reward(s, b.found[0]);
+  assert.match(worn, /Equipped · Weapon.*Dawn Longbow of Wind/s);
+  assert.doesNotMatch(worn, /If equipped|Longbow of Might/);
   b.bank(s);
   assert.equal(s.gold, 165);
+});
+
+test('reward comparisons track empty slots, swaps, sale reindexing and sold items without changing the save', () => {
+  const s = readSave(null, 'ranger');
+  const drop = { slot: 'shoulders', level: 4, style: 0 };
+  receive(s, { slot: 'head', level: 1, style: 1 });
+  receive(s, drop);
+  const empty = reward(s, drop);
+  assert.match(empty, /Nothing equipped.*If equipped.*\+2% power.*\+1 guard/s);
+  receive(s, { ...drop, level: 3 });
+  equip(s, 2);
+  assert.match(reward(s, drop), /Same starting stats/);
+  receive(s, { ...drop, level: 9, style: 1 });
+  equip(s, 3);
+  assert.ok(sell(s, 0));
+  const before = JSON.stringify(s);
+  const card = reward(s, drop);
+  assert.match(card, /review-0.*Equipped · Shoulders · Lv. 9 Epic.*Frost Leafguards of Wind/s);
+  assert.match(card, /If equipped.*\+2% power.*−6% haste.*−1 guard/s);
+  assert.equal(JSON.stringify(s), before);
+  assert.ok(sell(s, 0));
+  const sold = reward(s, drop);
+  assert.match(sold, /Sold/);
+  assert.doesNotMatch(sold, /review-|If equipped|Equipped/);
 });
 
 const allGear = { filter: 'all', sort: 'newest', page: 0 };
