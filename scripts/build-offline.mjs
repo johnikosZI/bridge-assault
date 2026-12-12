@@ -8,9 +8,10 @@ await writeFile(new URL('build.txt', output), build + '\n');
 // The current game builds these characters in code. Leave the archived models out of both caches.
 const legacyModels = ['knight', 'shieldbearer', 'charger', 'bombardier', 'necromancer']
   .map(name => join('models', 'characters', name + '.glb'));
-const exclude = ['firehouse', 'rune-march', 'v2', 'combat-audio-preview.mp3', 'build.txt', ...legacyModels];
+const exclude = ['firehouse', 'rune-march', 'dino-ride', 'v2', 'combat-audio-preview.mp3', 'build.txt', ...legacyModels];
 await writeOfflineWorker(new URL('firehouse/', output), 'splash-ding', []);
 await writeOfflineWorker(new URL('rune-march/', output), 'rune-march', []);
+await writeOfflineWorker(new URL('dino-ride/', output), 'dino-ride', []);
 await writeOfflineWorker(output, 'bridge-assault', exclude);
 
 // Keep existing /v2/ installations in their own scope. Both addresses ship
@@ -18,7 +19,7 @@ await writeOfflineWorker(output, 'bridge-assault', exclude);
 const v2 = new URL('v2/', output);
 await mkdir(v2, { recursive: true });
 for (const name of await readdir(output)) {
-  if (['v2', 'rune-march', 'sw.js', 'index.html', 'manifest.webmanifest'].includes(name)) continue;
+  if (['v2', 'rune-march', 'dino-ride', 'sw.js', 'index.html', 'manifest.webmanifest'].includes(name)) continue;
   await cp(new URL(name, output), new URL(name, v2), { recursive: true });
 }
 const html = await readFile(new URL('index.html', output), 'utf8');
@@ -47,7 +48,7 @@ async function writeOfflineWorker(dist, game, exclude) {
   for (const path of files) hash.update(path).update(await readFile(new URL(path, dist)));
   const version = hash.digest('hex').slice(0, 16);
   // Each active client keeps a complete release, including audio and squad portraits.
-  // Both side games name versioned bundles. Prefer their deployed pages online.
+  // Side games use versioned bundles. Prefer their deployed pages online.
   const latestPage = game !== 'bridge-assault' ? `
   if (request.mode === 'navigate' && (isHome${game === 'splash-ding' ? " || url.href === new URL('levels.html', index).href" : ''})) {
     event.respondWith((async () => {

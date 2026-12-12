@@ -17,10 +17,26 @@ const typecheck = new Promise((resolve, reject) => {
   });
 });
 
+// Each standalone game keeps its own hashed bundle and offline scope.
+function buildSideGame(game) {
+  return build({
+    root: fileURLToPath(new URL('../' + game + '/', import.meta.url)),
+    base: './',
+    configFile: false,
+    publicDir: '../public/' + game,
+    build: {
+      outDir: fileURLToPath(new URL('../dist/' + game + '/', import.meta.url)),
+      emptyOutDir: true,
+      target: 'es2022',
+      reportCompressedSize: false,
+    },
+  });
+}
+
 const bundle = (async () => {
   await build({ root: fileURLToPath(root) });
   await import('./build-firehouse.mjs');
-  await import('./build-rune-march.mjs');
+  for (const game of ['rune-march', 'dino-ride']) await buildSideGame(game);
   await import('./build-offline.mjs');
 })();
 
