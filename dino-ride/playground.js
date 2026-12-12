@@ -318,8 +318,47 @@ export function playground(audio, won, progress) {
     )
     effect.onfinish = () => s.remove()
   }
+  // A finished piano stays playable. Echo Oliver's phrase, or answer a
+  // repeated key with a little rising phrase he can follow at any speed.
+  let melody, cursor
+  function echo(n) {
+    if (!dialog.open || action !== 'piano' || step !== 3) return
+    if ($('scrapbook').open || document.hidden) {
+      advance = setTimeout(() => echo(n), 400)
+      return
+    }
+    buttons.forEach((b) => b.classList.remove('listen'))
+    const key = buttons[melody[n % 3]]
+    if (n === 3) {
+      key.classList.add('follow')
+      return
+    }
+    key.classList.add('listen')
+    audio.twinkle(melody[n] + stop)
+    advance = setTimeout(() => echo(n + 1), 490)
+  }
+  function playNote(i) {
+    const el = buttons[i]
+    audio.twinkle(i + stop)
+    animate(el, [{ scale: 1 }, { translate: '-50% -73%', scale: 1.12 }, { scale: 1 }])
+    if (!buttons[melody[cursor]].classList.contains('follow')) return
+    sparkle(el)
+    if (i !== melody[cursor]) return
+    el.classList.remove('follow')
+    if (++cursor < 3) buttons[melody[cursor]].classList.add('follow')
+    else {
+      cursor = 0
+      audio.prize(4, true, 0.22)
+      melody = melody.map((note) => (note + 1) % 6)
+      advance = setTimeout(() => echo(0), 780)
+    }
+  }
   function touch(i) {
-    if (step >= 3 || !dialog.open || $('scrapbook').open) return
+    if (!dialog.open || $('scrapbook').open) return
+    if (step >= 3) {
+      if (action === 'piano') playNote(i)
+      return
+    }
     const el = buttons[i]
     if (!el || el.disabled) return
     const rect = el.getBoundingClientRect()
@@ -512,14 +551,20 @@ export function playground(audio, won, progress) {
         animate(el, [{ scale: 1 }, { translate: '-50% -83%', scale: 1.12 }, { scale: 1 }])
         if (action === 'choir') audio.chirp(180 + i * 100 + stop * 32)
         else audio.twinkle(i + stop)
-        if (step === 3) for (const [n, note] of played.entries()) audio.prize(note % 5, true, 0.25 + n * 0.18)
+        if (step === 3 && action === 'choir')
+          for (const [n, note] of played.entries()) audio.prize(note % 5, true, 0.25 + n * 0.18)
         break
     }
     if (step === 3) {
       cancel()
       const next = won(stop, origin)
       if (!played.length) audio.prize(4, true, 0.2)
-      if (next === undefined) {
+      if (action === 'piano') {
+        replay.hidden = false
+        cursor = 0
+        melody = played.every((n) => n === i) ? [i, (i + 1) % 6, (i + 2) % 6] : played.slice()
+        advance = setTimeout(() => echo(0), 670)
+      } else if (next === undefined) {
         replay.hidden = false
         $('game-title').textContent = 'Hooray, Oliver!'
         audio.hooray()
@@ -561,7 +606,7 @@ export function playground(audio, won, progress) {
     touch(target.i)
   }
   field.onpointerdown = (e) => {
-    if (finger !== undefined || step >= 3) return
+    if (finger !== undefined || (step >= 3 && action !== 'piano')) return
     audio.unlock()
     finger = e.pointerId
     field.setPointerCapture(finger)

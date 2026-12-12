@@ -1,3 +1,6 @@
+import { face } from './friends.js'
+import { outingTime } from './ride.js'
+import { challenge } from './levels.js'
 import { drawings, sprite } from './pictures.js'
 import { project } from './projects.js'
 import { clamp, smooth, TAU, sin, cos } from './toys.js'
@@ -56,6 +59,12 @@ const icons = {
     '<path d="M10 37V76Q49 102 90 76V37" fill="#e03768" stroke="#572563" stroke-width="5"/><path d="M15 56L30 78 50 53 67 78 86 52" fill="none" stroke="#ffdf35" stroke-width="7"/><ellipse cx="50" cy="38" rx="41" ry="16" fill="#fffbda" stroke="#44204b" stroke-width="5"/><path d="M14 5L42 34M86 5L60 31" stroke="#2867ba" stroke-linecap="round" stroke-width="9"/>',
 }
 function tile(name) {
+  if (name === 'peek')
+    return (
+      '<svg viewBox="0 0 70 70" aria-hidden="true">' +
+      face(0) +
+      '<path d="M3 39L20 49 32 38 45 51 66 39Q61 70 35 70T3 39" fill="#ffc326" stroke="white" stroke-width="4"/></svg>'
+    )
   if (name === 'train') return project('canyon', 3)
   const color = ['pink', 'blue'].includes(name)
   const body = icons[name] ?? drawings[color ? 'crown' : name](0, 3, 0)
@@ -73,25 +82,49 @@ export function routes(canvas, game, audio, reduce) {
     count = 0,
     image
   const current = () => paths[state.level.id]
+  function choices() {
+    return state.index === 0
+      ? [
+          ['Play', challenge(state.level, 0).kind, '#a6f5ff'],
+          ['Peekaboo', 'peek', '#bba7ff'],
+        ]
+      : current()
+  }
   function question() {
+    if (state.index === 0 && state.peek) return 'Go for a ride or play peekaboo?'
     if (state.index !== 1 || (!state.made[1] && state.hits.length)) return
     const [a, b] = current()
     return 'Which way? ' + a[0] + ' or ' + b[0].toLowerCase() + '?'
   }
   function update([x, y]) {
-    const open = state.mode === 'ride' && state.phase === 'waiting' && !!question()
-    if (open === !fork.hidden) return
+    const secondChance =
+      state.index === 1 && state.phase === 'hello' && !state.queued && state.age < outingTime
+    const open = state.mode === 'ride' && (state.phase === 'waiting' || secondChance) && !!question()
+    if (open === !fork.hidden) {
+      if (open && secondChance) showPick()
+      return
+    }
     fork.hidden = !open
     if (!open) return
     fork.replaceChildren()
-    for (const [i, [label, name, color]] of current().entries()) {
+    const opening = state.index === 0
+    fork.setAttribute('aria-label', opening ? 'Choose a game' : 'Choose a path')
+    for (const [i, [label, name, color]] of choices().entries()) {
       const b = document.createElement('button')
       b.style.setProperty('--tile', color)
       b.innerHTML = tile(name)
-      b.setAttribute('aria-label', 'Ride with ' + label.toLowerCase())
-      b.onclick = () => game.choose(i)
+      b.setAttribute(
+        'aria-label',
+        opening
+          ? i === 0
+            ? 'Play the ' + state.level.name + ' ride'
+            : 'Play peekaboo'
+          : 'Ride with ' + label.toLowerCase(),
+      )
+      b.onclick = opening ? () => game.opening(i === 1) : () => game.choose(i)
       fork.append(b)
     }
+    if (secondChance) showPick()
     if (reduce.matches) return
     for (const [i, b] of [...fork.children].entries()) {
       const r = b.getBoundingClientRect()
@@ -108,6 +141,11 @@ export function routes(canvas, game, audio, reduce) {
       )
     }
   }
+  function showPick() {
+    if (fork.children[state.path]?.getAttribute('aria-pressed') === 'true') return
+    for (const [i, b] of [...fork.children].entries())
+      b.setAttribute('aria-pressed', String(state.path === i))
+  }
   function restart() {
     selected = null
     level = state.level.id
@@ -120,7 +158,7 @@ export function routes(canvas, game, audio, reduce) {
     time += dt
     if (state.path === null) return
     if (state.level.id !== level) restart()
-    if (!selected) {
+    if (selected !== current()[state.path][1]) {
       selected = current()[state.path][1]
       began = time
       if (['train', 'sun', 'moon', 'drums'].includes(selected)) {
@@ -165,7 +203,7 @@ export function routes(canvas, game, audio, reduce) {
     }[selected]
     ctx.save()
     ctx.scale(canvas.width / w, canvas.height / h)
-    ctx.globalAlpha = fade
+    ctx.globalAlpha = fade * (fork.hidden || ['sun', 'moon'].includes(selected) ? 1 : 0.29)
     if (sky) {
       ctx.fillStyle = sky
       ctx.fillRect(0, 0, w, h)

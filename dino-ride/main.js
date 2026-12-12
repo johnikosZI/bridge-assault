@@ -66,7 +66,7 @@ const copy = copyDad()
 const fx = effects($('fx'))
 const audio = sound(book.preferences.muted)
 const dadLines = dialogue(audio.say)
-const game = ride(event, book.current, book.checkpoint)
+const game = ride(event, book.current, book.checkpoint, book.scores)
 if (book.checkpoint) {
   $('play').setAttribute('aria-label', 'Continue the ride')
   $('play').classList.add('continue')
@@ -111,7 +111,7 @@ const outing = outings($('scenery'), game, audio, fx, reduceMotion)
 const path = routes($('scenery'), game, audio, reduceMotion)
 const show = adventure($('scenery'), $('puppet'), game, audio, fx, reduceMotion, outing)
 const together = playmates($('fx'), state, fx, audio, reduceMotion)
-let guest, invitation
+let guest, invitation, demonstrated
 // The bell and prank share thumb positions with replay and next. If the
 // child is still drumming there at the finish, wait for the taps to stop.
 let lastPlayTap = -Infinity,
@@ -165,7 +165,7 @@ function resize() {
 }
 function event(type, i, fresh) {
   if (
-    ['hit', 'join', 'call', 'hello', 'cruise', 'arrive', 'leave'].includes(type) ||
+    ['hit', 'join', 'call', 'hello', 'cruise', 'arrive', 'leave', 'switch', 'reveal'].includes(type) ||
     (type === 'mode' && i === 'paused')
   )
     book.saveRide(state)
@@ -241,6 +241,7 @@ function event(type, i, fresh) {
       }
       break
     case 'cruise':
+      demonstrated = false
       activity.start()
       view.dataset.helper = activity.helper === 'jump' ? 'hop' : activity.helper
       show.update()
@@ -266,6 +267,7 @@ function event(type, i, fresh) {
       show.update()
       if (
         !outing.active() &&
+        $('fork').hidden &&
         (state.phase === 'waiting' || state.phase === 'hello') &&
         state.level.id !== 'cave'
       )
@@ -280,6 +282,10 @@ function event(type, i, fresh) {
     case 'collect':
       show.build()
       album.earn(state.level, i, activity.origin)
+      break
+    case 'switch':
+      together.clear()
+      show.trigger(i)
       break
     case 'call':
       faces.update()
@@ -312,7 +318,10 @@ function event(type, i, fresh) {
       friend.hidden = true
       invitation = together.invite(i)
       faces.arrive(i)
-      dadLines.prompt(i, path.question())
+      dadLines.prompt(
+        i,
+        path.question() ?? (state.index === 2 && game.canCollect() ? 'Tap the picture for a sticker!' : null),
+      )
       break
     case 'leave':
       acts.clear()
@@ -327,7 +336,7 @@ function event(type, i, fresh) {
       faces.collect(state.index, aboveFriend())
       if (outing.active()) outing.start()
       else if (!state.made[state.index] && $('fork').hidden) faces.help(i, aboveFriend())
-      dadLines.greet(i, state.level.id, outing.active())
+      dadLines.greet(i, state.level.id, outing.active(), state.peek)
       celebrate(i)
       break
     case 'again':
@@ -503,7 +512,7 @@ function draw(dt) {
     unit,
     base,
     moving: pose < 0.98,
-    piano: outing.active() && region === 'cave',
+    piano: outing.active() && region === 'cave' && !state.peek,
   })
   if (nest.open) {
     if (dt === 0 || paintedShow) scape.paint(distance)
@@ -525,16 +534,19 @@ function draw(dt) {
   run += dt * (home ? 0.61 : speed)
   const inSky = (mode === 'ride' || mode === 'paused') && phase === 'cruise'
   const aiming = inSky && game.canCollect()
-  const cue =
-    (phase === 'hello' && age > (outing.active() ? 3.93 : 1.89)) || leaving
+  const offerToy =
+    mode === 'ride' && phase === 'waiting' && state.index === 2 && game.canCollect() && age % 8 < 4.25
+  const cue = offerToy
+    ? 'sticker'
+    : (phase === 'hello' && age > (outing.active() ? 3.93 : 1.89)) || leaving
       ? 'call'
       : aiming
         ? 'build'
         : phase
-  const outingId = outing.active() ? region : ''
+  const outingId = outing.active() ? (state.peek ? 'peek' : region) : ''
   if (view.dataset.outing !== outingId) view.dataset.outing = outingId
   if (view.dataset.cue !== cue) view.dataset.cue = cue
-  $('hop').hidden = outing.visible() || (aiming && view.dataset.helper !== 'hop')
+  $('hop').hidden = !$('fork').hidden || outing.visible() || (aiming && view.dataset.helper !== 'hop')
   const entrance = inSky && state.index > 0 ? smooth(age / 1.57) * smooth((state.travel - age) / 1.427) : 0
   buddy.root.visible = entrance > 0
   if (buddy.root.visible) {
@@ -630,17 +642,27 @@ function draw(dt) {
   if (win) {
     const target = album.suggest(dt)
     if (target) suggest(...target)
-  } else if (!$('fork').hidden && age > 1.45) {
-    const option = $('fork').children[Math.floor((age - 1.45) / 2.25) % 2].getBoundingClientRect()
-    suggest(option.left + option.width * 0.6, option.top + option.height * 0.63)
+  } else if (!$('fork').hidden) {
+    if (age > 1.45 && (phase === 'waiting' || !state.made[1])) {
+      const option = $('fork').children[Math.floor((age - 1.45) / 2.25) % 2].getBoundingClientRect()
+      suggest(option.left + option.width * 0.6, option.top + option.height * 0.63)
+    }
   } else if (outing.active()) {
-    if (age > 1.22 && age < 3.88 && !escort.held) {
-      const box = $(region === 'valley' ? 'orbits' : 'activity')
+    if (!state.queued && age >= 6.5 && age - dt < 6.5) dadLines.rideOn(state.order[1])
+    if (!$('wave').hidden && age > 4.4 && age % 6 >= 4 && !escort.held) {
+      const box = $('wave').getBoundingClientRect()
+      suggest(box.left + box.width * 0.55, box.top + box.height * 0.65)
+    } else if (age > 1.22 && age % 6 < 3.6 && !escort.held) {
+      const box = $(region === 'valley' || state.peek ? 'orbits' : 'activity')
         .querySelector('button:enabled')
         ?.getBoundingClientRect()
       if (box) suggest(box.left + box.width * 0.55, box.top + box.height * 0.58)
     }
-  } else if (mode === 'ride' && inSky && age > 0.55 && game.canCollect()) {
+  } else if (offerToy || (mode === 'ride' && inSky && age > 0.55 && game.canCollect())) {
+    if (offerToy && !demonstrated && age > 0.5) {
+      album.demonstrate()
+      demonstrated = true
+    }
     const box = $('activity').querySelector('button:enabled')?.getBoundingClientRect()
     if (box) suggest(box.left + box.width * 0.58, box.top + box.height * 0.62)
   } else if (mode === 'ride' && phase === 'hello' && !state.made[state.index] && age > 1.03 && age < 1.82) {
@@ -682,7 +704,7 @@ function draw(dt) {
       friend.style.top = y - h * 0.71 - 10 + 'px'
       friend.style.width = unit * (compact ? 3.3 : 3.59) + 'px'
       friend.style.height = h * 1.21 + 16 + 'px'
-      if (phase === 'waiting' && $('fork').hidden && age > 2.5 && age % 5 > 2) {
+      if (phase === 'waiting' && !offerToy && $('fork').hidden && age > 2.5 && age % 5 > 2) {
         suggest(greetSpot[0], greetSpot[1])
         if (age > 8 && !reduceMotion.matches) {
           pal.head.rotation.z += 0.13 * sin(age * 7)
@@ -703,7 +725,7 @@ function draw(dt) {
       outing.visible() ||
       path.active ||
       (state.hits.length > 0 && game.canCollect()))
-  if (paintedShow) show.paint(kidSpot, dadSpot)
+  if (paintedShow && $('fork').hidden) show.paint(kidSpot, dadSpot)
   if (paintedShow) path.paint(width, height, base * height)
   renderer.render(scene, camera)
   fx.paint(dt, region, time, trail, [oliverFace, point(dad.face, 0), ...(canTap || win ? [greetSpot] : [])])
@@ -720,7 +742,7 @@ function frame(now) {
     joy = Math.max(0, joy - dt)
     bellAge += dt
     activity.step(dt)
-    game.step(dt, escort.held)
+    game.step(dt, escort.held, outing.waiting())
   }
   if (state.mode === 'ride') audio.music(region)
   draw(dt)

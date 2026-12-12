@@ -6,8 +6,8 @@ export const popTime = 2.12
 export const arrival = 1.32
 export const departure = 0.77
 export const inReach = 0.44
-// The opening stop is a short ride together. A child can call the next
-// friend immediately, or stay to play until the invitation has finished.
+// The opening scene can hold the ride indefinitely. Calling the next friend
+// overrides any remaining play time. Keep the route editable for one greeting.
 export const outingTime = 4.6
 const playWindow = 6
 const cruising = (level, index) =>
@@ -16,7 +16,7 @@ const cruising = (level, index) =>
 // Ride time only advances while active. There is no deadline for a greeting.
 // Leave room for the longer rainbow punchline before the bike comes down.
 export const prankDuration = (index) => (index === 2 ? 4.55 : 3.5)
-export function ride(emit, initial = levels[0], saved = null) {
+export function ride(emit, initial = levels[0], saved = null, scores = new Map()) {
   const state = { mode: 'home' }
   let nextPrank, replies, leader, lastJoke
   let extraTime = 0
@@ -32,6 +32,8 @@ export function ride(emit, initial = levels[0], saved = null) {
       pedal: 0,
       queued: false,
       path: null,
+      peek: scores.has(level.id),
+      revealed: [],
       hugs: 0,
       made: level.stops.map(() => false),
       unfinished: level.stops.map(() => []),
@@ -70,11 +72,13 @@ export function ride(emit, initial = levels[0], saved = null) {
     const again = state.mode === 'win' && level === state.level
     const previous = state.order
     reset(level)
-    if (again)
+    if (again) {
+      state.peek = true
       state.order =
         leader === undefined
           ? [...previous.slice(1), previous[0]]
           : [leader, ...state.order.filter((id) => id !== leader)]
+    }
     leader = undefined
     if (checkpoint) {
       Object.assign(state, checkpoint)
@@ -205,11 +209,34 @@ export function ride(emit, initial = levels[0], saved = null) {
     if (state.mode !== 'ride' || state.phase !== 'hello' || state.queued) return
     extraTime = state.index === 0 || !state.made[state.index] ? playWindow : 1.72
   }
-  function choose(path) {
-    if (state.mode !== 'ride' || state.index !== 1 || state.phase !== 'waiting') return
-    if (path !== 0 && path !== 1) return
-    state.path = path
+  function opening(peek) {
+    if (state.mode !== 'ride' || state.index !== 0 || state.phase !== 'waiting') return
+    state.peek = peek
     greet()
+  }
+  function reveal(i) {
+    if (
+      state.mode !== 'ride' ||
+      state.phase !== 'hello' ||
+      state.index !== 0 ||
+      ![0, 1, 2].includes(i) ||
+      state.revealed.includes(i)
+    )
+      return
+    state.revealed.push(i)
+    emit('reveal', i)
+  }
+  function choose(path) {
+    if (state.mode !== 'ride' || state.index !== 1 || state.queued) return
+    if (path !== 0 && path !== 1) return
+    if (state.phase === 'waiting') {
+      state.path = path
+      greet()
+    } else if (state.phase === 'hello' && state.age < outingTime) {
+      state.path = path
+      state.age = 0
+      emit('switch', path)
+    } else return
     join()
   }
   function greet() {
@@ -247,7 +274,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     }
     emit('call', id)
   }
-  function step(dt, steering = false) {
+  function step(dt, steering = false, playing = false) {
     if (state.mode !== 'ride' && state.mode !== 'win') return
     // Let a last-second jump land and a prank finish during the celebration.
     state.jumpAge += dt
@@ -270,8 +297,8 @@ export function ride(emit, initial = levels[0], saved = null) {
       case 'hello':
         extraTime = Math.max(0, extraTime - dt)
         if (steering && !state.queued) extraTime = Math.max(extraTime, 1.72)
-        if (!state.queued && extraTime > 0) break
-        if (state.age >= (state.queued ? 1.32 : state.index === 0 ? outingTime : 2.34)) {
+        if (!state.queued && (playing || extraTime > 0)) break
+        if (state.age >= (state.queued ? 1.32 : state.index === 2 ? 2.34 : outingTime)) {
           if (state.hugs === state.level.stops.length) mode('win')
           else enter('leave')
         }
@@ -310,6 +337,8 @@ export function ride(emit, initial = levels[0], saved = null) {
     canCollect,
     stay,
     choose,
+    reveal,
+    opening,
     touch,
     playToy,
     reply,

@@ -1,6 +1,7 @@
 import { clamp, smooth, sin, cos, TAU } from './toys.js'
 import { drawings, sprite } from './pictures.js'
 import { challenge } from './levels.js'
+import { face, names } from './friends.js'
 import { departure } from './ride.js'
 
 // At the first stop the whole landscape becomes a shared toy. Keep it
@@ -46,8 +47,9 @@ export function outings(canvas, game, audio, fx, reduce) {
     last = -1
     pressed = undefined
     orbits.replaceChildren()
-    if (zone !== 'valley') return
-    for (const [i, kind] of ['planet', 'star', 'rocket'].entries()) {
+    if (zone !== 'valley' && !state.peek) return
+    const pictures = state.peek ? Array(3).fill(challenge(state.level, 0).kind) : ['planet', 'star', 'rocket']
+    for (const [i, kind] of pictures.entries()) {
       const b = document.createElement('button')
       b.setAttribute('aria-label', 'Pop the ' + kind + ' bubble')
       b.innerHTML =
@@ -57,8 +59,27 @@ export function outings(canvas, game, audio, fx, reduce) {
       b.onclick = (e) => {
         if (!e.detail) play(b)
       }
+      if (state.peek) {
+        b.setAttribute('aria-label', 'Find a hidden friend ' + (i + 1))
+        b.innerHTML =
+          '<svg viewBox="0 0 100 100" stroke-linejoin="round" aria-hidden="true">' +
+          drawings[kind](i, 3, i) +
+          '<g class="eyes"><ellipse fill="white" cx="36" cy="44" rx="15" ry="19"/><ellipse fill="white" cx="64" cy="44" rx="15" ry="19"/><circle fill="#421d49" cx="38" cy="44" r="8"/><circle fill="#421d49" cx="66" cy="44" r="8"/><path d="M40 67Q50 81 60 67" fill="none" stroke="#421d49" stroke-width="6" stroke-linecap="round"/></g></svg>'
+      }
+      if (state.revealed.includes(i)) uncover(b, i)
       orbits.append(b)
     }
+  }
+  function uncover(button, i) {
+    button.disabled = true
+    if (!state.peek) return
+    const id = state.order[i]
+    button.setAttribute('aria-label', 'Found ' + names[id])
+    button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 70 70">' + face(id) + '</svg>'
+  }
+  function waiting() {
+    if (!active()) return false
+    return state.peek || zone === 'valley' ? state.revealed.length < 3 : !state.made[0]
   }
   function play(button) {
     const r = button.getBoundingClientRect()
@@ -96,7 +117,7 @@ export function outings(canvas, game, audio, fx, reduce) {
     const u = clamp(x / innerWidth),
       v = clamp(y / innerHeight)
     const key = Math.min(5, Math.floor(u * 6))
-    if (zone === 'valley') {
+    if (zone === 'valley' || state.peek) {
       const target =
         orb ?? [...orbits.children].filter((b) => !b.disabled).sort((a, b) => distance(a) - distance(b))[0]
       function distance(b) {
@@ -105,7 +126,16 @@ export function outings(canvas, game, audio, fx, reduce) {
       }
       if (target) {
         pointTo(target, x, y)
-        target.disabled = true
+        const i = [...orbits.children].indexOf(target)
+        game.reveal(i)
+        uncover(target, i)
+        if (state.peek) {
+          audio.hello(state.order[i])
+          if (!reduce.matches)
+            target.firstElementChild.animate([{ scale: 0.35 }, { scale: 1.14 }, { scale: 1 }], {
+              duration: 440,
+            })
+        }
         const rect = target.getBoundingClientRect()
         fx.burst(rect.x + rect.width / 2, rect.y + rect.height / 2, 'star', 6)
       }
@@ -113,7 +143,10 @@ export function outings(canvas, game, audio, fx, reduce) {
       pointTo($('activity').querySelector('button:enabled'), x, y)
     }
     game.stay()
-    if (!workshop && game.canCollect()) game.playToy(challenge(state.level, 0).kind)
+    if (!workshop && game.canCollect()) {
+      if (state.peek && state.revealed.length === 3) game.join()
+      else if (!state.peek) game.playToy(challenge(state.level, 0).kind)
+    }
     if (age - last < 0.11 && (zone !== 'cave' || taps.at(-1)?.key === key)) return true
     last = age
     taps.push({ u, v, key, born: age })
@@ -364,7 +397,8 @@ export function outings(canvas, game, audio, fx, reduce) {
         for (let i = 0; i < 6; i++) {
           const x = ((i + 0.5) * w) / 6,
             selected = (tap?.key ?? Math.floor(t * 4) % 6) === i
-          block(x - w * 0.079, road, w * 0.158, h - road, selected ? '#fff' : paint[i], u * 0.02)
+          if (!state.peek)
+            block(x - w * 0.079, road, w * 0.158, h - road, selected ? '#fff' : paint[i], u * 0.02)
           const d = u * (selected ? 0.35 : 0.2)
           oval(x, road - d * 0.63, d * 0.46, d, paint[i] + '44')
           picture('crystals', x, road - d * 0.51, d, i)
@@ -461,5 +495,5 @@ export function outings(canvas, game, audio, fx, reduce) {
     }
     ctx.restore()
   }
-  return { start, active, visible, step, draw }
+  return { start, active, visible, step, draw, waiting }
 }

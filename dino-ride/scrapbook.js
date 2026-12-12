@@ -108,6 +108,18 @@ export function scrapbook(state, audio) {
   const present = $('present')
   function offer() {
     const list = stamps(state.level)
+    for (const [i, item] of list.entries()) {
+      const friend = $('stickers').children[state.level.stops.indexOf(state.order[i])]
+      const badge = friend.querySelector('.stamp') ?? document.createElement('span')
+      badge.className = item.found ? 'stamp filled' : 'stamp'
+      badge.innerHTML = item.svg
+      badge.setAttribute('aria-hidden', 'true')
+      friend.setAttribute(
+        'aria-description',
+        games[state.level.id][i][1] + (item.found ? ' sticker earned' : ' sticker to find'),
+      )
+      friend.append(badge)
+    }
     // Prefer the activity the player actually started.
     const next = list.findIndex(({ found }, i) => !found && state.unfinished[i].length)
     const slot = next === -1 ? list.findIndex((item) => !item.found) : next
@@ -174,6 +186,18 @@ export function scrapbook(state, audio) {
   function middle(el) {
     const box = el.getBoundingClientRect()
     return [box.left + box.width / 2, box.top + box.height / 2]
+  }
+  function demonstrate() {
+    if (reduced.matches) return
+    const item = stamps(state.level)[state.index]
+    if (item.found) return
+    const target = $('activity').querySelector('button:enabled')
+    if (!target) return
+    delivery.animate(
+      [{ opacity: 0 }, { opacity: 1, offset: 0.23 }, { opacity: 1, offset: 0.77 }, { opacity: 0 }],
+      { duration: 1510 },
+    )
+    send(item.svg, middle(target), delivery, $('valley'))
   }
   function earn(level, stop, origin) {
     const i = levels.indexOf(level)
@@ -380,5 +404,5 @@ export function scrapbook(state, audio) {
         audio.unlock()
         audio.twinkle(5)
       }
-  return { earn, stamps, finish, suggest }
+  return { earn, stamps, finish, suggest, demonstrate }
 }

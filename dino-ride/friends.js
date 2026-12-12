@@ -46,6 +46,7 @@ export function friendBook(row, awards, game, audio) {
     for (const [index, id] of state.order.entries()) {
       const b = portraits[id]
       const found = index < state.hugs
+      b.removeAttribute('aria-description')
       b.setAttribute('aria-label', (found ? 'Play with ' : 'Call ') + names[id])
       b.classList.toggle('next-up', index === state.index && !found)
       b.classList.toggle('beckon', index === state.hugs && state.hugs > state.index)
@@ -57,7 +58,11 @@ export function friendBook(row, awards, game, audio) {
   function wave() {
     const id = state.order[state.index + 1]
     const show =
-      state.mode === 'ride' && state.phase === 'hello' && !state.queued && id !== undefined && state.age > 4.6
+      state.mode === 'ride' &&
+      state.phase === 'hello' &&
+      !state.queued &&
+      id !== undefined &&
+      state.age > 2.65
     if (show === !waveButton.hidden) return
     waveButton.hidden = !show
     if (!show) return

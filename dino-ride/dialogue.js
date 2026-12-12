@@ -64,13 +64,21 @@ export function dialogue(say, random = Math.random) {
       const [ids, text] = prompts[i]
       say(ids, question || text, 'follow')
     },
-    greet(i, level, first) {
+    greet(i, level, first, peek) {
+      if (first && peek) {
+        say(['nice'], 'Peekaboo! Find our friends!', 'follow')
+        return
+      }
       const [id, text] = first
         ? invitations[level]
         : level && i === 0
           ? ['roar', 'Stomp with me!']
           : greetings[i]
       say([id], text, 'follow')
+    },
+    rideOn(friend) {
+      const [ids] = prompts[friend]
+      say(ids, 'Tap the waving dinosaur to ride on!', 'quiet')
     },
     tickle(i) {
       line(i === 0 ? 'roar' : 'laugh', 'bonus')
