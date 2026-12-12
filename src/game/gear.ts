@@ -1,12 +1,13 @@
 import type { SaveData } from './types';
+import { clearedStage } from './mastery';
 
 /**
  * Squad gear bought with gold in Customize squad > Gear. Purely cosmetic: every trooper wears it, and
  * it is merged into the trooper geometry so the whole army still draws in four calls.
  */
-export type HatId = 'hardhat' | 'beret' | 'knight' | 'viking' | 'wizard';
-export type PackId = 'radio' | 'medic' | 'crate' | 'rocket';
-export type GunId = 'smg' | 'shotgun' | 'assault' | 'sniper';
+export type HatId = 'hardhat' | 'beret' | 'knight' | 'viking' | 'wizard' | 'sunCrown';
+export type PackId = 'radio' | 'medic' | 'crate' | 'rocket' | 'sunWings';
+export type GunId = 'smg' | 'shotgun' | 'assault' | 'sniper' | 'starLance';
 export type GearSlot = 'hat' | 'pack' | 'gun';
 export type GearId = HatId | PackId | GunId;
 
@@ -22,6 +23,7 @@ export interface GearItem<T extends GearId = GearId> {
   name: string;
   price: number;
   detail: string;
+  clearStage?: number;
 }
 
 export const HATS: GearItem<HatId>[] = [
@@ -46,7 +48,18 @@ export const GUNS: GearItem<GunId>[] = [
   {id: 'sniper', slot: 'gun', name: 'Long Rifle', price: 5500, detail: 'Long barrel, scope and bipod. Same stats, new look.'},
 ];
 
-export const GEAR: GearItem[] = [...HATS, ...PACKS, ...GUNS];
+// Roughly two and a half full stage payouts at each late-campaign boss.
+export const PRESTIGE: GearItem[] = [
+  {id: 'sunCrown', slot: 'hat', name: 'Sun Crown', clearStage: 21, price: 35000, detail: 'A gold diadem with a turquoise star.'},
+  {id: 'starLance', slot: 'gun', name: 'Star Lance', clearStage: 28, price: 100000, detail: 'A floating crystal between gilded fins.'},
+  {id: 'sunWings', slot: 'pack', name: 'Sun Wings', clearStage: 35, price: 300000, detail: 'A fan of golden feathers around a sapphire.'},
+];
+
+export const GEAR: GearItem[] = [...HATS, ...PACKS, ...GUNS, ...PRESTIGE];
+
+export function gearUnlocked(save: SaveData, item: GearItem): boolean {
+  return !item.clearStage || clearedStage(save, item.clearStage);
+}
 
 export const NO_GEAR: Loadout = {hat: null, pack: null, gun: null};
 
@@ -72,17 +85,17 @@ export function loadoutKey(gear: Loadout): string {
   return (gear.hat ?? '-') + '.' + (gear.pack ?? '-') + '.' + (gear.gun ?? '-');
 }
 
-/** Spends gold on a gear item. Returns false when it is already owned or unaffordable. */
+/** Only unlocked gear may be purchased, including when the shop is open in another tab. */
 export function buyGear(save: SaveData, id: GearId): boolean {
   const item = gearItem(id);
-  if (!item || ownsGear(save, id) || save.gold < item.price) return false;
+  if (!item || !gearUnlocked(save, item) || ownsGear(save, id) || save.gold < item.price) return false;
   save.gold -= item.price;
   save.ownedGear = [...(save.ownedGear ?? []), id];
   return true;
 }
 
 export function equipGear(save: SaveData, slot: GearSlot, id: GearId | null): void {
-  if (id && !ownsGear(save, id)) return;
+  if (id && (!ownsGear(save, id) || gearItem(id)?.slot !== slot)) return;
   if (slot === 'hat') save.equippedHat = id as HatId | null;
   else if (slot === 'pack') save.equippedPack = id as PackId | null;
   else save.equippedGun = id as GunId | null;

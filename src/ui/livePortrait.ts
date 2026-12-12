@@ -46,7 +46,7 @@ export function renderUniformPortrait(uniform: BiomeId | null, trophy: Trophy | 
     else accessory.update(0, 0, 1, true);
   }
   // Tall hats and antennas need a little more headroom
-  const tall = trophy === 'horns' || gear.hat === 'wizard' || gear.pack === 'radio';
+  const tall = trophy === 'horns' || gear.hat === 'wizard' || gear.hat === 'sunCrown' || gear.pack === 'radio';
   const half = tall ? 0.82 : 0.68;
   const camera = new THREE.OrthographicCamera(-half * 1.2, half * 1.2, half, -half, 0.01, 20);
   const targetY = tall ? 0.66 : 0.5;
