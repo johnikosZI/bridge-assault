@@ -19,8 +19,12 @@ const tunes = {
 
 export function sound(muted = false) {
   const playback = mobilePlayback(quiet)
+  let recordings
   const bank = loadVoice()
-    .then((data) => (data ? unpack(data) : null))
+    .then((data) => {
+      recordings = data ? unpack(data) : null
+      return recordings
+    })
     .catch(() => null)
   let ctx,
     master,
@@ -128,6 +132,7 @@ export function sound(muted = false) {
         tone(206, 1089, 0.62, 0.135, 'sine', 0.184)
         break
       case 3:
+        if (recordings?.has('duck')) break
         for (let t of [0, 0.197, 0.47]) {
           tone(599, 298, 0.227, 0.091, 'sawtooth', t, 14)
           tone(980, 595, 0.189, 0.123, 'triangle', t)
@@ -195,7 +200,8 @@ export function sound(muted = false) {
     if (!crystal) chime(f * 1.5, 0.14, 0.09)
   }
   function hooray() {
-    ;[523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => chime(f, 0.178, 0.131 * i, 1.16))
+    // Resolve before Dad's first word, even on the shortest win line.
+    ;[523, 659, 784, 1047, 1319].forEach((f, i) => chime(f, 0.14, 0.105 * i, 0.35))
   }
   function music(region) {
     if (muted || !ctx || ctx.state !== 'running' || nextBeat > ctx.currentTime) return
@@ -217,6 +223,8 @@ export function sound(muted = false) {
   }
   return {
     hasVoice: bank.then(Boolean),
+    busy: () => reader?.busy() ?? false,
+    answered: () => reader?.answered(),
     dismiss: () => reader?.dismiss(),
     quiet: () => reader?.clear(),
     expression,

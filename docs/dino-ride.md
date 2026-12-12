@@ -60,9 +60,11 @@ With **Extra buttons** on, a friend at the finish offers a big picture of a miss
 
 The game source lives in `dino-ride/`. Use `npm run dev` and open `/dino-ride/`. Run `npm test`, `npm run build` and `node --test tests/release.mjs` before shipping.
 
-The public game uses device speech for core directions. Family playback uses Dad’s recorded lines where they match the action and picture hints for choices without a matching recording. Background music only plays while travelling. A family link carries an optional key in the URL fragment for 29 recordings. Anyone with that full link can hear the recordings. Keep the link, original photos and unencrypted audio out of source control. The browser can remember the key locally for later launches.
+The public game uses device speech for core directions. Family playback uses Dad’s recorded lines where they match the action and picture hints for activities without a matching recording. Background music only plays while travelling. A family link carries an optional key in the URL fragment for 37 clips. Anyone with that full link can hear the recordings. Keep the link, original photos and unencrypted audio out of source control. The browser can remember the key locally for later launches.
 
-Each ride starts with a themed prank and cycles through all eight. The banana, glasses, rainbow and duck have specific recordings. The other pranks use varied reactions. Tapping the T. rex again after greeting it triggers a roar. At the finish, wait for the high five and both closing lines before replaying.
+Each ride starts with a themed prank and cycles through all eight. Seven have their own recordings. The gum grows and pops on its own. Repeat jokes only play after the first cycle. Tapping the T. rex again after greeting it triggers a roar. Each finish plays one of four sign-offs after the chime.
+
+Dad asks which way to go once the two pictures appear. Choosing quickly skips the question. If Oliver waits, Dad can point out the green arrow. In peekaboo, finding a friend during the first word skips the follow-up question. In Crystal Cave, Dad asks for a song at the piano and invites Oliver to help make one at the notes. At Rainbow Castle, the painting invitation waits for the colors to appear.
 
 The encrypted asset consists of a fresh 12-byte IV, AES-GCM ciphertext and a 16-byte authentication tag. The decrypted bank starts with a little-endian 16-bit header length and a padded JSON map of IDs to sample counts. The clips follow in order as signed, mono 24 kHz little-endian PCM16. The narrator creates each Web Audio buffer and mouth animation on first use.
 

@@ -14,55 +14,46 @@ test('Dino Ride reads the recorded clips in order and rejects truncated audio', 
   assert.throws(() => unpack(bank.slice(0, -2)))
 })
 
-test('Dino Ride uses all 29 cues, with specific first pranks and varied extra reactions', () => {
+test('Dad saves repeat jokes for returning props and resets even when resuming a checkpoint', () => {
   const cues = []
-  const dad = dialogue(
-    (ids) => cues.push(...ids),
-    () => 0.8,
-  )
+  const dad = dialogue((ids) => cues.push(ids[0]))
   dad.start()
-  assert.deepEqual(cues, ['ready'])
   dad.start(true)
-  dad.jumpHint()
-  for (let i = 0; i < 10; i++) dad.prank(i % 4)
-  assert.deepEqual(cues.slice(0, 7), ['ready', 'find', 'jumpHint', 'banana', 'glasses', 'rainbow', 'duck'])
-  assert.deepEqual(new Set(cues.slice(7)), new Set(['stinker', 'dare', 'again', 'help', 'laugh', 'squeal']))
+  for (let i = 0; i < 16; i++) dad.prank(i % 8)
+  assert.deepEqual(cues.slice(0, 10), [
+    'ready', 'find', 'banana', 'glasses', 'rainbow', 'duck', 'chicken', 'hair', 'sundae', undefined,
+  ])
+  assert.deepEqual(cues.slice(10), [
+    'dare', 'glasses', 'again', 'duck', 'stinker', 'hair', 'laugh', undefined,
+  ])
+  dad.start(false, false)
+  dad.prank(0)
+  assert.deepEqual(cues.slice(18), ['banana'])
+})
+
+test('Each win gets one sign-off, including the two new recordings', () => {
+  const lines = []
+  const dad = dialogue((ids, text) => lines.push({ ids, text }))
+  for (let i = 0; i < 5; i++) {
+    dad.start(i > 0)
+    dad.finish(i % 2)
+  }
+  const wins = lines.filter((_, i) => i % 2)
+  assert.deepEqual(wins.map(({ ids }) => ids), [['highFive'], ['proud'], ['love'], ['best'], ['highFive']])
+  assert.match(wins[1].text, /sticker/)
+  assert.doesNotMatch(wins[0].text, /sticker/)
+})
+
+test('Each dinosaur gets its own prompt and the bouncing ball never asks for a dance', () => {
+  const lines = []
+  const dad = dialogue((ids, text) => lines.push([ids[0], text]))
   for (let i = 0; i < 3; i++) {
     dad.prompt(i)
-    if (!i) dad.prompt(i, null, true)
-    dad.greet(i)
-    dad.tickle(i)
+    dad.greet(i, 'valley', false)
   }
-  dad.jump()
-  dad.jump()
-  dad.fly()
-  dad.leave()
-  dad.bell()
-  dad.finish()
-  assert.deepEqual(cues.slice(13), [
-    'green',
-    'tickle',
-    'bubbles',
-    'roar',
-    'neck',
-    'sing',
-    'laugh',
-    'orange',
-    'dance',
-    'laugh',
-    'whee',
-    'nice',
-    'where',
-    'hold',
-    'beep',
-    'highFive',
-    'best',
-    'love',
-  ])
-  assert.equal(new Set(cues).size, 29)
-  dad.start()
-  dad.prank(0)
-  assert.equal(cues.at(-1), 'banana')
+  dad.prompt(0, true)
+  assert.deepEqual(lines.map(([id]) => id), ['green', 'roar', 'neck', 'sing', 'orange', undefined, 'tickle'])
+  assert.match(lines[5][1], /ball/)
 })
 
 // Give clips different sample counts to identify playback without using family audio.
@@ -75,13 +66,13 @@ function reader(bank) {
     createBufferSource: () => ({
       connect: (gain) => gain,
       disconnect() {},
-      stop() {},
+      stop() { this.stopped = true },
       start() {
         started.push(this)
       },
     }),
   }
-  return { ...narrator(ctx, {}, bank), started }
+  return { ...narrator(ctx, {}, bank), started, ctx }
 }
 
 test('Rapid dinosaur taps preserve the greeting and queue just one roar', async () => {
@@ -90,7 +81,7 @@ test('Rapid dinosaur taps preserve the greeting and queue just one roar', async 
   const dad = dialogue(voice.say)
   dad.prompt(0)
   await Promise.resolve()
-  dad.greet(0)
+  dad.greet(0, 'valley', true)
   dad.tickle(0)
   dad.tickle(0)
   dad.bell()
@@ -196,7 +187,7 @@ test('Device speech finishes the current line and drops stale prompts during rap
   assert.equal(voice.busy(), false)
 })
 
-test('The first stop invites the local game and the bubble request only plays with space bubbles', () => {
+test('The bubble invitation only plays with bubbles still on screen in Dino Valley and Bubble Bay', () => {
   const lines = []
   const dad = dialogue((ids, text) => lines.push([ids[0], text]))
   for (const place of [
@@ -231,38 +222,86 @@ test('Spoken prompts name the picture that is visible before Dad joins the first
   ])
 })
 
-test('Dad only praises a jump after a jump. Silent family hints never repurpose a dinosaur line', () => {
+test('Songs, paint, pictures and choices use matching recordings and preserve public directions', () => {
   const lines = []
   const dad = dialogue((ids, text) => lines.push({ ids, text }))
-  dad.greet(0, 'hills', true)
-  dad.greet(1, 'pond', true)
+  dad.greet(1, 'cave', true)
+  dad.picture('notes')
   dad.greet(0, 'castle', true)
+  dad.greet(0, 'bay', true, false, false)
   dad.greet(2, 'castle', true, true)
-  dad.greet(2, 'cave', true)
-  dad.rideOn(0)
-  dad.prompt(0, 'Sunshine or moonlight?')
-  assert.ok(lines.every(({ ids, text }) => !ids.length && text))
+  dad.rideOn()
+  dad.choice('Sunshine or moonlight?')
+  dad.picture('flower')
+  assert.deepEqual(lines.map(({ ids }) => ids), [
+    ['playSong'], ['makeSong'], ['paintRainbow'], ['bubbles'], ['peek', 'findFriends'],
+    ['arrow'], ['whichWay'], [],
+  ])
+  assert.ok(lines.every(({ text }) => text))
+  dad.leave(true)
+  dad.leave(false)
+  dad.fly()
+  dad.bell()
   dad.jump()
   dad.jump()
-  assert.deepEqual(lines.at(-1).ids, ['nice'])
+  assert.deepEqual(lines.slice(-6).map(({ ids }) => ids[0]), ['go', 'hold', 'where', 'beep', 'whee', 'nice'])
 })
 
-test('A picture choice cannot play a recorded dinosaur request, even after the speaker was busy', async () => {
-  const clips = new Map(
-    ['green', 'tickle', 'whee', 'nice', 'bubbles'].map((id, i) => [id, new Int16Array(i + 1)]),
-  )
+test('A fast pop lets Dad finish the greeting and drops the now-stale bubble prompt', async () => {
+  const clips = new Map(['green', 'bubbles', 'whichWay'].map((id, i) => [id, new Int16Array(i + 1)]))
   const voice = reader(Promise.resolve(clips))
   const dad = dialogue(voice.say)
   dad.prompt(0)
   await Promise.resolve()
+  voice.ctx.currentTime = 1
+  voice.answered()
   dad.greet(0, 'valley', true)
-  voice.dismiss()
+  voice.answered()
+  assert.ok(!voice.started[0].stopped)
   voice.started[0].onended()
-  dad.prompt(0, 'Choose a route')
+  assert.equal(voice.busy(), false)
+  dad.choice('Choose a route')
   await Promise.resolve()
-  assert.deepEqual(
-    voice.started.map((node) => node.buffer.length),
-    [1],
-  )
+  assert.deepEqual(voice.started.map((node) => node.buffer.length), [1, 3])
+  voice.dismiss()
+  assert.ok(voice.started[1].stopped)
+})
+
+test('Revealing a face immediately skips the question after Peekaboo', async () => {
+  for (const tapped of [true, false]) {
+    const clips = new Map(['peek', 'findFriends'].map((id, i) => [id, new Int16Array(i + 1)]))
+    const voice = reader(Promise.resolve(clips))
+    const dad = dialogue(voice.say)
+    dad.greet(0, 'valley', true, true)
+    await Promise.resolve()
+    voice.ctx.currentTime = 0.4
+    if (tapped) voice.answered()
+    voice.started[0].onended()
+    assert.equal(voice.started.length, tapped ? 1 : 2)
+    assert.ok(!voice.started[0].stopped)
+  }
+})
+
+test('A prank that earns the greeting keeps its own line even while loading', async () => {
+  const clips = new Map(['duck', 'bubbles', 'roar'].map((id, i) => [id, new Int16Array(i + 1)]))
+  const voice = reader(Promise.resolve(clips))
+  const dad = dialogue(voice.say)
+  dad.prank(3)
+  voice.answered()
+  dad.greet(0, 'valley', true)
+  await Promise.resolve()
+  dad.tickle(0)
+  voice.started[0].onended()
+  assert.deepEqual(voice.started.map((node) => node.buffer.length), [1])
+  assert.equal(voice.busy(), false)
+})
+
+test('Starting to paint during the flag bell cancels the upcoming rainbow invitation', async () => {
+  const voice = reader(Promise.resolve(new Map([['paintRainbow', new Int16Array(1)]])))
+  dialogue(voice.say).greet(0, 'castle', true)
+  await Promise.resolve()
+  voice.ctx.currentTime = 0.32
+  voice.answered()
+  assert.ok(voice.started[0].stopped)
   assert.equal(voice.busy(), false)
 })

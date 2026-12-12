@@ -67,6 +67,7 @@ export function together(canvas, game, audio, fx, reduce, album) {
     const x = r.left + r.width / 2,
       y = r.top + r.height / 2
     const reset = age - latest > 0.71
+    if (!joined) audio.answered()
     joined = true
     game.stay()
     turn++

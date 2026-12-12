@@ -145,7 +145,9 @@ const together = playmates($('fx'), state, fx, audio, reduceMotion)
 let guest,
   invitation,
   demonstrated,
-  prompted,
+  promptTarget,
+  promptAge = 0,
+  arrowPrompted = false,
   repeats = 0,
   lastAssist = 0
 // The bell and prank share thumb positions with replay and next. If the
@@ -263,9 +265,10 @@ function event(type, i, fresh) {
         if (fresh) {
           fx.clear()
           joy = 0
+          promptTarget = null
           faces.reset()
           show.reset()
-          if (state.phase === 'cruise' && !state.index) dadLines.start(state.peek)
+          dadLines.start(state.peek, state.phase === 'cruise' && !state.index)
         }
       }
       if (i === 'win') {
@@ -278,8 +281,8 @@ function event(type, i, fresh) {
         book.remember(state.level, state.hugs)
         map.finish()
         faces.finish()
-        audio.hooray()
         dadLines.finish(album.finish())
+        audio.hooray()
         fx.burst(width * 0.5, height * 0.448, 'confetti', 25)
       }
       break
@@ -305,7 +308,7 @@ function event(type, i, fresh) {
       break
     case 'hit': {
       path.pulse()
-      if (state.phase === 'waiting' && state.index > 0) audio.dismiss()
+      if (state.phase === 'waiting' || outing.active()) audio.answered()
       const key = outing.active() && state.level.id === 'cave' && !state.peek
       activity.hit(i, key ? $('keys').children[outing.note] : null)
       show.trigger(i)
@@ -326,17 +329,21 @@ function event(type, i, fresh) {
       if (!outing.active() && state.index !== 1) together.start(i)
       break
     case 'waiting':
-      prompted = false
       showKeepsake()
       break
+    case 'reveal':
+      audio.answered()
+      break
     case 'collect':
-      if (outing.active() || state.phase === 'waiting') audio.dismiss()
+      if (outing.active() && !state.peek && !state.queued && state.level.id === 'castle') {
+        dadLines.greet(game.friend(), state.level.id, true, false)
+      }
       show.build()
       showKeepsake()
       album.earn(state.level, i, activity.origin)
       break
     case 'switch':
-      audio.dismiss()
+      audio.answered()
       together.clear()
       show.trigger(i)
       break
@@ -359,8 +366,8 @@ function event(type, i, fresh) {
     case 'prank':
       if (state.phase === 'waiting' || state.phase === 'hello') joy = 1.58
       acts.clear()
-      audio.prank(i)
       dadLines.prank(i)
+      audio.prank(i)
       fx.burst(...dadSpot, 'star', 5)
       $('prank').animate([{ rotate: '-13deg' }, { rotate: '13deg' }, { rotate: '0deg' }], { duration: 322 })
       break
@@ -370,7 +377,6 @@ function event(type, i, fresh) {
       friend.hidden = true
       invitation = together.invite(i)
       faces.arrive(i)
-      prompted = false
       break
     case 'leave':
       trail.clear()
@@ -378,11 +384,12 @@ function event(type, i, fresh) {
       together.clear()
       activity.clear()
       audio.dismiss()
-      if (state.queued) dadLines.leave()
+      if (state.queued) dadLines.leave(state.index === 0)
       break
     case 'hello':
       idle = 0
-      audio.dismiss()
+      arrowPrompted = false
+      audio.answered()
       repeats = 0
       lastAssist = 0
       friend.classList.remove('ready')
@@ -396,11 +403,10 @@ function event(type, i, fresh) {
         faces.help(i, aboveFriend())
       if (game.awaitingChoice()) {
         acts.clear()
-        dadLines.prompt(i, path.question())
       } else if (outing.active()) {
         acts.clear()
         joy = 1.34
-        dadLines.greet(i, state.level.id, true, state.peek, state.made[0])
+        if (!state.revealed.length) dadLines.greet(i, state.level.id, true, state.peek, state.made[0])
       } else if (state.index === 2) {
         if (!state.made[2] && !simple()) dadLines.greet(i, state.level.id, false, false)
         celebrate(i)
@@ -499,10 +505,10 @@ $('bell').onclick = () => game.bell()
 $('hop').onclick = () => game.jump()
 function ringBell() {
   audio.bell()
-  dadLines.bell()
   const repeat = bellAge < 0.56
   bellAge = 0
   if (repeat) return
+  if (state.phase === 'cruise' && state.travel - state.age > 1.3) dadLines.bell()
   if (buddy.root.visible) fx.burst(...skySpot, 'star', 9)
   if (state.phase === 'waiting') joy = 1.124
   if (state.level.id !== 'cave') fx.burst(kidSpot[0] + unit * 0.6, kidSpot[1] - 1.13 * unit, 'music', 3)
@@ -600,18 +606,27 @@ function point(obj, y, z = 0) {
   obj.localToWorld(spot)
   return [width * 0.5 + spot.x * unit, base * height + unit * (spot.z * sin(pitch) - spot.y * cos(pitch))]
 }
+// Give each new picture a quiet second. A joke can last longer than its
+// recording, and a fork can open while the same dinosaur is still waiting.
+function promptAfterPause(dt) {
+  const choosing = !$('fork').hidden && state.path === null && !state.queued
+  const target = choosing ? 'choice' : state.phase === 'waiting' ? 'friend' : null
+  if (target !== promptTarget) {
+    promptTarget = target
+    promptAge = 0
+  }
+  if (!target || promptAge >= 1) return
+  if (state.prank >= 0 || audio.busy() || idle === 0) promptAge = 0
+  else promptAge += dt
+  if (promptAge < 1) return
+  if (choosing) dadLines.choice(path.question())
+  else if (state.index === 0) dadLines.prompt(game.friend(), state.made[0])
+  else if (game.canCollect()) dadLines.picture($('activity').dataset.kind)
+}
 function draw(dt) {
   const { mode, phase, age, prank, prankAge, jumpAge } = state
   path.step(dt, greetSpot)
-  if (mode === 'ride' && phase === 'waiting' && !prompted && age >= 0.4) {
-    prompted = true
-    const choice = path.question()
-    if (choice) dadLines.prompt(game.friend(), choice)
-    else if (state.index === 0) dadLines.prompt(game.friend(), null, state.made[0])
-    else if (game.canCollect()) {
-      dadLines.prompt(game.friend(), 'Tap the picture!')
-    }
-  }
+  if (mode === 'ride') promptAfterPause(dt)
   faces.wave()
   // An idle child sees one invitation at a time. Keep the skip button in
   // its own spot so the next tap can never replace a previous target.
@@ -799,7 +814,10 @@ function draw(dt) {
   } else if (onward) {
     const box = $('wave').getBoundingClientRect()
     suggest(box.left + box.width * 0.48, box.top + box.height * 0.53)
-    if (idle - dt <= 6.7) dadLines.rideOn()
+    if (!arrowPrompted) {
+      arrowPrompted = true
+      dadLines.rideOn()
+    }
   } else if (outing.active()) {
     const invitation = family.hint()
     if (invitation)

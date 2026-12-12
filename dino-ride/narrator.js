@@ -68,7 +68,7 @@ export function narrator(ctx, output, bank, speech) {
     node.buffer = buffer
     node.connect(gain).connect(output)
     const start = ctx.currentTime + delay
-    current = { node, start, gain, envelope }
+    current = { id, node, start, gain, envelope }
     node.onended = () => {
       node.disconnect()
       gain.disconnect()
@@ -114,9 +114,14 @@ export function narrator(ctx, output, bank, speech) {
     if (mode === 'quiet' && busy()) return
     if (mode === 'bonus' && busy()) {
       // A quick second tap should still get a roar, after the bubble instructions.
-      if (current?.node && !pending.includes(ids[0])) pending.push(...ids)
+      if (current?.node && sequence !== 'prank' && current.id !== ids[0] && !pending.includes(ids[0])) {
+        pending.push(...ids)
+      }
       return
     }
+    // The same tap can start a prank and earn a greeting. Keep the joke,
+    // even when its samples are still loading, and skip the second prompt.
+    if (mode === 'follow' && sequence === 'prank' && busy()) return
     // A new costume needs its own response while that costume is visible.
     if (mode === 'prank' && current?.mode === 'prank') clear()
     const follow = mode === 'follow'
@@ -153,11 +158,19 @@ export function narrator(ctx, output, bank, speech) {
     return a + (b - a) * (t - k)
   }
 
+  function answered() {
+    // The child acted but the scene is still visible. Let the recorded
+    // phrase finish, dropping the rest (e.g. the question after Peekaboo).
+    followUp = null
+    pending = []
+    if (sequence !== 'prank' && (loading || current?.utterance || current?.start > ctx.currentTime)) clear()
+  }
+
   function dismiss() {
     // Discard any guide for a picture or dinosaur that has gone away.
     // Let a joke play for as long as Dad is still wearing it.
     if (sequence !== 'prank') clear()
-    else followUp = null
+    else answered()
   }
-  return { say, clear, dismiss, busy, expression, speaking: () => !!current?.utterance }
+  return { say, clear, answered, dismiss, busy, expression, speaking: () => !!current?.utterance }
 }

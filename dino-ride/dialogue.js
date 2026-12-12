@@ -3,33 +3,36 @@ const pranks = [
   ['banana', 'Oliver! What did you do with my bike?'],
   ['glasses', 'Hey! Who put these on my nose?'],
   ['rainbow', 'Pardon me! Was that you, Oliver?'],
-  ['duck', 'Quack quack! I’m a duck!'],
-  [null, 'Bawk bawk! Who put a chicken on my head?'],
-  [null, 'Look at my rainbow hair, Oliver!'],
-  [null, 'I’m an ice cream sundae!'],
-  [null, 'How big can I blow this bubble?'],
+  ['duck', 'Quack! Ollie, I’m a duck!'],
+  ['chicken', 'Why is there a chicken on my head?'],
+  ['hair', 'What happened to my hair?'],
+  ['sundae', 'Oliver, you turned me into ice cream!'],
+  [null, 'It’s getting bigger!'],
 ]
+const repeats = ['dare', 'again', 'stinker', 'laugh']
+const endings = ['highFive', 'proud', 'love', 'best']
 const prompts = [
-  [['green'], 'Can you tap the green dinosaur?'],
-  [['neck'], 'Tap the purple dinosaur!'],
-  [['orange'], 'Can you tickle the orange dinosaur?'],
+  ['green', 'Can you tap the green dinosaur?'],
+  ['neck', 'Tap the purple dinosaur!'],
+  ['orange', 'Can you tickle the orange dinosaur?'],
 ]
 const greetings = [
-  ['bubbles', 'Bubbles! Can you pop them?'],
+  ['roar', 'Stomp with me!'],
   ['sing', 'Sing with me!'],
-  ['dance', 'Bounce the ball!'],
+  [null, 'Bounce the ball!'],
 ]
 const invitations = {
   valley: ['bubbles', 'Pop the space bubbles!'],
-  bay: ['whee', 'Slide up and down to swim with Dad!'],
+  bay: [null, 'Slide up and down to swim with Dad!'],
   hills: [null, 'Tap a flower!'],
-  peaks: ['whee', 'Roll a snowball!'],
+  peaks: [null, 'Roll a snowball!'],
   candy: ['laugh', 'Bounce on the jelly!'],
   canyon: [null, 'All aboard!'],
   pond: [null, 'Light up the pond!'],
   sky: ['whee', 'Slide your finger to fly with Dad!'],
-  cave: [null, 'Play the piano!'],
-  castle: [null, 'Paint a rainbow!'],
+  cave: ['playSong', 'Play the piano!'],
+  // Ringing the flag bell reveals the paint. Leave room for both strikes.
+  castle: ['paintRainbow', 'Paint a rainbow!', 0.54],
 }
 // Some rides start with a different picture before Dad joins in.
 const openingPictures = {
@@ -38,63 +41,58 @@ const openingPictures = {
   canyon: 'Tap the flower!',
   castle: 'Tap the flag!',
 }
-const jokes = ['stinker', 'dare', 'again', 'help', 'laugh', 'squeal']
 
-export function dialogue(say, random = Math.random) {
+export function dialogue(say) {
   let prankCount = 0,
-    extras = [],
-    lastJoke,
-    jumpCount = 0
-  function anotherJoke() {
-    if (!extras.length) extras = jokes.slice()
-    const choices = extras.filter((id) => id !== lastJoke)
-    lastJoke = choices[Math.floor(random() * choices.length)]
-    extras.splice(extras.indexOf(lastJoke), 1)
-    return lastJoke
-  }
+    jumpCount = 0,
+    finishCount = 0
   function line(id, mode = 'quiet', delay = 0.045) {
     say([id], '', mode, delay)
   }
   return {
-    start(replay = false) {
+    start(replay = false, introduce = true) {
       prankCount = jumpCount = 0
+      if (!introduce) return
       if (replay) say(['find'], 'Let’s find some dinosaurs!')
       else say(['ready'], 'Oliver! A bike ride with Dad!')
     },
-    jumpHint() {
-      say(['jumpHint'], 'Tap the road to jump!', 'quiet')
-    },
     prank(i) {
       const [cue, text] = pranks[i]
-      prankCount++
-      const first = prankCount <= 4
-      const id = cue && (first || (prankCount > 5 && random() < 0.4)) ? cue : anotherJoke()
-      say([id], text, 'prank', 0.17)
+      // Every ride cycles through all eight props before any can repeat.
+      // Let the gum inflate and pop on its own in the family version.
+      const repeat = prankCount++ - pranks.length
+      const id = cue && repeat >= 0 && repeat % 2 === 0 ? repeats[(repeat / 2) % repeats.length] : cue
+      say(id ? [id] : [], text, 'prank', 0.12)
     },
-    // An empty recording list leaves the family game with a visual hint.
-    // Only the public version needs device speech for those instructions.
-    prompt(i, question, short = false) {
-      const [ids, text] = prompts[i]
-      say(question ? [] : short && i === 0 ? ['tickle'] : ids, question || text, 'quiet')
+    prompt(i, short = false) {
+      const [id, text] = prompts[i]
+      say([short && i === 0 ? 'tickle' : id], text, 'quiet')
+    },
+    choice(question) {
+      say(['whichWay'], question, 'quiet')
+    },
+    picture(kind) {
+      if (kind === 'notes') say(['makeSong'], 'Can you help me make a song?', 'quiet')
+      else say([], 'Tap the picture!', 'quiet')
     },
     greet(i, level, first, peek, made = true) {
       if (first && peek) {
-        say([], 'Peekaboo! Find our friends!', 'follow')
+        say(['peek', 'findFriends'], 'Peekaboo! Find our friends!', 'follow')
+        return
+      }
+      if (first && !made && level === 'bay') {
+        say(['bubbles'], 'Pop the bubbles!', 'follow')
         return
       }
       if (first && !made && openingPictures[level]) {
         say([], openingPictures[level], 'follow')
         return
       }
-      const [id, text] = first
-        ? invitations[level]
-        : level && i === 0
-          ? ['roar', 'Stomp with me!']
-          : greetings[i]
-      say(id ? [id] : [], text, 'follow')
+      const [id, text, delay] = first ? invitations[level] : greetings[i]
+      say(id ? [id] : [], text, 'follow', delay)
     },
     rideOn() {
-      say([], 'Tap the green arrow to ride on!', 'quiet')
+      say(['arrow'], 'Tap the green arrow to ride on!', 'quiet')
     },
     tickle(i) {
       line(i === 0 ? 'roar' : 'laugh', 'bonus')
@@ -103,17 +101,17 @@ export function dialogue(say, random = Math.random) {
       line(jumpCount++ % 2 ? 'nice' : 'whee', 'quiet', 0.12)
     },
     bell() {
-      line('beep', 'quiet', 0.19)
+      line('beep', 'quiet', 0.36)
     },
     fly() {
       line('where')
     },
-    leave() {
-      line('hold')
+    leave(first) {
+      line(first ? 'go' : 'hold')
     },
     finish(missing) {
       say(
-        ['highFive', 'best', 'love'],
+        [endings[finishCount++ % endings.length]],
         missing
           ? 'Hooray, Oliver! Tap the big picture for a sticker!'
           : 'Hooray, Oliver! Three dinosaur friends! Let’s ride again!',

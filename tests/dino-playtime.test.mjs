@@ -69,23 +69,12 @@ test('Unknown, interrupted and unwritable egg saves still allow hatching', (t) =
 test('Every route cycles through all eight gags, using real reaction cues and public speech', () => {
   const openers = new Set()
   for (const level of levels) {
+    const first = ['banana', 'glasses', 'rainbow', 'duck', 'chicken', 'hair', 'sundae', undefined]
     const dad = dialogue(([cue], text, mode) => {
       assert.equal(mode, 'prank')
       assert.ok(text.length > 0)
-      assert.ok(
-        [
-          'banana',
-          'glasses',
-          'rainbow',
-          'duck',
-          'stinker',
-          'dare',
-          'again',
-          'help',
-          'laugh',
-          'squeal',
-        ].includes(cue),
-      )
+      const prop = gags.at(-1)
+      assert.equal(cue, gags.length <= 8 || prop === 7 ? first[prop] : 'dare')
     })
     const gags = []
     const game = ride((type, i) => {
