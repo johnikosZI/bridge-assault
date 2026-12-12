@@ -5,6 +5,7 @@ import { rainbow } from './rainbow.js'
 import { nursery } from './nursery.js'
 import { rideMap } from './map.js'
 import { activities } from './activities.js'
+import { adventure } from './adventure.js'
 import { friendBook, names } from './friends.js'
 import { effects } from './effects.js'
 import { dialogue } from './dialogue.js'
@@ -57,7 +58,11 @@ const dress = wardrobe()
 const fx = effects($('fx'))
 const audio = sound(book.preferences.muted)
 const dadLines = dialogue(audio.say)
-const game = ride(event, book.current)
+const game = ride(event, book.current, book.checkpoint)
+if (book.checkpoint) {
+  $('play').setAttribute('aria-label', 'Continue the ride')
+  $('play').classList.add('continue')
+}
 const map = rideMap(game, book)
 const activity = activities($('activity'), game, fx, audio)
 const state = game.state
@@ -76,6 +81,7 @@ function wear(id) {
 const friend = $('friend')
 const spot = V()
 let W, H, unit, width, height, base, compact, ratio, region
+let paintedShow = false
 let last = 0,
   time = 0,
   distance = 0,
@@ -89,6 +95,7 @@ let skySpot = [0, 0],
 const faces = friendBook($('stickers'), $('awards'), game, audio)
 const hint = $('hint')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const show = adventure($('scenery'), $('puppet'), game, audio, fx, reduceMotion)
 function suggest(x, y) {
   if (reduceMotion.matches) return
   hint.hidden = false
@@ -115,14 +122,22 @@ function resize() {
   wear(outfits.current())
   scape.resize(Math.round(width * pixels), Math.round(height * pixels), unit * pixels, base, region)
   scape.paint(distance)
+  show.resize(width, height, base)
   fx.resize(width, height, unit, ratio)
   draw(0)
 }
 function event(type, i, fresh) {
+  if (
+    ['hit', 'call', 'hello', 'cruise', 'arrive', 'leave'].includes(type) ||
+    (type === 'mode' && i === 'paused')
+  )
+    book.saveRide(state)
   switch (type) {
     case 'mode':
+      $('play').classList.remove('continue')
       trail.clear()
       activity.release()
+      show.release()
       hint.hidden = true
       $('stickers').inert = i !== 'ride'
       view.dataset.mode = i
@@ -152,6 +167,7 @@ function event(type, i, fresh) {
           fx.clear()
           joy = 0
           faces.reset()
+          show.reset()
           audio.bell()
           dadLines.start()
         }
@@ -170,10 +186,12 @@ function event(type, i, fresh) {
       faces.update()
       break
     case 'bell':
+      show.trigger()
       ringBell()
       break
     case 'hit':
       activity.hit(i)
+      show.trigger(i)
       break
     case 'collect':
       faces.collect(i, activity.origin)
@@ -184,6 +202,7 @@ function event(type, i, fresh) {
       audio.chirp([392, 523, 659][i])
       break
     case 'jump':
+      show.trigger()
       nest.jump()
       audio.jump()
       dadLines.jump()
@@ -201,6 +220,7 @@ function event(type, i, fresh) {
       $('prank').animate([{ rotate: '-13deg' }, { rotate: '13deg' }, { rotate: '0deg' }], { duration: 322 })
       break
     case 'arrive':
+      faces.arrive(i)
       dadLines.prompt(i)
       break
     case 'leave':
@@ -220,6 +240,7 @@ function event(type, i, fresh) {
   }
 }
 function celebrate(i) {
+  show.trigger(i)
   joy = 2.141
   audio.hello(i)
   fx.burst(...greetSpot, ['bubble', 'music', 'confetti'][i], i === 2 ? 71 : 14)
@@ -325,12 +346,14 @@ function draw(dt) {
   cast.visible = !nest.open
   nest.draw({ dt, time, width, height, unit, base, moving: pose < 0.98 })
   if (nest.open) {
+    if (dt === 0 || paintedShow) scape.paint(distance)
+    paintedShow = false
     renderer.render(scene, camera)
     fx.paint(dt, region, time)
     return
   }
   const costume = outfits.current()
-  const speed = home ? 0.48 : 2.15 * (1 - pose)
+  const speed = home ? 0.48 : (2.15 + 2.91 * smooth(state.pedal)) * (1 - pose)
   distance += dt * speed
   run += dt * (home ? 0.61 : speed)
   const inSky = (mode === 'ride' || mode === 'paused') && phase === 'cruise'
@@ -349,7 +372,8 @@ function draw(dt) {
     skySpot = point(buddy.root, 0.118)
   }
   const free = 1 - pose
-  const jump = 4 * clamp(jumpAge / 0.784) * (1 - clamp(jumpAge / 0.784))
+  const lift = mode === 'ride' ? show.step(dt, time) * (1 - 0.61 * pose) * (1 - 0.64 * (1 - compact)) : 0
+  const jump = Math.max(lift, 4 * clamp(jumpAge / 0.784) * (1 - clamp(jumpAge / 0.784)))
   const boost = prank === -1 ? 0 : smooth(prankAge / 0.218) * smooth((prankDuration(prank) - prankAge) / 0.51)
   const expression = audio.expression()
   const options = {
@@ -390,7 +414,7 @@ function draw(dt) {
       0,
       -0.724 - H * (compact * 0.213 - inset * 0.09),
     )
-    dad.update({ ...options, jump: 0, yaw: -0.489 + free * 0.224 })
+    dad.update({ ...options, jump: lift, yaw: -0.489 + free * 0.224 })
     kid.root.scale.setScalar(kid.start * (1 + free * (0.181 - 0.031 * compact)))
     kid.root.position.set(
       -0.24 + compact * 0.186 + free * (1.194 + wave * 0.106),
@@ -413,10 +437,13 @@ function draw(dt) {
     mode === 'ride' && (phase === 'waiting' || phase === 'hello' || (approaching && age >= inReach))
   friend.hidden = !canTap
   hint.hidden = true
-  if (mode === 'ride' && inSky && age > 2 && age < 4 && game.canCollect() && !state.hits.length) {
-    const box = $('activity').firstElementChild?.getBoundingClientRect()
+  if (mode === 'ride' && inSky && age > 0.64 && age < 1.85 && game.canCollect()) {
+    const box = document.querySelector('#stickers .next-up')?.getBoundingClientRect()
+    if (box) suggest(box.left + box.width * 0.55, box.top + box.height * 0.68)
+  } else if (mode === 'ride' && inSky && age > 2 && age < 3.6 && game.canCollect()) {
+    const box = $('activity').querySelector('button:enabled')?.getBoundingClientRect()
     if (box) suggest(box.left + box.width * 0.61, box.top + box.height * 0.68)
-  } else if (mode === 'ride' && inSky && age > 4.35 && age < 5.96 && nest.egg) {
+  } else if (mode === 'ride' && inSky && age > 3.9 && age < 5.3 && nest.egg) {
     suggest(width * 0.5, height * 0.86)
   }
   for (let id = 0; id < pals.length; id++) {
@@ -451,7 +478,9 @@ function draw(dt) {
       friend.setAttribute('aria-label', 'Say hello to ' + names[id])
     }
   }
-  if (speed || dt === 0) scape.paint(distance)
+  if (speed || dt === 0 || paintedShow) scape.paint(distance)
+  paintedShow = mode === 'ride' && (show.active || state.pedal > 0)
+  if (paintedShow) show.paint(kidSpot, dadSpot)
   renderer.render(scene, camera)
   fx.paint(dt, region, time, trail)
 }

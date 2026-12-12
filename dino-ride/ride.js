@@ -6,11 +6,12 @@ export const popTime = 2.12
 export const arrival = 1.82
 export const departure = 1.37
 export const inReach = 0.71
+const cruising = (level, index) => level.cruise[index] * 0.71
 
 // Ride time only advances while active. There is no deadline for a greeting.
 // Leave room for the longer rainbow punchline before the bike comes down.
 export const prankDuration = (index) => (index === 2 ? 4.55 : 3.5)
-export function ride(emit, initial = levels[0]) {
+export function ride(emit, initial = levels[0], saved = null) {
   const state = { mode: 'home' }
   let nextPrank
   function reset(level) {
@@ -21,7 +22,8 @@ export function ride(emit, initial = levels[0]) {
       age: 0,
       index: 0,
       order: level.stops.slice(),
-      travel: level.cruise[0],
+      travel: cruising(level, 0),
+      pedal: 0,
       queued: false,
       hugs: 0,
       stars: level.stops.map(() => false),
@@ -53,20 +55,34 @@ export function ride(emit, initial = levels[0]) {
     }
     if (!['home', 'win'].includes(state.mode)) return
     reset(level)
+    if (saved && level === initial) {
+      Object.assign(state, saved)
+      state.travel = state.stars[state.index] ? 1.18 : cruising(level, state.index)
+    }
+    saved = null
     mode('ride')
-    enter('cruise')
+    // Rebuild any partial toy before the friend enters the scene.
+    emit('cruise', friend())
+    if (state.phase !== 'cruise') enter(state.phase)
   }
   function pause() {
     if (state.mode === 'ride') mode('paused')
   }
   function home(level = state.level) {
     if (state.mode === 'ride') return
+    saved = null
     reset(level)
     mode('home')
+  }
+  function pedal() {
+    if (state.mode !== 'ride' || state.phase !== 'cruise') return
+    state.travel = Math.min(state.travel, Math.max(state.age + 0.55, state.travel - 1.65))
+    state.pedal = 1.12
   }
   function jump() {
     if (state.mode !== 'ride' || state.jumpAge < 0.74) return
     state.jumpAge = 0
+    pedal()
     emit('jump')
     attempt('jump')
   }
@@ -80,8 +96,15 @@ export function ride(emit, initial = levels[0]) {
   }
   function bell() {
     if (state.mode !== 'ride') return
+    pedal()
     emit('bell')
-    attempt('bell')
+    const goal = challenge(state.level, state.index)
+    if (goal.kind === 'bee' && goal.targets > 1) {
+      attempt(
+        'tap',
+        [0, 1, 2].find((i) => !state.hits.includes(i)),
+      )
+    } else attempt('bell')
   }
   function canCollect() {
     return state.mode === 'ride' && state.phase !== 'leave' && !state.stars[state.index]
@@ -92,13 +115,13 @@ export function ride(emit, initial = levels[0]) {
     if (action !== goal.action || !Number.isInteger(target) || target < 0 || target >= goal.targets) return
     if (goal.targets > 1 && state.hits.includes(target)) return
     state.hits.push(target)
-    emit('hit', target)
     if (state.hits.length === goal.steps) {
       state.stars[state.index] = true
       // Leave room for the star to fly home before the friend arrives.
       if (state.phase === 'cruise') state.travel = Math.min(state.travel, state.age + 1.18)
-      emit('collect', state.index)
     }
+    emit('hit', target)
+    if (state.stars[state.index]) emit('collect', state.index)
   }
   // Tapping the picture is a shortcut to the same action as the regular controls.
   function touch(target) {
@@ -147,6 +170,7 @@ export function ride(emit, initial = levels[0]) {
     if (state.mode === 'win') return
     state.age += dt
     state.elapsed += dt
+    state.pedal = Math.max(0, state.pedal - dt)
     switch (state.phase) {
       case 'cruise':
         if (state.age >= state.travel) enter('arrive')
@@ -157,7 +181,7 @@ export function ride(emit, initial = levels[0]) {
       case 'waiting':
         break
       case 'hello':
-        if (state.age >= (state.queued ? 1.9 : 4.15)) {
+        if (state.age >= (state.queued ? 1.9 : 3.45)) {
           if (state.hugs === state.level.stops.length) mode('win')
           else enter('leave')
         }
@@ -165,7 +189,7 @@ export function ride(emit, initial = levels[0]) {
       case 'leave':
         if (state.age >= departure) {
           state.index++
-          state.travel = state.queued ? 1.4 : state.level.cruise[state.index]
+          state.travel = state.queued ? 1.4 : cruising(state.level, state.index)
           state.queued = false
           state.hits = []
           enter('cruise')
@@ -173,5 +197,5 @@ export function ride(emit, initial = levels[0]) {
         break
     }
   }
-  return { state, friend, call, play, pause, home, jump, prank, bell, greet, canCollect, touch, step }
+  return { state, friend, call, play, pause, home, jump, pedal, prank, bell, greet, canCollect, touch, step }
 }

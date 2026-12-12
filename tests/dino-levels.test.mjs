@@ -205,3 +205,102 @@ test('An earned star shortens the approach without skipping or timing out a gree
     assert.equal(game.state.hugs, 0)
   }
 })
+
+test('Bell and jumps shorten travel, and each bell can call another Honey Hills bee', () => {
+  const game = ride(() => {}, levels[2])
+  game.play()
+  game.bell()
+  assert.equal(game.state.stars[0], true)
+  waitForFriend(game)
+  sayHello(game)
+  const original = game.state.travel
+  game.jump()
+  assert.ok(game.state.travel < original)
+  game.bell()
+  assert.ok(game.state.travel < original - 2)
+  assert.deepEqual(game.state.hits, [])
+  waitForFriend(game)
+  sayHello(game)
+  game.touch(1)
+  game.bell()
+  game.bell()
+  assert.deepEqual(game.state.hits, [1, 0, 2])
+  game.step(10)
+  game.step(10)
+  for (let i = 0; i < 30; i++) game.bell()
+  assert.equal(game.state.phase, 'waiting')
+  assert.equal(game.state.hugs, 2)
+})
+
+test('An interruption restores a changed route, stars and a partially finished toy', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  let data
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: () => data,
+      setItem: (_, v) => {
+        data = v
+      },
+    },
+  })
+  const book = progress()
+  book.remember(levels[1])
+  const game = ride(() => {}, book.current)
+  game.play()
+  game.call(0)
+  game.touch(0)
+  game.touch(1)
+  game.touch(2)
+  waitForFriend(game)
+  sayHello(game)
+  game.touch(2)
+  book.saveRide(game.state)
+  const restored = progress()
+  const next = ride(() => {}, restored.current, restored.checkpoint)
+  next.play()
+  assert.equal(next.state.hugs, 1)
+  assert.deepEqual(next.state.order, game.state.order)
+  assert.deepEqual(next.state.stars, [true, false, false])
+  assert.deepEqual(next.state.hits, [2])
+  next.touch(0)
+  next.touch(1)
+  assert.equal(next.state.stars[1], true)
+  next.call(1)
+  waitForFriend(next)
+  next.greet()
+  restored.saveRide(next.state)
+  const third = ride(() => {}, restored.current, progress().checkpoint)
+  third.play()
+  assert.equal(third.state.hugs, 2)
+  assert.equal(third.state.phase, 'hello')
+  third.greet()
+  third.step(4)
+  restored.saveRide(third.state)
+  const last = ride(() => {}, restored.current, progress().checkpoint)
+  last.play()
+  assert.equal(last.state.hugs, 2)
+  assert.equal(last.state.index, 2)
+  waitForFriend(last)
+  sayHello(last)
+  assert.equal(last.state.mode, 'win')
+  const saved = JSON.parse(data)
+  for (const bad of [
+    { index: 3 },
+    { order: [1, 2, 2] },
+    { stars: [true, true, true] },
+    { hits: [8] },
+    { phase: 'win' },
+    { level: 'pond' },
+  ]) {
+    data = JSON.stringify({ ...saved, checkpoint: { ...saved.checkpoint, ...bad } })
+    assert.equal(progress().checkpoint, null)
+  }
+  restored.remember(restored.current, 2)
+  assert.equal(progress().checkpoint, null)
+  assert.equal(progress().scores.get('bay'), 2)
+})

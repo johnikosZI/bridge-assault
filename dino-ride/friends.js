@@ -57,6 +57,25 @@ export function friendBook(row, awards, game, audio) {
     const b = portraits[id]
     if (!reduced()) b.animate([{ scale: 0.84 }, { scale: 1.19 }, { scale: 1 }], { duration: 400 })
   }
+  function arrive(id) {
+    update()
+    bounce(id)
+    if (reduced()) return
+    const box = portraits[id].getBoundingClientRect()
+    const token = document.createElement('span')
+    token.className = 'flying-star'
+    token.innerHTML = icon(face(id))
+    document.getElementById('valley').append(token)
+    const flight = token.animate(
+      [
+        { left: box.x + box.width * 0.5 + 'px', top: box.y + box.height * 0.5 + 'px', scale: 0.8 },
+        { left: '77%', top: '22%', scale: 1.32, offset: 0.55 },
+        { left: '93%', top: '43%', scale: 0.62, opacity: 0 },
+      ],
+      { duration: 1050, easing: 'ease-in-out' },
+    )
+    flight.onfinish = () => token.remove()
+  }
   function collect(index, origin) {
     update()
     const id = state.order[index]
@@ -84,8 +103,8 @@ export function friendBook(row, awards, game, audio) {
   function finish() {
     const count = state.stars.filter(Boolean).length
     awards.setAttribute('aria-label', 'Three friends and ' + count + ' stars')
-    // Every stop gets a prize, even on a leisurely zero-star ride.
-    awards.innerHTML = state.order.map((id, i) => icon(state.stars[i] ? gold : face(id))).join('')
+    const empty = '<path d="' + star + '" stroke="#fffde8" stroke-width="5" fill="#32679b66"/>'
+    awards.innerHTML = state.stars.map((won) => icon(won ? gold : empty)).join('')
     for (const [i, prize] of [...awards.children].entries()) {
       if (!state.stars[i]) continue
       audio.prize(i, true, 0.22 + i * 0.22)
@@ -104,5 +123,5 @@ export function friendBook(row, awards, game, audio) {
       )
     }
   }
-  return { reset, update, bounce, collect, finish }
+  return { reset, update, bounce, collect, finish, arrive }
 }

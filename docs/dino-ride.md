@@ -8,11 +8,14 @@ Tap the map to pick a ride. Choose the yellow trailer or the small black bike an
 
 Tap a dinosaur portrait at the top during travel to call that friend over. Tap the dinosaur, the bouncing orange arrow or its portrait to say hello. The game waits as long as the child needs. Tap a different portrait during the celebration to choose the next friend and get moving sooner. Every ride visits all three friends.
 
-At the finish, each friend earns a portrait or a gold star. Tap the orange replay button to try again or the green postcard to visit the next destination. After Rainbow Castle the green arrow opens the map. The map remembers completed rides and the best star count on this device.
+At the finish, the three friends appear together and a separate row shows the bonus stars. Tap the orange replay button to try again or the green postcard to visit the next destination. After Rainbow Castle the green arrow opens the map. The map remembers completed rides and the best star count on this device.
+
+Ringing the bell or jumping gives the bikes a burst of speed. After an interruption, press Play to continue from the last stop with the same friends and activity progress. Pause → Home or choosing a map destination starts a fresh ride.
 
 ## Playtime
 
-- Tap the speckled egg three times to meet a baby. The egg button opens the nursery, where the arrows cycle through ten babies. Feed a banana, blow and pop bubbles or tap the moon for a lullaby. The last hatched or selected baby comes along on the next ride.
+- Tap the speckled egg three times to meet a baby. The nursery opens on the baby riding along. The egg with a plus sign finds another egg, starting with the local one. The arrows cycle through ten babies. Feed a banana, blow and pop bubbles or tap the moon for a lullaby. The last hatched or selected baby comes along on the next ride.
+- Tap, hold or drag the big toy that appears after a bell, jump, activity or greeting. Each destination has a different toy. The fish calls a wave, the balloons lift both bikes and the crystal plays a light show.
 - Oliver, Dad and the dinosaurs dress for each destination by default. Choose a favorite outfit with the shirt button. The map button in the closet restores **Match the ride**.
 - Mute, vehicle and outfit choices stay on this device when storage is available. The voice key is stored separately.
 
@@ -24,7 +27,7 @@ There's one optional star per stop. Tap the picture, or use the matching control
 | --- | --- | --- | --- |
 | Dino Valley | Catch a star | Catch three stars | Launch a rocket |
 | Bubble Bay | Pop bubbles | Free the fish | Grow a giant bubble |
-| Honey Hills | Ring the bell for a bee | Pick flowers | Find three bees |
+| Honey Hills | Ring the bell for a bee | Pick flowers | Tap three bees or ring for them |
 | Snowy Peaks | Build a snowman | Catch snowflakes | Build a second snowman |
 | Candy Lane | Prank Dad | Unwrap three candies | Grow a giant candy |
 | Cactus Canyon | Jump for a flower | Make a cactus bloom | Pick three flowers |

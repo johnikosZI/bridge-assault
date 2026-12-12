@@ -47,7 +47,6 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley #stickers button svg{width:100%;filter:none}
 #valley #stickers button:is(.next-up,.chosen){background:#ffd221;box-shadow:0 0 0 .46cqmin #ffd221}
 #valley #stickers button.next-up svg{animation:wiggle 3.6s ease-in-out infinite}
-#valley[data-mode=win] #stickers{visibility:hidden}
 #valley[data-mode=ride] .top{z-index:2}
 
 #valley #win{position:absolute;top:max(14.6cqh,50px);left:50%;white-space:nowrap;transform:translateX(-50%) rotate(-3deg);font-size:min(9.1cqw,8.1cqh);color:#fff59a;paint-order:stroke;-webkit-text-stroke:1.66cqmin #064075;text-shadow:0 1cqmin 0 #064075;pointer-events:none}
@@ -145,9 +144,6 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 @container (aspect-ratio < 1.45) {
   #valley[data-mode=home] #map{top:max(2cqmin,env(safe-area-inset-top));left:50%;transform:translateX(-50%)}
   #valley #logo{top:calc(max(2cqmin,env(safe-area-inset-top)) + clamp(44px,7cqmin,70px) + 1.2cqmin);width:min(84cqw,48cqh,78cqh - 130px)}
-}
-@container (aspect-ratio < .6) {
-  #valley #win{top:max(18cqh,115px);font-size:11cqw}
 }
 @container (aspect-ratio < .65) {
   #valley #logo{width:86cqw;top:calc(max(2cqmin,env(safe-area-inset-top)) + 54px)}
@@ -364,8 +360,10 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 
 #valley #friend:active{translate:none;scale:1}
+#valley #puppet{transform:translate(-50%,-50%);border:0;box-shadow:none;background:none;touch-action:none}
+#valley:not([data-mode=ride]) #puppet,#valley #puppet[hidden]{display:none}
 #valley #hint{
-  position:absolute;pointer-events:none;z-index:1;width:clamp(42px,11cqmin,96px);transform:translate(-33%,-20%);
+  position:absolute;pointer-events:none;z-index:3;width:clamp(42px,11cqmin,96px);transform:translate(-33%,-20%);
   animation:demonstrate 1.05s ease-in-out infinite;filter:drop-shadow(0 3px 1px #07245160)
 }
 @keyframes demonstrate{0%,100%{translate:1.5cqmin 2.5cqmin}50%{translate:0 0;scale:.86}}
@@ -390,8 +388,24 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 #valley #next-name{max-width:9em}
 #valley #next svg{width:1.37em}
+
+#nursery #find-egg{position:absolute;left:max(3vmin,env(safe-area-inset-left));top:max(3vmin,env(safe-area-inset-top));width:clamp(44px,10vmin,76px);aspect-ratio:1}
+#nursery #find-egg[hidden]{display:none}
+#valley #play.continue::after,#valley #activity:not(.earned):is([data-kind=flakes],[data-kind=flower],[data-kind=star],[data-kind=bee],[data-kind=fireflies],[data-kind=crystals]) button:disabled::after{
+  content:'✓';position:absolute;right:0;bottom:-4%;display:grid;place-items:center;border-radius:50%;color:white;
+  font:700 clamp(16px,4cqmin,38px)/1 Fredoka,sans-serif;width:1.4em;height:1.4em;background:#0d984f;border:2px solid white;box-shadow:0 2px 0 #115e6d
+}
+#valley #play.continue::after{content:'➜';background:#00a5ed;right:-10%}
+#valley[data-mode=win] #stickers{left:23%;scale:.79;transform-origin:0 50%}
+@container (aspect-ratio < 1.52) {
+  #valley[data-mode=win] #stickers{left:50%;top:-.7cqmin;transform-origin:0 0;scale:.67}
+  #valley #awards{top:max(6.1cqh,env(safe-area-inset-top) + 8.7cqmin,38px)}
+  #valley #awards svg{width:8.6cqh}
+  #valley #awards svg:nth-child(2){width:9.6cqh}
+  #valley #win{font-size:7.1cqmin;top:max(16.3cqh,env(safe-area-inset-top) + 8.7cqmin + 10cqh,38px + 10cqh)}
+}
 @container (aspect-ratio < .6) {
-  #valley #awards{top:max(5.9cqh,env(safe-area-inset-top) + 2.8cqh)}
   #valley #awards svg{width:16cqmin}
   #valley #awards svg:nth-child(2){width:19cqmin}
+  #valley #win{font-size:11cqw;top:max(17.8cqh,env(safe-area-inset-top) + 29cqmin)}
 }

@@ -10,6 +10,8 @@ export function nursery(scene, state, audio, fx, pitch) {
   const road = $('companion')
   const toys = new Map()
   const localEgg = () => pets.find((pet) => pet.id === state.level.id)
+  const unhatched = (pet) => collection.taps(pet) < 3
+  const nextEgg = () => (unhatched(localEgg()) ? localEgg() : pets.find(unhatched))
   const color = (pet) => '#' + pet.skin.toString(16).padStart(6, '0')
   const current = () => (dialog.open ? choice : (collection.friend ?? localEgg()))
   let choice,
@@ -33,6 +35,9 @@ export function nursery(scene, state, audio, fx, pitch) {
     $('pet-name').textContent = hatched ? pet.name : 'Tap the egg!'
     $('pet-stage').setAttribute('aria-label', hatched ? 'Tickle ' + pet.name : 'Hatch the egg')
     $('care').hidden = !hatched
+    const egg = nextEgg()
+    $('find-egg').hidden = !hatched || !egg
+    if (egg) $('shell-dots').setAttribute('fill', color(egg))
     $('cracks').hidden = hatched
     for (const [i, dot] of [...$('cracks').children].entries())
       dot.classList.toggle('filled', i < collection.taps(pet))
@@ -62,8 +67,13 @@ export function nursery(scene, state, audio, fx, pitch) {
     audio.stop()
     $('valley').classList.add('visiting')
     dialog.showModal()
-    const egg = localEgg()
-    turn(collection.taps(egg) === 3 ? (collection.friend ?? egg) : egg)
+    turn(collection.friend ?? localEgg())
+  }
+  $('find-egg').onclick = () => {
+    const egg = nextEgg()
+    if (egg) turn(egg)
+    audio.unlock()
+    audio.pop()
   }
   dialog.onclose = () => {
     night(false)

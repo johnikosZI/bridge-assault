@@ -12,8 +12,8 @@ const labels = {
   bubbles: 'Pop a bubble',
   bee: 'Ring the bell for the bee',
   snowman: 'Build a snowman',
-  candy: 'Prank Dad for a candy shower',
-  flower: 'Jump for a cactus flower',
+  candy: 'Unwrap the candy',
+  flower: 'Help the flower bloom',
   fireflies: 'Light a firefly',
   balloon: 'Blow up the balloon',
   crystals: 'Play a crystal',
@@ -144,13 +144,18 @@ export function activities(row, game, fx, audio) {
   function start() {
     goal = challenge(state.level, state.index)
     const { kind, action, targets } = goal
+    row.classList.toggle('earned', state.stars[state.index])
     row.dataset.kind = kind
     row.replaceChildren()
     for (let i = 0; i < targets; i++) {
       const button = document.createElement('button')
-      button.innerHTML = picture(i, 0)
+      const count = state.hits.filter((target) => target === i).length
+      button.innerHTML = picture(i, count)
+      button.disabled = count > 0 && (targets > 1 || state.stars[state.index])
       const label =
-        labels[kind] ?? { jump: 'Jump', bell: 'Ring the bell', prank: 'Prank Dad' }[action] + ' for the crown'
+        action === 'tap'
+          ? labels[kind]
+          : { jump: 'Jump', bell: 'Ring the bell', prank: 'Prank Dad' }[action] + ' for the ' + kind
       button.setAttribute('aria-label', label + (targets > 1 ? ' ' + (i + 1) : ''))
       if (targets > 1 && ['candy', 'bee', 'flower', 'star', 'frog'].includes(kind))
         button.style.setProperty('--tint', 'hue-rotate(' + i * 65 + 'deg)')

@@ -36,13 +36,50 @@ export function challenge(level, index) {
 }
 
 const saveKey = 'dino-ride:levels:v1'
+// Resume at the last interaction. Never trust a saved route to index into
+// the character list, or replay a transient gesture, prank or voice line.
+function readRide(level, ride) {
+  if (!ride || ride.level !== level.id) return null
+  const { order, index, stars, hits, phase, queued } = ride
+  if (!Number.isInteger(index) || index < 0 || index >= level.stops.length) return null
+  if (!Array.isArray(order) || order.length !== 3 || !level.stops.every((id) => order.includes(id)))
+    return null
+  if (
+    !Array.isArray(stars) ||
+    stars.length !== 3 ||
+    stars.some((v, i) => typeof v !== 'boolean' || (i > index && v))
+  )
+    return null
+  const { targets, steps } = challenge(level, index)
+  if (
+    !Array.isArray(hits) ||
+    hits.length > steps ||
+    hits.some((i) => !Number.isInteger(i) || i < 0 || i >= targets)
+  )
+    return null
+  if ((targets > 1 && new Set(hits).size !== hits.length) || stars[index] !== (hits.length === steps))
+    return null
+  if (!['cruise', 'arrive', 'waiting', 'hello', 'leave'].includes(phase)) return null
+  if (phase === 'leave') return index < 2 ? { order, stars, index: index + 1, hugs: index + 1 } : null
+  return {
+    order,
+    stars,
+    index,
+    phase: phase === 'waiting' ? 'arrive' : phase,
+    hits,
+    queued: queued === true && index < 2,
+    hugs: index + Number(phase === 'hello'),
+  }
+}
 export function progress() {
   let current = levels[0]
+  let checkpoint = null
   const scores = new Map()
   const preferences = { muted: false, trailer: true, outfit: null }
   try {
     const saved = JSON.parse(localStorage.getItem(saveKey))
     current = levels.find((level) => level.id === saved?.current) ?? current
+    checkpoint = readRide(current, saved?.checkpoint)
     preferences.outfit = levels.find((level) => level.id === saved?.preferences?.outfit)?.id ?? null
     for (const key of ['muted', 'trailer']) {
       if (typeof saved?.preferences?.[key] === 'boolean') preferences[key] = saved.preferences[key]
@@ -57,6 +94,7 @@ export function progress() {
 
   function remember(level, stars) {
     current = level
+    checkpoint = null
     // Even a ride with zero bonus stars earns a check mark.
     if (stars !== undefined) scores.set(level.id, Math.max(stars, scores.get(level.id) ?? 0))
     save()
@@ -65,7 +103,7 @@ export function progress() {
     try {
       localStorage.setItem(
         saveKey,
-        JSON.stringify({ current: current.id, scores: Object.fromEntries(scores), preferences }),
+        JSON.stringify({ current: current.id, scores: Object.fromEntries(scores), preferences, checkpoint }),
       )
     } catch {
       // Keep this session's stickers when the device cannot store them.
@@ -76,6 +114,21 @@ export function progress() {
       return current
     },
     scores,
+    get checkpoint() {
+      return checkpoint
+    },
+    saveRide({ level, order, index, stars, hits, phase, queued }) {
+      checkpoint = {
+        level: level.id,
+        order: order.slice(),
+        index,
+        stars: stars.slice(),
+        hits: hits.slice(),
+        phase,
+        queued,
+      }
+      save()
+    },
     remember,
     preferences,
     setPreference(key, value) {
