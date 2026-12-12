@@ -2,7 +2,28 @@
 
 [Dino Ride](https://johnikoszi.github.io/bridge-assault/dino-ride/) launches separately from the other games, like Firehouse. It has its own Home Screen icon, install scope and offline cache. Open it online once to cache the game.
 
-Pick the yellow trailer or the small black bike, then press Play. Tap the path to jump, ring the bell for a flip and press the pink face for a prank. The ride waits for a tap at each dinosaur. Pause to change vehicles or go home.
+Tap the map on the title screen to pick any of the ten rides. Pick the yellow trailer or the small black bike, then press Play. Tap the path to jump, ring the bell for a flip and press the pink face for a prank. The ride waits for a tap at each dinosaur. Pause to change vehicles or go home.
+
+At the finish, the green arrow starts the next ride. The round orange arrow repeats the current ride. The map opens the picker, and the green arrow returns to it after Rainbow Castle. The game remembers your most recent choice and each ride’s best star count on this device.
+
+## Bonus stars
+
+There’s one optional star at each stop. Tap the picture on the left or use the matching control. The picture stays while the dinosaur waits. You can always greet the dinosaur and finish the ride without earning any stars.
+
+| Ride | How to earn a star |
+| --- | --- |
+| 1. Dino Valley | Tap the floating star. |
+| 2. Bubble Bay | Pop all three bubbles. |
+| 3. Honey Hills | Ring the bell to send the bee flying. |
+| 4. Snowy Peaks | Tap three times to build a snowman. |
+| 5. Candy Lane | Prank Dad to make candy rain down. |
+| 6. Cactus Canyon | Jump for a flower. |
+| 7. Lily Pond | Light all three fireflies. |
+| 8. Balloon Park | Inflate the balloon with three taps. |
+| 9. Crystal Cave | Play all three crystal chimes in any order. |
+| 10. Rainbow Castle | Ring the bell at the first stop, jump at the second and prank Dad at the third. |
+
+## Development
 
 The game source lives in `dino-ride/`. Use `npm run dev` and open `/dino-ride/`. Run `npm test`, `npm run build` and `node --test tests/release.mjs` before shipping.
 

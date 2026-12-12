@@ -1,4 +1,7 @@
-import { ride, cruise, prankDuration } from './ride.js'
+import { ride, prankDuration } from './ride.js'
+import { progress } from './levels.js'
+import { rideMap } from './map.js'
+import { activities } from './activities.js'
 import { effects, stickers } from './effects.js'
 import { dialogue } from './dialogue.js'
 import { sound } from './sound.js'
@@ -8,6 +11,7 @@ import * as T from 'three'
 import { rider } from './riders.js'
 import { trailer } from './trailer.js'
 import { dinosaur, flyer } from './dinos.js'
+import { wardrobe } from './hats.js'
 import { valley } from './valley.js'
 import { V, sin, cos, smooth, clamp } from './toys.js'
 
@@ -42,15 +46,19 @@ const buggy = trailer(dad)
 let towing = true
 const buddy = flyer(scene)
 const pals = [0, 1, 2].map((id) => dinosaur(scene, id))
+const dress = wardrobe()
 
 const fx = effects($('fx'))
 const audio = sound()
 const dadLines = dialogue(audio.say)
-const game = ride(event)
+const book = progress()
+const game = ride(event, book.current)
+const map = rideMap(game, book)
+const activity = activities($('activity'), game, fx, audio)
 const state = game.state
 const friend = $('friend')
 const spot = V()
-let W, H, unit, width, height, base, compact, ratio
+let W, H, unit, width, height, base, compact, ratio, region
 let last = 0,
   time = 0,
   distance = 0,
@@ -78,12 +86,13 @@ function resize() {
   renderer.setPixelRatio(ratio)
   renderer.setSize(width, height, false)
   const pixels = Math.min(1.4, ratio)
-  scape.resize(Math.round(width * pixels), Math.round(height * pixels), unit * pixels, base)
+  region = state.level.id
+  scape.resize(Math.round(width * pixels), Math.round(height * pixels), unit * pixels, base, region)
   scape.paint(distance)
   fx.resize(width, height, unit, ratio)
   draw(0)
 }
-function event(type, i) {
+function event(type, i, fresh) {
   switch (type) {
     case 'mode':
       view.dataset.mode = i
@@ -91,6 +100,15 @@ function event(type, i) {
         'aria-label',
         { home: 'Start the ride', paused: 'Resume', win: 'Ride again' }[i] || 'Ride',
       )
+      if (i === 'home' || (i === 'ride' && fresh)) {
+        book.remember(state.level)
+        map.label()
+        activity.clear()
+        if (state.level.id !== region) {
+          distance = 0
+          resize()
+        }
+      }
       if (i === 'paused' || i === 'home') audio.stop(i === 'paused')
       if (i === 'home') {
         updates.onHome()
@@ -99,19 +117,33 @@ function event(type, i) {
       }
       if (i === 'ride') {
         audio.unlock(true)
-        if (state.elapsed === 0) {
+        if (fresh) {
           fx.clear()
           joy = 0
-          stickers($('stickers'), 0)
+          stickers($('stickers'), state)
           audio.bell()
           dadLines.start()
         }
       }
       if (i === 'win') {
+        book.remember(state.level, state.stars.filter(Boolean).length)
         audio.hooray()
         dadLines.finish()
         fx.burst(width * 0.5, height * 0.448, 'confetti', 110)
       }
+      break
+    case 'cruise':
+      activity.start()
+      break
+    case 'bell':
+      ringBell()
+      break
+    case 'hit':
+      activity.hit(i)
+      break
+    case 'collect':
+      stickers($('stickers'), state)
+      fx.burst(width * 0.5, height * 0.12, 'star', 9)
       break
     case 'jump':
       audio.jump()
@@ -128,10 +160,11 @@ function event(type, i) {
       dadLines.prompt(i)
       break
     case 'leave':
+      activity.clear()
       dadLines.leave()
       break
     case 'hello':
-      stickers($('stickers'), state.hugs)
+      stickers($('stickers'), state, true)
       dadLines.greet(i)
       celebrate(i)
       break
@@ -162,10 +195,10 @@ $('trailer').onclick = () => chooseRide(true)
 $('bike').onclick = () => chooseRide(false)
 $('play').onclick = () => game.play()
 $('pause').onclick = game.pause
-$('home').onclick = game.home
+$('home').onclick = () => game.home()
 $('prank').onclick = game.prank
-$('bell').onclick = () => {
-  if (state.mode !== 'ride') return
+$('bell').onclick = game.bell
+function ringBell() {
   audio.bell()
   dadLines.bell()
   bellAge = 0
@@ -238,13 +271,14 @@ function draw(dt) {
   distance += dt * speed
   run += dt * (home ? 0.61 : speed)
   const inSky = (mode === 'ride' || mode === 'paused') && phase === 'cruise'
-  const entrance = inSky ? smooth(age / 1.57) * smooth((cruise[index] - age) / 1.427) : 0
+  const entrance = inSky ? smooth(age / 1.57) * smooth((state.level.cruise[index] - age) / 1.427) : 0
   buddy.root.visible = entrance > 0
   if (buddy.root.visible) {
     const k = 0.664 + 0.127 * compact
-    const x = (0.268 + 0.041 * sin(time * 1.551)) * W + (1 - entrance) * W * (age < 1.57 ? -1 : 1)
+    // Swoop down on the right so the bonus pictures on the left stay clear.
+    const x = (0.268 + 0.041 * sin(time * 1.551)) * W + (age < 1.57 ? 0 : (1 - entrance) * W)
     const z = -4.31
-    const screenY = 0.242 * H + 0.275 * sin(time * 2.023)
+    const screenY = 0.242 * H + 0.275 * sin(time * 2.023) - (age < 1.57 ? (1 - entrance) * H * 0.52 : 0)
     buddy.root.scale.setScalar(k)
     buddy.root.position.set(x, (base * H - screenY + z * sin(pitch)) / cos(pitch), z)
     buddy.root.rotation.y = 0.837
@@ -312,11 +346,12 @@ function draw(dt) {
   friend.hidden = !canTap
   for (let id = 0; id < pals.length; id++) {
     const pal = pals[id]
-    pal.root.visible = home ? id === 0 : id === index && phase !== 'cruise'
+    pal.root.visible = home ? id === 0 : id === game.friend() && phase !== 'cruise'
     if (!pal.root.visible) continue
+    dress(pal.head, region)
     const slide = approaching ? (1 - pose) * (W * 0.5 + 1.7) : leaving ? (1 - pose) * (W * 0.5 + 1.7) : 0
     const scale = (id === 1 ? 0.929 : id === 2 ? 0.943 : 1) * (towing ? 1 - 0.12 * compact : 1)
-    pal.root.scale.setScalar(scale)
+    pal.root.scale.setScalar(scale * (region === 'valley' ? 1 : 0.943))
     pal.root.position.set(2.659 - compact * (towing ? 0.54 : 1.124) + slide, 0, -0.629 - compact * H * 0.281)
     pal.root.rotation.y = -0.884
     pal.update(time, win ? 0.383 : clamp(joy), pose, home ? 0.561 : free)
@@ -334,7 +369,7 @@ function draw(dt) {
   }
   if (speed || dt === 0) scape.paint(distance)
   renderer.render(scene, camera)
-  fx.paint(dt)
+  fx.paint(dt, region, time)
 }
 function frame(now) {
   requestAnimationFrame(frame)
@@ -346,7 +381,7 @@ function frame(now) {
   joy = Math.max(0, joy - dt)
   bellAge += dt
   game.step(dt)
-  if (state.mode === 'ride') audio.music()
+  if (state.mode === 'ride') audio.music(region)
   draw(dt)
 }
 new ResizeObserver(resize).observe(view)

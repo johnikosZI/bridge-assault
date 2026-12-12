@@ -1,53 +1,64 @@
+import { challenge, levels } from './levels.js'
+
 // Ride time only advances while active. There is no deadline for a greeting.
-export const cruise = [6.1, 8.8, 9.4]
 // Leave room for the longer rainbow punchline before the bike comes down.
 export const prankDuration = (index) => (index === 2 ? 4.55 : 3.5)
-export function ride(emit) {
-  const state = {
-    mode: 'home',
-    phase: 'cruise',
-    age: 0,
-    index: 0,
-    hugs: 0,
-    prank: -1,
-    prankAge: 0,
-    jumpAge: 1,
-    elapsed: 0,
+export function ride(emit, initial = levels[0]) {
+  const state = { mode: 'home' }
+  let nextPrank
+  function reset(level) {
+    nextPrank = 0
+    Object.assign(state, {
+      level,
+      phase: 'cruise',
+      age: 0,
+      index: 0,
+      hugs: 0,
+      stars: level.stops.map(() => false),
+      hits: [],
+      prank: -1,
+      prankAge: 0,
+      jumpAge: 1,
+      elapsed: 0,
+    })
   }
-  let nextPrank = 0
+  reset(initial)
+  function friend() {
+    return state.level.stops[state.index]
+  }
   function enter(phase) {
     state.phase = phase
     state.age = 0
-    emit(phase, state.index)
+    emit(phase, friend())
   }
   function mode(next) {
+    const fresh = state.mode !== 'paused' && next === 'ride'
     state.mode = next
-    emit('mode', next)
+    emit('mode', next, fresh)
   }
-  function play() {
+  function play(level = state.level) {
     if (state.mode === 'paused') {
       mode('ride')
       return
     }
     if (!['home', 'win'].includes(state.mode)) return
-    nextPrank = 0
-    Object.assign(state, { index: 0, hugs: 0, prank: -1, prankAge: 0, jumpAge: 1, elapsed: 0 })
+    reset(level)
     mode('ride')
     enter('cruise')
   }
   function pause() {
     if (state.mode === 'ride') mode('paused')
   }
-  function home() {
-    if (state.mode === 'paused') {
-      mode('home')
-      Object.assign(state, { prank: -1, jumpAge: 1, index: 0, phase: 'cruise', hugs: 0, age: 0 })
-    }
+  function home(level = state.level) {
+    if (state.mode === 'ride') return
+    reset(level)
+    mode('home')
   }
   function jump() {
     if (state.mode !== 'ride' || state.jumpAge < 0.74) return
     state.jumpAge = 0
     emit('jump')
+    attempt('jump')
   }
   function prank() {
     if (state.mode !== 'ride' || (state.prank !== -1 && state.prankAge < 0.34)) return
@@ -55,13 +66,43 @@ export function ride(emit) {
     nextPrank = (nextPrank + 1) % 4
     state.prankAge = 0
     emit('prank', state.prank)
+    attempt('prank')
+  }
+  function bell() {
+    if (state.mode !== 'ride') return
+    emit('bell')
+    attempt('bell')
+  }
+  function canCollect() {
+    return state.mode === 'ride' && state.phase !== 'leave' && !state.stars[state.index]
+  }
+  function attempt(action, target = 0) {
+    if (!canCollect()) return
+    const goal = challenge(state.level, state.index)
+    if (action !== goal.action || !Number.isInteger(target) || target < 0 || target >= goal.targets) return
+    if (goal.targets > 1 && state.hits.includes(target)) return
+    state.hits.push(target)
+    emit('hit', target)
+    if (state.hits.length === goal.steps) {
+      state.stars[state.index] = true
+      emit('collect', state.index)
+    }
+  }
+  // Tapping the picture is a shortcut to the same action as the regular controls.
+  function touch(target) {
+    if (!canCollect()) return
+    const { action } = challenge(state.level, state.index)
+    if (action === 'bell') bell()
+    else if (action === 'jump') jump()
+    else if (action === 'prank') prank()
+    else attempt('tap', target)
   }
   function greet() {
     if (state.mode !== 'ride') return
     if (state.phase === 'waiting' || (state.phase === 'arrive' && state.age > 1.11)) {
       state.hugs++
       enter('hello')
-    } else if (state.phase === 'hello') emit('again', state.index)
+    } else if (state.phase === 'hello') emit('again', friend())
   }
   function step(dt) {
     if (state.mode !== 'ride' && state.mode !== 'win') return
@@ -74,7 +115,7 @@ export function ride(emit) {
     state.elapsed += dt
     switch (state.phase) {
       case 'cruise':
-        if (state.age > cruise[state.index]) enter('arrive')
+        if (state.age > state.level.cruise[state.index]) enter('arrive')
         break
       case 'arrive':
         if (state.age >= 2.251) enter('waiting')
@@ -83,17 +124,18 @@ export function ride(emit) {
         break
       case 'hello':
         if (state.age >= 4.687) {
-          if (state.hugs === 3) mode('win')
+          if (state.hugs === state.level.stops.length) mode('win')
           else enter('leave')
         }
         break
       case 'leave':
         if (state.age >= 2.316) {
           state.index++
+          state.hits = []
           enter('cruise')
         }
         break
     }
   }
-  return { state, play, pause, home, jump, prank, greet, step }
+  return { state, friend, play, pause, home, jump, prank, bell, greet, canCollect, touch, step }
 }

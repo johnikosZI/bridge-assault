@@ -111,3 +111,113 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 #voice-setup #save-voice{background:#ffe234}
 #voice-error{color:#a22237;font-size:15px}
+
+/* The postcard picker is available from the title and finish screens. */
+#valley #map,#valley #next{
+  aspect-ratio:auto;display:flex;gap:.4em;width:max-content;padding:.25em .8em .25em .48em;
+  border-radius:3em;color:white;font:700 clamp(15px,2.6cqmin,24px)/1.12 Fredoka,sans-serif;
+  text-shadow:0 .1em #055898;min-height:44px;border-width:max(3px,.53cqmin)
+}
+#valley #map{left:max(3cqmin,env(safe-area-inset-left));top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 2.5cqmin)}
+#valley #map svg{width:2em}
+#valley #next{
+  bottom:max(5.5cqh,env(safe-area-inset-bottom));left:50%;padding:.38em .55em .38em 1em;
+  height:clamp(58px,13cqmin,110px);max-width:54cqw;justify-content:center;
+  transform:translateX(-26%);background:linear-gradient(#a7f542,#4bbd20);
+  --edge:#21813b;--lower:#2e9c25;text-shadow:0 .09em #27722c;font-size:clamp(18px,4cqmin,34px)
+}
+#valley #next svg{width:1.6em;flex-shrink:0}
+#valley[data-mode=win] #play{
+  width:clamp(54px,12cqmin,102px);bottom:max(5.5cqh,env(safe-area-inset-bottom));
+  left:27%;animation:none
+}
+#valley[data-mode=win] #map{padding:.25em;top:max(3cqmin,env(safe-area-inset-top));right:max(3cqmin,env(safe-area-inset-right));left:auto}
+#valley[data-mode=win] :is(#start,.vehicle,#destination),
+#valley:not([data-mode=win]) :is(#next,#replay),
+#valley:is([data-mode=ride],[data-mode=paused]) #map{display:none}
+@container (aspect-ratio < 1.45) {
+  #valley[data-mode=home] #map{top:max(2cqmin,env(safe-area-inset-top));left:50%;transform:translateX(-50%)}
+  #valley #logo{top:calc(max(2cqmin,env(safe-area-inset-top)) + clamp(44px,7cqmin,70px) + 1.2cqmin);width:min(84cqw,48cqh,78cqh - 130px)}
+}
+@container (aspect-ratio < .65) {
+  #valley #logo{width:86cqw;top:calc(max(2cqmin,env(safe-area-inset-top)) + 54px)}
+}
+@container (aspect-ratio < 1) {
+  #valley[data-mode=win] #play{left:18%;width:18cqmin}
+  #valley #next{max-width:64cqw;height:18cqmin;font-size:5cqmin}
+}
+#rides{
+  box-sizing:border-box;width:min(95vw,1100px);max-width:none;max-height:92dvh;
+  border:clamp(4px,.8vmin,8px) solid #fffde7;border-radius:clamp(20px,4vmin,44px);
+  background:linear-gradient(#c9f9ff,#67d9fa);color:#044267;
+  padding:0 clamp(10px,2vmin,24px) clamp(15px,2.6vmin,28px);
+  box-shadow:0 7px #026ca3,0 18px 36px #07276166;
+  font:700 clamp(14px,2.3vmin,22px)/1.2 Fredoka,sans-serif;user-select:none;-webkit-user-select:none;
+  overscroll-behavior:contain
+}
+#rides::backdrop{background:#032451aa}
+#rides header{display:flex;align-items:center;justify-content:center;position:relative;min-height:54px;padding:.65em}
+#rides h2{font-size:clamp(26px,5vmin,54px);margin:0;text-shadow:0 .05em white}
+#rides button{cursor:pointer;font:inherit;touch-action:manipulation;box-sizing:border-box;padding:0;-webkit-tap-highlight-color:transparent}
+#close-rides{position:absolute;right:0;background:#ff5242;border:3px solid white;width:44px;height:44px;border-radius:50%;box-shadow:0 3px #be3043}
+#destinations{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(11px,2.2vmin,22px) clamp(8px,1.6vmin,16px)}
+#destinations button{
+  min-width:0;position:relative;background:#fffdeb;color:#064267;border:clamp(3px,.6vmin,6px) solid #fffdeb;
+  box-shadow:0 4px #0878ae;border-radius:1.1em;overflow:hidden
+}
+#destinations canvas{display:block;width:100%;height:min(18dvh,120px);object-fit:cover;border-radius:.8em .8em .35em .35em}
+#destinations strong{display:block;padding:.27em 0;font-size:min(1em,2vw);font-weight:650}
+#destinations button[aria-pressed=true]{border-color:#ffdb23;background:#ffdb23;box-shadow:0 4px #ee7322}
+#destinations b,#destinations .rating:not(:empty){
+  position:absolute;display:grid;place-items:center;top:.24em;left:.24em;width:1.7em;height:1.7em;
+  color:white;background:#05538e;border:.13em solid white;border-radius:2em;box-sizing:border-box
+}
+#destinations .rating:not(:empty){left:auto;right:.24em;width:auto;min-width:1.7em;padding:0 .3em;background:#087345;color:#ffed56;white-space:pre}
+#destinations button:active,#close-rides:active{transform:translateY(3px);box-shadow:none}
+@media (orientation:portrait){
+  #rides{width:min(94vw,77dvh);font-size:clamp(14px,3.8vw,22px)}
+  #rides[open]{display:flex;flex-direction:column;height:min(92dvh,175vw)}
+  #destinations{grid-template-columns:1fr 1fr;grid-template-rows:repeat(5,minmax(0,1fr));min-height:0;flex:1}
+  #destinations button{display:flex;flex-direction:column;align-items:center}
+  #destinations canvas{height:0;flex:1;min-height:0}
+  #destinations strong{font-size:1em}
+}
+#valley #activity{
+  position:absolute;left:max(3cqmin,env(safe-area-inset-left));top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 4cqmin);
+  display:flex;align-items:center;gap:.6cqmin;pointer-events:none
+}
+#valley:not([data-mode=ride]) #activity{display:none}
+#valley #activity button{
+  position:relative;width:clamp(48px,12cqmin,96px);border:0;background:transparent;box-shadow:none;pointer-events:auto;
+  filter:drop-shadow(0 2px 0 white) drop-shadow(0 -2px 0 white) drop-shadow(0 3px 3px #064b918c);
+  animation:float 2s ease-in-out infinite
+}
+#valley #activity button:only-child{width:clamp(72px,16cqmin,124px);margin-left:7cqmin}
+#valley #activity button:nth-child(2){animation-delay:-1.1s}
+#valley #activity button:nth-child(3){animation-delay:-.4s}
+#valley #activity button:disabled{pointer-events:none}
+#valley #activity .badge{position:absolute;bottom:-6%;right:-4%;width:45%}
+#valley #activity.earned button{animation:collected 1.25s both}
+#valley #activity[data-kind=bubbles] button:disabled{opacity:0;animation:none}
+#valley #activity[data-kind=fireflies] button:disabled{filter:drop-shadow(0 0 1.3cqmin #ffff36) drop-shadow(0 0 1cqmin #ffda01)}
+#valley #activity[data-kind=crystals] button:disabled{filter:brightness(1.35) drop-shadow(0 0 .9cqmin #faffb6)}
+#valley #activity[data-kind=balloon] button:disabled{animation:fly-away 1.5s both}
+#valley #activity[data-kind=candy] button:disabled{animation:unwrap .8s both}
+#valley #activity[data-kind=fireflies]:not(.earned) button{animation:glide 4.5s ease-in-out infinite}
+#valley #activity[data-kind=fireflies]:not(.earned) button:nth-child(2){animation-delay:-2s}
+#valley #activity[data-kind=fireflies]:not(.earned) button:nth-child(3){animation-delay:-3s}
+#valley #activity.earned[data-kind=bee] button{animation:zip 1.35s both}
+@keyframes glide{0%,100%{translate:0 0}35%{translate:15% 21%}65%{translate:6% -12%}}
+@keyframes zip{30%{translate:22% -20%}100%{translate:55cqw 8cqh;opacity:0}}
+@keyframes float{0%,100%{translate:0 -4%;rotate:-5deg}50%{translate:0 7%;rotate:5deg}}
+@keyframes fly-away{30%{scale:1.2}100%{translate:40% -50cqh}}
+@keyframes unwrap{100%{scale:1.5;rotate:360deg;opacity:0}}
+@keyframes collected{20%{scale:1.18}65%{opacity:1}100%{translate:0 -36%;scale:.6;opacity:0}}
+@container (aspect-ratio < .9) {
+  #valley #activity{top:max(17cqh,env(safe-area-inset-top) + 70px);left:6cqw}
+  #valley #activity button{width:min(15cqw,96px)}
+  #valley #activity button:only-child{width:min(19cqw,124px)}
+}
+@media (prefers-reduced-motion:reduce){
+  #valley #activity.earned button{visibility:hidden}
+}

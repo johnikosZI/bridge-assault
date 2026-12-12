@@ -3,6 +3,20 @@ import { mobilePlayback } from './playback.js'
 import { loadVoice } from './voice.js'
 import { narrator, unpack } from './narrator.js'
 
+// Eighth-note spacing and the notes of each chord to pick out. A dash is a rest.
+const tunes = {
+  valley: [0.268, '01210-12'],
+  bay: [0.25, '0-12-210'],
+  hills: [0.232, '120120-2'],
+  peaks: [0.298, '2-10-121'],
+  candy: [0.218, '011-2210'],
+  canyon: [0.272, '0-20-121'],
+  pond: [0.346, '1-2-0-21'],
+  sky: [0.31, '012-21-0'],
+  cave: [0.32, '2--1-0-1'],
+  castle: [0.224, '02120122'],
+}
+
 export function sound() {
   const playback = mobilePlayback(quiet)
   const bank = loadVoice()
@@ -133,12 +147,18 @@ export function sound() {
   function pop() {
     tone(528, 1565, 0.152, 0.21)
   }
+  function prize(index, crystal = false) {
+    const f = [523, 659, 784, 1047, 1319][index]
+    chime(f, 0.17, 0, crystal ? 1.2 : 0.5)
+    if (!crystal) chime(f * 1.5, 0.14, 0.09)
+  }
   function hooray() {
     ;[523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => chime(f, 0.178, 0.131 * i, 1.16))
   }
-  function music() {
+  function music(region) {
     if (muted || !ctx || ctx.state !== 'running' || nextBeat > ctx.currentTime) return
-    nextBeat = Math.max(nextBeat + 0.268, ctx.currentTime + 0.188)
+    const [spacing, melody] = tunes[region]
+    nextBeat = Math.max(nextBeat + spacing, ctx.currentTime + spacing * 0.7)
     const chords = [
       [262, 330, 392],
       [220, 262, 330],
@@ -146,12 +166,28 @@ export function sound() {
       [196, 294, 392],
     ]
     const chord = chords[(beat >> 3) % 4]
-    const notes = [0, 1, 2, 1, 0, 2, 1, 2]
+    const note = melody[beat % 8]
     const v = reader?.busy() ? 0.012 : 0.058
     if (beat % 4 === 0) tone(chord[0] / 2, chord[0] / 2, 0.649, v * 1.716, 'triangle')
     if (beat % 4 === 2 || beat % 8 === 7) chord.forEach((f, n) => chime(f, v * 0.675, 0.022 * n, 0.39))
-    if (beat % 8 !== 5) chime(chord[notes[beat % 8]] * (beat % 4 === 0 ? 1 : 2), v * 0.552, 0, 0.431)
+    if (note !== '-') chime(chord[note] * (beat % 4 === 0 ? 1 : 2), v * 0.552, 0, 0.431)
     beat++
   }
-  return { hasVoice: bank.then(Boolean), expression, speaking, unlock, toggle, say, stop, bell, jump, prank, hello, pop, hooray, music }
+  return {
+    hasVoice: bank.then(Boolean),
+    expression,
+    speaking,
+    unlock,
+    toggle,
+    say,
+    stop,
+    bell,
+    jump,
+    prank,
+    hello,
+    pop,
+    prize,
+    hooray,
+    music,
+  }
 }
