@@ -102,10 +102,12 @@ try {
     ({ seed, interval }) => {
       const { ramp: f, stage: s } = window;
       const results = [];
-      for (const bot of ['left', 'charge', 'dodge']) {
+      for (const bot of ['left', 'charge', 'dodge', 'flank']) {
         window.seed = seed;
         s.restart();
-        let target = -2.25, ticks = 0, atBoss = 0;
+        // Repeat the approach slightly off-centre, without dragging against the rail.
+        const lane = bot === 'flank' ? -1.8 : -2.25;
+        let target = lane, ticks = 0, atBoss = 0, nearestWave2 = Infinity;
         for (; ticks < 9000 && !s.isEnded; ticks++) {
           const { boss } = f;
           if (boss.active) {
@@ -116,22 +118,25 @@ try {
           if (ticks % interval === 0 && bot !== 'left') {
             if (boss.active) {
               target = boss.health[0] ? -2.25 : 2.25;
-              if (bot === 'dodge' && boss.target !== null && boss.windup > 1.16 && boss.windup < 2.54)
+              if (bot !== 'charge' && boss.target !== null && boss.windup > 1.16 && boss.windup < 2.54)
                 target = boss.target === 0 ? 2.25 : -2.25;
             } else {
               const gate = f.gates[0], barrel = f.barrels[0];
               const charge = gate
                 ? gate.z < -5 && (f.wave === 0 ? !f.smg : gate.value >= gate.max || (!f.rifle && gate.z < -8))
                 : barrel && barrel.z < -3 && (f.raiders < 5 || f.juggernauts.length);
-              target = barrel && charge ? 2.25 : -2.25;
+              target = barrel && charge ? 2.25 : lane;
             }
           }
           const dx = target - f.squadX;
           s.keyAxis = Math.abs(dx) > 0.12 ? Math.sign(dx) : 0;
           f.update(1 / 60);
+          if (f.wave === 1) {
+            for (let i = 0; i < f.raiders; i++) nearestWave2 = Math.min(nearestWave2, -f.rz[i]);
+          }
         }
         results.push({
-          bot, state: s.shell.dataset.state, seconds: Math.round(ticks / 60),
+          bot, state: s.shell.dataset.state, seconds: Math.round(ticks / 60), nearestWave2: Math.round(nearestWave2),
           rolls: f.rollKills, atBoss, dodges: f.dodges, troops: f.squad,
         });
       }
@@ -144,6 +149,9 @@ try {
   assert.equal(ramp[2].state, 'won');
   assert.ok(ramp[2].rolls > 0 && ramp[2].dodges > 0);
   assert.ok(ramp[2].troops > ramp[1].troops);
+  const flank = ramp.find((run) => run.bot === 'flank');
+  assert.equal(flank.state, 'won');
+  assert.ok(Number.isFinite(flank.nearestWave2) && flank.nearestWave2 > 10, JSON.stringify(flank));
   await page.goto(base);
   await page.waitForFunction(() => window.engine);
   const linked = await page.evaluate(
