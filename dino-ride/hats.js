@@ -1,21 +1,62 @@
-import { group, oval, rod, star, bake, PI, sin, cos, milk, gold, rose, ink } from './toys.js'
+import { group, oval, rod, star, ring, bake, PI, sin, cos, milk, gold, rose, ink } from './toys.js'
+import { fabric, outfit } from './outfits.js'
 
-// Friends take turns wearing the local souvenir. Only one hat is visible at a
-// time, so move the same baked mesh between animated heads at each stop.
+// Only one friend is visible at a time. Transfer the two baked pieces
+// separately so the hat follows the nodding head and the shirt follows the belly.
 export function wardrobe() {
-  const hats = new Map()
+  const sets = new Map()
   let worn
-  return (head, region) => {
-    if (worn?.parent === head && worn.name === region) return
-    worn?.removeFromParent()
-    worn = hats.get(region)
-    if (region === 'valley') return
+  return ({ head, body }, region) => {
+    if (worn?.shirt.parent === body && worn.region === region) return
+    worn?.shirt.removeFromParent()
+    worn?.hat?.removeFromParent()
+    worn = sets.get(region)
     if (!worn) {
-      worn = makeHat(head, region)
-      worn.name = region
-      hats.set(region, worn)
-    } else head.add(worn)
+      const hat = region === 'valley' ? null : makeHat(head, region)
+      worn = { region, hat, shirt: makeShirt(body, region) }
+      sets.set(region, worn)
+    } else {
+      body.add(worn.shirt)
+      if (worn.hat) head.add(worn.hat)
+    }
   }
+}
+
+function makeShirt(body, region) {
+  const g = group(body, 0, 1, 0.054)
+  const look = outfit(region)
+  const { shirt, trim } = look
+  if (region === 'peaks') {
+    for (let i = 0; i < 3; i++) {
+      oval(g, shirt, 0, 0.017 + i * 0.195, 0, 0.78 - 0.017 * i * i, 0.27, 1.007 - 0.024 * i * i)
+    }
+  } else fabric(g, { ...look, region }, 0.756, 0.928, 0.956, 0.89, 1.702)
+
+  function rib(y, width, thickness, color) {
+    const band = ring(g, color, 0, y, 0, width, thickness)
+    band.rotation.x = PI / 2
+    band.scale.y = 1.275
+  }
+  rib(-0.116, 0.753, 0.042, trim)
+  const scarf = ['bay', 'canyon', 'sky', 'peaks'].includes(region)
+  rib(0.546, 0.609, scarf ? 0.093 : 0.052, scarf ? rose : trim)
+  if (scarf) {
+    oval(g, rose, 0.26, 0.398, 0.782, 0.123, 0.279, 0.087).rotation.x = -0.53
+    oval(g, rose, 0.38, 0.459, 0.7, 0.102, 0.228, 0.082).rotation.z = 0.54
+  }
+  if (region === 'castle') {
+    oval(g, 0xbc1434, 0, 0.131, -0.76, 0.826, 0.644, 0.222).rotation.x = 0.53
+    oval(g, gold, 0, 0.283, 0.928, 0.179, 0.174, 0.07)
+    oval(g, 0xff2165, 0, 0.283, 0.975, 0.117, 0.116, 0.061)
+  } else if (region === 'canyon' || region === 'valley') {
+    star(g, 0, 0.138, 0.963, 0.181, gold)
+  } else if (region === 'pond' || region === 'sky') {
+    for (const y of [0.015, 0.216, 0.397]) oval(g, trim, 0, y, 0.96 - y * y * 0.55, 0.061)
+  } else if (region === 'candy') {
+    for (const s of [-1, 1]) rod(g, 0xc01951, [0, 0.322, 0.881], [s * 0.244, 0.339, 0.86], 0.064, 0.129)
+    oval(g, milk, 0, 0.318, 0.939, 0.097)
+  }
+  return bake(g)
 }
 
 function makeHat(head, region) {

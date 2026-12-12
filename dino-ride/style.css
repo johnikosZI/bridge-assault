@@ -142,6 +142,11 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 @container (aspect-ratio < .65) {
   #valley #logo{width:86cqw;top:calc(max(2cqmin,env(safe-area-inset-top)) + 54px)}
 }
+@container (.6 <= aspect-ratio <= 1.2) {
+  #valley #logo{width:min(42cqh,63cqh - 115px)}
+  #valley[data-vehicle=bike] #logo{width:min(37cqh,53cqh - 106px)}
+  #valley[data-vehicle=bike] #win{top:13%}
+}
 @container (aspect-ratio < 1) {
   #valley[data-mode=win] #play{left:18%;width:18cqmin}
   #valley #next{max-width:64cqw;height:18cqmin;font-size:5cqmin}

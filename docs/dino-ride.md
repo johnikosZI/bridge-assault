@@ -6,6 +6,8 @@ Tap the map on the title screen to pick any of the ten rides. Pick the yellow tr
 
 At the finish, the green arrow starts the next ride. The round orange arrow repeats the current ride. The map opens the picker, and the green arrow returns to it after Rainbow Castle. The game remembers your most recent choice and each ride’s best star count on this device.
 
+Oliver, Dad and the three dinosaur friends change clothes automatically with the destination. Oliver keeps his outfit when switching between the trailer and his bike. Look for bee wings in Honey Hills, frog helmets at Lily Pond and royal capes at Rainbow Castle.
+
 ## Bonus stars
 
 There’s one optional star at each stop. Tap the picture on the left or use the matching control. The picture stays while the dinosaur waits. You can always greet the dinosaur and finish the ride without earning any stars.

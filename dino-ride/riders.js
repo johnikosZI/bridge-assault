@@ -18,6 +18,7 @@ import {
 } from './toys.js'
 
 import { head, dadStyle, ollieStyle } from './family.js'
+import { clothes, jacket, sleeve } from './outfits.js'
 
 const tire = 0x1b202b,
   frameBlack = 0x11151e
@@ -82,22 +83,24 @@ function frame(p, color) {
   return bake(g)
 }
 
-function makeLeg(p, s, shoeColor, skin) {
-  const a = group(p),
-    b = group(p),
-    foot = group(p)
-  const shorts = 0x293866
-  rod(a, shorts, [0, 0, 0], [0, 1, 0], 0.153, 0.128)
-  oval(a, shorts, 0, 0.945, 0, 0.129, 0.181, 0.129)
-  rod(b, skin, [0, 0, 0], [0, 1, 0], 0.098, 0.084)
-  oval(b, skin, 0, 0.04, 0, 0.103, 0.174, 0.103)
-  rod(b, milk, [0, 0.611, 0], [0, 0.994, 0], 0.102, 0.084)
-  rod(b, shoeColor, [0, 0.65, 0], [0, 0.726, 0], 0.105)
-  rod(foot, tire, [-0.098, -0.111, 0], [0.163, -0.111, 0], 0.046)
-  oval(foot, milk, 0.045, -0.063, 0, 0.221, 0.05, 0.132)
-  oval(foot, shoeColor, 0.033, 0.006, 0, 0.202, 0.111, 0.12)
-  oval(foot, milk, 0.168, -0.002, 0, 0.091, 0.067, 0.118)
-  for (let part of [a, b, foot]) bake(part)
+function makeLeg(p, s, kit, skin) {
+  const a = kit.add(p, (g, { pants, trim }) => {
+    rod(g, pants, [0, 0, 0], [0, 1, 0], 0.153, 0.128)
+    oval(g, pants, 0, 0.945, 0, 0.129, 0.181, 0.129)
+    rod(g, trim, [0, 0.76, 0], [0, 0.84, 0], 0.137)
+  })
+  const b = kit.add(p, (g, { long, pants, shirt }) => {
+    rod(g, long ? pants : skin, [0, 0, 0], [0, 1, 0], long ? 0.118 : 0.098, 0.084)
+    oval(g, long ? pants : skin, 0, 0.04, 0, 0.103, 0.174, 0.103)
+    rod(g, milk, [0, 0.611, 0], [0, 0.994, 0], 0.102, 0.084)
+    rod(g, shirt, [0, 0.65, 0], [0, 0.726, 0], 0.105)
+  })
+  const foot = kit.add(p, (g, { shirt, trim }) => {
+    rod(g, tire, [-0.098, -0.111, 0], [0.163, -0.111, 0], 0.046)
+    oval(g, milk, 0.045, -0.063, 0, 0.221, 0.05, 0.132)
+    oval(g, shirt, 0.033, 0.006, 0, 0.202, 0.111, 0.12)
+    oval(g, trim, 0.168, -0.002, 0, 0.091, 0.067, 0.118)
+  })
   const up = V(0, 1, 0)
   const link = (part, start, end) => {
     let diff = end.clone().sub(start)
@@ -183,28 +186,33 @@ export function rider(parent, dad) {
     rig = group(root),
     body = group(rig)
   const color = frameBlack
-  const { skin, shirt } = dad ? dadStyle : ollieStyle
+  const { skin } = dad ? dadStyle : ollieStyle
+  const kit = clothes(dad)
   const wheels = [wheel(rig, -0.884, color), wheel(rig, 0.892, color)]
   const bike = frame(rig, color)
   handlebar(rig)
   const pedals = group(rig, -0.067, 0.603)
   for (let s of sides) rod(pedals, tire, [0, 0, 0.144 * s], [0.23 * s, 0, 0.225 * s], 0.026)
   bake(pedals)
-  const legs = sides.map((s) => makeLeg(rig, s, shirt, skin))
-  const character = head(body, dad)
-  oval(body, 0x293866, -0.384, 1.475, 0, 0.269, 0.18, 0.284)
-  oval(body, shirt, -0.254, 1.845, 0, 0.361, 0.515, 0.341).rotation.z = -0.308
-  oval(body, shirt, -0.326, 1.659, 0, 0.332, 0.18, 0.34)
+  const legs = sides.map((s) => makeLeg(rig, s, kit, skin))
+  const character = head(body, dad, kit)
+  kit.add(body, jacket, -0.254, 1.845, 0).rotation.z = -0.308
   oval(body, skin, -0.112, 2.215, 0, 0.193, 0.22, 0.188)
-  for (let s of sides) {
-    let shoulder = [-0.143, 2.079, s * 0.269],
-      elbow = [0.118, 1.807, s * 0.419],
-      hand = [0.553, 1.743, s * 0.433]
-    arc(body, skin, [shoulder, elbow, hand], 0.093)
-    arc(body, shirt, [shoulder, [-0.005, 1.949, 0.365 * s]], 0.145)
-    oval(body, skin, ...hand, 0.128, 0.119, 0.106)
-    oval(body, skin, 0.593, 1.805, 0.374 * s, 0.066)
-  }
+  kit.add(body, (g, look) => {
+    oval(g, look.pants, -0.384, 1.475, 0, 0.269, 0.18, 0.284)
+    oval(g, look.shirt, -0.326, 1.659, 0, 0.332, 0.18, 0.34)
+    for (const s of sides) {
+      const shoulder = [-0.143, 2.079, s * 0.269],
+        elbow = [0.118, 1.807, s * 0.419],
+        hand = [0.553, 1.743, s * 0.433]
+      const arm = [shoulder, elbow, hand]
+      const glove = look.region === 'peaks' ? look.pants : skin
+      arc(g, look.long ? look.shirt : skin, arm, 0.093)
+      sleeve(g, look, arm, look.long ? 0.129 : 0.145)
+      oval(g, glove, ...hand, 0.128, 0.119, 0.106)
+      oval(g, glove, 0.593, 1.805, 0.374 * s, 0.066)
+    }
+  })
   bake(body)
   const pranks = dad ? jokes(rig) : {}
   const shade = shadow(root, 0, 0, 1.722, 0.619)
@@ -215,6 +223,7 @@ export function rider(parent, dad) {
     root,
     rig,
     start,
+    wear: kit.wear,
     update(options) {
       const { time, run, jump, prank, amount, yaw } = options
       root.rotation.y = yaw

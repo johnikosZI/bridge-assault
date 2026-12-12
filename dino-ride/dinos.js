@@ -75,8 +75,6 @@ export function dinosaur(scene, index) {
     oval(arm, color, s * 0.17, -0.302, 0.37, 0.179, 0.143, 0.136)
     for (let i = 0; i < 2; i++) oval(arm, milk, s * (0.1 + i * 0.129), -0.336, 0.475, 0.046, 0.053, 0.064)
     arms.push(bake(arm))
-    for (let i = 0; i < 3; i++)
-      oval(body, spots, s * 0.681, 1.095 + i * 0.113, 0.033 - i * 0.125, 0.043, 0.077, 0.062)
   }
   if (long) {
     arc(
@@ -192,6 +190,7 @@ export function dinosaur(scene, index) {
   bake(head)
   return {
     root,
+    body,
     head,
     update(time, joy, pose, walking) {
       const bounce = Math.abs(sin(time * 7.8)) * joy

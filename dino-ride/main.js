@@ -87,6 +87,9 @@ function resize() {
   renderer.setSize(width, height, false)
   const pixels = Math.min(1.4, ratio)
   region = state.level.id
+  dad.wear(region)
+  kid.wear(region)
+  buggy.wear(region)
   scape.resize(Math.round(width * pixels), Math.round(height * pixels), unit * pixels, base, region)
   scape.paint(distance)
   fx.resize(width, height, unit, ratio)
@@ -300,6 +303,9 @@ function draw(dt) {
     lookBack: towing && prank === 0 ? boost : 0,
   }
   const wave = sin(time * 1.26)
+  // The two-bike layout puts Dad and the dinosaur behind Oliver. Leave room
+  // above their helmets on the title and celebration screens on tablets.
+  const inset = !towing && (home || win) ? compact * smooth((width / height - 0.55) / 0.2) : 0
   buggy.car.visible = buggy.contact.visible = towing
   kid.root.visible = !towing
   if (towing) {
@@ -317,11 +323,11 @@ function draw(dt) {
     kidSpot = point(buggy.car, 1.433)
   } else {
     const gap = 2.75 - compact * 1.22
-    dad.root.scale.setScalar(dad.start * (1 + free * (0.181 - 0.031 * compact)))
+    dad.root.scale.setScalar(dad.start * (1 - 0.086 * inset + free * (0.181 - 0.031 * compact)))
     dad.root.position.set(
       -gap + free * (1.001 - 0.672 * compact - wave * 0.106),
       0,
-      -0.724 - compact * H * 0.213,
+      -0.724 - H * (compact * 0.213 - inset * 0.09),
     )
     dad.update({ ...options, jump: 0, yaw: -0.489 + free * 0.224 })
     kid.root.scale.setScalar(kid.start * (1 + free * (0.181 - 0.031 * compact)))
@@ -348,11 +354,16 @@ function draw(dt) {
     const pal = pals[id]
     pal.root.visible = home ? id === 0 : id === game.friend() && phase !== 'cruise'
     if (!pal.root.visible) continue
-    dress(pal.head, region)
+    dress(pal, region)
     const slide = approaching ? (1 - pose) * (W * 0.5 + 1.7) : leaving ? (1 - pose) * (W * 0.5 + 1.7) : 0
-    const scale = (id === 1 ? 0.929 : id === 2 ? 0.943 : 1) * (towing ? 1 - 0.12 * compact : 1)
+    const scale =
+      (id === 1 ? 0.929 : id === 2 ? 0.943 : 1) * (towing ? 1 - 0.12 * compact : 1 - 0.086 * inset)
     pal.root.scale.setScalar(scale * (region === 'valley' ? 1 : 0.943))
-    pal.root.position.set(2.659 - compact * (towing ? 0.54 : 1.124) + slide, 0, -0.629 - compact * H * 0.281)
+    pal.root.position.set(
+      2.659 - compact * (towing ? 0.54 : 1.124) + slide,
+      0,
+      -0.629 - H * (compact * 0.281 - inset * 0.09),
+    )
     pal.root.rotation.y = -0.884
     pal.update(time, win ? 0.383 : clamp(joy), pose, home ? 0.561 : free)
     greetSpot = point(pal.head, -0.115, 1.099)
