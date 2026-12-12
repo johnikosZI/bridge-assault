@@ -232,6 +232,9 @@ export class Score {
         this.note(640, 1440, 0.155, 0.072);
         this.note(2800, 640, 0.174, 0.061, 'noise');
         break;
+      case 'chill':
+        this.sample('shatter', 0.22, 1.54);
+        break;
       case 'hit':
         this.sample('ice_chip', 0.161, 1.2 + Math.random() * 0.38);
         this.note(201, 78, 0.11, 0.086, 'triangle');

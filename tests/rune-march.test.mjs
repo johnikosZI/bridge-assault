@@ -78,6 +78,85 @@ test('crossing a row picks exactly one rune and it expires at the end of the mar
   assert.equal(fresh.power, 0);
 });
 
+test('only the selected perk is announced at the crossing, including the recruit cap', () => {
+  const s = readSave(null, 'ranger');
+  for (const [side, gain, text] of [
+    [-1, 'haste', '+30% haste'],
+    [1, 'mages', '+5 scouts'],
+  ]) {
+    const b = new Battle(0, s);
+    b.aim = side * 2;
+    b.step(0);
+    b.rows[0].d = 1;
+    b.step(0.18);
+    assert.ok(!b.effects.some((e) => e.sound === 'gate'));
+    b.step(0.03);
+    const gates = b.effects.filter((e) => e.sound === 'gate');
+    assert.equal(gates.length, 1);
+    assert.equal(gates[0].gain, gain);
+    assert.equal(gates[0].text, text);
+    assert.equal(b.party, side > 0 ? 10 : 5);
+    assert.equal(b.haste, side < 0 ? 30 : 0);
+  }
+  const capped = new Battle(0, s);
+  capped.party = 36;
+  capped.reward({ kind: 'mages', amount: 5 });
+  assert.equal(capped.gold, 25);
+  assert.equal(capped.effects[0].text, '25g');
+});
+
+test('only the last enemy in a pack pays and floats the 5g bonus', () => {
+  const b = new Battle(0, readSave(null));
+  b.wave('B', 15, 1);
+  const last = b.units.at(-1);
+  for (const enemy of b.units.slice(0, -1)) b.hit(enemy, 99);
+  assert.equal(b.gold, 5);
+  assert.ok(!b.effects.some((e) => e.gain));
+  b.hit(last, 99);
+  b.hit(last, 99);
+  assert.equal(b.gold, 11);
+  assert.deepEqual(
+    b.effects.filter((e) => e.gain),
+    [{ sound: 'chime', x: last.x, d: last.d, text: '5g', gain: 'gold' }],
+  );
+});
+
+test('Frost travels with each shot, chills direct and secondary targets and leaves other lanes alone', () => {
+  for (const hero of classes) {
+    const b = new Battle(0, readSave(null, hero));
+    b.party = 1;
+    const target = b.spawn('brute', 0, 23);
+    const secondary = b.spawn('brute', 0.15, 24);
+    const untouched = b.spawn('brute', 3, 23);
+    b.fire();
+    const plain = b.bolts.pop();
+    b.hit(b.spawn('chest', 2, 25), 20);
+    b.impact(plain);
+    assert.equal(target.chill, 0);
+    b.frost = 0.1;
+    b.fire();
+    assert.ok(b.bolts[0].frost);
+    b.cooldown = 10;
+    b.step(0.15);
+    assert.equal(b.frost, 0);
+    assert.equal(target.d, untouched.d);
+    b.step(0.45);
+    assert.equal(target.chill, 2);
+    assert.equal(secondary.chill, 2);
+    assert.equal(untouched.chill, 0);
+    b.step(0.5);
+    assert.ok(target.d > untouched.d);
+    assert.equal(target.chill, 1.5);
+    b.hit(target, 0.01, true);
+    assert.equal(target.chill, 2);
+    b.step(2);
+    assert.equal(target.chill, 0);
+    const gap = target.d - untouched.d;
+    b.step(0.05);
+    assert.ok(Math.abs(target.d - untouched.d - gap) < 0.00001);
+  }
+});
+
 test('Starfall requires a full charge and protects against a marked hit for four seconds', () => {
   const b = new Battle(0, readSave(null));
   b.cast();
@@ -503,7 +582,7 @@ test('the bag preview and the next march retain the saved outfit through sales a
   assert.deepEqual(new Battle(0, restored).gear, before);
 });
 
-test('treasure slows enemies and pays gold without a second gear roll, even on defeat', () => {
+test('treasure grants Frost and pays gold without a second gear roll, even on defeat', () => {
   for (const status of ['won', 'lost']) {
     const s = readSave(null, 'ranger');
     const b = new Battle(0, s);
@@ -676,7 +755,7 @@ test('Snowtracks leaves time for the coins, gap and full bat pack with human rea
       for (const e of b.effects) {
         if (e.sound === 'coin') coins++;
         if (e.text === 'Clear!') cleared = true;
-        if (cleared && e.text === 'Pack cleared · +5 gold') batReward = true;
+        if (cleared && e.gain === 'gold' && e.text === '5g') batReward = true;
       }
       b.effects.length = 0;
     }

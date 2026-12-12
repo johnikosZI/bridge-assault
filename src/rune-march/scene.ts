@@ -10,6 +10,7 @@ const halfPi = Math.PI / 2;
 const ground = -halfPi;
 const white = 0xffffff,
   blue = 0x54fafa,
+  ice = 0x56caff,
   gold = 0xffbf3f;
 const size: Record<Foe, number> = {
   imp: 0.84,
@@ -289,6 +290,11 @@ export class Battlefield {
     }
   }
 
+  screenPosition(x: number, d: number) {
+    const point = new T.Vector3(x, 1.65, -d).project(this.camera);
+    return { left: (1 + point.x) * 50 + '%', top: (1 - point.y) * 50 + '%' };
+  }
+
   private gate(gift: Reward, x: number, d: number, chosen: boolean) {
     const color = gift.kind === 'mages' ? blue : gift.kind === 'power' ? gold : 0xcf7aff;
     const key = (gift.kind === 'mages' ? this.hero : '') + gift.kind + gift.amount;
@@ -303,14 +309,12 @@ export class Battlefield {
     }
     this.orb.put(x, 0.02, -d, 5, 2.55, 1, color, ground);
     this.bar.put(x, 0.052, -d, 4.08, 0.052, 0.129, color);
-    // Raise the sign as the party passes under it. The threshold stays put.
-    const lift = 3.1 * (1 - T.MathUtils.smoothstep(d, 0, 4.75));
     const post = x + Math.sign(x) * 1.972;
-    this.bar.put(post, 0.97 + lift / 2, -d, 0.139, 1.93 + lift, 0.17, 0xad7138);
-    this.gem.put(post, 1.98 + lift, -d, 0.35, 0.79, 0.35, color);
-    this.orb.put(post, 1.92 + lift, -d, 1.32, 1.32, 1, color, -this.angle);
-    plaque.put(x, 1.66 + lift, -d, 4.07, 2.05, 1, chosen ? white : 0xd8d2d8, -this.angle);
-    if (chosen) this.gem.put(x, 2.95 + lift, -d, 0.45, 0.64, 0.45, color);
+    this.bar.put(post, 0.97, -d, 0.139, 1.93, 0.17, 0xad7138);
+    this.gem.put(post, 1.98, -d, 0.35, 0.79, 0.35, color);
+    this.orb.put(post, 1.92, -d, 1.32, 1.32, 1, color, -this.angle);
+    plaque.put(x, 1.66, -d, 4.07, 2.05, 1, chosen ? white : 0xd8d2d8, -this.angle);
+    if (chosen) this.gem.put(x, 2.95, -d, 0.45, 0.64, 0.45, color);
   }
 
   private drawParty(b: Battle) {
@@ -435,7 +439,24 @@ export class Battlefield {
     const y = floating ? 0.87 + 0.23 * Math.sin(t * 4 + u.id) : u.speed ? 0.073 * Math.abs(Math.sin(stride)) : 0;
     const hit = u.hit * 10;
     const turn = u.boss ? Math.atan2(b.x - x, u.d) * 0.55 : 0;
-    const color = b.frost && !u.boss && u.kind !== 'chest' ? 0x80d7ff : hit > 0.67 ? 0xff9775 : white;
+    const color = u.chill ? 0x7ae5ff : hit > 0.67 ? 0xff9775 : white;
+    if (u.chill) {
+      this.orb.put(x, y + n * 0.65, z, n * 2.7, n * 2.7, 1, ice, -this.angle);
+      for (const side of [-1, 1]) {
+        this.gem.put(
+          x + side * n * 0.48,
+          y + n * 0.42,
+          z + n * 0.19,
+          n * 0.33,
+          n,
+          n * 0.34,
+          0x96edff,
+          0,
+          0,
+          -side * 0.38,
+        );
+      }
+    }
     this.shade.put(x, 0.042, z, n * 2.34, n * 1.65, 1, 0x090921, ground);
     let tilt = -0.098 * hit;
     if (u.boss && b.strikes.length) tilt += 0.25 * Math.cos(b.strikes[0].time * 3.65);
@@ -511,8 +532,14 @@ export class Battlefield {
     if (impact && !this.reduceMotion) this.shake = 0.18;
     if (['cast', 'hammer', 'bow', 'step', 'warning', 'boss', 'lose', 'wall', 'thief', 'flap', 'roll'].includes(sound))
       return;
-    const color = impact ? 0xff622f : sound === 'star' || sound === 'chime' || sound === 'win' ? gold : blue;
-    const count = sound === 'hit' ? 2 : sound === 'chime' ? 9 : 35;
+    const color = impact
+      ? 0xff622f
+      : sound === 'chill'
+        ? ice
+        : sound === 'star' || sound === 'chime' || sound === 'win'
+          ? gold
+          : blue;
+    const count = sound === 'hit' ? 2 : sound === 'chill' ? 7 : sound === 'chime' ? 9 : 35;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2,
         v = Math.random() * (count > 10 ? 7 : 3);
@@ -627,13 +654,22 @@ export class Battlefield {
     for (const unit of b.units) this.drawEnemy(unit, b);
     for (const bolt of b.bolts) {
       const y = 1 + (bolt.d / bolt.target.d) * (size[bolt.target.kind] - 1 + (bolt.target.kind === 'bat' ? 0.8 : 0));
-      const color = b.starTime || bolt.counter ? gold : (b.gear.weapon?.light ?? heroes[b.hero].color);
+      const color = bolt.frost
+        ? ice
+        : b.starTime || bolt.counter
+          ? gold
+          : (b.gear.weapon?.light ?? heroes[b.hero].color);
       if (bolt.counter) this.sigil.put(bolt.x, y, -bolt.d, 1.86, 1.86, 1, gold, -this.angle);
       if (b.hero === 'paladin') {
         this.bar.put(bolt.x, y, -bolt.d, 0.27, 0.223, 0.269, color, b.time * 18);
       } else this.gem.put(bolt.x, y, -bolt.d, 0.136, 0.167, b.hero === 'ranger' ? 1.59 : 0.85, 0xf1ffff);
-      this.orb.put(bolt.x, y, -bolt.d, 0.96, 0.96, 1, color, -this.angle);
-      this.trace.put(bolt.x, y, -bolt.d + 0.68, 0.78, 2.45, 1, color, ground);
+      if (bolt.frost) {
+        for (const side of [-1, 1])
+          this.gem.put(bolt.x + side * 0.105, y, -bolt.d + 0.21, 0.115, 0.16, 0.59, 0xb1f5ff, 0, side * 0.48);
+      }
+      const glow = bolt.frost ? 1.36 : 0.96;
+      this.orb.put(bolt.x, y, -bolt.d, glow, glow, 1, color, -this.angle);
+      this.trace.put(bolt.x, y, -bolt.d + 0.68, bolt.frost ? 1.24 : 0.78, bolt.frost ? 3.45 : 2.45, 1, color, ground);
     }
     for (const p of this.particles) {
       p.x += p.dx * dt;
