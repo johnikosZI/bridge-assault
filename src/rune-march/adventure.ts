@@ -752,7 +752,7 @@ export class Adventure extends Itinerary {
         venom: { x: boss.x + side * 2.8, d: boss.d - 2 },
         souls: { x: side * 3, d: 1 },
       }[this.echo];
-      b.art.spark(boss, spell.color, origin);
+      b.art.spark(boss, spell.color, origin, this.echo === 'storm');
     }
     b.hit(boss, boss.max * 0.12);
     b.cue('smash', boss.x, boss.d);

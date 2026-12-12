@@ -56,6 +56,9 @@ export class Captain {
     const pump = mounted ? 0 : motion.pump;
     const turn = mounted ? 0 : motion.strafe;
     const attack = mounted ? 0 : motion.attack(hero, b.time);
+    const recoil = motion.reaction(b.time, 'injury');
+    const block = motion.reaction(b.time, 'block');
+    const guard = hero === 'paladin' ? Math.max(block, Math.min(1, b.art.parry * 6)) : 0;
     const brace = hero === 'paladin' ? 1 : 0;
     this.mesh.position.set(b.x, mounted ? lift : motion.height * stature, -0.24);
     this.mesh.scale.setScalar(stature);
@@ -63,9 +66,9 @@ export class Captain {
     // Keep the gaze and both hips level. The shoulders counter-rotate
     // against the leading knee while the cape follows the planted foot.
     body.rotation.set(
-      -0.19 * run - 0.12 * attack,
-      -0.16 * turn + 0.13 * pump + (0.29 + 0.3 * brace) * attack,
-      -0.19 * turn,
+      -0.19 * run - 0.12 * attack + 0.31 * recoil - 0.16 * guard,
+      -0.16 * turn + 0.13 * pump + (0.29 + 0.3 * brace) * attack - 0.44 * guard,
+      -0.19 * turn + 0.19 * recoil,
     );
     hood.rotation.set(-body.rotation.x * 0.62, -body.rotation.y * 0.84, -body.rotation.z * 0.54);
     cape.rotation.set(-0.14 * run + 0.105 * pump - 0.07 * attack, -0.19 * pump, -0.22 * turn);
@@ -83,7 +86,11 @@ export class Captain {
     // The firing arm and its equipment share the elbow. A mage extends
     // the free hand with the cast. A paladin braces and swings from above.
     const wind = pump * (1 - attack);
-    left.rotation.set(0.75 * wind + (1.24 - 0.69 * brace) * attack, 0, -0.21 * attack);
+    left.rotation.set(
+      (0.75 * wind + (1.24 - 0.69 * brace) * attack) * (1 - guard) - 0.29 * guard,
+      0.34 * guard,
+      -0.21 * attack - 0.56 * guard,
+    );
     right.rotation.set(-0.65 * wind + 0.59 * attack, 0, (0.27 + 0.13 * brace) * attack);
     elbow.rotation.set(0.42 * wind - (1.46 + 0.57 * brace) * attack, 0, 0.16 * attack);
     if (hero === 'ranger') {

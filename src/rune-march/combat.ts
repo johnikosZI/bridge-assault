@@ -6,7 +6,7 @@ type State = { time: number; party: number; guard: number; x: number };
 export type Sight = { x: number; d: number };
 type Field = Sight & { armed?: boolean; life: number; type: 'trap' | 'trail' | 'cloud'; tick: number };
 type Spirit = { life: number; kind: 'shade' | 'skeleton' | 'archer' };
-type Flash = Sight & { life: number; color: number; from?: Sight };
+type Flash = Sight & { life: number; color: number; lightning: boolean; from?: Sight };
 export const alive = (u: Unit) => u.hp > 0 && !u.hidden && u.d > 0 && u.d <= 30;
 const object = (u: Unit) =>
   u.kind === 'chest' ||
@@ -75,7 +75,7 @@ export class Arts {
         const ice = j.echo === 'storm';
         if (!ice) targets.sort((a, c) => a.x - c.x);
         for (const u of targets.slice(0, ice ? 5 : 9)) {
-          this.spark(u, color, from);
+          this.spark(u, color, from, ice);
           if (ice && !u.boss && u.role !== 'spider') u.stun = 1.35;
           strike(u, ice ? 1.8 : 1.2);
           from = u;
@@ -265,9 +265,16 @@ export class Arts {
         if (legend(it)) (it.alternate ? this.alt : this.legendary).add(k);
       }
   }
-  spark(u: Sight, color: number, from?: Sight) {
+  spark(u: Sight, color: number, from?: Sight, lightning = false) {
     if (this.flashes.length < 26)
-      this.flashes.push({ x: u.x, d: u.d, color, life: 0.26, from: from ? { x: from.x, d: from.d } : undefined });
+      this.flashes.push({
+        x: u.x,
+        d: u.d,
+        color,
+        lightning,
+        life: 0.26,
+        from: from ? { x: from.x, d: from.d } : undefined,
+      });
   }
   private spirit(kind: Spirit['kind']) {
     if (this.spirits.length >= 5) this.spirits.shift();
@@ -321,7 +328,7 @@ export class Arts {
       );
       if (!t) return;
       seen.add(t);
-      this.spark(t, 0x72eaff, prev);
+      this.spark(t, 0x72eaff, prev, true);
       b.hit(t, power * (ice ? 2 : 1), ice);
       prev = t;
     }
@@ -370,7 +377,8 @@ export class Arts {
     if (slot === 0) {
       const interrupted = b.journey?.interrupt(b, foe);
       if (interrupted && this.legendary.has('hands')) this.recover(2);
-      this.spark(foe, 0xffce73, { x: b.x, d: 0 });
+      const lightning = b.hero === 'mage';
+      this.spark(foe, lightning ? 0x89beff : 0xffce73, { x: b.x, d: 0 }, lightning);
       if (b.hero === 'mage') {
         const ice = foe.chill > 0;
         this.chain(b, foe, power * 2.3, 3, ice);
@@ -526,7 +534,7 @@ export class Arts {
       this.echo = b.time + 0.57;
       const ice = bolt.frost || t.chill > 0;
       this.chain(b, t, power, ice ? 4 : 2, ice);
-      this.spark(t, 0x65deff, { x: b.x, d: 0 });
+      this.spark(t, 0x65deff, { x: b.x, d: 0 }, true);
       b.hit(t, power * (ice ? 2 : 1));
     }
   }
