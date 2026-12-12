@@ -79,36 +79,40 @@ export class Reversal {
       return;
     }
     const t = this.duration - this.left;
-    switch (j.realm) {
-      case 0:
-        this.x = 2.6 * (Math.floor(t / 1.46) % 2 ? -1 : 1);
-        break;
-      case 1:
-        this.x = 2.6 * Math.cos(1.61 * t);
-        break;
-      case 2:
-        this.x = 2.5 * Math.sin(t * 1.88 + 1);
-        break;
-      case 3:
-        this.x = 2.5 * Math.sin(t * 1.3);
-        break;
-      case 4:
-        this.x = swing(t);
-        break;
-      case 5:
-        this.x = 2.8 * Math.cos(t * 1.14);
-        break;
-      case 6:
-        this.x = [2.7, -2.7, 0][Math.floor(t / 1.6) % 3];
-        break;
-      case 7:
-        this.x = -2.5 * Math.cos(t * 1.34);
-        break;
-    }
+    this.x = relicPath(j.realm, t);
     this.charge = Math.abs(this.x - b.x) < 1.2 ? Math.min(1, this.charge + dt / 0.26) : 0;
     if (this.charge === 1) {
       this.held = true;
       b.cue('chime', this.x, 1);
     }
   }
+}
+
+export function relicPath(realm: number, t: number) {
+  switch (realm) {
+    case 0:
+      return 2.6 * (Math.floor(t / 1.46) % 2 ? -1 : 1);
+
+    case 1:
+      return 2.6 * Math.cos(1.61 * t);
+
+    case 2:
+      return 2.5 * Math.sin(t * 1.88 + 1);
+
+    case 3:
+      return 2.5 * Math.sin(t * 1.3);
+
+    case 4:
+      return swing(t);
+
+    case 5:
+      return 2.8 * Math.cos(t * 1.14);
+
+    case 6:
+      return [2.7, -2.7, 0][Math.floor(t / 1.6) % 3];
+
+    case 7:
+      return -2.5 * Math.cos(t * 1.34);
+  }
+  return 0;
 }

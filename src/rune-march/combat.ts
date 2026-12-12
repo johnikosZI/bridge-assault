@@ -214,9 +214,40 @@ export class Arts {
     }
   }
   readonly legendary = new Set<Slot>();
+  readonly starforged: boolean;
+  private nextSalvo = 0;
+  escort(b: Battle) {
+    return b.starTime > 0 && (this.starforged || b.journey?.company.won);
+  }
+  // A successful squad joins the duel immediately. Wearing even one of
+  // their pieces brings the same four flankers on every future star.
+  private flank(b: Battle) {
+    if (!this.escort(b) || b.time < this.nextSalvo) return;
+    const foes = b.units.filter((u) => hostile(u) && !u.veil && (!u.boss || !b.journey?.sealed));
+    if (!foes.length) return;
+    this.nextSalvo = b.time + 0.72;
+    const power = this.power(b) * 0.43;
+    for (let i = 0; i < 4; i++) {
+      const x = (i % 2 ? 1 : -1) * 3.76;
+      const target = foes.reduce((near, u) =>
+        u.d + Math.abs(x - u.x) < near.d + Math.abs(x - near.x) ? u : near,
+      );
+      b.bolts.push({
+        x,
+        d: 1 + (i >= 2 ? 1 : 0),
+        target,
+        power: power * (target.boss ? 0.42 : 1),
+        counter: false,
+        frost: false,
+        echo: true,
+      });
+      this.spark(target, 0xffce64, { x, d: 1.2 });
+    }
+  }
   rewound = false;
   trained = [false, false];
   constructor(save?: Kit) {
+    this.starforged = !!save && slots.some((k) => save.bag[save[k]]?.enchanted);
     if (save) for (const k of slots) if (legend(save.bag[save[k]])) this.legendary.add(k);
   }
   spark(u: Sight, color: number, from?: Sight) {
@@ -523,6 +554,7 @@ export class Arts {
         }
       }
     }
+    this.flank(b);
     this.recover(dt);
     if (this.legendary.has('neck') && !this.rewound) {
       const last = this.history.at(-1);

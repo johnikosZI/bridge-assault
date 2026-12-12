@@ -3551,3 +3551,89 @@ test('a camp rune rewards its own movement, once per exposed phase, without skip
     assert.ok(Math.abs(enemy.hp / enemy.max - 0.56) < 1e-6, echo);
   }
 });
+
+test('the opening relic in every kingdom can defuse a full wave, shorten it or reflect it once', () => {
+  for (let realm = 0; realm < 8; realm++) {
+    const hazards = {};
+    for (const timing of ['early', 'gold', 'miss']) {
+      const b = new Battle(realm * 4 + 2, readSave(null)),
+        j = b.journey,
+        f = j.fury;
+      j.enter('boss');
+      const boss = (b.boss = b.spawn(b.chapter.form, 1, 13));
+      assert.equal(b.realm, realm);
+      assert.ok(f.begin(b));
+      b.x = f.x > 0 ? -3 : 3;
+      assert.ok(!b.use(0));
+      b.hit(boss, boss.max);
+      assert.equal(boss.hp, boss.max);
+      b.art.cool[0] = 6;
+      if (timing === 'miss') f.step(b, f.duration);
+      else {
+        if (timing === 'gold') f.step(b, f.duration - 0.85);
+        b.x = f.x;
+        assert.ok(b.use(0));
+        assert.equal(b.art.cool[0], 6);
+        if (timing === 'gold') {
+          assert.ok(!b.use(0));
+          assert.ok(f.cancelled && f.returnTime > 0);
+          assert.equal(boss.hp, boss.max);
+          f.step(b, 0.6);
+          assert.ok(Math.abs(boss.hp / boss.max - 0.82) < 1e-6);
+          assert.ok(b.feats === 1);
+        } else assert.equal(f.outcome, 'clipped');
+      }
+      assert.ok(!f.active && !f.begin(b));
+      assert.equal(
+        b.strikes.every((s) => s.fury),
+        true,
+      );
+      hazards[timing] = b.strikes.length;
+      for (const wave of Object.values(Object.groupBy(b.strikes, (s) => s.delay))) {
+        assert.ok(
+          [-3, 0, 3].some((x) => wave.every((s) => Math.abs(s.x - x) >= s.width)),
+          'each beat has an escape',
+        );
+      }
+    }
+    assert.ok(hazards.gold === 0 && hazards.early > 0 && hazards.early < hazards.miss);
+  }
+});
+test('the squad leaves room for a dodge, awards its prize once and returns for stars on future marches', () => {
+  const s = readSave(null),
+    b = new Battle(7, s),
+    j = b.journey;
+  b.party = 20;
+  j.enter('chase');
+  j.elapsed = 6;
+  b.mark(0, 1.5, 1, 'realm');
+  assert.equal(j.send(b), false);
+  b.strikes = [];
+  j.bond.flare = 0.55;
+  assert.equal(j.send(b), false);
+  j.bond.flare = 0;
+  assert.ok(j.send(b));
+  j.company.state = 'won';
+  b.status = 'won';
+  b.party = 20;
+  const control = new Battle(7, readSave(null));
+  control.status = 'won';
+  control.party = b.party;
+  control.bank(readSave(null));
+  b.bank(s);
+  b.bank(s);
+  assert.equal(b.stars, control.stars);
+  assert.equal(b.gold, control.gold + 60);
+  assert.equal(b.xp, control.xp + 120);
+  assert.match(reward(s, b.found), /summon 4 flankers/);
+  assert.ok(!new Battle(0, s).art.starforged);
+  equip(s, 0);
+  const next = new Battle(8, readSave(JSON.stringify(s)));
+  const enemy = next.spawn('brute', 1, 16);
+  assert.ok(next.art.starforged && !next.art.escort(next));
+  next.starTime = 3;
+  next.art.step(next, 0.1);
+  assert.equal(next.bolts.filter((p) => p.target === enemy && Math.abs(p.x) > 3.5).length, 4);
+  next.starTime = 0;
+  assert.ok(!next.art.escort(next));
+});

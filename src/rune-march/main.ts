@@ -1,3 +1,4 @@
+import { furies } from './fury.ts';
 import { counters } from './counters.ts';
 import { expeditionHUD, routeCards, runeList, techniqueList } from './expeditionUI.ts';
 import { orders } from './company.ts';
@@ -379,6 +380,7 @@ function showPause() {
     ${battle.journey?.cracked || battle.journey?.mistakes ? '<p>' + (battle.journey.breaks.at(-1) ?? 'Cracked diamond') + ' · Perfect dodges mend cracks. A late interrupt or throw can restore one lost diamond per march.</p>' : ''}
     ${battle.journey && battle.stage >= 2 ? '<p>Block 6 · Tap the party counter in red (R). Dodge to save the six and gain 30 charge. Stay to sacrifice them and block the hit.</p>' : ''}
     ${battle.journey?.segment === 'chase' ? '<p>' + orders[battle.hero].name + ' · Send four allies (F). ' + orders[battle.hero].detail + ' Win two rounds to bring them back with a Starforged drop.</p>' : ''}
+    ${battle.journey?.fury.active ? '<p>' + furies[battle.realm][0] + ' · Aim at the relic and tap Break. An early hit cancels the first wave. Gold reflects all waves and deals 18%. ' + furies[battle.realm][1] + '</p>' : ''}
     ${battle.journey?.pirates.active ? '<p>Stand in the marked lane, wait for gold and use ' + techniques[battle.hero][1].short + ' to turn the hook. Rescue all captives before the second pass ends.</p>' : ''}
     ${battle.journey?.sailing && battle.journey.pirates.won ? '<p>Crew 6 boosts tailwind speed by 75%. Get all three to recover the crew with 90g or lose the six.</p>' : ''}
     ${battle.journey?.breakout.active ? '<p>' + battle.journey.breakout.spec[2] + ' Save your first technique to throw at each lock. Two hits unlock a reversal in the duel.</p>' : ''}
@@ -480,6 +482,7 @@ function results(b: Battle) {
     ${b.journey?.rift.outcome ? '<p class="run-recap">Rift ' + b.journey.rift.outcome + ' · ' + b.journey.rift.score + '/3 mirrors' + (b.journey.rift.prize ? (b.journey.moon.prize && final ? ' · Lv. 34 cap · +3% power' : ' · +1 level · +3% power') : '') + '</p>' : ''}
     ${b.journey?.broodmother ? '<p class="run-recap">Broodmother ' + (b.journey.broodmother === 'escaped' ? 'escaped · No bounty' : 'defeated · +90g') + '</p>' : ''}
     ${b.journey?.echo ? '<p class="run-recap">Boss · ' + echoes[b.journey.echo].name + ' ×' + b.journey.runeHits + '</p>' : ''}
+    ${b.journey?.fury.outcome ? '<p class="run-recap">' + furies[b.realm][0] + ' · ' + (b.journey.fury.cancelled ? '★ Reflected · +1 Finesse' : b.journey.fury.outcome === 'clipped' ? 'First wave stopped' : 'All waves released') + '</p>' : ''}
     ${b.journey?.counter.count ? '<p class="run-recap">Class counters · ' + b.journey.counter.count + ' · ' + b.journey.counter.kills + ' kills</p>' : ''}
     ${b.journey?.pirates.finished ? '<p class="run-recap">' + (b.journey.pirates.won ? 'Skyship taken' : 'Raiders took ' + b.journey.pirates.lost) + (b.journey.pirates.crew === 'home' ? ' · Crew +90g' : b.journey.pirates.crew === 'lost' ? ' · Crew lost' : '') + '</p>' : ''}
     ${b.journey?.breakout.round ? '<p class="run-recap">' + b.journey.breakout.spec[0] + ' · ' + b.journey.breakout.hits + '/2 locks' + (b.journey.breakout.stars ? ' · ★ +' + 35 * b.journey.breakout.stars + 'g' : '') + '</p>' : ''}
@@ -488,7 +491,7 @@ function results(b: Battle) {
     ${b.journey?.sky.hatched ? '<p class="run-recap">Skywing · ' + b.journey.sky.rings + '/2 rings</p>' : ''}
     ${b.journey && won ? '</details>' : ''}
     ${!won && checkpoint ? button('practice', 'Practice boss · No rewards') : ''}
-    <div class="earnings"><strong>${icon('coin')}+${b.gold} gold earned</strong>
+    <div class="earnings">${b.journey?.company.won && won ? '<span class="squad-effect">✦ Squad · 60g and 120 XP included</span>' : ''}<strong>${icon('coin')}+${b.gold} gold earned</strong>
     ${b.tutorial ? '' : '<span>' + b.party + (b.party === 1 ? ' ally' : ' allies') + ' left · ' + save.gold + ' gold in wallet</span>'}</div>
     </div>${growthLink(save, b)}
 
@@ -649,6 +652,7 @@ function drawHud(b: Battle) {
   if (!buff.hidden) buff.textContent = hint.text;
   el('hint').textContent = jrn || (b.starTime && !hint.danger) ? '' : hint.text;
   const focus =
+    jrn?.fury.active ||
     jrn?.pirates.active ||
     jrn?.reversal.active ||
     jrn?.company.fighting ||
