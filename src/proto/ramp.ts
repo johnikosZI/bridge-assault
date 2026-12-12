@@ -138,8 +138,8 @@ const REWARD_INFO: Record<Reward, { label: string; model: CacheReward; text: str
 const LANE_HALF = 4.5;
 const LEFT_X = -LANE_HALF / 2;
 const RIGHT_X = LANE_HALF / 2;
-/** The curb and the ramp both end here, so the squad can weave between lanes at the line. */
-const RAMP_START = 4;
+/** Leave three seconds of open deck for a visible diagonal charge across lanes. */
+const RAMP_START = 10;
 const DECK_FAR = 100;
 const SQUAD_Z = 0.7;
 const GATE_WIDTH = 4.1;
@@ -150,7 +150,9 @@ const TROOPER_SCALE = 1.15;
 const VISIBLE_CAP = QUALITY.mobile ? 36 : 54;
 const RAIDER_CAP = 180;
 const BULLET_CAP = 220;
-const RAIDER_COLUMNS = 7;
+const RAIDER_COLUMNS = 5;
+const RAIDER_SPACING = 0.56;
+const RAIL_CLEARANCE = 0.68;
 
 function rampY(z: number): number {
   return Math.max(0, -z - RAMP_START) * T.rampSlope;
@@ -301,6 +303,8 @@ class RampGame implements Game {
   private rz = new Float32Array(RAIDER_CAP);
   private rHp = new Float32Array(RAIDER_CAP);
   private rPhase = new Float32Array(RAIDER_CAP);
+  private rRow = new Uint16Array(RAIDER_CAP);
+  private rVx = new Float32Array(RAIDER_CAP);
   private raiders = 0;
   private raiderBodies: THREE.InstancedMesh;
   private raiderLegs: THREE.InstancedMesh;
@@ -424,12 +428,16 @@ class RampGame implements Game {
   }
 
   private spawnRaiders(count: number, hp: number, offset = 0): void {
-    const step = (LANE_HALF - 1) / (RAIDER_COLUMNS - 1);
+    const firstRow = this.raiders ? this.rRow[this.raiders - 1] + 1 : 0;
     for (let i = 0; i < count && this.raiders < RAIDER_CAP; i++) {
       const row = Math.floor(i / RAIDER_COLUMNS);
       const col = i % RAIDER_COLUMNS;
       const n = this.raiders++;
-      this.rx[n] = -LANE_HALF + 0.5 + (col + (row % 2 ? 0.5 : 0)) * step * 0.93 + (Math.random() - 0.5) * 0.12;
+      this.rRow[n] = firstRow + row;
+      this.rVx[n] = 0;
+      const width = Math.min(RAIDER_COLUMNS, count - row * RAIDER_COLUMNS);
+      const slot = col - (width - 1) / 2;
+      this.rx[n] = LEFT_X + slot * RAIDER_SPACING + (row % 2 ? 0.32 : -0.32) + (Math.random() - 0.5) * 0.06;
       this.rz[n] = -T.spawnDistance - offset - row * 0.62 - Math.random() * 0.15;
       this.rHp[n] = hp;
       this.rPhase[n] = Math.random() * 6.28;
@@ -520,11 +528,50 @@ class RampGame implements Game {
 
   private killRaider(i: number, sparks: boolean): void {
     if (sparks) this.fx.burst(this.rx[i], 0.6, this.rz[i], 0xff5a3a, 5, 3.5);
-    const last = --this.raiders;
-    this.rx[i] = this.rx[last];
-    this.rz[i] = this.rz[last];
-    this.rHp[i] = this.rHp[last];
-    this.rPhase[i] = this.rPhase[last];
+    // Preserve left-to-right order so survivors can close ranks without
+    // crossing each other. All removal passes iterate backwards.
+    const end = this.raiders--;
+    this.rx.copyWithin(i, i + 1, end);
+    this.rz.copyWithin(i, i + 1, end);
+    this.rHp.copyWithin(i, i + 1, end);
+    this.rPhase.copyWithin(i, i + 1, end);
+    this.rRow.copyWithin(i, i + 1, end);
+    this.rVx.copyWithin(i, i + 1, end);
+  }
+
+  private advanceRaiders(dt: number): void {
+    // Every row tracks the squad from spawn. As the row thins, the outer
+    // fighters immediately take the empty places and turn into the fight.
+    for (let end = this.raiders; end > 0;) {
+      let first = end - 1;
+      while (first > 0 && this.rRow[first - 1] === this.rRow[first]) first--;
+      const half = (end - first - 1) * RAIDER_SPACING * 0.5;
+      // A full rank banks across the lane. A lone survivor runs straight in.
+      const room = LANE_HALF / 2 - RAIL_CLEARANCE - half;
+      const bank = 0.34 * half * Math.sin(this.rz[first] * 0.54);
+      const aim = THREE.MathUtils.clamp(this.squadX - LEFT_X, -room, room);
+      const centre = LEFT_X + THREE.MathUtils.clamp(aim + bank, -room, room);
+      for (let i = end - 1; i >= first; i--) {
+        const z = Math.min(-0.45, this.rz[i] + T.hordeSpeed * dt);
+        this.rz[i] = z;
+        const offset = (i - first) * RAIDER_SPACING - half;
+        // Only cross into the barrel lane once the raised divider ends.
+        const open = z > -RAMP_START;
+        const target = open
+          ? this.squadX + THREE.MathUtils.clamp(offset, this.leftEdge, this.rightEdge)
+          : centre + offset;
+        const speed = open ? T.hordeSpeed : 2.6;
+        const vx = THREE.MathUtils.clamp((target - this.rx[i]) * 6, -speed, speed);
+        this.rVx[i] = vx;
+        this.rx[i] += vx * dt;
+        const dx = this.rx[i] - this.squadX;
+        if (z >= -0.45 && dx >= this.leftEdge - 0.35 && dx <= this.rightEdge + 0.35) {
+          this.killRaider(i, true);
+          this.lose(1, '');
+        }
+      }
+      end = first;
+    }
   }
 
   private hurtJuggernaut(j: Juggernaut, damage: number): void {
@@ -749,26 +796,13 @@ class RampGame implements Game {
       this.gates.splice(i, 1);
     }
 
-    for (let i = this.raiders - 1; i >= 0; i--) {
-      const z = this.rz[i];
-      if (z < -0.45) this.rz[i] = z + T.hordeSpeed * dt;
-      // Past the curb the horde closes on the squad wherever it stands
-      if (z > -RAMP_START - 1) {
-        const dx = this.squadX - this.rx[i];
-        const slide = (z < -0.45 ? 2.6 : 5.5) * dt;
-        this.rx[i] += Math.abs(dx) < slide ? dx : Math.sign(dx) * slide;
-        if (this.rz[i] >= -0.45 && dx < -this.leftEdge + 0.35 && dx > -this.rightEdge - 0.35) {
-          this.killRaider(i, true);
-          this.lose(1, '');
-        }
-      }
-    }
+    this.advanceRaiders(dt);
 
     for (let i = this.juggernauts.length - 1; i >= 0; i--) {
       const j = this.juggernauts[i];
       j.z += T.juggernautSpeed * dt;
       j.flash -= dt;
-      if (j.z > -RAMP_START - 1) {
+      if (j.z > -RAMP_START + 1) {
         const dx = this.squadX - j.x;
         j.x += Math.sign(dx) * Math.min(Math.abs(dx), 2 * dt);
       }
@@ -877,9 +911,24 @@ class RampGame implements Game {
             hitZ = gate.z;
           }
         }
+      } else {
+        for (let b = 0; b < this.barrels.length; b++) {
+          const barrel = this.barrels[b];
+          if (barrel.hp <= 0 || Math.abs(x - RIGHT_X) > BARREL_WIDTH / 2) continue;
+          const front = barrel.z + BARREL_RADIUS;
+          if (front <= z0 + 0.1 && front >= z1 - BARREL_RADIUS && front > hitZ) {
+            kind = 3;
+            index = b;
+            hitZ = front;
+          }
+        }
+      }
+
+      // After the divider ends the squad can intercept a charge from either lane.
+      if (x < 0 || z0 >= -RAMP_START - 0.3) {
         for (let j = 0; j < this.juggernauts.length; j++) {
           const jug = this.juggernauts[j];
-          if (jug.hp <= 0 || Math.abs(x - jug.x) > JUGGERNAUT_HALF) continue;
+          if (jug.hp <= 0 || (x >= 0 && jug.z < -RAMP_START) || Math.abs(x - jug.x) > JUGGERNAUT_HALF) continue;
           const front = jug.z + 0.7;
           if (front <= z0 + 0.1 && front >= z1 - 0.7 && front > hitZ) {
             kind = 1;
@@ -893,17 +942,6 @@ class RampGame implements Game {
           kind = 2;
           index = r;
           hitZ = rz;
-        }
-      } else {
-        for (let b = 0; b < this.barrels.length; b++) {
-          const barrel = this.barrels[b];
-          if (barrel.hp <= 0 || Math.abs(x - RIGHT_X) > BARREL_WIDTH / 2) continue;
-          const front = barrel.z + BARREL_RADIUS;
-          if (front <= z0 + 0.1 && front >= z1 - BARREL_RADIUS && front > hitZ) {
-            kind = 3;
-            index = b;
-            hitZ = front;
-          }
         }
       }
 
@@ -1012,16 +1050,19 @@ class RampGame implements Game {
       const w = time * 9.5 + this.rPhase[i];
       const swing = Math.sin(w) * 0.72;
       const y = SOLDIER_HIP_Y + Math.abs(Math.cos(w)) * 0.05;
+      const yaw = Math.atan2(this.rVx[i], T.hordeSpeed);
+      const legX = SOLDIER_LEG_X * Math.cos(yaw);
+      const legZ = SOLDIER_LEG_X * Math.sin(yaw);
       d.position.set(this.rx[i], y, this.rz[i]);
-      d.rotation.set(0.15, swing * 0.12, swing * 0.06);
+      d.rotation.set(0.15, yaw + swing * 0.12, swing * 0.06);
       d.updateMatrix();
       this.raiderBodies.setMatrixAt(i, d.matrix);
-      d.position.set(this.rx[i] - SOLDIER_LEG_X, y, this.rz[i]);
-      d.rotation.set(swing, 0, 0);
+      d.position.set(this.rx[i] - legX, y, this.rz[i] + legZ);
+      d.rotation.set(swing, yaw, 0);
       d.updateMatrix();
       this.raiderLegs.setMatrixAt(i * 2, d.matrix);
-      d.position.set(this.rx[i] + SOLDIER_LEG_X, y, this.rz[i]);
-      d.rotation.set(-swing, 0, 0);
+      d.position.set(this.rx[i] + legX, y, this.rz[i] - legZ);
+      d.rotation.set(-swing, yaw, 0);
       d.updateMatrix();
       this.raiderLegs.setMatrixAt(i * 2 + 1, d.matrix);
     }
