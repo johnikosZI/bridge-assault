@@ -14,7 +14,7 @@ import {
   type BagSort,
   type BagView,
 } from './gear.ts';
-import { classList, face, reward, character, inventory, vendor, offer, confirmSale } from './menus.ts';
+import { battleHint, classList, face, reward, character, inventory, vendor, offer, confirmSale } from './menus.ts';
 import './style.css';
 import { Battle, edge } from './battle.ts';
 import {
@@ -307,6 +307,7 @@ function start(stage: number) {
   hud.hidden = false;
   el('valley').className = 'realm-' + battle.realm;
   el('lesson').hidden = !battle.tutorial;
+  if (!battle.tutorial) el('lesson').textContent = '';
   ultimate.setAttribute('aria-label', 'Cast ' + hero.ability);
   ultimate.querySelector('small')!.textContent = hero.ability;
   el('stage').textContent = (battle.tutorial ? 'Tutorial' : stage + 1) + ' · ' + battle.chapter.name;
@@ -360,10 +361,10 @@ function results(b: Battle) {
     `<div class="outcome">
     ${b.tutorial ? face(save.hero) : won ? stars(b.stars) : icon('party')}
     <h3>${b.chapter.name}</h3>
-    ${b.tutorial ? '<p>Ready for ' + hero.campaign + '.</p>' : final ? '<p>' + hero.ending + '</p>' : won ? '<p>' + b.chapter.boss + ' has fallen.</p>' : '<p>Evade the red marks and choose gates that add allies to your company.</p>'}
+    ${b.tutorial ? '<p>Ready for ' + hero.campaign + '.</p>' : final ? '<p>' + hero.ending + '</p>' : won ? '<p>' + b.chapter.boss + ' has fallen.</p>' : ''}
     <div class="earnings"><strong>${icon('coin')}+${b.gold} gold earned</strong>
     <span>${b.party} ${b.party === 1 ? 'ally' : 'allies'} left · ${save.gold} gold in wallet</span></div>
-    </div>${drops ? '<p class="loot-hint">Loot goes to your bag. Tap an item to compare.</p>' + drops : ''}${b.salvage ? '<p>Duplicates sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
+    </div>${b.tutorial && drops ? '<p class="loot-hint">Loot goes to your bag. Tap an item to compare.</p>' : ''}${drops}${b.salvage ? '<p>Duplicates sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
     <div class="actions">${button('gear', 'Character')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
     false,
   );
@@ -379,33 +380,15 @@ function drawHud(b: Battle) {
   if (b.boss) el('hp').style.width = Math.max(0, (100 * b.boss.hp) / b.boss.max) + '%';
   el('party').textContent = String(b.party);
   el('buffs').textContent = '+' + b.power + '% power\n+' + b.haste + '% haste';
-  const status = b.starTime
-    ? hero.ability + ' · ' + Math.ceil(b.starTime) + 's'
-    : b.frost
-      ? 'Frost · ' + Math.ceil(b.frost) + 's'
-      : '';
   const ready = b.charge >= 100;
   ultimate.disabled = !ready;
   ultimate.classList.toggle('charged', ready);
   ultimate.style.setProperty('--charge', b.charge * 3.6 + 'deg');
   el('charge').textContent = ready ? 'Cast' : Math.floor(b.charge) + '%';
   if (b.time > callUntil) el('callout').textContent = '';
-  const danger = b.strikes.some(
-    (s) => !(s.delay && s.delay > 0) && s.time > b.starTime && Math.abs(b.x - s.x) < s.width,
-  );
-  el('hint').classList.toggle('danger', danger);
-  const thief = b.units.find((u) => u.kind === 'thief');
-  el('hint').textContent = danger
-    ? 'Move out of red!'
-    : b.walls.length
-      ? 'Follow the coins'
-      : thief
-        ? 'Stop the thief!'
-        : b.units.some((u) => u.kind === 'chest')
-          ? 'Aim at the chest'
-          : b.boss && !b.inLane(b.boss)
-            ? 'Line up with ' + (b.tutorial ? 'the Keeper' : 'the boss')
-            : status || (ready ? 'Tap the star' : b.time < 3 && !b.tutorial ? 'Choose a gate' : '');
+  const hint = battleHint(b);
+  el('hint').classList.toggle('danger', hint.danger);
+  el('hint').textContent = hint.text;
   for (const event of b.effects) {
     score.play(event.sound);
     if (event.text && !b.tutorial) {
