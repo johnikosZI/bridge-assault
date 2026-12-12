@@ -1,6 +1,6 @@
 Bridge Assault field recordings
 
-Except for the credited sledgehammer recording below, these source recordings are available under CC0 1.0.
+Except for the credited sledgehammer and Falling Rock recordings below, these source recordings are available under CC0 1.0.
 https://creativecommons.org/publicdomain/zero/1.0/
 
 Squad rifles, heavy fire and drone guns
@@ -76,3 +76,36 @@ Purchases and chest rewards
 “handful-of-coins-007” by Ilya Shevelev
 https://freesound.org/people/ilyaShevelev/sounds/847350/
 Shortened and equalized.
+
+V2 sound design
+
+Stone strikes, collapsing rock, slams, mech steps and blast debris
+“Falling Rock” by spookymodem
+https://opengameart.org/content/falling-rock
+Licensed under Creative Commons Attribution 3.0 Unported.
+https://creativecommons.org/licenses/by/3.0/
+Cut, pitch-shifted, filtered and layered with the impacts listed here.
+
+Small and large blasts and slam transients
+“Explosions” by EZduzziteh (CC0)
+https://opengameart.org/content/explosions-4
+Edited explosion1_0, explosion2 and explosion3, with short tails for repeated hits.
+
+Stone, body, plate, shield and gate impacts
+“Impact Sounds” by Kenney (CC0)
+https://kenney.nl/assets/impact-sounds
+Layered impactMining, impactPunch_heavy and impactPlate_heavy with debris,
+recorded metal and original low-frequency transients.
+
+Mech steps, shield, body hits, gates and pickups
+“RPG Audio” by Kenney (CC0)
+https://kenney.nl/assets/rpg-audio
+Trimmed and pitched metalClick, metalLatch and cloth2. Gate and pickup
+chimes use original mallet tones.
+
+Rotor and minigun
+The recordings credited above were equalized and remixed to emphasize
+their individual pulses. Each has a crossfade inside the recording.
+
+The combat preview includes “Some Militaristic Tune” by Spring Spring (CC0).
+https://opengameart.org/content/some-militaristic-tune

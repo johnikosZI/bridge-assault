@@ -49,12 +49,12 @@ test('Veteran keeps the Wave 22 layout and eases enemy, barrel, and boss health'
   for (const mode of ['classic', 'daily']) assert.equal(getEndlessDifficultyWave(22, mode), 22);
 });
 
-test('opening sounds fetch once and a barrel hit plays while its recordings load', async (t) => {
+test('combat audio starts before all recordings load and reuses decoded sounds', async (t) => {
   const requested = [];
   const played = [];
   let releaseRecordings;
   const recordingsAvailable = new Promise(resolve => { releaseRecordings = resolve; });
-  const node = () => ({ connect() {}, gain: { value: 0, setTargetAtTime() {} } });
+  const node = () => ({ connect() {}, gain: { value: 0, setTargetAtTime() {}, setValueAtTime() {} } });
   let context;
   class AudioContext {
     state = 'running';
@@ -62,6 +62,8 @@ test('opening sounds fetch once and a barrel hit plays while its recordings load
     currentTime = 0;
     destination = node();
     constructor() { context = this; }
+    async suspend() { await Promise.resolve(); this.state = 'suspended'; }
+    async resume() { await Promise.resolve(); this.state = 'running'; }
     createDynamicsCompressor() {
       return { ...node(), threshold: {}, knee: {}, ratio: {}, attack: {}, release: {} };
     }
@@ -70,7 +72,7 @@ test('opening sounds fetch once and a barrel hit plays while its recordings load
       return { duration: size / this.sampleRate, getChannelData: () => new Float32Array(size) };
     }
     createBufferSource() {
-      return { ...node(), playbackRate: {}, start() { played.push(this.buffer); } };
+      return { ...node(), playbackRate: {}, start() { played.push(this.buffer); }, stop() {} };
     }
     async decodeAudioData(bytes) {
       return { duration: 0.1, sample: new TextDecoder().decode(bytes) };
@@ -111,6 +113,38 @@ test('opening sounds fetch once and a barrel hit plays while its recordings load
   assert.equal(requested.filter(key => key === 'barrel_1').length, 1);
   assert.equal(requested.filter(key => key === 'shot_1').length, 1);
   assert.equal(sound.prepareRun(), undefined);
+  await new Promise(resolve => setImmediate(resolve));
+
+  await t.test('surface hits alternate and repeated hits in the same volley share a voice', () => {
+    const start = played.length;
+    for (const action of ['stoneChip', 'stoneChip', 'mechStep', 'bodyImpact', 'shieldHit']) {
+      sound.playAction(action);
+    }
+    context.currentTime += 0.15;
+    sound.playAction('stoneChip');
+    assert.deepEqual(played.slice(start).map(buffer => buffer.sample),
+      ['stone_1', 'mech_step', 'body_hit', 'shield_block', 'stone_2']);
+  });
+
+  await t.test('sustained fire and helicopter use one source each through speed changes', () => {
+    const start = played.length;
+    sound.setCombatLoops(true, true);
+    sound.setRunSpeed(1.3);
+    sound.setCombatLoops(true, true);
+    sound.playShot('minigun');
+    assert.deepEqual(played.slice(start).map(buffer => buffer.sample), ['rotor', 'minigun']);
+    sound.setCombatLoops(false, false);
+    sound.setRunSpeed(1);
+  });
+
+  await t.test('unmuting while a WebKit suspend is pending queues a resume', async () => {
+    sound.setMuted(true);
+    sound.setBackgrounded(true);
+    sound.setBackgrounded(false);
+    sound.setMuted(false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(context.state, 'running');
+  });
 });
 
 test('all bridge spans fit in one opaque draw and keep the lane clear', async () => {
