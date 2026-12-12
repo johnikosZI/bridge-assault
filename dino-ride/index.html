@@ -160,13 +160,17 @@
       <circle cx="48" cy="55" r="5" fill="#ffb614" stroke-width="3"/>
     </svg>
   </button>
+  <div id="treasures" role="group" aria-label="Play for stickers">
+  <div id="keepsakes"></div>
   <button class="aqua" id="prize-book" aria-label="My sticker book" aria-haspopup="dialog"><svg viewBox="0 0 72 72" aria-hidden="true" stroke-linejoin="round">
       <path d="M11 13Q11 8 19 8H58Q64 8 64 13V60H18Q11 60 11 55Z" fill="#fff4cd" stroke="#942474" stroke-width="4"/>
       <path d="M11 56Q11 51 18 51H63V13Q63 8 58 8H18Q11 8 11 14Z" fill="#ff4484"/>
       <path d="M20 9V49" stroke="#bb2770" stroke-width="5"/>
       <path d="M42 13L48 23 59 25 50 34 52 45 42 39 31 45 33 34 25 25 37 23Z" fill="#ffdc14" stroke="#fff8c6" stroke-width="2"/>
     </svg></button>
+  </div>
   <div id="awards" role="img"></div>
+  <span id="delivery" aria-hidden="true"></span>
   <div id="win">Hooray, Oliver!</div>
   <p id="error" hidden>Open this game in Safari or Chrome with WebGL enabled to ride.</p>
 </main>
@@ -185,15 +189,31 @@
   </header>
   <div id="destinations"></div>
 </dialog>
+<dialog id="playground" aria-labelledby="game-title">
+  <canvas aria-hidden="true"></canvas>
+  <header>
+    <h2 id="game-title"></h2>
+    <button id="close-game" aria-label="Back to the celebration"><svg viewBox="0 0 40 40"><path d="M12 12L28 28M28 12L12 28" fill="none" stroke="white" stroke-width="6" stroke-linecap="round"/></svg></button>
+  </header>
+  <div id="field">
+    <div id="scene" aria-hidden="true"></div>
+    <div id="pieces"></div>
+  </div>
+  <footer><div id="mini-prizes"></div><button id="see-stickers" aria-label="My sticker book" aria-haspopup="dialog"></button></footer>
+</dialog>
 <dialog id="scrapbook" aria-labelledby="album-title">
   <header><h2 id="album-title">Oliver’s stickers</h2><span id="album-count"></span>
     <button id="close-book" aria-label="Close sticker book"><svg viewBox="0 0 40 40"><path d="M12 12L28 28M28 12L12 28" fill="none" stroke="white" stroke-width="6" stroke-linecap="round"/></svg></button>
   </header>
-  <div id="picture"><canvas aria-hidden="true"></canvas><div id="stick-ons"></div></div>
-  <footer>
+  <div id="picture">
+    <canvas aria-hidden="true"></canvas><div id="stick-ons"></div>
     <button id="prior-page" aria-label="Previous landscape">‹</button>
-    <div id="decal-tray" role="group" aria-label="Choose stickers"></div>
     <button id="turn-page" aria-label="Next landscape">›</button>
+  </div>
+  <footer>
+    <button id="prior-stickers" aria-label="Previous stickers" hidden>‹</button>
+    <div id="decal-tray" role="group" aria-label="Choose stickers"></div>
+    <button id="more-stickers" aria-label="More stickers" hidden>›</button>
   </footer>
 </dialog>
 <dialog id="closet" aria-labelledby="closet-title">

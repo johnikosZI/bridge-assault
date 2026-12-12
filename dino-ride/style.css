@@ -229,7 +229,7 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 @keyframes float{0%,100%{translate:0 -3%;rotate:-4deg}50%{translate:0 4%;rotate:4deg}}
 @container (aspect-ratio < 1.46) {
   #valley #workshop{width:37cqw;left:21%;top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 14cqw)}
-  #valley[data-mode=win] #workshop{width:min(23cqw,22cqh);left:16%;top:74%}
+  #valley[data-mode=win] #workshop{top:68%;left:14%;width:21cqh}
 }
 @container (aspect-ratio < .81) {
   #valley #workshop{width:min(54cqw,34cqh);left:31%;top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + min(21cqw,13cqh))}
@@ -421,6 +421,14 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley[data-mode=win] #win{top:max(16cqh,env(safe-area-inset-top) + 13.1cqmin,56px)}
 #destinations b:has(svg){background:#fffbe9;box-shadow:0 2px 3px #1143686b}
 #destinations b svg{width:100%}
+#destinations .collection{position:absolute;left:3%;bottom:1.75em;display:flex;gap:.15em}
+#destinations .collection i{display:grid;place-items:center;width:1.32em;aspect-ratio:1;background:#0754899e;box-sizing:border-box;border:1.5px dashed #fff;border-radius:50%}
+#destinations .collection i.found{border:1.5px solid #ffd325;background:white}
+#destinations .collection svg{width:100%;filter:brightness(0) invert();opacity:.84}
+#destinations .collection .found svg{filter:none;opacity:1}
+#destinations .continue .collection::after{content:'▶';color:#fff;background:#049964;border:1px solid white;border-radius:50%;width:1.3em;line-height:1.25}
+@media (orientation:landscape) and (max-width:720px){#destinations .collection{font-size:1.65vw;bottom:2.2em}}
+@media (orientation:portrait) and (max-height:575px){#destinations .collection{font-size:10px;bottom:2.25em}#destinations strong{font-size:12px}}
 @container (aspect-ratio < 1.2) {
   #valley[data-mode=win] #stickers button{width:clamp(44px,12cqmin,108px)}
   #valley #awards{top:max(14.8cqmin,env(safe-area-inset-top) + 13.6cqmin,56px);left:50%;gap:.4cqmin}
@@ -439,19 +447,32 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   #valley[data-mode=win] #stickers button{width:clamp(44px,8.6cqh,88px)}
   #valley #awards{top:max(11cqh,env(safe-area-inset-top) + 9.6cqh,57px)}
   #valley #awards svg,#valley #awards svg:nth-child(2){width:5.8cqh}
-  #valley[data-mode=win] #workshop{top:23.6%;width:20cqh}
+  #valley[data-mode=win] #workshop{top:28%;width:19cqh}
   #valley[data-mode=win] #win,#valley[data-mode=win] #awards:empty + #win{
-    top:76.6%;font-size:4cqh;-webkit-text-stroke:1.18cqmin #064075;text-shadow:0 .5cqmin 0 #064075
+    top:17%;font-size:4cqh;-webkit-text-stroke:1.18cqmin #064075;text-shadow:0 .5cqmin 0 #064075
   }
 }
 
 /* Oliver's sticker book */
-#valley #prize-book,#open-book{
-  position:absolute;left:max(3cqmin,env(safe-area-inset-left));top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + clamp(48px,10cqmin,89px) + 6cqmin);
-  width:clamp(44px,9cqmin,79px);aspect-ratio:1
+#valley #treasures{
+  --token:clamp(44px,min(15cqw,7.7cqh),88px);
+  position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(5.5cqh,env(safe-area-inset-bottom)) + 18cqmin + 2.4cqh);
+  display:flex;align-items:center;gap:2.3cqmin;background:#ffde85;box-shadow:0 .7cqmin #d97c24,0 1.3cqmin 1cqmin #71390650;
+  padding:1.2cqmin 2.1cqmin;border:max(2px,.66cqmin) solid #fff8d6;border-radius:20cqmin
 }
-#valley:not([data-mode=win]) #prize-book{display:none}
-#open-book{left:0;top:50%;transform:translateY(-50%);width:44px;background:#ffe473;border:3px solid white;border-radius:50%;box-shadow:0 3px #ed7e26}
+#valley:not([data-mode=win]) #treasures{display:none}
+#keepsakes{display:contents}
+#valley #treasures button{position:relative;width:var(--token)}
+#valley #treasures #prize-book{width:calc(var(--token) * 1.1);background:#ff5393;--edge:#a6346d;--lower:#eb2266;box-shadow:0 .6cqmin var(--edge)}
+#valley #prize-book svg{width:100%}
+#valley #keepsakes button{border:2px dashed #a2591c;background:#fff7d9;box-shadow:none}
+#valley #keepsakes button svg{width:95%;filter:saturate(.35);opacity:.74}
+#valley #keepsakes button::after{content:'+';position:absolute;bottom:-4%;right:-6%;width:1.13em;
+  font:700 clamp(15px,4.7cqmin,28px)/1.13 Fredoka,sans-serif;color:#fff;background:#008edc;border:2px solid white;border-radius:50%}
+#valley #keepsakes button.found{background:#fff;border:solid .51cqmin #48b955;box-shadow:0 .56cqmin #199451}
+#valley #keepsakes button.found svg{opacity:1;filter:none}
+#valley #keepsakes button.found::after{content:'✓';background:#0a995c}
+#open-book{position:absolute;aspect-ratio:1;left:0;top:50%;transform:translateY(-50%);width:44px;background:#ffe473;border:3px solid white;border-radius:50%;box-shadow:0 3px #ed7e26}
 #open-book svg{width:100%}
 #valley .decal,#stick-ons button,#decal-tray button{
   border:3px solid white;box-sizing:border-box;border-radius:50%;background:#fffef6;box-shadow:0 3px 0 #2373a4,0 6px 12px #00427651;display:grid;place-items:center
@@ -469,21 +490,93 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #scrapbook h2{margin:0 0 0 .3em;font-size:clamp(18px,5vmin,38px)}
 #scrapbook button{cursor:pointer;flex:none;padding:0;touch-action:manipulation}
 #scrapbook button svg{display:block;width:100%;pointer-events:none}
-#close-book,#prior-page,#turn-page{width:clamp(44px,9vmin,68px);aspect-ratio:1;border:none;border-radius:50%;background:#00a5e0;color:white;box-shadow:0 3px #0066a4;font:700 clamp(38px,8vmin,62px)/.76 Fredoka,sans-serif}
+#close-book,#prior-page,#turn-page,#more-stickers,#prior-stickers{width:clamp(44px,9vmin,68px);aspect-ratio:1;border:none;border-radius:50%;background:#00a5e0;color:white;box-shadow:0 3px #0066a4;font:700 clamp(38px,8vmin,62px)/.76 Fredoka,sans-serif}
+#prior-page,#turn-page{position:absolute;top:2vmin;left:1.6vmin;outline:2px solid white}
+#turn-page{left:auto;right:1.6vmin}
+#more-stickers,#prior-stickers{background:#ffad24;box-shadow:0 3px #cd6610;color:#652f00}
 #close-book{background:#ff534a;box-shadow:0 3px #be3043}
 #picture{position:relative;min-height:0;flex:1;border-radius:3vmin;overflow:hidden;touch-action:none}
 #picture canvas,#stick-ons{position:absolute;inset:0;width:100%;height:100%}
 #picture canvas{object-fit:cover}
+#stick-ons{isolation:isolate}
 #stick-ons button{position:absolute;transform:translate(-50%,-50%);width:clamp(48px,19vmin,132px);aspect-ratio:1;touch-action:none}
 #stick-ons button:active{filter:brightness(1.1)}
-#decal-tray{flex:1;display:flex;gap:1.7vmin;overflow:auto;padding:1.5vmin 1.4vmin 2vmin;background:#ffde91;border-radius:3vmin}
-#decal-tray button{width:clamp(44px,14vmin,86px);aspect-ratio:1;touch-action:pan-x}
+#decal-tray{flex:1;display:flex;gap:1vmin;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:1.5vmin 1.4vmin 2vmin;background:#ffde91;border-radius:3vmin}
+#decal-tray button{width:clamp(44px,12vmin,86px);aspect-ratio:1;touch-action:pan-x}
 #decal-tray button[aria-pressed=true]{background:#b5f060;border-color:#53bd48}
 #valley #workshop .helper{position:absolute;bottom:4%;right:8%;width:20%;pointer-events:none;filter:drop-shadow(0 2px 0 #0d64a9)}
 #valley #workshop.built .helper{display:none}
 #valley #hop{animation:none}
 #valley #prize-book::after{content:attr(data-count);position:absolute;right:-15%;bottom:-6%;background:#0a995c;border:2px solid white;color:white;
   min-width:1.35em;line-height:1.35;border-radius:1em;font:700 clamp(15px,3.5cqmin,28px)/1.35 Fredoka,sans-serif}
+@container (aspect-ratio >= .81) {
+  #valley #treasures{--token:clamp(44px,10cqmin,83px);left:auto;right:max(3cqmin,env(safe-area-inset-right));
+    bottom:23%;transform:none;flex-direction:column;gap:1.8cqmin;padding:2cqmin 1.1cqmin}
+}
 @container (aspect-ratio >= 1.46) {
-  #valley #prize-book{left:auto;right:max(3cqmin,env(safe-area-inset-right))}
+  #valley #treasures{bottom:max(5.5cqh,env(safe-area-inset-bottom))}
+}
+@container (aspect-ratio >= .81) and (height < 439px) {
+  #valley #treasures{display:grid;grid-template-columns:1fr 1fr;border-radius:7cqmin;bottom:27%;justify-items:center}
+  #valley:not([data-mode=win]) #treasures{display:none}
+}
+@container (aspect-ratio >= 1.75) and (height < 439px) {
+  #valley #treasures{bottom:max(5.5cqh,env(safe-area-inset-bottom))}
+}
+
+#valley #delivery{position:absolute;opacity:0;pointer-events:none;top:20%;right:9%;width:clamp(46px,14cqmin,99px);filter:drop-shadow(0 3px 1px #25348877)}
+#valley:not([data-mode=ride]) #delivery{display:none}
+#valley[data-mode=win] .flying-star.decal{display:grid}
+#playground{width:min(94vw,860px);height:min(92dvh,137vw,860px);box-sizing:border-box;
+  max-width:none;max-height:none;background:#9ae3fa;color:#054679;border:clamp(4px,1vmin,9px) solid white;
+  overflow:hidden;border-radius:6vmin;padding:1.8vmin;box-shadow:0 1vmin #0286b2;
+  font:700 clamp(14px,4vmin,34px)/1.1 Fredoka,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+#playground::backdrop{background:#082449ad}
+#playground[open]{display:flex;flex-direction:column}
+#playground>canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+#playground button{padding:0;border:0;background:none;border-radius:50%;cursor:pointer;touch-action:none}
+#playground svg{width:100%;display:block;pointer-events:none;overflow:visible}
+#playground header,#playground footer{position:relative;display:flex;align-items:center;justify-content:center;gap:2.3vmin}
+#playground h2{font-size:1.4em;line-height:1.28;margin:0 .1em;text-align:center;color:#fff6a2;-webkit-text-stroke:.14em #054679;paint-order:stroke;text-shadow:0 .09em #054679}
+#playground #close-game{width:clamp(44px,11vmin,80px);aspect-ratio:1;background:#ff5146;box-shadow:0 .65vmin #be3043;flex:none;border:3px solid white}
+#playground footer{background:#ffdf79;box-shadow:0 .7vmin #e78f1c;padding:1.4vmin 3vmin;border-radius:15vmin;border:3px solid white;align-self:center;margin-bottom:1vmin}
+#mini-prizes{display:contents}
+#playground footer button{position:relative;width:clamp(44px,14vmin,90px);aspect-ratio:1;display:grid;place-items:center;background:#fff4d5;border:2px dashed #a2591c}
+#playground footer button[aria-pressed=true]{outline:1vmin solid #ff478a}
+#playground footer button.found{border:solid 2px #078644;background:white}
+#mini-prizes .found::after{content:'✓';position:absolute;right:-3%;bottom:0;color:white;background:#078644;border-radius:50%;padding:.06em .24em;font:bold clamp(14px,4vmin,22px) Fredoka,sans-serif}
+#playground footer #see-stickers{border:none;background:#fe5793}
+#field{position:relative;flex:1;min-height:0;isolation:isolate;container-type:size;overflow:hidden;touch-action:none}
+#field #pieces,#field #scene{position:absolute;inset:0}
+#field button,#field span{position:absolute;translate:-50% -50%;transition:left .39s ease-out,top .39s ease-out,width .35s ease-out;touch-action:none;
+  width:max(44px,min(var(--scale) * 1cqw,var(--scale) * 1.4cqh));aspect-ratio:1;display:grid;place-items:center;filter:drop-shadow(0 3px 0 #23445a66) drop-shadow(0 0 4px white)}
+#field button svg{filter:hue-rotate(var(--tint,0deg))}
+#field button:enabled svg{animation:float 2.4s ease-in-out infinite}
+#field button:disabled{opacity:.28}
+#field button.bloom{width:32cqmin;opacity:1}
+#field button.passenger,#field button.topping{width:14cqmin;opacity:1}
+#field .key{aspect-ratio:auto;min-height:44px}
+#field .key svg{width:100%;height:100%}
+#field .sparkle{width:18cqmin;pointer-events:none;z-index:2}
+#field button.free{opacity:0}
+#field #scene span{aspect-ratio:1.6}
+#playground[data-scene=castle] #field button{aspect-ratio:1.6}
+#playground[data-scene=valley] #field #scene span:last-child,#playground[data-scene=hills] #field #scene{z-index:1;pointer-events:none}
+#playground .decal{position:absolute;width:clamp(54px,16vmin,118px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#fff8cd;translate:-50% -50%;pointer-events:none;box-shadow:0 3px #0765a7}
+@media (prefers-reduced-motion:reduce){
+  #playground *{animation:none!important;transition:none!important}
+}
+@media (orientation:portrait) and (max-height:640px) {
+  #destinations .collection{left:27%;bottom:2.3em;font-size:10px}
+  #destinations .rating:not(:empty),#destinations b{font-size:11px}
+}
+#valley[data-mode=ride]:has(#workshop:not(.built)) #stickers button.next-up svg{animation:none}
+#valley #workshop.built #puppet{transition:rotate .22s,translate .22s,opacity .35s}
+@container (aspect-ratio >= 1.46){
+  #valley[data-mode=win] #workshop{left:17%;top:51%;width:min(27cqw,45cqh)}
+}
+@container (.5 <= aspect-ratio < .81) {
+  #valley[data-mode=win] #next{height:clamp(48px,10cqh,92px)}
+  #valley[data-mode=win] #play{width:clamp(48px,10cqh,92px)}
+  #valley #treasures{bottom:calc(max(5.5cqh,env(safe-area-inset-bottom)) + clamp(48px,10cqh,92px) + 2.3cqh)}
 }

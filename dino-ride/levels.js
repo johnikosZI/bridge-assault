@@ -96,13 +96,18 @@ export function readRide(level, ride) {
 }
 export function progress() {
   let current = levels[0]
-  let checkpoint = null
+  const rides = new Map()
+  const resume = (level) => readRide(level, rides.get(level.id))
   const scores = new Map()
   const preferences = { muted: false, trailer: true, outfit: null }
   try {
     const saved = JSON.parse(localStorage.getItem(saveKey))
     current = levels.find((level) => level.id === saved?.current) ?? current
-    checkpoint = readRide(current, saved?.checkpoint)
+    // Keep the original current-ride key for players upgrading mid-ride.
+    for (const level of levels) {
+      const entry = level === current ? saved?.checkpoint : saved?.parked?.[level.id]
+      if (readRide(level, entry)) rides.set(level.id, entry)
+    }
     preferences.outfit = levels.find((level) => level.id === saved?.preferences?.outfit)?.id ?? null
     for (const key of ['muted', 'trailer']) {
       if (typeof saved?.preferences?.[key] === 'boolean') preferences[key] = saved.preferences[key]
@@ -117,16 +122,23 @@ export function progress() {
 
   function remember(level, stars) {
     current = level
-    checkpoint = null
-    // Keep the best previous result, including earlier versions' bonus scores.
-    if (stars !== undefined) scores.set(level.id, Math.max(stars, scores.get(level.id) ?? 0))
+    if (stars !== undefined) {
+      rides.delete(level.id)
+      scores.set(level.id, Math.max(stars, scores.get(level.id) ?? 0))
+    }
     save()
   }
   function save() {
     try {
       localStorage.setItem(
         saveKey,
-        JSON.stringify({ current: current.id, scores: Object.fromEntries(scores), preferences, checkpoint }),
+        JSON.stringify({
+          current: current.id,
+          scores: Object.fromEntries(scores),
+          preferences,
+          checkpoint: rides.get(current.id) ?? null,
+          parked: Object.fromEntries([...rides].filter(([id]) => id !== current.id)),
+        }),
       )
     } catch {
       // Keep this session's stickers when the device cannot store them.
@@ -137,11 +149,12 @@ export function progress() {
       return current
     },
     scores,
+    resume,
     get checkpoint() {
-      return checkpoint
+      return resume(current)
     },
     saveRide(state) {
-      checkpoint = checkpointFor(state)
+      rides.set(state.level.id, checkpointFor(state))
       save()
     },
     remember,

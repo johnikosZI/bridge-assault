@@ -176,6 +176,12 @@ export function activities(row, game, fx, audio) {
     helped() {
       for (const b of row.children) b.disabled = true
     },
+    join() {
+      const b = row.getBoundingClientRect()
+      origin = [b.x + b.width / 2, b.y + b.height / 2]
+      row.classList.add('earned')
+      fx.burst(...origin, 'star', 10)
+    },
     hit,
     clear,
     step,

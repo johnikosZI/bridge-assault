@@ -103,6 +103,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
   }
   function play(reach = false) {
     if (state.mode !== 'ride' && state.mode !== 'win') return
+    if (game.join()) return
     if (game.canCollect() && state.phase !== 'hello') {
       const goal = challenge(state.level, state.index)
       if (!reach && goal.targets > 1) {
@@ -123,7 +124,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
     if (!['cave', 'pond', 'candy', 'castle'].includes(level)) choice = (choice + 1) % 6
     update()
     if (state.phase === 'waiting') game.greet()
-    if (state.mode === 'win') game.call(state.order[turns % 3])
+    if (state.mode === 'win') game.encore()
     if (!reduce.matches) puppet.animate([{ scale: 1 }, { scale: 1.12 }, { scale: 1 }], { duration: 390 })
     const effect =
       { bay: 'bubble', hills: 'heart', pond: 'music', candy: 'candy', castle: 'confetti', cave: 'music' }[

@@ -12,7 +12,7 @@ At the finish, the three friends appear together and a separate row shows the th
 
 Tap the friend or arrow, or drag from the project to a friend. Try feeding a dinosaur in Candy Lane, playing leapfrog at Lily Pond and conducting a musical echo in Crystal Cave. At the finish, tap any portrait to play together again and choose who leads the replay. The matching souvenir appears on that ride’s map tile.
 
-Ringing the bell or jumping gives the bikes a burst of speed. After an interruption, press Play to continue from the last stop with the same friends and activity progress. Pause → Home keeps the current ride. Use the circular arrow on pause to restart or choose a different destination from the map.
+Ringing the bell or jumping gives the bikes a burst of speed. After an interruption, press Play to continue from the last stop with the same friends and activity progress. Pause → Home saves your spot. Each destination keeps its own unfinished ride, even if you switch destinations. Look for the green play symbol on the map. Use the circular arrow on pause to restart just this ride.
 
 ## Playtime
 
@@ -23,9 +23,11 @@ Ringing the bell or jumping gives the bikes a burst of speed. After an interrupt
 
 ## Stickers
 
-Each greeting earns one gold star. Completing a project step adds a sticker to Oliver’s book and brings the next friend closer. Use the matching bike control, sweep across groups or tap them individually. For pictures with three dots, hold or tap three times. A friend will help finish the project if Oliver skips a step.
+Each greeting earns one gold star. If the dinosaur helps with a step, tap the toy during its demonstration to join in. Completing a project step adds a sticker to Oliver’s book and brings the next friend closer. Use the matching bike control, sweep across groups or tap them individually. For pictures with three dots, hold or tap three times. A friend will help finish the project if Oliver skips a step.
 
-Open the pink book at the finish or on the map. Tap the stickers in the tray to put them on the picture or take them off. Drag them wherever you like. The arrows turn the pages. The three friends are always available, and each ride adds up to three collectible stickers.
+Open the pink book at the finish or on the map. Tap the stickers in the tray to put them on the picture or take them off. Drag them wherever you like. The blue arrows change the picture. Gold arrows browse the sticker tray when it gets too full for the screen. The three friends are always available, and each ride adds up to three collectible stickers.
+
+At the finish, tap any of the three little pictures by the pink book to play for a missing sticker or revisit a favorite. Try flying the rocket between stars, popping bubbles to free fish, taking the bee from flower to flower, rolling a snowman, decorating a cake, boarding the dinosaur train, conducting the frogs, inflating a balloon, making a crystal tune or painting the rainbow. Tap or sweep across the toys. Hold to keep growing the snowman, balloon or rainbow. Three actions put the sticker in the book and start another turn. You can leave with the red X at any time.
 
 | Ride | First stop | Second stop | Third stop |
 | --- | --- | --- | --- |

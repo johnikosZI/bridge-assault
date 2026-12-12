@@ -65,10 +65,10 @@ if (book.checkpoint) {
   $('play').setAttribute('aria-label', 'Continue the ride')
   $('play').classList.add('continue')
 }
-const map = rideMap(game, book)
 const activity = activities($('activity'), game, fx, audio)
 const state = game.state
 const album = scrapbook(state, audio)
+const map = rideMap(game, book, album)
 const trail = rainbow($('actors'), game, audio, fx)
 const nest = nursery(scene, state, audio, fx, pitch, game.reply)
 $('nursery').addEventListener('close', () => draw(0))
@@ -153,7 +153,7 @@ function resize() {
 }
 function event(type, i, fresh) {
   if (
-    ['hit', 'call', 'hello', 'cruise', 'arrive', 'leave'].includes(type) ||
+    ['hit', 'join', 'call', 'hello', 'cruise', 'arrive', 'leave'].includes(type) ||
     (type === 'mode' && i === 'paused')
   )
     book.saveRide(state)
@@ -177,7 +177,8 @@ function event(type, i, fresh) {
         if (i === 'home' && game.continuing) {
           $('play').classList.add('continue')
           $('play').setAttribute('aria-label', 'Continue the ride')
-        } else book.remember(state.level)
+        }
+        book.remember(state.level)
         map.label()
         nest.label()
         activity.clear()
@@ -212,6 +213,7 @@ function event(type, i, fresh) {
         book.remember(state.level, state.hugs)
         map.finish()
         faces.finish()
+        album.finish()
         audio.hooray()
         dadLines.finish()
         fx.burst(width * 0.5, height * 0.448, 'confetti', 65)
@@ -228,6 +230,7 @@ function event(type, i, fresh) {
       break
     case 'answer':
       joy = 1.35
+      faces.answer(fresh, greetSpot)
       faces.bounce(i)
       audio.chirp([330, 440, 523][i])
       fx.burst(...greetSpot, 'heart', 4)
@@ -237,6 +240,12 @@ function event(type, i, fresh) {
       show.trigger(i)
       show.update()
       if (state.phase === 'waiting' || state.phase === 'hello') together.start(i)
+      break
+    case 'join':
+      activity.join()
+      audio.prize(i)
+      show.trigger(i)
+      together.start(i)
       break
     case 'collect':
       show.build()
@@ -280,6 +289,7 @@ function event(type, i, fresh) {
       invitation = together.invite(i)
       show.build()
       faces.collect(state.index, greetSpot)
+      if (!state.made[state.index]) faces.help(i, greetSpot)
       dadLines.greet(i)
       celebrate(i)
       break
@@ -335,14 +345,16 @@ $('home').onclick = () => game.home()
 $('restart').onclick = game.restart
 $('prank').onclick = game.prank
 $('bell').onclick = game.bell
-$('hop').onclick = game.jump
+$('hop').onclick = () => game.jump()
 function ringBell() {
   audio.bell()
   dadLines.bell()
+  const repeat = bellAge < 0.56
   bellAge = 0
+  if (repeat) return
   if (buddy.root.visible) fx.burst(...skySpot, 'star', 9)
   if (state.phase === 'waiting') joy = 1.124
-  fx.burst(kidSpot[0] + unit * 0.41, kidSpot[1] - 0.31 * unit, 'music', 5)
+  fx.burst(kidSpot[0] + unit * 0.6, kidSpot[1] - 1.13 * unit, 'music', 3)
   $('bell').animate([{ rotate: '21deg' }, { rotate: '-21deg' }, { rotate: '0deg' }], { duration: 317 })
 }
 friend.onclick = (e) => {
@@ -370,7 +382,12 @@ $('actors').addEventListener('pointerdown', (e) => {
     dadLines.fly()
     audio.hello(1)
     fx.burst(...skySpot, 'star', 14)
-  } else game.jump()
+  } else {
+    const near = [kidSpot, dadSpot].some(([px, py]) => Math.hypot(x - px, y - py) < 1.61 * unit)
+    const hop = $('hop').getBoundingClientRect()
+    const arrow = hop.width && Math.hypot(x - hop.x - hop.width / 2, y - hop.y - hop.height / 2) < hop.width
+    game.jump(!near && !arrow)
+  }
 })
 // Touch activation can arrive on release. Retry there if iOS interrupted audio.
 function wakeAudio() {
@@ -512,12 +529,12 @@ function draw(dt) {
     mode === 'ride' && (phase === 'waiting' || phase === 'hello' || (approaching && age >= inReach))
   friend.hidden = !canTap
   hint.hidden = true
-  if (mode === 'ride' && inSky && age > 0.84 && age < 3.28 && game.canCollect()) {
+  if (mode === 'ride' && inSky && age > 0.55 && game.canCollect()) {
     const box = $('activity').querySelector('button:enabled')?.getBoundingClientRect()
     if (box) suggest(box.left + box.width * 0.58, box.top + box.height * 0.62)
-  } else if (mode === 'ride' && inSky && state.index > 0 && age > 3.65 && age < 5) {
-    const box = document.querySelector('#stickers .next-up')?.getBoundingClientRect()
-    if (box) suggest(box.left + box.width * 0.58, box.top + box.height * 0.62)
+  } else if (mode === 'ride' && phase === 'hello' && !state.made[state.index] && age > 0.92) {
+    const box = $('puppet').getBoundingClientRect()
+    suggest(box.left + box.width * 0.59, box.top + box.height * 0.57)
   }
   for (let id = 0; id < pals.length; id++) {
     const pal = pals[id]

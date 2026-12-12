@@ -392,3 +392,85 @@ test('Each bike shortcut completes its own activity without awarding duplicate s
     assert.equal(new Set(game.state.order).size, 3)
   }
 })
+
+test('Switching places keeps every unfinished ride, including the previous single-checkpoint format', (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  t.after(() =>
+    previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globalThis.localStorage,
+  )
+  let data
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: () => data,
+      setItem: (_, value) => {
+        data = value
+      },
+    },
+  })
+  const cave = levels[8],
+    canyon = levels[5]
+  const game = ride(() => {}, cave)
+  const book = progress()
+  book.remember(cave)
+  game.play()
+  waitForFriend(game)
+  sayHello(game)
+  game.touch(0)
+  book.saveRide(game.state)
+  const { current, checkpoint } = JSON.parse(data)
+  data = JSON.stringify({ current, checkpoint })
+  const migrated = progress()
+  migrated.remember(canyon)
+  assert.equal(migrated.checkpoint, null)
+  assert.equal(migrated.resume(cave).hugs, 1)
+  const second = ride(() => {}, canyon)
+  second.play()
+  second.call(2)
+  migrated.saveRide(second.state)
+  migrated.remember(cave)
+  const restored = progress()
+  assert.deepEqual(restored.checkpoint.hits, [0])
+  assert.equal(restored.resume(canyon).order[0], 2)
+  restored.remember(cave, 3)
+  assert.equal(progress().resume(cave), null)
+  assert.equal(progress().resume(canyon).order[0], 2)
+})
+
+test('Plain road taps only bounce, and joining a demonstration earns a single sticker', () => {
+  for (const level of levels) {
+    const prizes = []
+    const game = ride((type, i) => {
+      if (type === 'collect') prizes.push(i)
+    }, level)
+    game.play()
+    for (let i = 0; i < 3; i++) {
+      waitForFriend(game)
+      for (let n = 0; n < 7; n++) {
+        game.jump(true)
+        game.step(0.8)
+      }
+      assert.equal(game.state.hugs, i)
+      assert.equal(game.state.hits.length, 0)
+      assert.equal(game.join(), false)
+      game.greet()
+      assert.equal(game.join(), true)
+      assert.equal(game.join(), false)
+      assert.equal(game.state.hits.length, challenge(level, i).steps)
+      sayHello(game)
+    }
+    assert.deepEqual(prizes, [0, 1, 2])
+    assert.equal(game.join(), false)
+  }
+})
+
+test('The bell works on the toy before starting an exchange with a waiting friend', () => {
+  const game = ride(() => {}, levels[1])
+  game.play()
+  waitForFriend(game)
+  for (let i = 0; i < 3; i++) game.bell()
+  assert.equal(game.state.made[0], true)
+  assert.equal(game.state.hugs, 0)
+  for (let i = 0; i < 3; i++) game.bell()
+  assert.equal(game.state.hugs, 1)
+})

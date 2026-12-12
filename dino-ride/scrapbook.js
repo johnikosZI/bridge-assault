@@ -3,6 +3,7 @@ import { levels, challenge } from './levels.js'
 import { drawings } from './pictures.js'
 import { project } from './projects.js'
 import { valley } from './valley.js'
+import { playground } from './playground.js'
 
 const storage = 'dino-ride:album:v1'
 const $ = (id) => document.getElementById(id)
@@ -53,6 +54,49 @@ export function scrapbook(state, audio) {
     } catch {}
   }
   $('prize-book').dataset.count = unlocked.size - 3
+  const reduced = matchMedia('(prefers-reduced-motion:reduce)')
+  const delivery = $('delivery')
+  delivery.innerHTML = $('see-stickers').innerHTML = $('prize-book').innerHTML
+  const games = playground(audio, won)
+  function stamps(level) {
+    const start = (1 + levels.indexOf(level)) * 3
+    return [start, start + 1, start + 2].map((id) => ({ id, found: unlocked.has(id), svg: picture(id) }))
+  }
+  function prizes(row, active) {
+    const list = stamps(state.level)
+    for (const [stop, { id, svg, found }] of list.entries()) {
+      const b = row.children[stop] ?? document.createElement('button')
+      b.innerHTML = svg
+      b.classList.toggle('found', found)
+      b.setAttribute('aria-label', (found ? 'Play again with ' : 'Play for ') + label(id))
+      b.setAttribute('aria-haspopup', 'dialog')
+      if (active !== undefined) b.setAttribute('aria-pressed', String(active === stop))
+      b.onclick = () => openGame(stop)
+      if (!b.parentElement) row.append(b)
+    }
+  }
+  function openGame(stop) {
+    prizes($('mini-prizes'), stop)
+    games.open(state.level, stop)
+  }
+  function won(stop, origin) {
+    earn(state.level, stop, origin)
+    prizes($('keepsakes'))
+    prizes($('mini-prizes'), stop)
+    const list = stamps(state.level)
+    return [1, 2, 3].map((n) => (n + stop) % 3).find((j) => !list[j].found) ?? (stop + 1) % 3
+  }
+  function finish() {
+    prizes($('keepsakes'))
+    if (reduced.matches) return
+    for (const [i, b] of [...$('keepsakes').children].entries()) {
+      if (state.made[i]) send(b.innerHTML, middle(b), $('prize-book'), $('valley'), 330 + i * 270)
+    }
+  }
+  function middle(el) {
+    const box = el.getBoundingClientRect()
+    return [box.left + box.width / 2, box.top + box.height / 2]
+  }
   function earn(level, stop, origin) {
     const i = levels.indexOf(level)
     const id = (i + 1) * 3 + stop
@@ -69,31 +113,54 @@ export function scrapbook(state, audio) {
       )
       save()
     }
+    const bonus = $('playground').open
+    if (!bonus) {
+      for (const a of delivery.getAnimations()) a.cancel()
+      delivery.animate(
+        [{ opacity: 0 }, { opacity: 1, offset: 0.21 }, { opacity: 1, offset: 0.83 }, { opacity: 0 }],
+        { duration: 1750 },
+      )
+    }
+    send(picture(id), origin, bonus ? $('see-stickers') : delivery, bonus ? $('playground') : $('valley'))
+  }
+  function send(svg, origin, destination, container, delay = 0) {
     const sticker = document.createElement('span')
     sticker.className = 'flying-star decal'
-    sticker.innerHTML = picture(id)
+    sticker.innerHTML = svg
     const [x, y] = origin
-    sticker.style.left = x + 'px'
-    sticker.style.top = y + 'px'
-    $('valley').append(sticker)
-    const motion = matchMedia('(prefers-reduced-motion:reduce)').matches
+    const [a, b] = middle(destination)
+    const rect = container.getBoundingClientRect()
+    sticker.style.left = x - rect.left - container.clientLeft + 'px'
+    sticker.style.top = y - rect.top - container.clientTop + 'px'
+    container.append(sticker)
     const flight = sticker.animate(
-      motion
+      reduced.matches
         ? [{ opacity: 1 }, { opacity: 0 }]
         : [
             { scale: 0.5, rotate: '-25deg' },
-            { scale: 1.55, rotate: '11deg', offset: 0.32 },
-            { scale: 1.25, rotate: '-7deg', offset: 0.74 },
-            { scale: 0.5, opacity: 0, translate: '0 -55%' },
+            { scale: 1.36, rotate: '11deg', offset: 0.34, translate: '-50% calc(-50% - 12px)' },
+            {
+              scale: 0.97,
+              rotate: '-7deg',
+              offset: 0.67,
+              translate: `calc(-50% + ${(a - x) * 0.52}px) calc(-50% + ${(b - y) * 0.52 - 30}px)`,
+            },
+            { scale: 0.48, opacity: 0.4, translate: `calc(-50% + ${a - x}px) calc(-50% + ${b - y}px)` },
           ],
-      { duration: 1150, easing: 'ease-out' },
+      { duration: 960, delay, fill: 'backwards', easing: 'ease-in-out' },
     )
     flight.onfinish = () => sticker.remove()
   }
   function place(el, position) {
     const [x, y] = position
-    el.style.left = clamp(x, el.offsetWidth / (2 * board.clientWidth)) * 100 + '%'
-    el.style.top = clamp(y, el.offsetHeight / (2 * board.clientHeight)) * 100 + '%'
+    const r = el.offsetWidth / 2
+    const px = clamp(x, r / board.clientWidth) * board.clientWidth
+    const py = clamp(y, r / board.clientHeight) * board.clientHeight
+    const arrow = $('prior-page')
+    const corner = Math.min(px, board.clientWidth - px) < arrow.offsetLeft + arrow.offsetWidth + r
+    const top = corner ? arrow.offsetTop + arrow.offsetHeight + r + 3 : r
+    el.style.left = (px / board.clientWidth) * 100 + '%'
+    el.style.top = (Math.min(board.clientHeight - r, Math.max(top, py)) / board.clientHeight) * 100 + '%'
   }
   function stick(id, pos) {
     const button = document.createElement('button')
@@ -146,9 +213,33 @@ export function scrapbook(state, audio) {
       save()
     }
   }
-  new ResizeObserver(() => {
-    if (dialog.open) for (const el of board.children) place(el, pages[current].get(Number(el.dataset.id)))
-  }).observe(board)
+  const back = $('prior-stickers'),
+    more = $('more-stickers')
+  function fit() {
+    if (!dialog.open) return
+    const last = tray.lastElementChild,
+      first = tray.firstElementChild
+    if (last) {
+      const content =
+        last.offsetLeft +
+        last.offsetWidth -
+        first.offsetLeft +
+        2 * parseFloat(getComputedStyle(tray).paddingLeft)
+      back.hidden = more.hidden = content <= tray.parentElement.clientWidth
+    }
+    for (const el of board.children) place(el, pages[current].get(Number(el.dataset.id)))
+  }
+  new ResizeObserver(fit).observe(board)
+  function browse(direction) {
+    const max = tray.scrollWidth - tray.clientWidth
+    const distance = tray.children[1].offsetLeft - tray.children[0].offsetLeft
+    const jump = distance * Math.max(1, Math.floor(tray.clientWidth / distance) - 1)
+    const edge = direction > 0 ? tray.scrollLeft >= max - 2 : tray.scrollLeft <= 2
+    tray.scrollLeft = edge ? (direction > 0 ? 0 : max) : tray.scrollLeft + jump * direction
+    audio.chirp(direction > 0 ? 523 : 392)
+  }
+  back.onclick = () => browse(-1)
+  more.onclick = () => browse(1)
   function render() {
     board.replaceChildren()
     tray.replaceChildren()
@@ -184,6 +275,7 @@ export function scrapbook(state, audio) {
       tray.append(b)
     }
     tray.scrollLeft = 0
+    fit()
   }
   function turn(step) {
     current = (current + step + levels.length) % levels.length
@@ -193,12 +285,15 @@ export function scrapbook(state, audio) {
   $('prior-page').onclick = () => turn(-1)
   $('turn-page').onclick = () => turn(1)
   $('close-book').onclick = () => dialog.close()
-  $('prize-book').onclick = $('open-book').onclick = () => {
-    current = levels.indexOf(state.level)
-    dialog.showModal()
-    render()
-    audio.unlock()
-    audio.twinkle(5)
-  }
-  return { earn }
+  $('see-stickers').onclick =
+    $('prize-book').onclick =
+    $('open-book').onclick =
+      () => {
+        current = levels.indexOf(state.level)
+        dialog.showModal()
+        render()
+        audio.unlock()
+        audio.twinkle(5)
+      }
+  return { earn, stamps, finish }
 }

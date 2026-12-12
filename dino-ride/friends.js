@@ -128,5 +128,38 @@ export function friendBook(row, awards, game, audio) {
       )
     }
   }
-  return { reset, update, bounce, collect, finish, arrive, select }
+  function flight(svg, from, to) {
+    if (reduced()) return
+    const token = document.createElement('span')
+    token.className = 'flying-star'
+    token.innerHTML = icon(svg)
+    document.getElementById('valley').append(token)
+    const [x, y] = from,
+      [a, b] = to
+    const animation = token.animate(
+      [
+        { left: x + 'px', top: y + 'px', scale: 0.74 },
+        { left: (x + a) * 0.5 + 'px', top: Math.min(y, b) - 24 + 'px', scale: 1.14, offset: 0.56 },
+        { left: a + 'px', top: b + 'px', scale: 1 },
+        { left: a + 'px', top: b + 'px', scale: 0.45, opacity: 0 },
+      ],
+      { duration: 810, easing: 'ease-in-out' },
+    )
+    animation.onfinish = () => token.remove()
+  }
+  function middle(id) {
+    const b = document.getElementById(id).getBoundingClientRect()
+    return [b.x + b.width / 2, b.y + b.height / 2]
+  }
+  function help(id, origin) {
+    flight(face(id), origin, middle('puppet'))
+  }
+  function answer(action, to) {
+    flight(
+      '<path d="M35 61Q-10 31 9 13Q22 2 35 20Q48 2 61 13Q80 31 35 61" fill="#ff4077" stroke="white" stroke-width="5"/>',
+      middle(action === 'jump' ? 'hop' : action),
+      to,
+    )
+  }
+  return { reset, update, bounce, collect, finish, arrive, select, help, answer }
 }
