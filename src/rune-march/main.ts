@@ -1,5 +1,19 @@
 import { classes, heroes } from './heroes.ts';
-import { equip, unequip, itemName, sell, purchase, refresh, slots, labels, type Slot } from './gear.ts';
+import {
+  bagPage,
+  bagSorts,
+  equip,
+  unequip,
+  itemName,
+  refund,
+  sell,
+  purchase,
+  refresh,
+  slots,
+  type BagFilter,
+  type BagSort,
+  type BagView,
+} from './gear.ts';
 import { classList, face, reward, character, inventory, vendor, offer, confirmSale } from './menus.ts';
 import './style.css';
 import { Battle, edge } from './battle.ts';
@@ -34,6 +48,9 @@ const score = new Score();
 let world: Battlefield | undefined;
 let battle: Battle | undefined;
 let page = 'home';
+const compactBag = matchMedia('(max-height: 700px)');
+let bag: BagView;
+let bagOrigin: string;
 let selected = 0;
 let lastFrame = 0,
   animation = 0;
@@ -56,17 +73,24 @@ const roster = load();
 let save = roster.profiles[roster.active];
 let chapters = routes[save.hero];
 let hero = heroes[save.hero];
-function showGear(notice = '') {
+function showGear() {
   page = 'gear';
-  modal('Character', character(save, notice));
+  modal('Character', character(save));
 }
-function showSlot(slot: Slot, focus?: number) {
-  page = 'slot';
-  modal(labels[slot], inventory(save, slot, focus));
+function showBag(view: BagView, notice = '') {
+  const contents = bagPage(save, view, compactBag.matches);
+  bag = { filter: contents.filter, sort: contents.sort, page: contents.page, selected: contents.selected };
+  page = 'bag';
+  modal(hero.hero + '’s Bag', inventory(save, contents, notice));
+}
+function openBag(filter: BagFilter = 'all', selected?: number) {
+  if (page !== 'bag') bagOrigin = page;
+  showBag({ filter, sort: 'newest', page: 0, selected });
 }
 function back() {
-  if (page === 'slot' || page === 'sale') showGear();
-  else if (page === 'offer') showVendor();
+  if (page === 'sale') showBag(bag);
+  else if (page === 'bag' && bagOrigin === 'gear') showGear();
+  else if (page === 'offer' || (page === 'bag' && bagOrigin === 'vendor')) showVendor();
   else if (battle && battle.status !== 'playing') results(battle);
   else titleScreen();
 }
@@ -117,7 +141,7 @@ function modal(title: string, body: string, closable = true) {
     panel.open && panel.dataset.page === page ? (document.activeElement as HTMLElement)?.dataset.do : null;
   panel.dataset.page = page;
   panel.innerHTML = `<div class="scroll">
-    <header>${icon('cross')}<h2 id="heading">${title}</h2>${closable ? round('close', 'Back') : icon('cross')}</header>
+    <header>${icon(page === 'bag' ? 'bag' : 'cross')}<h2 id="heading">${title}</h2>${closable ? round('close', 'Back') : icon('cross')}</header>
     ${body}
     ${volatile ? '<p class="error">Storage unavailable. Progress lasts until you close this page.</p>' : ''}
   </div>`;
@@ -232,7 +256,7 @@ function help() {
         [
           'bag',
           'Find gear',
-          'Chests and bosses drop gear. Open Character, tap a slot and equip it for free. Duplicates turn into gold. You keep loot after a defeat.',
+          'Tap an item in your bag to compare it with your gear. Tap a slot on Character to filter the bag. Duplicate drops turn into gold.',
         ],
         ['party', 'Clear a pack', 'Defeat an entire pack before it passes to earn 5 bonus gold.'],
         ['haste', 'Stop soul thieves', 'Target the purple thief. If it escapes, it takes three allies.'],
@@ -338,7 +362,7 @@ function results(b: Battle) {
     ${b.tutorial ? '<p>Ready for ' + hero.campaign + '.</p>' : final ? '<p>' + hero.ending + '</p>' : won ? '<p>' + b.chapter.boss + ' has fallen.</p>' : '<p>Evade the red marks and choose gates that add allies to your company.</p>'}
     <div class="earnings"><strong>${icon('coin')}+${b.gold} gold earned</strong>
     <span>${b.party} ${b.party === 1 ? 'ally' : 'allies'} left · ${save.gold} gold in wallet</span></div>
-    </div>${drops ? '<p class="loot-hint">Loot goes to your bag. Tap to review and equip for free.</p>' + drops : ''}${b.salvage ? '<p>Duplicates sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
+    </div>${drops ? '<p class="loot-hint">Loot goes to your bag. Tap an item to compare.</p>' + drops : ''}${b.salvage ? '<p>Duplicates sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
     <div class="actions">${button('gear', 'Character')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
     false,
   );
@@ -415,6 +439,22 @@ function frame(now: number) {
   animation = requestAnimationFrame(frame);
 }
 
+compactBag.addEventListener('change', () => {
+  if (page === 'bag') showBag(bag);
+});
+panel.addEventListener('change', (e) => {
+  const control = e.target;
+  if (page !== 'bag' || !(control instanceof HTMLSelectElement)) return;
+  const value = control.value;
+  if (control.id === 'bag-filter') {
+    const filter = slots.find((k) => k === value) ?? 'all';
+    showBag({ ...bag, filter, page: 0, selected: undefined });
+  } else if (control.id === 'bag-sort' && Object.hasOwn(bagSorts, value)) {
+    showBag({ ...bag, sort: value as BagSort, page: 0 });
+  }
+  el(control.id).focus({ preventScroll: true });
+});
+
 document.addEventListener('click', (e) => {
   const action = (e.target as Element).closest('button')?.dataset.do;
   if (!action) return;
@@ -437,6 +477,13 @@ document.addEventListener('click', (e) => {
       break;
     case 'gear':
       showGear();
+      break;
+    case 'bag':
+      openBag();
+      break;
+    case 'previous':
+    case 'next':
+      showBag({ ...bag, page: bag.page + (action === 'next' ? 1 : -1), selected: undefined });
       break;
     case 'vendor':
       showVendor();
@@ -468,6 +515,7 @@ document.addEventListener('click', (e) => {
     case 'quit':
       titleScreen();
       break;
+    case 'cancel-sale':
     case 'close':
       back();
       break;
@@ -493,14 +541,15 @@ document.addEventListener('click', (e) => {
         const slot = slots.find((k) => k === action.split('-')[1]);
         if (!slot) return;
         if (action.startsWith('unequip-')) {
-          const removed = save.bag[save[slot]];
+          const removed = save[slot];
           unequip(save, slot);
           score.play('equip');
           persist();
-          showGear(itemName(save.hero, removed) + ' returned to your bag.');
-        } else showSlot(slot);
+          showBag({ ...bag, selected: removed }, 'Returned to your bag.');
+        } else openBag(slot);
       }
-      if (action.startsWith('review-') && save.bag[i]) showSlot(save.bag[i].slot, i);
+      if (action.startsWith('review-') && save.bag[i]) openBag('all', i);
+      if (action.startsWith('inspect-') && save.bag[i]) showBag({ ...bag, selected: i });
       if (action.startsWith('confirm-') && save.bag[i]) {
         page = 'sale';
         modal('Sell item?', confirmSale(save, i));
@@ -529,12 +578,18 @@ document.addEventListener('click', (e) => {
       if (action.startsWith('equip-') && equip(save, i)) {
         score.play('equip');
         persist();
-        showGear('Equipped ' + itemName(save.hero, save.bag[i]) + '.');
+        showBag({ ...bag, selected: i });
       }
-      if (action.startsWith('sell-') && sell(save, i)) {
-        score.play('shop');
-        persist();
-        showGear();
+      if (action.startsWith('sell-')) {
+        const sold = save.bag[i];
+        if (sell(save, i)) {
+          score.play('shop');
+          persist();
+          showBag(
+            { ...bag, selected: undefined },
+            'Sold ' + itemName(save.hero, sold) + ' for ' + refund(sold) + ' gold.',
+          );
+        }
       }
       if (action.startsWith('level-')) start(i);
       for (const skill of upgrades)

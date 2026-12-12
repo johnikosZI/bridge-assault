@@ -14,7 +14,11 @@ Each stage awards a star for clearing it, a star for keeping at least ten allies
 
 Training, chests and defeated bosses send gear to your bag. The result screen shows gold earned, the current wallet and each item’s own bonuses. Exact duplicates convert to gold once and are included in the earned total. Nothing equips or spends gold at the end of a march.
 
-Open **Character** or tap a reward. The eight slots are head, shoulders, chest, hands, neck, legs, feet and weapon. The numbered badges count spare items in your bag for that slot. Choose an item to compare the next march’s starting stats, including Forge ranks. **Equip** and **Unequip** are free. Swapping returns the old item to your bag. Selling a spare requires confirmation. Existing weapons and chest pieces keep their previous slots.
+Tap the **bag** beside the hero selector or open **Character → Bag**. Each hero keeps their own inventory. The grid shows spare gear, with the item level in the corner and the rarity on the border. Use the menus to filter by slot or sort by newest, level or slot. Use the page buttons to browse larger collections.
+
+Tap a grid item, a battle reward or **Compare** at the vendor to see how the next march’s starting stats would change, including Forge ranks. **Now** shows the current total. **Change** shows what you would gain or lose. **If equipped** shows the resulting total. A change from 106% to 107% appears as +1%. Guard and allies use whole numbers.
+
+On **Character**, tap any of the eight slots to see the matching items in your bag. Gold badges count spares. **Equip** returns the old piece to the bag, and **Unequip** empties the slot. Neither action costs gold. Selling a spare requires confirmation.
 
 Headgear starts you with extra allies. Shoulder and chest pieces give guard, which absorbs losses and refills on the next march. Gloves improve haste, leg armor increases power, boots improve steering speed and necklaces provide starting star charge. Traits can add other bonuses. The class illustration stays the same while the icons, levels, starting stats and battlefield model reflect your equipment.
 

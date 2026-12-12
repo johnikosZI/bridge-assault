@@ -156,3 +156,39 @@ export function purchase(s: Shopper, i: number) {
   s.gold -= cost(it);
   return true;
 }
+
+export type BagFilter = Slot | 'all';
+export const bagSorts = { newest: 'Newest', level: 'Level', slot: 'Slot' };
+export type BagSort = keyof typeof bagSorts;
+export type BagView = { filter: BagFilter; sort: BagSort; page: number; selected?: number };
+export const bagPageSize = 15;
+export type BagPage = ReturnType<typeof bagPage>;
+
+// Sort and page references only. Save files and equipped slots use the original indices.
+export function bagPage(s: Kit, view: BagView, compact = false) {
+  const counts = Object.fromEntries(['all', ...slots].map((k) => [k, 0])) as Record<BagFilter, number>;
+  const indices: number[] = [];
+  s.bag.forEach(({ slot }, i) => {
+    if (s[slot] === i) return;
+    counts.all++;
+    counts[slot]++;
+    if (view.filter === 'all' || view.filter === slot) indices.push(i);
+  });
+  indices.sort((a, b) => {
+    const first = s.bag[a],
+      second = s.bag[b];
+    if (view.sort === 'slot' && first.slot !== second.slot)
+      return slots.indexOf(first.slot) - slots.indexOf(second.slot);
+    if (view.sort !== 'newest' && first.level !== second.level) return second.level - first.level;
+    return b - a;
+  });
+  const capacity = compact || indices.length <= 10 ? 10 : bagPageSize;
+  const pages = Math.max(1, Math.ceil(indices.length / capacity));
+  const position = indices.indexOf(view.selected ?? -1);
+  const page = position >= 0 ? Math.floor(position / capacity) : Math.min(pages - 1, Math.max(0, view.page));
+  const items = indices.slice(page * capacity, (page + 1) * capacity);
+  const slot = s.bag[view.selected ?? -1]?.slot;
+  const worn = slot && s[slot] === view.selected && (view.filter === 'all' || view.filter === slot);
+  const selected = position >= 0 || worn ? view.selected : items[0];
+  return { ...view, counts, items, capacity, page, pages, selected };
+}
