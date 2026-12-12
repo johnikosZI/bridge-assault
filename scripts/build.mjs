@@ -20,6 +20,7 @@ const typecheck = new Promise((resolve, reject) => {
 const bundle = (async () => {
   await build({ root: fileURLToPath(root) });
   await import('./build-firehouse.mjs');
+  await import('./build-rune-march.mjs');
   await import('./build-offline.mjs');
 })();
 
