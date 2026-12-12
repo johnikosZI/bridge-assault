@@ -591,16 +591,66 @@ button:active:enabled { transform: scale(.98); }
 #hud-squad-inline { color: var(--accent); }
 .progress-track { height: 4px; }
 .progress-fill { background: var(--accent); }
-.buff-pill, #run-stat-gains, .fps-label:not(:empty):not([hidden]) {
-  background: #0b121feb;
-  border: 0;
-  border-radius: 10px;
-  font-size: 11px;
-  font-weight: 570;
-  padding: 6px 9px;
-  letter-spacing: 0;
+/* Each upgrade keeps its own touch target as the timers count down. */
+.buff-row, #buff-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
 }
-#run-stat-gains b { color: var(--accent); font-weight: 670; }
+#buff-row:empty, .fps-label:empty { display: none; }
+#buff-row button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  width: clamp(44px, 11.4cqw, 54px);
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid #ffffff1a;
+  padding: 0;
+  background: #0b121ff2;
+  color: #f6f9ff;
+  font: 700 12px/14px Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.025em;
+  cursor: pointer;
+  pointer-events: auto;
+}
+@container (max-width: 410px) {
+  #buff-row button { font-size: 11px; }
+}
+#buff-row .long-value { font-size: 10px; }
+#buff-row svg {
+  width: 19px;
+  height: 19px;
+  color: var(--gold);
+  stroke-width: 2;
+}
+#buff-row [data-upgrade="fire-rate"] svg,
+#buff-row [data-upgrade="damage"] svg { color: var(--accent); }
+#buff-row [data-upgrade="perk-aegis"] svg { color: #7fb6ff; }
+#buff-row [data-upgrade="perk-cryo"] svg { color: #77ecff; }
+#buff-row [data-upgrade^="effect-"] svg { color: #c4abff; }
+.guide-kit svg, .guide-row svg { display: block; width: 21px; height: 21px; margin: auto; }
+.fps-label:not(:empty):not([hidden]) {
+  margin-left: auto;
+  background: #0b121feb;
+  color: #acffde;
+  border-radius: 10px;
+  font: 600 11px monospace;
+  text-align: center;
+  white-space: nowrap;
+  width: 72px;
+  padding: 6px 0;
+}
+@container (max-width: 389px) {
+  .buff-row, #buff-row { gap: 2px; }
+  .fps-label:not(:empty):not([hidden]) {
+    width: clamp(60px, calc(100cqw - 300px), 72px);
+    font-size: 10px;
+  }
+}
 .event-banner { border: 0; border-radius: 10px; letter-spacing: .04em; font-weight: 660; background: #0b121fef; padding: 7px 12px; }
 .drag-hint { background: #0b121fef; font-weight: 640; font-size: 13px; letter-spacing: 0; }
 .coach-card { background: #101925f7; border-color: var(--line); border-radius: 18px; }

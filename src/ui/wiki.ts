@@ -3,6 +3,7 @@ import { WEAPON_CATALOG } from '../game/marketplace';
 import { COMMANDER_CATALOG, PERK_CATALOG, getCommanderLevel, getPaladinDomeDuration } from '../game/progression';
 import type { HudSnapshot, PerkId, SaveData, SuperWeaponKind } from '../game/types';
 import { SVG } from './icons';
+import { buffEntry, upgradeIcons } from './upgradeBar';
 
 const sections = ['Perks', 'Weapons', 'Commanders', 'Field basics'] as const;
 type Section = typeof sections[number];
@@ -22,6 +23,8 @@ const weaponText: Record<SuperWeaponKind, string> = {
 
 const basics: Entry[] = [
   { id: 'spore-blooms', icon: '✺', name: 'Acid pools', text: 'Enter an amber pool to fire double-damage corrosive rounds. Get out within half a second to avoid losing troops. Moving pools shift lanes once. In the Blight Overlord contract, shoot through its vent to break its armor.' },
+  { id: 'fire-rate', icon: SVG.fireRateLevel, name: 'Fire rate', text: 'Each fire rate gate adds its percentage to your firing speed for this run. The bonuses stack and reset when you start another run. Your Market upgrades stay.' },
+  { id: 'damage', icon: SVG.damageLevel, name: 'Shot damage', text: 'Damage gates increase the damage of each shot for this run. Two +20% gates give you +40% damage. Your Market upgrades stay when the run ends.' },
   { id: 'gates', icon: '✚', name: 'Squad gates', text: 'Addition and multiplication gates change your troop count. Damage and fire rate gates roll a bonus for each sign. The percentage you collect boosts your squad for the rest of the run. Bonuses to the same stat add together.' },
   { id: 'crowns', icon: '♛', name: 'Crown route', text: 'From Stage 2, three gates carry golden crowns. The normal gate effect still applies, so charge red gates before crossing. Win with one crown for 15 G, two for 30 G or all three for 100 G and a gold keep on the map.' },
   { id: 'veterans', icon: '⚑', name: 'Returning veterans', text: 'Each captured keep sends veterans to the next numbered stage. Finish with 1, 25 or 50 troops to send 1, 2 or 3 veterans. Your best finish counts on every attempt. Replays can improve the guard up to three. These troops are separate from your Market upgrades.' },
@@ -75,8 +78,10 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
   }
 }
 
-function runItems(snap: HudSnapshot, save: SaveData): Map<string, string> {
+function runItems(snap: HudSnapshot, save: SaveData, selected?: string): Map<string, string> {
   const items = new Map<string, string>();
+  if (snap.fireRateGainPct || selected === 'fire-rate') items.set('fire-rate', `+${snap.fireRateGainPct}%`);
+  if (snap.damageGainPct || selected === 'damage') items.set('damage', `+${snap.damageGainPct}%`);
   const stacks = new Map<PerkId, number>();
   for (const id of snap.activePerks) stacks.set(id, (stacks.get(id) ?? 0) + 1);
   for (const [id, count] of stacks) {
@@ -87,8 +92,7 @@ function runItems(snap: HudSnapshot, save: SaveData): Map<string, string> {
   }
   const secondsLeft = (value: number) => `${Math.ceil(value)} s left`;
   for (const buff of snap.buffs) {
-    const key = ['aegis', 'mech', 'chrono', 'titan'].includes(buff.kind) ? `effect-${buff.kind}` : buff.kind;
-    items.set(key, secondsLeft(buff.remaining));
+    items.set(buffEntry(buff.kind), secondsLeft(buff.remaining));
   }
   if (snap.ionActive) items.set('ion', 'Active');
   if (snap.napalmActive) items.set('napalm', 'Active');
@@ -170,9 +174,12 @@ export function createWiki(save: SaveData) {
 
   return (snapshot: HudSnapshot | null, opener: HTMLElement, initialEntry?: string) => {
     returnFocus = opener;
-    catalog = sections.flatMap(section => entriesFor(section, save).map(e => ({ ...e, section })));
+    const symbols: Partial<Record<string, string>> = upgradeIcons;
+    catalog = sections.flatMap(section => entriesFor(section, save).map(e => ({
+      ...e, section, icon: symbols[e.id] ?? e.icon,
+    })));
     const run = snapshot?.phase === 'paused' ? snapshot : null;
-    items = run ? runItems(run, save) : new Map();
+    items = run ? runItems(run, save, initialEntry) : new Map();
     selected = initialEntry;
     context.textContent = run ? (run.isEndless ? `Endless · Wave ${run.endlessWave}` : run.stageName) : 'Field reference';
     loadout.hidden = !run;

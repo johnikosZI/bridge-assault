@@ -162,6 +162,48 @@ try {
       return [initial, enabled, paused, read()];
     });
     assert.deepEqual(readings, [null, '60.0 FPS', null, null]);
+    // Exercise the largest normal stack at phone widths, including the optional counter.
+    await page.evaluate(() => {
+      const g = window.game;
+      const shell = document.getElementById('game-shell');
+      const row = document.getElementById('buff-row');
+      const fps = document.querySelector('.fps-label');
+      g.loadStage(4, true);
+      g.save.showFps = true;
+      for (let i = 0; i < 90; i++) g.updateResolutionGovernor(1 / 60);
+      g.activePerks = ['cryo', 'cryo', 'aegis'];
+      g.aegisCharges = 1;
+      g.domeTime = 3;
+      g.chopperTime = 10;
+      g.fireRateBonus = 2.35;
+      g.damageBonus = 1.75;
+      g.emitHud();
+      const buttons = [...row.children];
+      if (buttons.length !== 6) throw new Error('Missing upgrade');
+      for (const width of [320, 375, 390, 440]) {
+        shell.style.width = width + 'px';
+        const boxes = buttons.map(b => b.getBoundingClientRect());
+        if (boxes.some((r, i) => r.y !== boxes[0].y || r.width < 44 || r.height < 44 ||
+            r.right > shell.getBoundingClientRect().right || (i && r.left < boxes[i - 1].right))) {
+          throw new Error('Stacked upgrades misaligned at ' + width);
+        }
+        const counter = fps.getBoundingClientRect();
+        if (width >= 375 && (counter.left < boxes.at(-1).right || counter.top >= boxes[0].bottom)) {
+          throw new Error('Counter displaced by upgrades at ' + width);
+        }
+      }
+      shell.style.removeProperty('width');
+      g.save.showFps = false;
+      g.chopperTime = 9;
+      g.emitHud();
+      if (buttons[4] !== row.children[4] || buttons[4].textContent !== '9s') throw new Error('Timer rebuilt the row');
+      buttons[5].click();
+      if (g.phase !== 'paused' || !document.querySelector('#guide-effect-aegis[aria-pressed=true]')) {
+        throw new Error('Dome icon opened the wrong guide entry');
+      }
+      document.getElementById('wiki-close').click();
+      g.setPaused(false);
+    });
     // Exercise the full boss-kill transition, including a Titan effect expiring during the finisher.
     await page.evaluate(() => {
       const g = window.game;

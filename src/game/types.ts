@@ -33,7 +33,6 @@ export type SuperWeaponKind =
   | 'drone'
   | 'tesla';
 
-/** Anything that can show up as a pill in the HUD buff row. */
 export type AmmoKind = 'bankshot' | 'ember' | 'cryoAmmo' | 'corrosive' | 'piercing';
 export type CacheReward = SuperWeaponKind | AmmoKind;
 export type TrailId = 'dust' | 'cinder' | 'wake' | 'spores' | 'standard';
