@@ -17,3 +17,9 @@ The encrypted asset consists of a fresh 12-byte IV, AES-GCM ciphertext and a 16-
 Tap the circular arrow at the upper right of the title screen to check for updates and see the installed build. The game also checks at launch, on return to the app, when the device reconnects and every 15 minutes while visible. A new worker takes over after the entire release is cached. The page reloads at the title screen, including after Pause → Home. An active or paused ride stays intact. An installation from before the arrow was added may need to be closed and reopened online once.
 
 On iPhone or iPad, Play requests media playback for voices, music and effects. Older WebKit uses a silent inline audio loop during play. Pause and mute stop that loop. To check the sound without a family link, start a ride and tap the bell at the lower left.
+
+## Saving Dad’s voice
+
+Save the full family link as the bookmark or use Add to Home Screen from that page. The family manifest omits `start_url` so the browser can launch the saved document URL with its private fragment. The public manifest still opens the public path. Keep the family bookmark private.
+
+For an existing shortcut, open it and tap the circular arrow on the title screen. If it says “Dad’s voice is on,” the recordings loaded. Otherwise choose **Restore Dad’s voice**, paste the full private link and tap **Save voice**. The app verifies the link locally against the encrypted recordings before storing the key in that installation. The pasted link is never fetched.

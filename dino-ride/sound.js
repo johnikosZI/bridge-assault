@@ -153,5 +153,5 @@ export function sound() {
     if (beat % 8 !== 5) chime(chord[notes[beat % 8]] * (beat % 4 === 0 ? 1 : 2), v * 0.552, 0, 0.431)
     beat++
   }
-  return { expression, speaking, unlock, toggle, say, stop, bell, jump, prank, hello, pop, hooray, music }
+  return { hasVoice: bank.then(Boolean), expression, speaking, unlock, toggle, say, stop, bell, jump, prank, hello, pop, hooray, music }
 }

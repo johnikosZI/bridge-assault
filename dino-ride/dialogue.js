@@ -35,7 +35,7 @@ export function dialogue(say, random = Math.random) {
   return {
     start() {
       prankCount = jumpCount = 0
-      say(['ready', 'find', 'jumpHint'], "Oliver! Let's ride! Tap the road to jump!")
+      say(['ready', 'find', 'jumpHint'], 'Oliver, ready for a bike ride with Dad? Tap the road to jump!')
     },
     prank(i) {
       const [cue, text] = pranks[i]

@@ -11,6 +11,11 @@ const legacyModels = ['knight', 'shieldbearer', 'charger', 'bombardier', 'necrom
 const exclude = ['firehouse', 'rune-march', 'dino-ride', 'v2', 'combat-audio-preview.mp3', 'build.txt', ...legacyModels];
 await writeOfflineWorker(new URL('firehouse/', output), 'splash-ding', []);
 await writeOfflineWorker(new URL('rune-march/', output), 'rune-march', []);
+// Without start_url, a family install starts at the document URL, including its
+// private fragment. Neither manifest nor the server receives the voice key.
+const familyManifest = JSON.parse(await readFile(new URL('dino-ride/manifest.webmanifest', output), 'utf8'));
+delete familyManifest.start_url;
+await writeFile(new URL('dino-ride/family.webmanifest', output), JSON.stringify(familyManifest, null, 2) + '\n');
 await writeFile(new URL('dino-ride/build.txt', output), build + '\n');
 await writeOfflineWorker(new URL('dino-ride/', output), 'dino-ride', ['build.txt']);
 await writeOfflineWorker(output, 'bridge-assault', exclude);

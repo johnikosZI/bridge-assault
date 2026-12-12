@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { familyKey } from '../dino-ride/family-link.js'
 import { dialogue } from '../dino-ride/dialogue.js'
 import { narrator, unpack } from '../dino-ride/narrator.js'
 
@@ -94,4 +95,24 @@ test('A new prank supersedes older requests and mute cancels even a pending down
   voice.started[1].onended()
   assert.equal(voice.busy(), false)
   assert.equal(voice.expression(), null)
+})
+
+test('A restored voice key must come from the fragment of a link to this game', () => {
+  const home = 'https://example.org/games/dino-ride/'
+  const key = 'ab'.repeat(16)
+  const fragment = '#voice=' + key
+  assert.equal(familyKey(home + '?v=1' + fragment, home), key)
+  assert.equal(familyKey(home + 'index.html' + fragment, home), key)
+  assert.equal(familyKey(home, home), undefined)
+  assert.equal(familyKey(home + '?voice=' + key, home), undefined)
+  assert.equal(familyKey('https://example.net/games/dino-ride/' + fragment, home), undefined)
+  assert.equal(familyKey(home + 'other/' + fragment, home), undefined)
+  assert.equal(familyKey(home + '#voice=bad', home), undefined)
+  assert.equal(familyKey('invalid', home), undefined)
+})
+
+test('The public greeting introduces the ride with Dad', () => {
+  let greeting
+  dialogue((ids, line) => { greeting = line }).start()
+  assert.match(greeting, /bike ride with Dad/)
 })

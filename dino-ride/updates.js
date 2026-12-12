@@ -72,7 +72,7 @@ export function gameUpdates(atHome) {
       button.disabled = false
       hideTimer = setTimeout(() => {
         status.hidden = true
-      }, 4500)
+      }, 9000)
     }
   }
   return { onHome, reloadAtHome }

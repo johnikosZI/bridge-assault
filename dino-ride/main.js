@@ -2,6 +2,7 @@ import { ride, cruise, prankDuration } from './ride.js'
 import { effects, stickers } from './effects.js'
 import { dialogue } from './dialogue.js'
 import { sound } from './sound.js'
+import { setupFamilyVoice } from './voice.js'
 import { gameUpdates } from './updates.js'
 import * as T from 'three'
 import { rider } from './riders.js'
@@ -352,6 +353,7 @@ new ResizeObserver(resize).observe(view)
 resize()
 requestAnimationFrame(frame)
 
+setupFamilyVoice(audio.hasVoice)
 const updates = gameUpdates(() => state.mode === 'home')
 // Opening the family link over the public URL may only change its fragment.
 window.addEventListener('hashchange', () => {

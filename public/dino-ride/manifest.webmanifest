@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Oliver & Daddy’s Dino Ride",
+  "name": "Oliver & Dad’s Dino Ride",
   "short_name": "Dino Ride",
-  "description": "Ride through Dinosaur Valley, make three friends and play a joke on Daddy.",
+  "description": "Go on a bike ride with Dad through Dinosaur Valley, make three friends and play a joke on Dad.",
   "scope": "./",
   "start_url": "./",
   "display": "standalone",

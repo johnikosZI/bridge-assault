@@ -5,10 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#46b8ff">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>Oliver &amp; Daddy’s Dino Ride</title>
+  <title>Oliver &amp; Dad’s Dino Ride</title>
   <meta name="robots" content="noindex,nofollow">
   <meta name="apple-mobile-web-app-title" content="Dino Ride">
-  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="manifest" id="ride-manifest">
+  <script>
+    // Choose before installation. The family manifest keeps the bookmarked document URL.
+    document.getElementById('ride-manifest').href = new URLSearchParams(location.hash.slice(1)).has('voice')
+      ? './family.webmanifest' : './manifest.webmanifest'
+  </script>
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" href="./icon-192.png">
   <link rel="stylesheet" href="./style.css">
@@ -16,17 +21,17 @@
 <body>
 <main id="valley" data-mode="home" data-vehicle="trailer">
   <canvas id="scenery"></canvas>
-  <canvas id="actors" aria-label="Oliver and Daddy's bike ride through Dinosaur Valley"></canvas>
+  <canvas id="actors" aria-label="Oliver’s bike ride with Dad through Dinosaur Valley"></canvas>
   <canvas id="fx"></canvas>
   <div id="logo">
-    <svg viewBox="0 0 680 272" aria-label="Oliver and Daddy’s Dino Ride">
+    <svg viewBox="0 0 680 272" aria-label="Oliver and Dad’s Dino Ride">
       <defs>
         <path id="curve" d="M0 111 Q340 23 680 111"/>
         <linearGradient id="yellow" x1="0" y1="0" x2="0" y2="1">
           <stop stop-color="#fff689"/><stop offset=".52" stop-color="#ffdc2c"/><stop offset="1" stop-color="#ff9811"/>
         </linearGradient>
         <g id="words" font-weight="700" text-anchor="middle" stroke-linejoin="round">
-          <text font-size="79" letter-spacing="-1"><textPath href="#curve" startOffset="50%">Oliver &amp; Daddy’s</textPath></text>
+          <text font-size="79" letter-spacing="-1"><textPath href="#curve" startOffset="50%">Oliver &amp; Dad’s</textPath></text>
           <text x="340" y="215" font-size="139" letter-spacing="-4">Dino Ride</text>
         </g>
       </defs>
@@ -37,10 +42,14 @@
         <use href="#words" stroke="#044267" stroke-width="19"/>
         <use href="#words" fill="#f4770b" y="5"/>
         <use href="#words" fill="url(#yellow)"/>
-        <text text-anchor="middle" font-size="79" font-weight="700" fill="#fffdea" letter-spacing="-1"><textPath href="#curve" startOffset="50%">Oliver &amp; Daddy’s</textPath></text>
+        <text text-anchor="middle" font-size="79" font-weight="700" fill="#fffdea" letter-spacing="-1"><textPath href="#curve" startOffset="50%">Oliver &amp; Dad’s</textPath></text>
       </g>
     </svg>
-    <div id="update-status" role="status" hidden>Build <span id="build"></span><span id="latest"></span></div>
+    <div id="update-status" hidden>
+      <div role="status">Build <span id="build"></span><span id="latest"></span></div>
+      <div id="voice-ready" hidden>✓ Dad’s voice is on</div>
+      <button id="restore-voice" type="button" hidden>Restore Dad’s voice</button>
+    </div>
   </div>
   <div class="top">
     <button id="sound" class="small aqua" aria-label="Mute" aria-pressed="false">
@@ -74,7 +83,7 @@
       <path d="M11 14 L16 21 M4 27 L11 30 M52 6 L51 13" stroke="white" stroke-width="5" stroke-linecap="round"/>
     </svg>
   </button>
-  <button id="prank" class="melon toy" aria-label="Prank Daddy">
+  <button id="prank" class="melon toy" aria-label="Prank Dad">
     <svg viewBox="0 0 80 80">
       <g transform="rotate(12 40 40)">
         <circle cx="40" cy="40" r="34" fill="#ffb207" stroke="#83301c" stroke-width="3"/>
@@ -110,6 +119,18 @@
   <div id="win">Hooray, Oliver!</div>
   <p id="error" hidden>Open this game in Safari or Chrome with WebGL enabled to ride.</p>
 </main>
+<dialog id="voice-setup" aria-labelledby="voice-title">
+  <form id="voice-form" autocomplete="off" method="dialog">
+    <h2 id="voice-title">Restore Dad’s voice</h2>
+    <label for="family-link">Paste the private Dino Ride link to save Dad’s voice on this device.</label>
+    <input id="family-link" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Private family link" required>
+    <div role="alert" id="voice-error"></div>
+    <div class="actions">
+      <button type="button" id="cancel-voice">Cancel</button>
+      <button type="submit" id="save-voice">Save voice</button>
+    </div>
+  </form>
+</dialog>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

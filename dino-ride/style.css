@@ -87,3 +87,27 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   #valley #trailer{right:calc(50% + min(17cqw,11cqh))}
   #valley #bike{left:calc(50% + min(17cqw,11cqh))}
 }
+#valley #voice-ready{margin-top:.3em;color:#cbff8c}
+#valley #restore-voice{
+  position:static;pointer-events:auto;aspect-ratio:auto;margin:.45em auto 0;min-height:44px;
+  padding:.5em .95em;font:inherit;color:#064267;background:#ffdf39;border:0;border-radius:2em;box-shadow:none
+}
+#valley #restore-voice[hidden]{display:none}
+#voice-setup{
+  box-sizing:border-box;width:min(90vw,355px);border:3px solid #fff;border-radius:24px;
+  background:#fffbea;color:#064267;padding:22px;box-shadow:0 8px 0 #064267;
+  font:500 17px/1.35 Fredoka,sans-serif
+}
+#voice-setup::backdrop{background:#03284491}
+#voice-setup h2{font-size:23px;margin:0 0 .5em}
+#voice-setup input{
+  box-sizing:border-box;font-size:16px;width:100%;margin:12px 0 4px;padding:12px;
+  color:#064267;border:2px solid #2385a8;border-radius:12px;user-select:text;-webkit-user-select:text
+}
+#voice-setup .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+#voice-setup button{
+  min-height:44px;padding:0 15px;color:#064267;background:#c7f4ff;border:none;border-radius:24px;
+  font:600 16px Fredoka,sans-serif;cursor:pointer
+}
+#voice-setup #save-voice{background:#ffe234}
+#voice-error{color:#a22237;font-size:15px}
