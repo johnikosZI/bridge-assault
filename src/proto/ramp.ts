@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { preloadModels } from '../game/characterModels';
 import { upgradeIcons } from '../ui/upgradeBar';
+import { Compactor, drum, type Lane } from './compactor';
+import { rampShooters } from './rampFormation';
 import { foundryRails } from './scenery';
 import { FxSprites } from '../game/fxSprites';
 import {
@@ -25,7 +27,7 @@ import {
   getRaiderMaterials,
   getEquippedTrooperGeometry,
 } from '../game/soldiers';
-import { createBarrelHpSprite, createRewardLabelSprite, createSquadCounterSprite, detailTexturesReady } from '../game/textures';
+import { createBarrelHpSprite, createRewardLabelSprite, detailTexturesReady } from '../game/textures';
 import type { CacheReward } from '../game/types';
 import { Stage, makeLabel, type Game, type Label } from './kit';
 
@@ -261,16 +263,23 @@ class RampGame implements Game {
   private squadX = LEFT_X;
   private squadVx = 0;
   private slots = buildFormationSlots(VISIBLE_CAP, 0.46, 0.44, 1);
-  /** Slot indices of the soldiers that fire: the front rank first. */
+  /** The outside flanks plus an even spread of interior slots. */
   private muzzles: number[] = [];
   private muzzlesFor = -1;
   private muzzleTimer = new Float32Array(32);
   private muzzleShots = new Uint16Array(32);
-  private halfWidth = 0.3;
+  private leftEdge = 0;
+  private rightEdge = 0;
   private bodies: THREE.InstancedMesh;
   private rifles: THREE.InstancedMesh;
   private legs: THREE.InstancedMesh;
-  private squadLabel = createSquadCounterSprite();
+  private boss = new Compactor();
+  private roller = drum(true);
+  private cracked = 0;
+  private rollKills = 0;
+  private queuedRolls = 0;
+  private rollTrail = 0;
+  private dodges = 0;
 
   // Weapons
   private smg = false;
@@ -320,8 +329,9 @@ class RampGame implements Game {
     this.bulletMesh.setColorAt(0, new THREE.Color(0xffffff));
 
     this.buildScenery();
+    stage.followCount(LEFT_X, 2.1, SQUAD_Z + 2.05);
     stage.scene.add(
-      this.bodies, this.rifles, this.legs, this.raiderBodies, this.raiderLegs, this.bulletMesh, this.fx.group, this.squadLabel.sprite
+      this.bodies, this.rifles, this.legs, this.raiderBodies, this.raiderLegs, this.bulletMesh, this.fx.group, this.boss.root, this.roller
     );
     stage.tune(T);
     this.reset();
@@ -369,10 +379,16 @@ class RampGame implements Game {
     this.raiders = 0;
     this.bullets = 0;
     this.fx.reset();
+    this.boss.reset();
+    this.roller.visible = false;
+    this.cracked = this.rollKills = this.queuedRolls = this.rollTrail = this.dodges = 0;
     this.squad = Math.max(1, Math.round(T.startTroops));
     this.squadX = LEFT_X;
     this.squadVx = 0;
     this.muzzlesFor = -1;
+    this.muzzleTimer.fill(0);
+    this.muzzleShots.fill(0);
+    this.gateTick = 0;
     this.smg = this.rocket = this.rifle = false;
     this.power = 0;
     this.clock = 0;
@@ -380,7 +396,7 @@ class RampGame implements Game {
     this.stage.setCount(this.squad);
     this.stage.setProgress(0);
     this.stage.setLoadout([]);
-    this.stage.setStatus('Wave 1 / 3 · <b>SMG barrel →</b>');
+    this.waveStatus();
     this.nextEvent = 0;
 
     this.events = [];
@@ -484,11 +500,10 @@ class RampGame implements Game {
   private refreshMuzzles(visible: number): void {
     if (visible === this.muzzlesFor) return;
     this.muzzlesFor = visible;
-    const order = Array.from({ length: visible }, (_, i) => i);
-    order.sort((a, b) => this.slots[a].oz - this.slots[b].oz || Math.abs(this.slots[a].ox) - Math.abs(this.slots[b].ox));
-    this.muzzles = order.slice(0, Math.min(visible, Math.round(T.maxMuzzles), this.muzzleTimer.length));
-    this.halfWidth = 0.3;
-    for (let i = 0; i < visible; i++) this.halfWidth = Math.max(this.halfWidth, Math.abs(this.slots[i].ox) * TROOPER_SCALE + 0.3);
+    const line = rampShooters(this.slots, visible, Math.min(Math.round(T.maxMuzzles), this.muzzleTimer.length));
+    this.muzzles = line.selected;
+    this.leftEdge = line.left * TROOPER_SCALE - 0.3;
+    this.rightEdge = line.right * TROOPER_SCALE + 0.3;
   }
 
   private fire(x: number, damage: number, rocket: boolean): void {
@@ -542,6 +557,7 @@ class RampGame implements Game {
   private crackBarrel(b: Barrel): void {
     const { stage } = this;
     const info = REWARD_INFO[b.reward];
+    if (++this.cracked % 2 === 0) this.queuedRolls++;
     if (b.reward === 'smg') this.smg = true;
     else if (b.reward === 'rocket') this.rocket = true;
     else if (b.reward === 'rifle') this.rifle = true;
@@ -570,12 +586,94 @@ class RampGame implements Game {
     this.fx.burst(RIGHT_X, y, b.z, 0xffa030, 30, 9);
     this.fx.burst(0, y * 0.5 + 0.5, b.z, 0xffd060, 18, 7);
     this.fx.burst(LEFT_X, 0.8, b.z, 0xff7a20, 18, 7);
-    stage.popup(RIGHT_X, y + 1.5, b.z, info.text, '#ffd84d');
+    stage.popup(RIGHT_X, y + 1.5, b.z, info.label, '#ffd84d');
     if (killed) stage.popup(LEFT_X, 1.6, b.z, `BLAST ×${killed}`, '#ff9a3a');
     stage.sfx.playExplosion(true);
     stage.shake(0.85);
     stage.hitstop(40);
     this.discard(b.root);
+  }
+
+  // Every second barrel powers the return drum. It sweeps the raiders in
+  // front of it and breaks against the first shield it reaches.
+  private counterRoll(dt: number) {
+    const { roller, stage } = this;
+    if (!roller.visible && this.queuedRolls) {
+      this.queuedRolls--;
+      roller.visible = true;
+      roller.position.set(LEFT_X, 1.05, -1.6);
+      this.rollTrail = 0;
+      stage.sfx.playSawRev();
+      stage.shake(0.38);
+      this.fx.burst(LEFT_X, 0.4, -1.8, 0x54faff, 22, 6);
+    }
+    if (!roller.visible) return;
+    const start = roller.position.z;
+    const z = start - dt * 19;
+    roller.position.z = z;
+    roller.rotation.x -= dt * 19;
+    this.rollTrail -= dt;
+    if (this.rollTrail <= 0) {
+      this.rollTrail = 0.085;
+      for (const side of [-1, 1]) this.fx.burst(LEFT_X + side * 1.45, 0.18, z, 0x69ffff, 4, 3.6);
+    }
+    let kills = 0;
+    for (let i = this.raiders - 1; i >= 0; i--) {
+      if (this.rx[i] > 0 || this.rz[i] > start + 1 || this.rz[i] < z - 1) continue;
+      this.killRaider(i, kills++ < 3);
+    }
+    this.rollKills += kills;
+    if (kills) stage.sfx.playAction('bodyImpact');
+    for (const j of this.juggernauts) {
+      if (j.hp <= 0 || j.x > 0 || j.z > start + 1 || j.z < z - 1.5) continue;
+      this.hurtJuggernaut(j, 0.72 * j.maxHp);
+      this.fx.burst(j.x, 1.45, j.z, 0x5affff, 28, 7);
+      stage.sfx.playShieldShatter();
+      stage.shake(0.46);
+      roller.visible = false;
+      break;
+    }
+    if (z < -61) roller.visible = false;
+  }
+
+  private updateBoss(dt: number) {
+    const { boss, stage } = this;
+    const old = boss.target;
+    const hit = boss.update(dt, this.squadX, T.rampSlope, RAMP_START);
+    if (old === null && boss.target !== null) stage.sfx.playAction('incoming');
+    if (hit === undefined) return;
+    const x = hit === 0 ? LEFT_X : RIGHT_X;
+    this.fx.burst(x, 0.4, -1.1, 0xff673c, 31, 7);
+    stage.sfx.playMechSlam();
+    stage.shake(0.65);
+    stage.hitstop(48);
+    // Judge the centre of the formation so a wide squad can always dodge.
+    if (this.squadX * x >= 0) {
+      this.lose(Math.max(5, Math.ceil(this.squad * 0.36)), 'crushed');
+    } else if (boss.counterDamage) {
+      this.dodges++;
+      stage.sfx.playCloseCall();
+      this.fx.burst(x, 1.2, -1.1, 0x54faff, 22, 5);
+      this.strikeArm(hit, x, -1.1, boss.counterDamage, false);
+    }
+  }
+
+  private strikeArm(lane: Lane, x: number, z: number, damage: number, rocket: boolean) {
+    const { stage, boss } = this;
+    const broken = boss.hit(lane, damage * (rocket ? 1 + T.rocketMult : 1));
+    if (broken) {
+      this.fx.burst(x, 1.8, z, 0xffb33b, 36, 8);
+      stage.shake(0.8);
+      stage.hitstop(65);
+      stage.sfx.playExplosion(true);
+      if (boss.broken) {
+        for (const side of [-1, 0, 1]) this.fx.burst(side * 2.8, 3, boss.root.position.z, 0xffda56, 35, 10);
+        stage.sfx.playAction('ironCrash');
+      }
+    } else if (rocket || Math.random() < 0.22) {
+      this.fx.burst(x, 0.94 + (lane ? rampY(z) : 0), z, rocket ? 0xff9f38 : 0x9fffff, rocket ? 7 : 2, 4);
+      stage.sfx.playMetalHit();
+    }
   }
 
   // -- simulation -----------------------------------------------------------
@@ -587,7 +685,7 @@ class RampGame implements Game {
       return;
     }
 
-    // Spawns; a cleared bridge pulls the next wave forward
+    // A cleared bridge pulls the next wave forward
     this.clock += dt;
     const fieldClear = !this.raiders && !this.juggernauts.length && !this.barrels.length && !this.gates.length;
     const upcoming = this.events[this.nextEvent];
@@ -606,9 +704,9 @@ class RampGame implements Game {
     const visible = Math.min(VISIBLE_CAP, this.squad);
     this.refreshMuzzles(visible);
     const before = this.squadX;
-    const reach = Math.max(0.2, LANE_HALF - 0.15 - this.halfWidth);
+    const edge = LANE_HALF - 0.15;
     this.squadX += stage.consumeDrag() * T.dragWidths * LANE_HALF * 2 + stage.keyAxis * T.keySpeed * dt;
-    this.squadX = THREE.MathUtils.clamp(this.squadX, -reach, reach);
+    this.squadX = THREE.MathUtils.clamp(this.squadX, -edge - this.leftEdge, edge - this.rightEdge);
     this.squadVx += ((this.squadX - before) / dt - this.squadVx) * Math.min(1, dt * 14);
 
     // Automatic fire: each muzzle shoots straight up its own lane
@@ -631,6 +729,8 @@ class RampGame implements Game {
     if (fired) stage.sfx.playShot(this.rifle ? 'sniper' : 'normal');
 
     this.stepBullets(dt);
+    if (this.boss.active) this.updateBoss(dt);
+    else this.counterRoll(dt);
 
     // Left lane: the gate rides ahead of the raiders pushing it
     this.gateTick -= dt;
@@ -647,7 +747,6 @@ class RampGame implements Game {
       }
       this.discard(g.visual.root);
       this.gates.splice(i, 1);
-      if (!this.wave) this.waveStatus();
     }
 
     for (let i = this.raiders - 1; i >= 0; i--) {
@@ -658,7 +757,7 @@ class RampGame implements Game {
         const dx = this.squadX - this.rx[i];
         const slide = (z < -0.45 ? 2.6 : 5.5) * dt;
         this.rx[i] += Math.abs(dx) < slide ? dx : Math.sign(dx) * slide;
-        if (this.rz[i] >= -0.45 && Math.abs(dx) < this.halfWidth + 0.35) {
+        if (this.rz[i] >= -0.45 && dx < -this.leftEdge + 0.35 && dx > -this.rightEdge - 0.35) {
           this.killRaider(i, true);
           this.lose(1, '');
         }
@@ -694,9 +793,6 @@ class RampGame implements Game {
     // Right lane: barrels roll down the ramp
     for (let i = this.barrels.length - 1; i >= 0; i--) {
       const b = this.barrels[i];
-      if (b.reward === 'smg' && (b.hp <= 0 || b.z + T.barrelSpeed * dt >= -0.9)) {
-        stage.setStatus('Wave 1 / 3 · <b>← Catch the gate</b>');
-      }
       if (b.hp <= 0) {
         this.crackBarrel(b);
         this.barrels.splice(i, 1);
@@ -708,7 +804,7 @@ class RampGame implements Game {
       b.mount.rotation.y += dt * 1.6;
       if (b.z < -0.9) continue;
       // An uncracked barrel flattens whoever is standing in the right lane
-      if (this.squadX + this.halfWidth > 0.2) {
+      if (this.squadX + this.rightEdge > 0.2) {
         this.lose(Math.max(1, Math.ceil(this.squad * T.barrelCrush)), 'crushed');
         stage.sfx.playAction('ironCrash');
       } else stage.popup(RIGHT_X, 1.6, 0, 'DODGED', '#ffffff');
@@ -717,17 +813,36 @@ class RampGame implements Game {
       this.barrels.splice(i, 1);
     }
 
-    // Result
+    // Read the queue and bridge from the same tick. An empty bridge just before
+    // the last spawn must not bring in the boss on top of that final pack.
     if (this.squad <= 0) {
-      stage.end(false, 'DEFEAT', `Overrun in wave ${this.wave + 1} of ${WAVES.length}`);
-    } else if (this.nextEvent >= this.events.length && !this.raiders && !this.juggernauts.length && !this.barrels.length && !this.gates.length) {
-      stage.end(true, 'VICTORY', `Bridge held with <b>${this.squad}</b> troopers`);
+      stage.end(
+        false,
+        'DEFEAT',
+        this.boss.active ? 'Crushed by the Compactor' : `Overrun in wave ${this.wave + 1} of ${WAVES.length}`,
+      );
+    } else if (this.boss.finished) {
+      const survivors = this.squad === 1 ? 'survivor' : 'survivors';
+      const dodges = this.dodges === 1 ? 'dodge' : 'dodges';
+      stage.end(
+        true,
+        'Compactor crushed',
+        `<b>${this.squad}</b> ${survivors} · ${this.rollKills} rolled over · ${this.dodges} ${dodges}`,
+      );
+    } else if (!this.boss.active && !upcoming && fieldClear) {
+      this.roller.visible = false;
+      this.queuedRolls = 0;
+      this.boss.start();
+      stage.setStatus('Finale · <b>The Compactor</b>');
+      stage.sfx.playSummon();
+      stage.shake(0.6);
     }
 
     stage.setCount(this.squad);
     const end = WAVES[this.wave + 1]?.at ?? this.events[this.events.length - 1].time + T.spawnDistance / T.hordeSpeed;
     const waveRatio = (this.clock - WAVES[this.wave].at) / (end - WAVES[this.wave].at);
-    stage.setProgress(stage.isEnded && this.squad > 0 ? 1 : (this.wave + Math.min(0.95, waveRatio)) / WAVES.length);
+    const fraction = (this.wave + Math.min(0.99, waveRatio)) / WAVES.length;
+    stage.setProgress(this.boss.active ? 0.85 + 0.15 * this.boss.progress : fraction * 0.85);
   }
 
   private stepBullets(dt: number): void {
@@ -738,6 +853,15 @@ class RampGame implements Game {
       const z0 = this.bz[i];
       const z1 = z0 - travel;
       const damage = this.bDamage[i];
+      if (this.boss.active) {
+        const lane = x < 0 ? 0 : 1;
+        const front = this.boss.front(lane);
+        if (this.boss.health[lane] && z0 >= front - 1 && z1 <= front) {
+          this.strikeArm(lane, x, front, damage, Boolean(this.bRocket[i]));
+          this.removeBullet(i);
+          continue;
+        }
+      }
       // Nearest thing in this step's sweep: 0 gate, 1 juggernaut, 2 raider, 3 barrel
       let kind = -1;
       let index = -1;
@@ -880,9 +1004,7 @@ class RampGame implements Game {
     flush(this.bodies, visible);
     flush(this.rifles, visible);
     flush(this.legs, visible, 2);
-    this.squadLabel.sprite.visible = this.squad > 0;
-    this.squadLabel.update(this.squad);
-    this.squadLabel.sprite.position.set(this.squadX, 2.1, SQUAD_Z + 2.05);
+    stage.followCount(this.squadX, 2.1, SQUAD_Z + 2.05);
 
     // Raiders
     d.scale.setScalar(1);
@@ -946,7 +1068,7 @@ async function boot(): Promise<void> {
   const stage = new Stage({
     title: 'Split-Lane Barrel Ramp',
     mission: 'Barrel ramp',
-    objective: 'Break the first barrel on the right for double fire rate. Slide left to charge and catch the blue gate. Hold all three waves.',
+    objective: 'Break the first barrel on the right, then catch the left gate. Every second barrel launches a crusher. Dodge out of red lanes to damage the boss rollers.',
     biome: 'toxic',
     horizontalFov: 34,
     sunIntensity: 1.75,

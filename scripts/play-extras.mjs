@@ -16,6 +16,8 @@ const server = await createServer({
       enforce: 'pre',
       transform(code, id) {
         if (id.endsWith('/src/main.ts')) return code + '\nwindow.engine = engine;';
+        if (id.endsWith('/src/proto/ramp.ts'))
+          return code.replace('stage.start(game);', 'window.ramp = game; window.stage = stage; stage.start(game);');
         if (id.endsWith('/src/proto/forest.ts'))
           return code.replace('stage.start(game);', 'window.forest = game; window.stage = stage; stage.start(game);');
       },
@@ -94,6 +96,54 @@ try {
     { seed, interval },
   );
   console.table(forest);
+  await page.goto(new URL('proto/ramp.html', base).href);
+  await page.waitForFunction(() => window.ramp);
+  const ramp = await page.evaluate(
+    ({ seed, interval }) => {
+      const { ramp: f, stage: s } = window;
+      const results = [];
+      for (const bot of ['left', 'charge', 'dodge']) {
+        window.seed = seed;
+        s.restart();
+        let target = -2.25, ticks = 0, atBoss = 0;
+        for (; ticks < 9000 && !s.isEnded; ticks++) {
+          const { boss } = f;
+          if (boss.active) {
+            atBoss ||= f.squad;
+            if (f.gates.length || f.barrels.length || f.raiders || f.juggernauts.length)
+              throw new Error('The Compactor arrived before the bridge was clear');
+          }
+          if (ticks % interval === 0 && bot !== 'left') {
+            if (boss.active) {
+              target = boss.health[0] ? -2.25 : 2.25;
+              if (bot === 'dodge' && boss.target !== null && boss.windup > 1.16 && boss.windup < 2.54)
+                target = boss.target === 0 ? 2.25 : -2.25;
+            } else {
+              const gate = f.gates[0], barrel = f.barrels[0];
+              const charge = gate
+                ? gate.z < -5 && (f.wave === 0 ? !f.smg : gate.value >= gate.max || (!f.rifle && gate.z < -8))
+                : barrel && barrel.z < -3 && (f.raiders < 5 || f.juggernauts.length);
+              target = barrel && charge ? 2.25 : -2.25;
+            }
+          }
+          const dx = target - f.squadX;
+          s.keyAxis = Math.abs(dx) > 0.12 ? Math.sign(dx) : 0;
+          f.update(1 / 60);
+        }
+        results.push({
+          bot, state: s.shell.dataset.state, seconds: Math.round(ticks / 60),
+          rolls: f.rollKills, atBoss, dodges: f.dodges, troops: f.squad,
+        });
+      }
+      return results;
+    },
+    { seed, interval },
+  );
+  console.table(ramp);
+  assert.equal(ramp[0].state, 'lost');
+  assert.equal(ramp[2].state, 'won');
+  assert.ok(ramp[2].rolls > 0 && ramp[2].dodges > 0);
+  assert.ok(ramp[2].troops > ramp[1].troops);
   await page.goto(base);
   await page.waitForFunction(() => window.engine);
   const linked = await page.evaluate(
