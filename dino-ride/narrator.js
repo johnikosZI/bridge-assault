@@ -92,7 +92,7 @@ export function narrator(ctx, output, bank, speech) {
       line.pitch = 1.09
       line.rate = 0.93
       line.volume = 0.86
-      current = { utterance: line }
+      current = { utterance: line, mode: sequence }
       line.onend = line.onerror = () => {
         if (current?.utterance !== line) return
         current = null
@@ -118,11 +118,11 @@ export function narrator(ctx, output, bank, speech) {
       return
     }
     // A new costume needs its own response while that costume is visible.
-    if (mode === 'prank' && sequence === 'prank' && current?.node) clear()
+    if (mode === 'prank' && current?.mode === 'prank') clear()
     const follow = mode === 'follow'
     sequence = mode
-    // Device voices can't be faded like the recorded clips. Finish the
-    // current line, keeping just the newest reaction during a flurry of taps.
+    // Finish a spoken introduction, keeping only the newest reaction.
+    // A recording can fade immediately via clear() below.
     if (current?.utterance) {
       followUp = text && text !== current.utterance.text ? text : null
       return

@@ -26,7 +26,7 @@ const emptyBadge = `<g transform="translate(35 35) scale(.58)"><path d="${star}"
 
 // The row is a set of musical call buttons and a record of whom we met.
 // Keep the buttons themselves stable across taps and keyboard focus.
-export function friendBook(row, awards, game) {
+export function friendBook(row, awards, game, simple) {
   const { state } = game
   const portraits = names.map((name, id) => {
     const button = document.createElement('button')
@@ -78,6 +78,7 @@ export function friendBook(row, awards, game) {
     waveButton.onclick = () => game.call(id)
   }
   function bounce(id) {
+    if (simple()) return
     const b = portraits[id]
     if (!reduced())
       b.firstElementChild.animate([{ scale: 0.84 }, { scale: 1.19 }, { scale: 1 }], { duration: 400 })
@@ -85,7 +86,7 @@ export function friendBook(row, awards, game) {
   function arrive(id) {
     update()
     bounce(id)
-    if (reduced()) return
+    if (simple() || reduced()) return
     const box = portraits[id].getBoundingClientRect()
     const token = document.createElement('span')
     token.className = 'flying-star'
@@ -103,6 +104,10 @@ export function friendBook(row, awards, game) {
   }
   function collect(index, origin) {
     update()
+    if (simple()) {
+      flight(gold, origin, [origin[0], origin[1] - 44])
+      return
+    }
     const id = state.order[index]
     const box = portraits[id].getBoundingClientRect()
     const x = box.x + box.width * 0.78,
@@ -142,8 +147,8 @@ export function friendBook(row, awards, game) {
       if (reduced()) continue
       const rect = prize.getBoundingClientRect()
       const from = portraits[winners[i]].getBoundingClientRect()
-      const dx = from.x + from.width / 2 - rect.x - rect.width / 2
-      const dy = from.y + from.height / 2 - rect.y - rect.height / 2
+      const dx = simple() ? 0 : from.x + from.width / 2 - rect.x - rect.width / 2
+      const dy = simple() ? 12 : from.y + from.height / 2 - rect.y - rect.height / 2
       prize.animate(
         [
           { translate: dx + 'px ' + dy + 'px', rotate: '-50deg', scale: 0.21 },
@@ -178,9 +183,11 @@ export function friendBook(row, awards, game) {
     return [b.x + b.width / 2, b.y + b.height / 2]
   }
   function help(id, origin) {
+    if (simple()) return
     flight(face(id), origin, middle('puppet'))
   }
   function answer(action, to) {
+    if (simple()) return
     flight(
       action === 'bell'
         ? '<g transform="scale(.875)">' + document.querySelector('#bell svg').innerHTML + '</g>'

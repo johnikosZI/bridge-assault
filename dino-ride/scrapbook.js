@@ -23,7 +23,7 @@ function label(id) {
   const level = levels[Math.floor(id / 3) - 1]
   return level.name + ' sticker ' + (1 + (id % 3))
 }
-export function scrapbook(state, audio) {
+export function scrapbook(state, audio, simple) {
   const dialog = $('scrapbook'),
     board = $('stick-ons'),
     tray = $('decal-tray')
@@ -155,6 +155,12 @@ export function scrapbook(state, audio) {
     const stop = complete ? 2 : slot
     const friend = state.order[stop]
     const activity = games[state.level.id][stop][1]
+    present.onclick = () => openGame(stop)
+    if (simple()) {
+      present.setAttribute('aria-label', 'Sticker games. Play ' + activity)
+      present.innerHTML = $('prize-book').innerHTML
+      return false
+    }
     present.setAttribute(
       'aria-label',
       complete ? 'Play again. ' + activity : names[friend] + ' offers a sticker. Play ' + activity,
@@ -168,7 +174,6 @@ export function scrapbook(state, audio) {
       '</span>' +
       dots +
       '<span class="go"><svg viewBox="0 0 50 50"><path fill="white" d="M14 7Q14 3 19 6L42 21Q48 25 42 29L19 44Q14 47 14 41Z"/></svg></span>'
-    present.onclick = () => openGame(stop)
     if (!complete && !reduced.matches && !$('playground').open) {
       slots.children[stop].firstElementChild.animate([{ scale: 1 }, { scale: 1.1 }, { scale: 1 }], {
         duration: 530,
@@ -187,6 +192,7 @@ export function scrapbook(state, audio) {
   }
   function finish() {
     const missing = offer()
+    if (simple()) return false
     guide = missing && !reduced.matches
     guideAge = 0
     // Give the three friendship stars the stage, then reveal just one game.
@@ -250,6 +256,7 @@ export function scrapbook(state, audio) {
       save()
     }
     const bonus = $('playground').open
+    if (simple() && !bonus) return
 
     if (bonus && stamps(level).every((s) => s.found)) return
     send(

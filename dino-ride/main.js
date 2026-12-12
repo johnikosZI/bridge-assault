@@ -60,6 +60,33 @@ const dad = rider(cast, true),
   kid = rider(cast, false)
 const buggy = trailer(dad)
 const book = progress()
+const simple = () => !book.preferences.extraButtons
+function applyControls() {
+  view.classList.toggle('simple', simple())
+  $('extras').setAttribute('aria-checked', String(!simple()))
+}
+function settings(open) {
+  view.classList.toggle('settings', open)
+  $('settings').setAttribute('aria-expanded', String(open))
+  $('settings').setAttribute('aria-label', open ? 'Close settings' : 'Ride settings')
+  if (!open) $('update-status').hidden = true
+}
+applyControls()
+$('settings').onclick = () => settings(!view.classList.contains('settings'))
+$('extras').onclick = () => {
+  book.setPreference('extraButtons', simple())
+  applyControls()
+}
+document.addEventListener('keydown', (event) => {
+  if (
+    event.key !== 'Escape' ||
+    document.querySelector('dialog[open]') ||
+    !view.classList.contains('settings')
+  )
+    return
+  settings(false)
+  $('settings').focus()
+})
 let towing = book.preferences.trailer
 const buddy = flyer(cast)
 const pals = [0, 1, 2].map((id) => dinosaur(cast, id))
@@ -76,7 +103,7 @@ if (book.checkpoint) {
 }
 const activity = activities($('activity'), game, fx, audio)
 const state = game.state
-const album = scrapbook(state, audio)
+const album = scrapbook(state, audio, simple)
 const map = rideMap(game, book, album)
 const trail = rainbow($('actors'), game, audio, fx)
 const nest = nursery(scene, state, audio, fx, pitch, game.reply)
@@ -105,7 +132,7 @@ let oliverFace = [0, 0],
   greetSpot = [0, 0],
   kidSpot = [0, 0],
   dadSpot = [0, 0]
-const faces = friendBook($('stickers'), $('awards'), game)
+const faces = friendBook($('stickers'), $('awards'), game, simple)
 const hint = $('hint')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const escort = rideAlong(reduceMotion)
@@ -144,7 +171,7 @@ view.addEventListener(
   true,
 )
 function suggest(x, y) {
-  if (reduceMotion.matches) return
+  if (reduceMotion.matches || (simple() && idle < 2.8)) return
   hint.hidden = false
   hint.style.left = x + 'px'
   hint.style.top = y + 'px'
@@ -190,6 +217,7 @@ function event(type, i, fresh) {
     acts.start(game.friend(), type)
   switch (type) {
     case 'mode':
+      settings(false)
       clearTimeout(quiet)
       $('play').disabled = $('next').disabled = false
       $('play').classList.remove('continue')
@@ -372,9 +400,9 @@ function event(type, i, fresh) {
       } else if (outing.active()) {
         acts.clear()
         joy = 1.34
-        dadLines.greet(i, state.level.id, true, state.peek)
+        dadLines.greet(i, state.level.id, true, state.peek, state.made[0])
       } else if (state.index === 2) {
-        if (!state.made[2]) dadLines.greet(i, state.level.id, false, false)
+        if (!state.made[2] && !simple()) dadLines.greet(i, state.level.id, false, false)
         celebrate(i)
       }
       break
@@ -409,7 +437,7 @@ function event(type, i, fresh) {
 // The earned picture stays beside the greeting arrow until the child
 // taps the friend. It travels with the dinosaur even after a resize.
 function showKeepsake() {
-  if (state.phase !== 'waiting' || state.index === 1 || !state.made[state.index]) return
+  if (simple() || state.phase !== 'waiting' || state.index === 1 || !state.made[state.index]) return
   const tip = friend.querySelector('.tip')
   const token = document.createElement('span')
   token.className = 'keepsake'
@@ -466,8 +494,8 @@ $('play').onclick = () => game.play()
 $('pause').onclick = game.pause
 $('home').onclick = () => game.home()
 $('restart').onclick = game.restart
-$('prank').onclick = game.prank
-$('bell').onclick = game.bell
+$('prank').onclick = () => game.prank()
+$('bell').onclick = () => game.bell()
 $('hop').onclick = () => game.jump()
 function ringBell() {
   audio.bell()
@@ -489,7 +517,7 @@ friend.onpointerdown = (e) => {
   const rect = view.getBoundingClientRect()
   const x = e.clientX - rect.left,
     y = e.clientY - rect.top
-  if (tapOliver(x, y)) return
+  if (tapRider(x, y)) return
   escort.start(e)
   if (touchTrick(x, y)) return
   if (state.phase === 'hello' && fx.pop(x, y)) audio.pop()
@@ -502,7 +530,19 @@ function touchTrick(x, y) {
   game.stay()
   return true
 }
-function tapOliver(x, y) {
+function tapRider(x, y) {
+  // In the uncluttered layout the riders and bike are their own controls.
+  if (simple() && !outing.active()) {
+    const near = ([cx, cy], radius) => Math.hypot(x - cx, y - cy) < Math.max(24, unit * radius)
+    if (near(point(dad.face, 0), 0.71)) {
+      game.prank(state.index > 0)
+      return true
+    }
+    if (near(point(dad.frontWheel, 0), 0.72)) {
+      game.bell(state.index > 0)
+      return true
+    }
+  }
   if (Math.hypot(x - oliverFace[0], y - oliverFace[1]) > unit * (towing ? 0.62 : 0.72)) return false
   game.jump(true)
   audio.chirp(410)
@@ -515,14 +555,15 @@ $('actors').addEventListener('pointerdown', (e) => {
     return
   }
   if (state.mode === 'home') {
-    game.play()
+    if (view.classList.contains('settings')) settings(false)
+    else game.play()
     return
   }
   if (state.mode !== 'ride') return
   const rect = view.getBoundingClientRect()
   const x = e.clientX - rect.left,
     y = e.clientY - rect.top
-  if (tapOliver(x, y) || touchTrick(x, y) || show.catchToy(x, y)) return
+  if (tapRider(x, y) || touchTrick(x, y) || show.catchToy(x, y)) return
   if (outing.active()) return
   if (fx.pop(x, y)) audio.pop()
   else if (buddy.root.visible && Math.hypot(x - skySpot[0], y - skySpot[1]) < Math.max(47, unit * 1.21)) {
@@ -534,7 +575,7 @@ $('actors').addEventListener('pointerdown', (e) => {
     const near = [kidSpot, dadSpot].some(([px, py]) => Math.hypot(x - px, y - py) < 1.61 * unit)
     const hop = $('hop').getBoundingClientRect()
     const arrow = hop.width && Math.hypot(x - hop.x - hop.width / 2, y - hop.y - hop.height / 2) < hop.width
-    game.jump(!near && !arrow)
+    game.jump((simple() && state.index === 0) || (!near && !arrow))
   }
 })
 // Touch activation can arrive on release. Retry there if iOS interrupted audio.
@@ -568,8 +609,7 @@ function draw(dt) {
     if (choice) dadLines.prompt(game.friend(), choice)
     else if (state.index === 0) dadLines.prompt(game.friend(), null, state.made[0])
     else if (game.canCollect()) {
-      if (activity.helper === 'jump') dadLines.jumpHint()
-      else dadLines.prompt(game.friend(), 'Tap the picture!')
+      dadLines.prompt(game.friend(), 'Tap the picture!')
     }
   }
   faces.wave()
@@ -601,7 +641,7 @@ function draw(dt) {
     unit,
     base,
     moving: pose < 0.98,
-    piano: outing.visible() && region === 'cave' && !state.peek,
+    hideCompanion: simple() || (outing.visible() && region === 'cave' && !state.peek),
   })
   if (nest.open) {
     if (dt === 0 || paintedShow) scape.paint(distance)
@@ -626,7 +666,9 @@ function draw(dt) {
   distance += dt * speed
   run += dt * (home ? 0.61 : speed)
   const inSky = (mode === 'ride' || mode === 'paused') && phase === 'cruise'
-  const aiming = inSky && game.canCollect()
+  const firstApproach = state.index === 0 && phase !== 'hello' && $('fork').hidden
+  view.classList.toggle('approaching-first', firstApproach)
+  const aiming = inSky && game.canCollect() && !(simple() && firstApproach)
   const offerToy =
     mode === 'ride' && phase === 'waiting' && state.index > 0 && game.canCollect() && age % 8 < 4.25
   const opening = aiming && state.index === 0 && state.hits.length === 0
@@ -644,7 +686,7 @@ function draw(dt) {
   if (view.dataset.cue !== cue) view.dataset.cue = cue
   $('hop').hidden = !aiming || view.dataset.helper !== 'hop' || !state.hits.length
   const entrance = inSky && state.index > 0 ? smooth(age / 1.57) * smooth((state.travel - age) / 1.427) : 0
-  buddy.root.visible = entrance > 0
+  buddy.root.visible = entrance > 0 && (!simple() || !aiming)
   if (buddy.root.visible) {
     const k = 0.664 + 0.127 * compact
     // Swoop down on the right so the bonus pictures on the left stay clear.
@@ -774,8 +816,8 @@ function draw(dt) {
         ?.getBoundingClientRect()
       if (box) suggest(box.left + box.width * 0.55, box.top + box.height * 0.58)
     }
-  } else if (offerToy || (mode === 'ride' && inSky && age > 0.55 && game.canCollect())) {
-    if (offerToy && !demonstrated && age > 0.5) {
+  } else if (offerToy || (aiming && age > 0.55)) {
+    if (!simple() && offerToy && !demonstrated && age > 0.5) {
       album.demonstrate()
       demonstrated = true
     }
@@ -834,7 +876,7 @@ function draw(dt) {
         $('fork').hidden &&
         ((state.made[state.index] && age > 0.94) || (age > 2.5 && age % 5 > 2))
       ) {
-        suggest(greetSpot[0], greetSpot[1])
+        if (!simple()) suggest(greetSpot[0], greetSpot[1])
         if (age > 8 && !reduceMotion.matches) {
           pal.head.rotation.z += 0.13 * sin(age * 7)
           pal.body.position.y += 0.16 * Math.abs(sin(age * 5))

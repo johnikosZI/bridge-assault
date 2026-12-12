@@ -137,13 +137,14 @@ export function adventure(canvas, puppet, game, audio, fx, reduce, outing) {
     else audio.twinkle((turns + state.index) % 8)
   }
   board.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('#fork, #present')) return
+    // The pieces have their own sweep and hold controls. Do not send a
+    // second tap to a dinosaur standing behind the last piece.
+    if (!puppet.contains(e.target)) return
     if (drag !== undefined) return
     drag = e.pointerId
     held = true
     drift = 0
     steer(e)
-    if (!puppet.contains(e.target)) return
     puppet.setPointerCapture(drag)
     play()
   })

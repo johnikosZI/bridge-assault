@@ -820,3 +820,72 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley #delivery>svg{position:absolute;width:51%;right:-12%;bottom:-10%}
 #valley #delivery.earned .pocket{background:white;border:2px solid #18b866}
 #valley #delivery.earned .pocket svg{opacity:1}
+
+/* Keep the toy above the dinosaur's generous, invisible tap area. */
+#valley[data-mode=ride] #workshop{z-index:1}
+
+/* The title is a Play button, a destination and a gear. The gear and
+   pause share the same controls, so changing bikes never costs a turn. */
+#valley:not([data-mode=home]) #settings,
+#valley[data-mode=home]:not(.settings) :is(.vehicle,.extra,#sound,#update),
+#valley:not(.settings):not([data-mode=paused]) #extras,
+#valley.settings #map,#valley[data-mode=paused] #stickers,
+#valley #settings[aria-expanded=false] svg>path,#valley #settings[aria-expanded=true] svg>g{display:none}
+#valley #settings{margin-left:auto}
+#valley[data-mode=home]:not(.settings) #play{width:clamp(60px,min(25cqw,18cqh),176px)}
+#valley.settings #logo{top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 2cqmin)}
+#valley.settings #logo>svg{display:none}
+#valley.settings #update-status{top:0}
+#valley.settings #logo:has(#update-status[hidden])::after{
+  content:"Ride settings";display:block;text-align:center;font-size:clamp(18px,5cqmin,38px);color:#064267
+}
+#valley.settings #update{margin-left:auto}
+#valley.settings #settings{margin-left:2cqmin}
+#valley.settings .top{z-index:2}
+#valley #extras{
+  position:relative;pointer-events:auto;margin-left:2cqmin;min-height:44px;
+  color:white;font:600 clamp(13px,3.6cqmin,21px) Fredoka,sans-serif;display:flex;
+  gap:.55em;align-items:center;padding:.42em .82em;border:2px solid #fff;
+  border-radius:4em;aspect-ratio:auto;background:#07567c;box-shadow:0 3px #023e6580;
+}
+#valley #extras span{display:block;width:2.25em;padding:.18em;border-radius:2em;background:#4281a2}
+#valley #extras span::before{content:"";display:block;width:.95em;aspect-ratio:1;background:white;border-radius:50%}
+#valley #extras[aria-checked=true] span{background:#149849}
+#valley #extras[aria-checked=true] span::before{margin-left:auto}
+#valley[data-mode=paused] #extras{margin-left:auto}
+#valley[data-mode=paused] #trailer{right:calc(50% + 1.5cqmin)}
+#valley[data-mode=paused] #bike{left:calc(50% + 1.5cqmin)}
+#valley[data-mode=paused] #nest{right:calc(50% + min(24cqw, max(75px,20cqmin)))}
+#valley[data-mode=paused] #dress-up{left:calc(50% + min(24cqw, max(75px,20cqmin)))}
+
+/* Play on the picture itself. There is only one persistent control. */
+#valley.simple:is([data-mode=ride],[data-mode=win]) :is(#stickers,#sound,#companion,#hop,#prank,#bell,#shelf,.keepsake),
+#valley.simple.approaching-first[data-mode=ride] #workshop{display:none}
+#valley.simple #pause{margin-left:auto;background:#07557899;border:0;box-shadow:none}
+#valley.simple #pause svg{width:62%;filter:none}
+#valley.simple[data-mode=ride] #activity:not([data-kind=crystals]) button{
+  background:none;box-shadow:none;border:none;
+  filter:drop-shadow(0 0 2px white) drop-shadow(0 2px 1px #00497870)
+}
+#valley.simple[data-mode=ride] #activity button svg{width:98%}
+#valley.simple[data-mode=ride] #activity button:disabled::after{display:none}
+#valley.simple[data-mode=ride] #activity:not([data-kind=crystals]) button:disabled{opacity:.22}
+#valley.simple[data-mode=ride] #activity:is(.earned,[data-kind=bubbles]) button:disabled{opacity:0}
+#valley.simple #wave>svg{display:none}
+#valley.simple #wave{width:clamp(60px,16cqmin,106px);background:#31bd47;box-shadow:0 .9cqmin #118038}
+#valley.simple #wave .ride-on{position:static;width:94%;background:none;border:none;box-shadow:none}
+#valley.simple:not(.onward) #wave .ride-on svg{animation:none}
+@container (aspect-ratio < .81) {
+  #valley.simple:not([data-outing=cave]) #wave{top:auto;bottom:max(5cqh,env(safe-area-inset-bottom))}
+  #valley.simple[data-mode=ride] #workshop:has(#fork:not([hidden])){left:50%}
+}
+
+/* Keep the sticker games together behind one book at the finish. */
+#valley.simple[data-mode=win] #workshop{
+  top:max(3cqmin,env(safe-area-inset-top));left:max(3cqmin,env(safe-area-inset-left));
+  transform:none;width:clamp(48px,10cqmin,78px);aspect-ratio:1
+}
+#valley.simple[data-mode=win] #workshop #present{display:grid;background:#fa548a;border:2px solid white}
+#valley.simple[data-mode=win] #present>svg{width:90%}
+#valley.simple[data-mode=win] #awards{left:50%;top:max(5cqh,env(safe-area-inset-top));transform:translateX(-50%)}
+#valley.simple[data-mode=win] #win{left:50%;top:max(5cqh + 11cqmin,env(safe-area-inset-top) + 12cqmin)}

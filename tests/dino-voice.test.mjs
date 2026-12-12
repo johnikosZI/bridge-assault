@@ -182,11 +182,17 @@ test('Device speech finishes the current line and drops stale prompts during rap
   spoken[0].onend()
   assert.equal(spoken.length, 2)
   assert.match(spoken[1].text, /nose/)
+  dad.prank(3)
+  await Promise.resolve()
+  assert.equal(stopped, 1)
+  assert.match(spoken[2].text, /duck/)
+  spoken[1].onend()
+  assert.equal(voice.busy(), true)
   dad.greet(2)
   voice.clear()
-  spoken[1].onend()
-  assert.equal(stopped, 1)
-  assert.equal(spoken.length, 2)
+  spoken[2].onend()
+  assert.equal(stopped, 2)
+  assert.equal(spoken.length, 3)
   assert.equal(voice.busy(), false)
 })
 
@@ -211,6 +217,18 @@ test('The first stop invites the local game and the bubble request only plays wi
   assert.deepEqual(lines[0], ['bubbles', 'Pop the space bubbles!'])
   dad.greet(0, 'bay', false)
   assert.ok(lines.slice(1).every(([clip, text]) => clip !== 'bubbles' && !/bubble/i.test(text)))
+})
+
+test('Spoken prompts name the picture that is visible before Dad joins the first game', () => {
+  const lines = []
+  const dad = dialogue((ids, text) => lines.push([ids, text]))
+  for (const place of ['hills', 'candy', 'canyon', 'castle']) dad.greet(0, place, true, false, false)
+  assert.deepEqual(lines, [
+    [[], 'Tap the bee!'],
+    [[], 'Tap the candy!'],
+    [[], 'Tap the flower!'],
+    [[], 'Tap the flag!'],
+  ])
 })
 
 test('Dad only praises a jump after a jump. Silent family hints never repurpose a dinosaur line', () => {

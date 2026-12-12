@@ -167,7 +167,7 @@ export function progress() {
   const rides = new Map()
   const resume = (level) => readRide(level, rides.get(level.id))
   const scores = new Map()
-  const preferences = { muted: false, trailer: true, outfit: null }
+  const preferences = { muted: false, trailer: true, outfit: null, extraButtons: false }
   try {
     const saved = JSON.parse(localStorage.getItem(saveKey))
     current = levels.find((level) => level.id === saved?.current) ?? current
@@ -177,7 +177,7 @@ export function progress() {
       if (readRide(level, entry)) rides.set(level.id, entry)
     }
     preferences.outfit = levels.find((level) => level.id === saved?.preferences?.outfit)?.id ?? null
-    for (const key of ['muted', 'trailer']) {
+    for (const key of ['muted', 'trailer', 'extraButtons']) {
       if (typeof saved?.preferences?.[key] === 'boolean') preferences[key] = saved.preferences[key]
     }
     for (const { id, stops } of levels) {
@@ -230,7 +230,7 @@ export function progress() {
     setPreference(key, value) {
       if (key === 'outfit') {
         if (value !== null && !levels.some((level) => level.id === value)) return
-      } else if (!['trailer', 'muted'].includes(key) || typeof value !== 'boolean') return
+      } else if (!['trailer', 'muted', 'extraButtons'].includes(key) || typeof value !== 'boolean') return
       preferences[key] = value
       save()
     },

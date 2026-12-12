@@ -226,6 +226,7 @@ export function rider(parent, dad) {
   return {
     root,
     rig,
+    frontWheel: wheels[1],
     face: character.face,
     start,
     wear: kit.wear,

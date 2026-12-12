@@ -120,19 +120,19 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     emit('jump')
     if (!onRoad) respond('jump')
   }
-  function prank() {
+  function prank(playAlong = true) {
     if (state.mode !== 'ride' || (state.prank !== -1 && state.prankAge < 0.34)) return
     state.prank = nextPrank
     nextPrank = (nextPrank + 1) % 8
     state.prankAge = 0
     emit('prank', state.prank)
-    respond('prank')
+    if (playAlong) respond('prank')
   }
-  function bell() {
+  function bell(playAlong = true) {
     if (state.mode !== 'ride') return
     pedal()
     emit('bell')
-    respond('bell')
+    if (playAlong) respond('bell')
   }
   function respond(action) {
     const hits = state.hits.length

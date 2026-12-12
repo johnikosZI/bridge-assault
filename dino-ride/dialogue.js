@@ -31,6 +31,13 @@ const invitations = {
   cave: [null, 'Play the piano!'],
   castle: [null, 'Paint a rainbow!'],
 }
+// Some rides start with a different picture before Dad joins in.
+const openingPictures = {
+  hills: 'Tap the bee!',
+  candy: 'Tap the candy!',
+  canyon: 'Tap the flower!',
+  castle: 'Tap the flag!',
+}
 const jokes = ['stinker', 'dare', 'again', 'help', 'laugh', 'squeal']
 
 export function dialogue(say, random = Math.random) {
@@ -70,9 +77,13 @@ export function dialogue(say, random = Math.random) {
       const [ids, text] = prompts[i]
       say(question ? [] : short && i === 0 ? ['tickle'] : ids, question || text, 'quiet')
     },
-    greet(i, level, first, peek) {
+    greet(i, level, first, peek, made = true) {
       if (first && peek) {
         say([], 'Peekaboo! Find our friends!', 'follow')
+        return
+      }
+      if (first && !made && openingPictures[level]) {
+        say([], openingPictures[level], 'follow')
         return
       }
       const [id, text] = first
