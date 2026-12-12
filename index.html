@@ -11,7 +11,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="color-scheme" content="dark" />
     <meta name="apple-mobile-web-app-title" content="Bridge Assault V2" />
-    <meta name="theme-color" content="#0b0e16" />
+    <meta name="theme-color" content="#0b1019" />
     <link rel="icon" type="image/png" href="./favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -78,7 +78,7 @@
         <!-- Boot Camp coaching pill: docked at the very bottom below the defense line so it never blocks enemies or slam rings -->
         <div id="coach-card" class="coach-card hidden" role="status" aria-live="polite">
           <span id="coach-step" class="coach-step">1 / 9</span>
-          <span id="coach-title" class="coach-title">DRAG TO STEER</span>
+          <span id="coach-title" class="coach-title">Drag to steer</span>
           <span id="coach-text" class="coach-text">Collect blue +1 gates to grow your squad.</span>
         </div>
 
@@ -104,44 +104,29 @@
         <!-- Steering Hint -->
         <div id="drag-hint" class="drag-hint hidden">
           <span>◀</span>
-          <span>DRAG TO STEER</span>
+          <span>Drag to steer</span>
           <span>▶</span>
         </div>
 
-        <!-- Modern Home Screen Shell -->
+        <!-- Home -->
         <section id="overlay-title" class="home-shell">
-          <!-- Minimal Top Bar -->
           <div class="home-top">
-            <div class="pill gold-pill large">
-              <span class="coin-dot"></span>
-              <span id="title-gold">0</span>
-            </div>
+            <h1 class="wordmark">
+              <svg viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">
+                <path d="M1 20h34v5h-3v5h-5v-5H9v5H4v-5H1zM5 6h4v13H5zm22 0h4v13h-4z"/>
+                <path d="M1 15 7 9q11 14 22 0l6 6" fill="none" stroke="currentColor" stroke-width="2.5"/>
+              </svg>
+              Bridge Assault <span>V2</span>
+            </h1>
             <div class="home-top-actions">
-              <button id="btn-update" class="hidden" type="button">Update available</button>
+              <div class="pill gold-pill large"><span class="coin-dot"></span><span id="title-gold">0</span></div>
               <button id="btn-title-mute" class="icon-btn" aria-label="Sound"></button>
               <button id="btn-settings" class="icon-btn" aria-label="Settings"></button>
             </div>
           </div>
-
-          <!-- TAB 1: PLAY (Clean, wide-open view of the 3D bridge) -->
+          <button id="btn-update" class="hidden" type="button">Update available</button>
           <div id="tab-play" class="tab-view tab-play">
-            <div class="home-brand">
-              <div class="brand-lockup">
-                <svg class="brand-icon" aria-hidden="true" viewBox="0 0 60 54" fill="none">
-                  <path fill="#ffc558" d="M0 6h60l-6 8H6zm6 11h48l-5 6H11zm6 9h36l-5 6H17z"/>
-                  <path fill="#0b1b39" stroke="#ffcf68" stroke-width="2" d="M14 5 30 1l16 4v24L30 51 14 29z"/>
-                  <path fill="#1d7cda" d="M17 8 30 5l13 3v20L30 45 17 28z"/>
-                  <path fill="#194b99" d="M30 5v40l13-17V8z"/>
-                  <path fill="#f2fbff" d="M20 12h3v3h3v-3h3v7h2v-7h3v3h3v-3h3v17h-5v-3a5 5 0 0 0-10 0v3h-5z"/>
-                  <path fill="#ffcf68" d="m30 30 5 4-5 6-5-6z"/>
-                </svg>
-                <div class="brand-text">
-                  <h1>BRIDGE ASSAULT <span>V2</span></h1>
-                  <span id="home-world-pill" class="world-chip">WORLD 1 · CANYON</span>
-                </div>
-              </div>
-            </div>
-
+            <div class="campaign-scene" aria-hidden="true"></div>
             <div class="home-play-dock">
               <!-- Subtle iOS Add-to-Home-Screen chip (hidden when standalone or dismissed) -->
               <div id="install-chip" class="install-chip hidden">
@@ -152,41 +137,41 @@
                 <button id="btn-install-dismiss" class="install-chip-close" aria-label="Dismiss"></button>
               </div>
 
+              <div class="stage-heading">
+                <div class="mission-info">
+                  <span id="home-world-pill" class="world-chip"></span>
+                  <div id="recruit-brief" class="recruit-brief hidden">
+                    <strong>Boot Camp</strong>
+                    <span id="recruit-detail"></span>
+                  </div>
+                  <button id="btn-stage-open-worlds" class="stage-picker-center" aria-controls="tab-worlds">
+                    <span id="sp-name" class="sp-name"></span>
+                    <span class="sp-top"><span id="sp-num"></span><span id="sp-lanes"></span></span>
+                    <span id="sp-guard" hidden></span>
+                  </button>
+                </div>
+                <div id="stage-arrows">
+                  <button id="btn-stage-prev" class="stepper-btn" aria-label="Previous stage"></button>
+                  <button id="btn-stage-next" class="stepper-btn" aria-label="Next stage"></button>
+                </div>
+              </div>
               <div class="squad-actions">
                 <button id="btn-appearance" class="look-entry" aria-haspopup="dialog" aria-controls="appearance">
-                  <img id="squad-look-thumb" alt="" width="36" height="36" /><span>Customize squad</span><span aria-hidden="true">›</span>
+                  <img id="squad-look-thumb" alt="" width="36" height="36" /><span>Customize squad</span><span id="look-arrow" aria-hidden="true"></span>
                 </button>
                 <button id="home-commander" class="hidden" aria-controls="mpanel-commanders">
                   <small>Commander</small><strong></strong>
                 </button>
               </div>
-              <!-- Compact Stage Stepper Card -->
-              <div id="recruit-brief" class="recruit-brief hidden">
-                <strong>First mission · Boot Camp</strong>
-                <span id="recruit-detail"></span>
-              </div>
-              <div id="campaign-picker" class="stage-picker-card">
-                <button id="btn-stage-prev" class="stepper-btn" aria-label="Previous stage"></button>
-                <button id="btn-stage-open-worlds" class="stage-picker-center">
-                  <span class="sp-top">
-                    <span id="sp-num" class="sp-num">STAGE 1</span>
-                    <span id="sp-lanes" class="sp-lanes">2 lanes</span>
-                  </span>
-                  <span id="sp-name" class="sp-name">Canyon Bridge</span>
-                  <span id="sp-guard" hidden></span>
-                </button>
-                <button id="btn-stage-next" class="stepper-btn" aria-label="Next stage"></button>
-              </div>
-
               <!-- Primary Play Row -->
               <div class="play-cta-row">
                 <button id="btn-play" class="btn-play-main">
                   <span id="play-icon-slot" class="btn-svg"></span>
-                  <span id="btn-play-label">PLAY</span>
+                  <span id="btn-play-label">Play</span>
                 </button>
                 <button id="btn-endless-quick" class="btn-endless-side" aria-label="Endless Mode" aria-haspopup="dialog" aria-controls="endless-launch">
                   <span id="endless-icon-slot" class="btn-svg"></span>
-                  <span>ENDLESS</span>
+                  <span>Endless</span>
                 </button>
               </div>
             </div>
@@ -195,7 +180,7 @@
           <!-- TAB 2: MARKET (Commanders · Squad · Super-Weapons sub-tabs) -->
           <div id="tab-market" class="tab-view tab-sheet hidden">
             <div class="sheet-header">
-              <h2>MARKET</h2>
+              <h2>Market</h2>
               <span id="market-unlocked-count" class="sheet-meta">Squad upgrades</span>
             </div>
 
@@ -211,6 +196,14 @@
               </div>
 
               <div id="mpanel-squad" class="market-panel">
+                <div id="squad-preview" class="squad-preview" hidden>
+                  <span>
+                    <small id="preview-stage"></small>
+                    <strong id="preview-count"></strong>
+                    <span id="preview-detail"></span>
+                  </span>
+                  <div class="preview-lineup" aria-hidden="true"><img alt=""/><img alt=""/><img alt=""/></div>
+                </div>
                 <p id="squad-brief" class="squad-brief hidden" role="status"></p>
                 <div class="armory-grid" id="armory-grid"></div>
                 <button id="btn-market-play" class="btn-primary hidden"></button>
@@ -242,7 +235,7 @@
           <!-- TAB 3: WORLDS (5 Worlds × 7 Stages = 35 Levels) -->
           <div id="tab-worlds" class="tab-view tab-sheet hidden">
             <div class="sheet-header">
-              <h2>WORLDS</h2>
+              <h2>Worlds</h2>
               <span id="worlds-progress-meta" class="sheet-meta">Campaign ★ 0 / 105</span>
             </div>
 
@@ -262,6 +255,7 @@
               <strong id="world-completion-stars"></strong>
             </button>
 
+            <div class="goal-key" aria-label="Stage goals"><span>★ Clear</span><span>★ No breaches</span><span>★ 25+ troops</span></div>
             <div class="sheet-scroll">
               <section id="world-rewards" aria-label="World rewards" hidden><ul id="reward-list"><li>
               <button id="uniform-reward" aria-haspopup="dialog" aria-controls="appearance">
@@ -286,19 +280,19 @@
             </div>
           </div>
 
-          <!-- Modern 3-Tab Bottom Navigation Bar -->
+          <!-- App navigation -->
           <nav class="bottom-nav" aria-label="Main navigation">
-            <button id="nav-play" class="nav-btn active" data-tab="play">
+            <button id="nav-play" aria-current="page" class="nav-btn active" data-tab="play">
               <span class="nav-icon" id="nav-icon-play"></span>
-              <span>PLAY</span>
+              <span>Play</span>
             </button>
             <button id="nav-market" class="nav-btn" data-tab="market">
               <span class="nav-icon" id="nav-icon-market"></span>
-              <span>MARKET</span>
+              <span>Market</span>
             </button>
             <button id="nav-worlds" class="nav-btn" data-tab="worlds">
               <span class="nav-icon" id="nav-icon-worlds"></span>
-              <span>WORLDS</span>
+              <span>Worlds</span>
             </button>
           </nav>
         </section>
@@ -326,30 +320,36 @@
           <div class="modal-card">
             <div class="modal-head-row">
               <div>
-                <h2>SETTINGS</h2>
+                <h2>Settings</h2>
                 <small>Build <span id="game-build"></span><span id="build-status" role="status"></span></small>
               </div>
               <button id="btn-close-settings" class="icon-btn sm" aria-label="Close"></button>
             </div>
             <div class="modal-actions">
               <button id="btn-settings-update" class="btn-secondary hidden" type="button">Update now</button>
-              <button id="btn-settings-music" class="btn-secondary">MUSIC: ON</button>
-              <label class="setting-slider">Sound effects <output id="sfx-output" for="sfx-volume"></output>
-                <input id="sfx-volume" type="range" min="0" max="100" step="5">
-              </label>
-              <label class="setting-slider">Steering sensitivity <output id="steering-output" for="steering-sensitivity"></output>
-                <input id="steering-sensitivity" type="range" min="50" max="150" step="5">
-              </label>
-              <label class="setting-check">Turbo mode (1.3×) <input id="settings-turbo" type="checkbox"></label>
-              <label class="setting-check">Show FPS <input id="settings-fps" type="checkbox"></label>
-              <label class="setting-check">Haptics <input id="settings-haptics" type="checkbox"></label>
-              <label class="setting-check">Share anonymous diagnostics <input id="settings-diagnostics" type="checkbox"></label>
-              <button id="btn-settings-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">RUN GUIDE</button>
-              <button id="btn-settings-tutorial" class="btn-secondary">BOOT CAMP TUTORIAL</button>
-              <button id="btn-prototype-levels" class="btn-secondary" type="button" aria-haspopup="dialog" aria-controls="prototype-levels">PROTOTYPE LEVELS</button>
-              <button id="btn-settings-install" class="btn-secondary">ADD TO HOME SCREEN</button>
-              <button id="btn-save-slots" class="btn-secondary">SAVE SLOTS · <span id="active-slot-label">SLOT 1</span></button>
-              <button id="btn-new-game" class="btn-danger-outline">NEW GAME</button>
+              <div class="setting-group">
+                <button id="btn-settings-music" class="setting-check" role="switch" aria-checked="true">Music</button>
+                <label class="setting-slider">Sound effects <output id="sfx-output" for="sfx-volume"></output>
+                  <input id="sfx-volume" type="range" min="0" max="100" step="5">
+                </label>
+              </div>
+              <div class="setting-group">
+                <label class="setting-slider">Steering sensitivity <output id="steering-output" for="steering-sensitivity"></output>
+                  <input id="steering-sensitivity" type="range" min="50" max="150" step="5">
+                </label>
+                <label class="setting-check">Turbo mode · 1.3× <input id="settings-turbo" type="checkbox"></label>
+                <label class="setting-check">Show FPS <input id="settings-fps" type="checkbox"></label>
+                <label class="setting-check">Haptics <input id="settings-haptics" type="checkbox"></label>
+                <label class="setting-check">Share anonymous diagnostics <input id="settings-diagnostics" type="checkbox"></label>
+              </div>
+              <div class="setting-group links">
+                <button id="btn-settings-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">Run guide</button>
+                <button id="btn-settings-tutorial" class="btn-secondary">Boot Camp tutorial</button>
+                <button id="btn-prototype-levels" class="btn-secondary" type="button" aria-haspopup="dialog" aria-controls="prototype-levels">Prototype levels</button>
+                <button id="btn-settings-install" class="btn-secondary">Add to Home Screen</button>
+                <button id="btn-save-slots" class="btn-secondary">Save slots <span id="active-slot-label">SLOT 1</span></button>
+              </div>
+              <button id="btn-new-game" class="btn-danger-outline">New game</button>
             </div>
           </div>
         </section>
@@ -359,7 +359,7 @@
           <div class="modal-card">
             <div id="install-guide-body"></div>
             <div class="modal-actions" style="margin-top: 14px">
-              <button id="btn-close-install" class="btn-primary">GOT IT</button>
+              <button id="btn-close-install" class="btn-primary">Got it</button>
             </div>
           </div>
         </section>
@@ -399,12 +399,12 @@
         <!-- Pause Modal -->
         <section id="overlay-pause" class="overlay modal hidden">
           <div class="modal-card">
-            <h2>PAUSED</h2>
+            <h2>Paused</h2>
             <div class="modal-actions" style="margin-top: 16px">
-              <button id="btn-resume" class="btn-primary">RESUME</button>
-              <button id="btn-pause-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">RUN GUIDE</button>
-              <button id="btn-restart-pause" class="btn-secondary">RESTART</button>
-              <button id="btn-quit-pause" class="btn-ghost">HOME</button>
+              <button id="btn-resume" class="btn-primary">Resume</button>
+              <button id="btn-pause-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">Run guide</button>
+              <button id="btn-restart-pause" class="btn-secondary">Restart</button>
+              <button id="btn-quit-pause" class="btn-ghost">Home</button>
             </div>
           </div>
         </section>
@@ -435,7 +435,7 @@
         <section id="overlay-victory" class="overlay modal hidden">
           <div class="modal-card victory">
             <div id="vic-tag" class="result-tag victory-tag">STAGE CLEAR</div>
-            <h2 id="vic-title">VICTORY</h2>
+            <h2 id="vic-title">Victory</h2>
             <div id="vic-stars" class="vic-stars hidden"></div>
             <div id="vic-world-complete" class="hidden"></div>
             <div id="victory-contract-rewards" class="contract-card" hidden></div>
@@ -457,8 +457,8 @@
             <div class="modal-actions">
               <button id="equip-prize" class="btn-secondary hidden">EQUIP TROPHY</button>
               <button id="btn-next-stage" class="btn-primary">NEXT</button>
-              <button id="btn-victory-market" class="btn-secondary hidden">BUY UPGRADES</button>
-              <button id="btn-victory-camp" class="btn-secondary">HOME</button>
+              <button id="btn-victory-market" class="btn-secondary hidden">Buy upgrades</button>
+              <button id="btn-victory-camp" class="btn-secondary">Home</button>
             </div>
           </div>
         </section>
@@ -484,8 +484,8 @@
               </div>
             </div>
             <div class="modal-actions">
-              <button id="btn-retry" class="btn-primary">RETRY</button>
-              <button id="btn-defeat-camp" class="btn-secondary">HOME</button>
+              <button id="btn-retry" class="btn-primary">Retry</button>
+              <button id="btn-defeat-camp" class="btn-secondary">Home</button>
             </div>
           </div>
         </section>
@@ -495,7 +495,7 @@
           <div class="modal-card">
             <div class="modal-head-row">
               <div>
-                <h2>SAVE SLOTS</h2>
+                <h2>Save slots</h2>
                 <small>Each slot is its own campaign. Switching never erases anything.</small>
               </div>
               <button id="btn-close-slots" class="icon-btn sm" aria-label="Close"></button>
@@ -511,8 +511,8 @@
             <h2>NEW GAME?</h2>
             <p class="modal-sub">Resets all stages, gold, weapons, and upgrades in <b id="reset-slot-label">Slot 1</b>. Your other save slots are not touched.</p>
             <div class="modal-actions">
-              <button id="btn-confirm-reset" class="btn-danger">RESET</button>
-              <button id="btn-cancel-reset" class="btn-secondary">CANCEL</button>
+              <button id="btn-confirm-reset" class="btn-danger">Reset</button>
+              <button id="btn-cancel-reset" class="btn-secondary">Cancel</button>
             </div>
           </div>
         </section>

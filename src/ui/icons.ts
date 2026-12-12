@@ -1,6 +1,10 @@
 /** Crisp inline SVG icon library — replaces inconsistent OS emojis across iOS/Android/Desktop. */
 
 export const SVG = {
+  keep: '<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M15 2h2v8h-2zm2 0h10l-3 3 3 3H17zM2 11h3v3h3v-3h3v6h2v-6h6v6h2v-6h3v3h3v-3h3v18H20v-5a4 4 0 0 0-8 0v5H2z"/></svg>',
+  squadLevel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M18 14q4 1 4 6"/></svg>',
+  damageLevel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
+  fireRateLevel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 2 4 14h7l-1 8L20 9h-7z"/></svg>',
   soundOn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
   soundOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
   pause: `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.5" height="14" rx="1.4"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.4"/></svg>`,
@@ -20,3 +24,26 @@ export const SVG = {
   bootCamp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/></svg>`,
   reset: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>`,
 } as const;
+
+// Shared line symbols for the Market. Keep the existing pickup artwork in combat.
+function symbol(path: string) {
+  return `<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="${path}"/></svg>`;
+}
+const flame = symbol('M13 2c1 6-5 6-3 11-3-1-3-4-3-4C0 18 8 22 12 22c9 0 11-10 1-20ZM9 21q-2-4 3-7 5 5 2 7');
+const shield = symbol('m12 2 9 4-1 8q-2 5-8 8-6-3-8-8L3 6zM8 11l3 3 5-5');
+export const marketSymbols = {
+  vanguard: symbol('M4 7h16l2 6-3 7H5l-3-7zM12 7V3M8 12v2m8-2v2M10 17h4'),
+  paladin: shield,
+  pyromancer: flame,
+  chrono: symbol('M8 3h8m-4 0v3a8 8 0 1 0 .1 0m0 8 3-4M4 5l2 2m14-2-2 2'),
+  blight: symbol('M9 2h6m-5 0v7L3 20q0 2 2 2h14q2 0 2-2L14 9V2M7 14q3-2 6 0t4 0'),
+  helicopter: symbol('M5 4h14m-7 0v5M2 8l2 5h5l3-4h6q4 2 4 7H11l-2-3m5 3v4m5-4v4m-8 0h11'),
+  minigun: flame,
+  tank: shield,
+  spread: symbol('M12 20V3m-3 3 3-3 3 3M8 18 3 9v5m0-5 5 1m8 8 5-9v5m0-5-5 1'),
+  laser: symbol('M12 3v2m0 14v2m-9-9h2m14 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M12 8a4 4 0 1 0 .01 0'),
+  drone: symbol('M5 11a7 7 0 0 1 14 0m-14 0h14q6 2 0 5H5q-6-3 0-5ZM6 19l-1 2m7-2v2m6-2 1 2'),
+  sniper: SVG.damageLevel,
+  airstrike: symbol('M3 14v-3l7-4 1-4q1-2 2 0l1 4 7 4v3l-7-2-1 5 3 2v2l-4-1-4 1v-2l3-2-1-5z'),
+  tesla: SVG.fireRateLevel,
+};
