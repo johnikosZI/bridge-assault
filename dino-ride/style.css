@@ -26,6 +26,14 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 #valley button.small{position:relative;width:clamp(44px,8cqmin,72px);pointer-events:auto;border-width:max(3px,.49cqmin);box-shadow:0 .6cqmin 0 var(--edge),0 1.04cqmin 0 #15506549,inset 0 .44cqmin 0 #ffffff69,inset 0 -.55cqmin 0 var(--lower)}
 #valley .small svg{width:72%}
+#valley:not([data-mode=home]) #update{display:none}
+#valley #update:disabled svg{animation:spin 1.15s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#valley #update-status{
+  position:absolute;top:103%;left:50%;transform:translateX(-50%);width:max-content;max-width:92cqw;
+  padding:.5em .95em;border-radius:1.5em;background:#064267;color:#fffbea;text-align:center;
+  font-size:clamp(14px,2.3cqmin,20px);font-weight:600
+}
 #valley .toy{width:clamp(70px,16.5cqmin,138px);bottom:max(5cqmin,env(safe-area-inset-bottom))}
 #valley #prank{right:max(4cqmin,env(safe-area-inset-right));width:clamp(79px,18.5cqmin,154px);background:linear-gradient(#ff72c6,#ff276f);--edge:#a22256;--lower:#e10e60}
 #valley #bell{left:max(4cqmin,env(safe-area-inset-left))}

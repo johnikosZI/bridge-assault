@@ -40,6 +40,7 @@
         <text text-anchor="middle" font-size="79" font-weight="700" fill="#fffdea" letter-spacing="-1"><textPath href="#curve" startOffset="50%">Oliver &amp; Daddy’s</textPath></text>
       </g>
     </svg>
+    <div id="update-status" role="status" hidden>Build <span id="build"></span><span id="latest"></span></div>
   </div>
   <div class="top">
     <button id="sound" class="small aqua" aria-label="Mute" aria-pressed="false">
@@ -51,6 +52,12 @@
       </svg>
     </button>
     <div id="stickers" aria-label="Friends found"></div>
+    <button id="update" class="small aqua" aria-label="Check for updates" title="Check for updates">
+      <svg viewBox="0 0 64 64" aria-hidden="true" fill="white">
+        <path d="M51 26A20 20 0 1 0 51 39" fill="none" stroke="white" stroke-width="8" stroke-linecap="round"/>
+        <path d="M55 9 Q59 6 59 12 L58 26 Q58 31 53 31 L37 30 Q31 30 35 26Z"/>
+      </svg>
+    </button>
     <button id="pause" class="small aqua" aria-label="Pause"><svg viewBox="0 0 64 64"><rect x="14" y="10" width="14" height="44" fill="white" rx="5"/><rect x="36" y="10" width="14" height="44" fill="white" rx="5"/></svg></button>
   </div>
   <button id="play" class="melon" aria-label="Start the ride">

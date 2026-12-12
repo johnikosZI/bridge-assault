@@ -2,6 +2,7 @@ import { ride, cruise, prankDuration } from './ride.js'
 import { effects, stickers } from './effects.js'
 import { dialogue } from './dialogue.js'
 import { sound } from './sound.js'
+import { gameUpdates } from './updates.js'
 import * as T from 'three'
 import { rider } from './riders.js'
 import { trailer } from './trailer.js'
@@ -91,11 +92,12 @@ function event(type, i) {
       )
       if (i === 'paused' || i === 'home') audio.stop(i === 'paused')
       if (i === 'home') {
+        updates.onHome()
         fx.clear()
         joy = 0
       }
       if (i === 'ride') {
-        audio.unlock()
+        audio.unlock(true)
         if (state.elapsed === 0) {
           fx.clear()
           joy = 0
@@ -193,13 +195,12 @@ $('actors').addEventListener('pointerdown', (e) => {
     fx.burst(...skySpot, 'star', 14)
   } else game.jump()
 })
-view.addEventListener(
-  'pointerdown',
-  () => {
-    if (state.mode === 'ride') audio.unlock()
-  },
-  { capture: true },
-)
+// Touch activation can arrive on release. Retry there if iOS interrupted audio.
+function wakeAudio() {
+  if (state.mode === 'ride') audio.unlock()
+}
+view.addEventListener('pointerdown', wakeAudio, { capture: true })
+view.addEventListener('pointerup', wakeAudio, { capture: true })
 view.addEventListener('contextmenu', (e) => e.preventDefault())
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
@@ -351,6 +352,8 @@ new ResizeObserver(resize).observe(view)
 resize()
 requestAnimationFrame(frame)
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(console.warn)
-}
+const updates = gameUpdates(() => state.mode === 'home')
+// Opening the family link over the public URL may only change its fragment.
+window.addEventListener('hashchange', () => {
+  if (new URLSearchParams(location.hash.slice(1)).has('voice')) updates.reloadAtHome()
+})

@@ -11,3 +11,9 @@ The public game uses device speech for core directions. A family link carries an
 The first four pranks each get their own line. Subsequent pranks mix in different reactions. Tapping the T. rex again after greeting it triggers a roar. At the finish, wait for the high five and both closing lines before replaying.
 
 The encrypted asset consists of a fresh 12-byte IV, AES-GCM ciphertext and a 16-byte authentication tag. The decrypted bank starts with a little-endian 16-bit header length and a padded JSON map of IDs to sample counts. The clips follow in order as signed, mono 24 kHz little-endian PCM16. The narrator creates each Web Audio buffer and mouth animation on first use.
+
+## Updates and sound
+
+Tap the circular arrow at the upper right of the title screen to check for updates and see the installed build. The game also checks at launch, on return to the app, when the device reconnects and every 15 minutes while visible. A new worker takes over after the entire release is cached. The page reloads at the title screen, including after Pause → Home. An active or paused ride stays intact. An installation from before the arrow was added may need to be closed and reopened online once.
+
+On iPhone or iPad, Play requests media playback for voices, music and effects. Older WebKit uses a silent inline audio loop during play. Pause and mute stop that loop. To check the sound without a family link, start a ride and tap the bell at the lower left.

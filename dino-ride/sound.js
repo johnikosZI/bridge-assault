@@ -1,7 +1,10 @@
+import quiet from './quiet.wav?inline'
+import { mobilePlayback } from './playback.js'
 import { loadVoice } from './voice.js'
 import { narrator, unpack } from './narrator.js'
 
 export function sound() {
+  const playback = mobilePlayback(quiet)
   const bank = loadVoice()
     .then((data) => (data ? unpack(data) : null))
     .catch(() => null)
@@ -11,10 +14,12 @@ export function sound() {
     muted = false,
     beat = 0,
     nextBeat = 0
-  function unlock() {
-    if (muted) return
+  function unlock(force = false) {
+    if (muted || document.hidden) return
+    playback.start()
     try {
-      if (!ctx) {
+      if (!ctx || ctx.state === 'closed') {
+        nextBeat = 0
         ctx = new (window.AudioContext || window.webkitAudioContext)()
         master = ctx.createGain()
         master.gain.value = 0.71
@@ -24,7 +29,7 @@ export function sound() {
         master.connect(limiter).connect(ctx.destination)
         reader = narrator(ctx, master, bank, window.speechSynthesis)
       }
-      if (ctx.state !== 'running') ctx.resume().catch(() => {})
+      if (force || ctx.state !== 'running') ctx.resume().catch(() => {})
     } catch {}
   }
   function say(...args) {
@@ -37,6 +42,7 @@ export function sound() {
     return reader?.speaking() ?? false
   }
   function stop(pause = false) {
+    playback.stop()
     if (!pause || reader?.speaking()) reader?.clear()
     if (ctx) ctx.suspend().catch(() => {})
   }
@@ -44,7 +50,7 @@ export function sound() {
     muted = !muted
     if (muted) stop()
     else {
-      unlock()
+      unlock(true)
       bell()
     }
     return muted
