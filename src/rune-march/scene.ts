@@ -1,9 +1,11 @@
 import { perfectWindow } from './diamondLesson.ts';
-import { roomFloor, roomSky, type Room } from './rooms.ts';
+import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
+import { Road, roomSky, type Room } from './rooms.ts';
 import { isRaider, leapTime } from './raids.ts';
 import {
   skyCutter,
   relicModel,
+  frostSnare,
   mothWing,
   drake,
   companion,
@@ -22,7 +24,7 @@ import * as T from 'three';
 import { flameMaterial } from './fire.ts';
 import { formation } from './battle.ts';
 import type { Battle, Effect, Foe, Reward, Unit } from './battle.ts';
-import { battlements, gateArt, painted, palettes, paving } from './bridge.ts';
+import { battlements, gateArt, gateFrame, painted, palettes } from './bridge.ts';
 import { Captain } from './captain.ts';
 import { stature } from './motion.ts';
 import { leg, heroModel, monster, wing, spike, blade } from './models.ts';
@@ -82,19 +84,15 @@ const warning = painted(128, 256, (c) => {
 });
 const ring = painted(128, 128, (c) => {
   c.strokeStyle = '#fff';
-  c.lineWidth = 4;
-  c.beginPath();
-  c.arc(64, 64, 60, 0, 7);
-  c.stroke();
   c.translate(64, 64);
-  c.lineWidth = 2;
-  for (let i = 0; i < 8; i++) {
+  c.fillStyle = '#fff';
+  for (let i = 0; i < 4; i++) {
     c.beginPath();
-    c.moveTo(-15, -38);
-    c.lineTo(0, -56);
-    c.lineTo(15, -38);
-    c.stroke();
-    c.rotate(Math.PI / 4);
+    c.arc(0, 0, 58, 0.128, Math.PI / 2 - 0.128);
+    c.arc(0, 0, 55, Math.PI / 2 - 0.128, 0.128, true);
+    c.fill();
+    c.fill(new Path2D('M 48 0 L 57 -5 L 63 0 L 57 5 Z'));
+    c.rotate(Math.PI / 2);
   }
 });
 
@@ -147,13 +145,29 @@ export class Battlefield {
   private scene = new T.Scene();
   private camera = new T.PerspectiveCamera(60, 1, 0.1, 110);
   private sun = new T.DirectionalLight(white, 2.04);
-  private deck = new T.Mesh(new T.PlaneGeometry(9.36, 56.16), new T.MeshLambertMaterial());
+  private road = new Road();
+  private deck = new T.Mesh(new T.PlaneGeometry(9.36, 56.16), this.road.material);
   private batches: Batch[] = [];
   private batch(geometry: T.BufferGeometry, material = paint as T.Material, max = 64) {
     const b = new Batch(this.scene, geometry, material, max);
     this.batches.push(b);
     return b;
   }
+  // Color is baked into the props. Reuse the same meshes and material in
+  // every world. The chest retains its original shape if a download fails.
+  private prop(name: string, count: number, fallback = new T.BufferGeometry()) {
+    const batch = this.batch(fallback, paint, count);
+    new PLYLoader().load('./models/' + name + '.ply', (geometry) => {
+      batch.mesh.geometry.dispose();
+      batch.mesh.geometry = geometry;
+    });
+    return batch;
+  }
+  private treasure = this.prop('treasure', 24, monster('chest'));
+  private hoard = this.prop('hoard', 12);
+  private pillar = this.prop('sentinel', 12);
+  private cask = this.prop('barrel', 12);
+  private banner = this.prop('banner', 14);
   private rail = this.batch(battlements(0), paint, 7);
   private lastGrate?: { x: number; distance: number };
   private leader = new Captain();
@@ -187,6 +201,8 @@ export class Battlefield {
   private deer = this.batch(companion('hart'), paint, 1);
   private plumage = this.batch(companion('feather'), paint, 2);
   private ghosts = [this.batch(spiritModel(false), paint, 5), this.batch(spiritModel(true), paint, 5)];
+  private snares = this.batch(frostSnare(), paint, 6);
+  private frame = gateFrame();
   private gates = new Map<string, Batch>();
   private shade = this.batch(plane, shadow, 128);
   private orb = this.batch(plane, glow, 240);
@@ -211,7 +227,8 @@ export class Battlefield {
   private angle = 0;
   private realm = -1;
   private room?: Room;
-  private causeway?: T.CanvasTexture;
+  private vista?: HTMLElement;
+  private enteredAt = 0;
   private shake = 0;
   private reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -287,10 +304,7 @@ export class Battlefield {
     this.scene.fog = new T.Fog(p.mist, 31, 54);
     this.rail.mesh.geometry.dispose();
     this.rail.mesh.geometry = battlements(realm);
-    this.causeway?.dispose();
-    this.causeway = paving(realm);
-    this.deck.material.map = this.causeway;
-    this.deck.material.needsUpdate = true;
+    this.road.enter(this.room, p.stone);
   }
 
   private bridge(b: Battle) {
@@ -299,8 +313,10 @@ export class Battlefield {
     if (this.room !== place) {
       this.room = place;
       const valley = document.getElementById('valley')!;
-      valley.replaceChildren(...(place ? [roomSky(place)] : []));
-      this.deck.material.map = place ? roomFloor(place) : this.causeway!;
+      this.enteredAt = b.distance;
+      this.vista = place ? roomSky(place) : undefined;
+      valley.replaceChildren(...(this.vista ? [this.vista] : []));
+      this.road.enter(place, p.stone);
       this.sun.color.set(
         place === 'village' ? 0xffad6e : place === 'spider' ? 0xff84d8 : place === 'vault' ? 0x81d9ff : p.light,
       );
@@ -309,6 +325,10 @@ export class Battlefield {
         place ? 26 : 31,
         place ? 48 : 54,
       );
+    }
+    if (this.vista && !this.reduceMotion) {
+      const travel = Math.max(0, b.distance - this.enteredAt);
+      this.vista.style.transform = 'translateY(' + -5.5 * Math.exp(-travel / 74) + '%)';
     }
     if (place === 'village' || place === 'vault' || place === 'spider') {
       let scenery = this.landmarks.get(place);
@@ -319,10 +339,29 @@ export class Battlefield {
       for (let j = 0; j < 5; j++)
         for (const side of [-1, 1]) {
           const z = (b.distance % 9.36) - 9.36 * j - 4.68;
-          const x = side * (place === 'spider' ? 4.54 : 6.15);
-          scenery.put(x, 0, z, 1, 1 + 0.1 * Math.sin(3 * j + side), 1, white, 0, -side * 0.14);
+          const x = side * (place === 'spider' ? 4.54 : place === 'vault' ? 6.23 : 4.92);
+          if (place === 'vault') {
+            this.pillar.put(side * 5.53, -0.53, z, 0.95, 1.16, 0.95, white, 0, -side * 0.38);
+            this.hoard.put(side * 5.12, 0.08, z + 2.02, 1.31, 1.27, 1.31, 0xffd692, 0, side * 0.64);
+            this.shade.put(side * 5.23, 0.079, z + 2, 3, 3.1, 1, 0x100829, ground);
+            this.shade.put(side * 5.28, 0.08, z - 2.8, 3.6, 3.2, 1, 0x0d0518, ground);
+            this.treasure.put(side * 5.33, 0.08, z - 2.8, 1.03, 1.03, 1.03, 0xffc46a, 0, -side * 0.56);
+          } else if (place === 'village') {
+            this.cask.put(side * 4.97, 0, z + 2.56, 0.72, 0.72, 0.72, white, 0, side * 0.38);
+          }
+          scenery.put(
+            x,
+            -0.14,
+            place === 'vault' ? z + 3.43 : z,
+            1,
+            1 + 0.1 * Math.sin(3 * j + side),
+            1,
+            white,
+            0,
+            -side * 0.14,
+          );
           const color = place === 'village' ? 0xff9447 : place === 'vault' ? 0x976aff : 0xe768cd;
-          this.orb.put(side * 4.91, 2.21, z, 3.21, 3.62, 1, color, -this.angle);
+          this.orb.put(side * 4.91, 2.21, z, 2.71, 2.94, 1, color, -this.angle);
         }
     }
     this.deck.visible = !b.journey?.riding;
@@ -349,6 +388,7 @@ export class Battlefield {
       if (z < -36) continue;
       for (const side of [-1, 1]) {
         const x = side * 4.65;
+        if (!this.realm) this.banner.put(side * 5.78, 0.79, z - 2, 0.8, 0.84, 0.85, white, 0, -side * 0.21);
         const t = b.time * 8 + j * 31 + side;
         this.orb.put(x, 2.79, z, 3.2, 3.2, 1, p.lamp, -this.angle);
         for (let i = 0; i < 3; i++) {
@@ -375,10 +415,11 @@ export class Battlefield {
     const j = b.journey!;
     const t = this.reduceMotion ? 0 : b.time;
     const sky = room === 'sky';
+    const eclipse = room === 'moon';
     for (const side of [-1, 1]) {
       const x = side * 4.3;
       this.bar.put(x, 0.38, -15, 0.25, 0.75, 46, sky ? 0x682e23 : 0x29152d);
-      this.bar.put(x, 0.82, -15, 0.23, 0.14, 46, 0xffb943);
+      this.bar.put(x, 0.82, -15, 0.23, 0.11, 46, eclipse ? 0xc1502a : 0x996d49);
       for (let i = 0; i < 9; i++) {
         const z = -i * 4.6;
         if (sky) {
@@ -388,8 +429,18 @@ export class Battlefield {
           for (let k = 0; k < 3; k++)
             this.bar.put(x + side * 0.42, 0.45, z, 0.125, 2.47, 0.1, 0xf3c178, t * 7 + k * 1.047);
         } else {
-          this.gem.put(x, 1.45 + 0.3 * Math.sin(t + i), z, 0.68, 2.4, 0.68, 0x9553cc, 0, t);
-          this.orb.put(x, 2, z, 2.9, 3.3, 1, 0x9a41f7, -this.angle);
+          if (i % 2) continue;
+          const hue = eclipse ? 0xff561b : 0x91a4ff;
+          this.bar.put(x, 0.79, z, 0.68, 1.63, 0.68, eclipse ? 0x250d27 : 0x322951);
+          for (const y of [1.2, 1.59]) this.bar.put(x, y, z, 0.79, 0.096, 0.79, 0xb27b39);
+          if (eclipse) {
+            for (const s of [-1, 1])
+              this.gem.put(x + 0.238 * s, 1.93, z, 0.357, 1.52, 0.5, 0x44132a, 0, 0, -s * 0.27);
+            this.gem.put(x, 1.89, z, 0.433, 1.31 + 0.17 * Math.sin(t * 6 + i), 0.5, 0xffaf31);
+          } else {
+            this.gem.put(x, 2.03, z, 0.61, 1.52, 0.61, 0xabbbff, 0, t);
+          }
+          this.orb.put(x, 2, z, 2.89, 3.21, 1, hue, -this.angle);
         }
       }
     }
@@ -414,14 +465,20 @@ export class Battlefield {
       const x = on ? r.lane : origin;
       if (!on && r.ready && Math.abs(r.lane - x) < 2.1) continue;
       const color = on ? (r.gold ? 0xffbe22 : 0xd75bff) : 0x6f508d;
-      const y = 2.1 + 0.12 * Math.sin(t * 2.45 + x);
+      const y = 2.1;
+      this.shade.put(x, 0.08, -10, 3.48, 1.65, 1, 0x11092a, ground);
+      this.bar.put(x, 0.21, -10, 1.64, 0.42, 0.86, 0x302041);
+      this.bar.put(x, 0.426, -10, 1.76, 0.09, 0.95, color);
       this.gem.put(x, y, -10, 2.5, 4.54, 1.1, color, 0, 0);
       this.gem.put(x, y, -9.82, 2.21, 3.94, 1.27, 0x27102d);
-      this.seal.put(x, y, -9.1, 1.77, 2.38, 1, color, -0.32, 0, t);
+      for (const s of [-1, 1]) {
+        this.gem.put(x + s * 0.704, y, -9.61, 0.235, 1.92, 0.45, color, 0, 0, -s * 0.289);
+        this.gem.put(x + s * 0.32, y + 0.77, -9.29, 0.156, 1.029, 0.153, on ? 0xfffbb7 : 0x9775c4, 0, 0, 0.48);
+      }
       this.gem.put(x, y, -9, 0.7, 1.18, 0.61, on ? 0xffffff : color, 0, t);
       if (on) {
         this.orb.put(x, y, -9, 4.5, 5.8, 1, color, -this.angle);
-        this.bar.put(x, 0.07, -5, 2.38, 0.045, 10, r.gold ? 0x926027 : 0x632584);
+        this.trace.put(x, 0.07, -5, 2.38, 14, 1, color, ground);
         for (let i = 0; i < 8; i++)
           for (const s of [-1, 1]) this.bar.put(x + s * 1.19, 0.13, -1.18 * i, 0.08, 0.12, 0.89, color);
         if (r.gold)
@@ -451,37 +508,21 @@ export class Battlefield {
           this.gem.put(x, h, z, 0.7, 1.39, 0.7, 0xb685be, 0, t * 0.35);
           this.gem.put(x, h, z + 0.17, 0.48, 0.82, 0.46, 0x860b51);
         } else if (town) {
+          this.bar.put(side * 5.25, -0.186, z, 1.793, 0.38, 4.694, 0x452330);
           this.bar.put(x, 0.8, z, 0.18, 1.7, 0.18, 0x522326);
           this.bar.put(x, 1.12, z, 0.12, 0.19, 4.69, 0x76391c);
+          if (i % 2 === 0) continue;
           this.gem.put(x, 1.91, z, 0.69, 0.94, 0.69, 0xffcd69);
           for (const s of [-1, 1]) this.bar.put(x, 1.91 + 0.35 * s, z, 0.48, 0.12, 0.49, 0xb12c28);
         } else {
-          for (let k = 0; k < 4; k++)
-            this.coins.put(
-              x + side * Math.sin(k * 3.4 + i) * 0.18,
-              0.22 + k * 0.15,
-              z + 0.14 * k,
-              1.31,
-              1.02,
-              1.34,
-              k % 2 ? 0xffe387 : 0xd58827,
-            );
-          this.gem.put(x, 1.53, z, 0.36, 1.04, 0.36, tint, 0, t);
+          // A thick stone ledge supports the heaps beyond the play lane.
+          this.bar.put(side * 5.72, -0.61, z, 2.96, 1.28, 4.69, 0x302341);
+          this.bar.put(x, 0.21, z, 0.32, 0.25, 4.69, 0xb17b39);
+          this.orb.put(side * 4.92, 0.9, z + 1.9, 2.23, 1.8, 1, 0xffaf29, -this.angle);
+          continue;
         }
         this.orb.put(x, 1.6, z, 2, 2, 1, tint, -this.angle);
       }
-    }
-    if (web) {
-      for (let k = 0; k < 3; k++) {
-        const a = (k * Math.PI) / 3;
-        this.bar.put(0, 3.3, -26, 0.047, 11, 0.051, 0xebbcee, 0, 0, a);
-      }
-      this.seal.put(0, 3.3, -26, 7.2, 7.2, 1, 0xffb7ef);
-      for (const side of [-1, 1]) this.orb.put(side * 0.86, 3, -25.8, 2.8, 2.8, 1, 0xff1448);
-    } else if (!town) {
-      this.seal.put(0, 3, -29, 8.6, 8.6, 1, 0xffd887, 0, 0, t * 0.22);
-      this.seal.put(0, 3, -29, 6.55, 6.55, 1, tint, 0, 0, -t * 0.36);
-      this.gem.put(0, 3, -28.7, 1.67, 3, 1.82, tint, 0, t * 1.26);
     }
     if (!this.reduceMotion)
       for (let i = 0; i < 26; i++) {
@@ -504,7 +545,7 @@ export class Battlefield {
       plaque = this.batch(
         plane,
         new T.MeshBasicMaterial({
-          map: gateArt(gift, heroes[this.hero].party),
+          map: gateArt(gift, heroes[this.hero].party, this.frame),
           alphaTest: 0.45,
           fog: false,
         }),
@@ -553,7 +594,7 @@ export class Battlefield {
         y = 1.49 + 0.16 * Math.sin(t * 4);
       const glow = sky.ready(b) ? 0x65ffba : 0xffcf42;
       this.egg.put(x, y, z, 1, 1, 1, white, 0, t * 2);
-      this.seal.put(x, y, z - 0.56, 2.97, 2.97, 1, glow, -this.angle, 0, -t);
+      this.orb.put(x, y, z - 0.56, 3.52, 3.52, 1, glow, -this.angle);
       this.sigil.put(x, 0.1, z, 2.44, 2.44, 1, glow, ground, 0, t);
       this.orb.put(x, y, z, 2.46, 2.46, 1, glow, -this.angle);
     }
@@ -600,14 +641,14 @@ export class Battlefield {
       }
     }
     const color = b.hero === 'mage' ? 0x41eaff : b.hero === 'ranger' ? 0x3bff88 : 0xff8a18;
-    for (let i = 0; i < 29; i++) {
-      const p = (i / 29 + t * 0.87) % 1;
+    for (let i = 0; i < 14; i++) {
+      const p = (i / 14 + t * 0.87) % 1;
       const d = 2.38 + 13.6 * p;
       const w = (0.55 + p * 0.98) * n;
       const dx = Math.sin(i * 41 + t * 4) * (0.16 + p * 1.56);
       const h = y + 0.34 + Math.cos(i * 61 + t * 4) * (0.06 + 0.42 * p);
-      this.orb.put(x + dx, h, -d, 1.39 * w, w * 2.5, 1, color, ground);
-      this.gem.put(x + dx, h, -d, w * 0.26, w * 0.22, w * 1.63, i % 3 ? color : 0xfffbce);
+      this.orb.put(x + dx, h, -d, 0.76 * w, w * 1.64, 1, color, ground);
+      this.spark.put(x + dx, h, -d, w * 0.074, w * 0.094, w * 1.16, i % 3 ? color : 0xfffbce);
     }
     return y;
   }
@@ -724,7 +765,7 @@ export class Battlefield {
     if (b.art.parry > 0) this.seal.put(b.x, 1.36, -1.02, 3.5, 3.5, 1, 0x93ffce, -this.angle, 0, t);
     if (b.counterReady) this.sigil.put(b.x, 0.09, -0.2, 4.4, 4.4, 1, gold, ground);
     if (b.starTime) {
-      this.seal.put(b.x, 0.07, 0.55, 5.3, 5.3, 1, gold, ground, 0, -t * 2);
+      this.sigil.put(b.x, 0.07, 0.55, 4.42, 4.42, 1, gold, ground, 0, this.reduceMotion ? 0 : -t);
       if (b.hero === 'mage')
         for (let i = 0; i < 12; i++) {
           const phase = (t * 1.7 + i / 12) % 1;
@@ -837,7 +878,7 @@ export class Battlefield {
       return;
     }
     const kind = role === 'mimic' ? 'chest' : u.kind;
-    let model = this.monsters.get(kind);
+    let model = kind === 'chest' ? this.treasure : this.monsters.get(kind);
     if (!model) {
       model = this.batch(this.enemyGeometry(kind), paint, kind === 'native' ? 56 : 28);
       this.monsters.set(kind, model);
@@ -873,10 +914,13 @@ export class Battlefield {
     const color = u.chill || (b.stopped && u.kind !== 'chest') ? 0x7ae5ff : hit > 0.67 ? 0xff9775 : white;
     if (u.poison) this.orb.put(x, y + n, z, n * 2.17, n * 2.17, 1, 0x8beb26, -this.angle);
     if (u === b.journey?.ambush.actor && u.channel) {
-      this.seal.put(x, y + n, z, 5.4, 5.4, 1, u.channel <= 0.85 ? white : gold, -this.angle, 0, t);
+      this.orb.put(x, y + n, z - 0.48, 4.2, 4.2, 1, u.channel <= 0.85 ? white : gold, -this.angle);
       this.sigil.put(x, 0.1, z, 3.18, 3.18, 1, gold, ground, 0, t);
     }
-    if (u.boss && b.journey?.sealed) this.seal.put(x, y + n, z, 5.7, 5.7, 1, gold, -this.angle, 0, -b.time);
+    if (u.boss && b.journey?.sealed) {
+      this.sigil.put(x, 0.084, z, 5.61, 5.61, 1, gold, ground);
+      this.orb.put(x, 1.27, z - 0.58, 6, 4.1, 1, 0xffad42, -this.angle);
+    }
     if (u.chill) {
       this.orb.put(x, y + n * 0.65, z, n * 2.7, n * 2.7, 1, ice, -this.angle);
       for (const side of [-1, 1]) {
@@ -924,12 +968,12 @@ export class Battlefield {
       }
     }
     if (guardian && b.shielded) {
-      this.seal.put(x, 2.04, z + 0.4, 6.4, 6.4, 1, 0x90ffff, -this.angle, 0, -t);
+      this.sigil.put(x, 0.12, z, 6.4, 6.4, 1, 0x90ffff, ground);
       this.orb.put(x, 1.94, z + 1.12, 7.9, 7.9, 1, ice, -this.angle);
     }
     if (kind === 'chest') {
       this.orb.put(x, y + 1.39, z, 2.62, 2.62, 1, blue, -this.angle);
-      this.seal.put(x, 0.035, z, 2.07, 2.07, 1, gold, ground, 0, t);
+      this.orb.put(x, 0.08, z, 2.5, 2, 1, gold, ground);
     } else if (!guardian && !native && u.kind !== 'seer' && u.kind !== 'totem') {
       for (const s of [-1, 1]) {
         if (flying) {
@@ -1942,19 +1986,31 @@ export class Battlefield {
     for (const f of b.art.fields) {
       if (alert && f.d < 5) continue;
       const color = f.type === 'trap' ? (f.armed ? 0x5bffba : ice) : f.type === 'cloud' ? 0xaaff38 : 0xff6d22;
+      if (f.type === 'trap') {
+        // The snare remains active when a reward passes under it. Keep
+        // the two lane markers and give the lettering the middle.
+        for (const s of [-1, 1]) this.trace.put(f.x + s * 1.56, 0.071, -f.d, 0.46, 12.8, 1, color, ground);
+        if (b.rows.some((row) => Math.abs(row.d + 1.83 - f.d) < 2.4)) continue;
+        this.snares.put(f.x, 0.023, -f.d, 1, f.armed ? 1.56 : 1, 1);
+        this.shade.put(f.x, 0.031, -f.d, 3.45, 2.21, 1, 0x070621, ground);
+        this.orb.put(f.x, 0.324, -f.d, 2.86, 1.84, 1, color, ground);
+        continue;
+      }
       const w = f.type === 'trail' ? 1.62 : 3.51;
-      this.seal.put(f.x, 0.08, -f.d, w, w, 1, color, ground, 0, b.time);
-      this.orb.put(f.x, 0.33, -f.d, w * 1.34, w * 1.15, 1, color, ground);
+      this.orb.put(f.x, 0.17, -f.d, w * 1.34, w * 1.15, 1, color, ground);
       for (let i = 0; i < 5; i++) {
-        const a = i * 1.257 + b.time;
-        this.gem.put(
-          f.x + Math.cos(a) * w * 0.38,
-          0.42,
-          -f.d + Math.sin(a) * w * 0.38,
-          0.17,
-          0.45 + 0.55 * Math.abs(Math.cos(3 * a)),
-          0.23,
+        const a = i * 2.4;
+        const p = (i * 0.34 + (this.reduceMotion ? 0 : b.time * 0.78)) % 1;
+        const r = w * 0.39 * (1 - p);
+        this.orb.put(
+          f.x + Math.cos(a) * r,
+          0.24 + p * 0.65,
+          -f.d + Math.sin(a) * r,
+          0.86 * (1 - p),
+          1.59 * (1 - p),
+          1,
           color,
+          -this.angle,
         );
       }
     }
@@ -2090,8 +2146,7 @@ export class Battlefield {
     if (b.journey) this.drawCutter(b);
     for (const row of b.rows) {
       if (b.journey?.sky.gate === row) {
-        for (const side of [-1, 1])
-          this.seal.put(side * 2.09, 0.036, -row.d - 1.83, 4.56, 4.56, 1, 0x7dffbb, ground, 0, side * b.time);
+        for (const side of [-1, 1]) this.orb.put(side * 2.09, 0.036, -row.d - 1.83, 6.1, 6.1, 1, 0x7dffbb, ground);
       }
       this.gate(row.left, -2.099, row.d, b.x <= 0);
       this.gate(row.right, 2.099, row.d, b.x > 0);

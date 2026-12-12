@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { after, test } from 'node:test';
 import { createServer } from 'vite';
 
@@ -737,6 +739,26 @@ test('all eight slots give real bonuses, swap for free and stay correctly indexe
     assert.equal(s.gold, price);
   }
   assert.deepEqual(new Set(slots.map((_, i) => dropSlot(i))), new Set(slots));
+});
+
+test('the bundled dungeon props have indexed, painted geometry and do not need external textures', async () => {
+  const loader = new PLYLoader();
+  for (const name of ['treasure', 'hoard', 'sentinel', 'barrel', 'banner']) {
+    const file = await readFile(new URL('../public/rune-march/models/' + name + '.ply', import.meta.url));
+    const mesh = loader.parse(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+    const { position, normal, color } = mesh.attributes;
+    assert.ok(mesh.index.count > 0 && mesh.index.count % 3 === 0, name);
+    assert.ok(
+      mesh.index.array.every((i) => i < position.count),
+      name,
+    );
+    assert.equal(normal.count, position.count, name);
+    assert.equal(color.count, position.count, name);
+    for (const attr of [position, normal, color]) assert.ok(attr.array.every(Number.isFinite), name);
+    mesh.computeBoundingBox();
+    assert.ok(Math.abs(mesh.boundingBox.min.y) < 0.01, name + ' rests on the ground');
+    mesh.dispose();
+  }
 });
 
 test('each hero wears only equipped items in both the portrait and the marching model', () => {

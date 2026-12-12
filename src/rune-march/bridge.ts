@@ -14,151 +14,15 @@ export function painted(w: number, h: number, draw: (ctx: Paint) => void) {
 }
 
 export const palettes = [
-  { stone: 224, trim: 0xd09143, flag: 0xb52d28, lamp: 0xff9924, mist: 0xadadc6, light: 0xffe1b5 },
-  { stone: 207, trim: 0x90c5ed, flag: 0x4840b2, lamp: 0x60eafe, mist: 0xa7d5ff, light: 0xbceaff },
-  { stone: 15, trim: 0xeb842c, flag: 0x8f1643, lamp: 0xff5b19, mist: 0xd07363, light: 0xffc49a },
-  { stone: 162, trim: 0x5beab5, flag: 0xb33292, lamp: 0xff73bc, mist: 0x419d9a, light: 0xb8ffde },
-  { stone: 25, trim: 0xffbe53, flag: 0xd62669, lamp: 0xffd463, mist: 0xb67578, light: 0xffd59e },
-  { stone: 190, trim: 0xff9b86, flag: 0x137097, lamp: 0x50ffef, mist: 0x4ec7cd, light: 0xa1edff },
-  { stone: 258, trim: 0xb5acff, flag: 0x7028af, lamp: 0xd892ff, mist: 0x9663e2, light: 0xeacafa },
-  { stone: 227, trim: 0xffc156, flag: 0x292240, lamp: 0xffbc29, mist: 0x946345, light: 0xffdfb1 },
+  { stone: 0xfff1d9, trim: 0xd09143, flag: 0xb52d28, lamp: 0xff9924, mist: 0xadadc6, light: 0xffe1b5 },
+  { stone: 0xc3ebff, trim: 0x90c5ed, flag: 0x4840b2, lamp: 0x60eafe, mist: 0xa7d5ff, light: 0xbceaff },
+  { stone: 0xffac88, trim: 0xeb842c, flag: 0x8f1643, lamp: 0xff5b19, mist: 0xd07363, light: 0xffc49a },
+  { stone: 0x91ffdf, trim: 0x5beab5, flag: 0xb33292, lamp: 0xff73bc, mist: 0x419d9a, light: 0xb8ffde },
+  { stone: 0xffcf95, trim: 0xffbe53, flag: 0xd62669, lamp: 0xffd463, mist: 0xb67578, light: 0xffd59e },
+  { stone: 0x89ece9, trim: 0xff9b86, flag: 0x137097, lamp: 0x50ffef, mist: 0x4ec7cd, light: 0xa1edff },
+  { stone: 0xcebbff, trim: 0xb5acff, flag: 0x7028af, lamp: 0xd892ff, mist: 0x9663e2, light: 0xeacafa },
+  { stone: 0xffd59c, trim: 0xffc156, flag: 0x292240, lamp: 0xffbc29, mist: 0x946345, light: 0xffdfb1 },
 ];
-
-// One radial carving per world. Low contrast keeps the play lanes readable.
-const seals: [number, string][] = [
-  [4, 'M-36 -33 L0 -143 L36 -33 L0 0 Z'],
-  [6, 'M0 0 V-138 M-26 -120 L0 -95 L26 -120 M-31 -77 L0 -48 L31 -77'],
-  [3, 'M-64 -52 L0 -134 L58 -42 L18 -69 L0 -23 L-29 -86 Z'],
-  [6, 'M0 -19 Q-53 -74 0 -138 Q53 -74 0 -19 Z M0 -56 V-93'],
-  [12, 'M-16 -84 L-12 -128 H12 L16 -84 M0 -71 V-42'],
-  [3, 'M-68 -4 Q-64 -92 0 -92 T72 -40 Q42 -76 5 -48 Q-29 -25 -5 -3'],
-  [5, 'M-19 -43 L0 -132 L19 -43 L0 -61 Z M0 -29 L9 -15 L0 0 L-9 -15Z'],
-  [12, 'M-19 -67 L0 -134 L19 -67 L0 -79Z'],
-];
-
-export function paving(realm: number) {
-  const { stone, trim } = palettes[realm];
-  const inlay = '#' + trim.toString(16).padStart(6, '0');
-  const tone = realm === 7 ? 26 : realm === 2 ? 30 : 36;
-  let seed = 371;
-  function random() {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  }
-  const texture = painted(1024, 1024, (c) => {
-    c.fillStyle = '#262339';
-    c.fillRect(0, 0, 1024, 1024);
-    for (let j = 0; j < 12; j++) {
-      const y = (j * 1024) / 12;
-      for (let i = -1; i < 7; i++) {
-        const x = (i * 1024) / 7 + (j % 2) * 73;
-        const l = tone + random() * 9;
-        const w = 143,
-          h = 82;
-        c.save();
-        c.translate(x + 2, y + 2);
-        c.beginPath();
-        c.moveTo(8, 0);
-        c.lineTo(w - 6, 0);
-        c.lineTo(w, 7);
-        c.lineTo(w - 2, h - 7);
-        c.lineTo(w - 9, h);
-        c.lineTo(10, h);
-        c.lineTo(0, h - 6);
-        c.lineTo(0, 6);
-        c.closePath();
-        c.clip();
-        const grad = c.createLinearGradient(0, 0, 0, h);
-        for (const [s, f] of [
-          [0, 21],
-          [0.048, 13],
-          [0.059, 3],
-          [0.92, -3],
-          [0.935, -12],
-          [1, -18],
-        ])
-          grad.addColorStop(s, `hsl(${stone + random() * 9},20%,${l + f}%)`);
-        c.fillStyle = grad;
-        c.fillRect(0, 0, w, h);
-        c.fillStyle = '#f5e8cb33';
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.lineTo(8, 0);
-        c.lineTo(3, h);
-        c.lineTo(0, h);
-        c.fill();
-        for (let k = 0; k < 20; k++) {
-          c.fillStyle = random() > 0.5 ? '#d4edf009' : '#13102510';
-          const u = random() * w,
-            v = random() * h;
-          c.beginPath();
-          c.moveTo(u, v);
-          c.lineTo(u + random() * 34, v - 9);
-          c.lineTo(u + random() * 42, v + random() * 24);
-          c.fill();
-        }
-        if (random() > 0.81) {
-          c.strokeStyle = '#1a18365e';
-          c.lineWidth = 2;
-          c.beginPath();
-          c.moveTo(60, 0);
-          c.lineTo(45, 20);
-          c.lineTo(51, 23);
-          c.lineTo(37, 40);
-          c.stroke();
-        }
-        c.restore();
-      }
-    }
-    // Chiselled centre seal, worn grout, brass boundary inlay.
-    c.save();
-    c.translate(512, 512);
-    c.lineWidth = 6;
-    c.strokeStyle = inlay + '42';
-    for (const radius of [104, 116]) {
-      c.beginPath();
-      c.arc(0, 0, radius, 0, Math.PI * 2);
-      c.stroke();
-    }
-    const [count, pattern] = seals[realm];
-    const track = new Path2D(pattern);
-    for (let n = 0; n < count; n++) {
-      c.stroke(track);
-      c.rotate((Math.PI * 2) / count);
-    }
-    c.restore();
-    for (let n = 0; n < 52000; n++) {
-      c.fillStyle = random() > 0.5 ? '#ffffff12' : '#1111231c';
-      c.fillRect(random() * 1024, random() * 1024, random() * 4, random() * 2);
-    }
-    for (let s = 0; s < 2; s++) {
-      c.fillStyle = '#16132cd1';
-      c.fillRect(0, 0, 65, 1024);
-      c.fillStyle = inlay;
-      c.fillRect(45, 0, 5, 1024);
-      c.fillRect(60, 0, 2, 1024);
-      for (let y = 0; y < 1024; y += 128) {
-        c.beginPath();
-        c.moveTo(23, y + 25);
-        c.lineTo(38, y + 64);
-        c.lineTo(23, y + 103);
-        c.lineTo(9, y + 64);
-        c.fill();
-      }
-      const shade = c.createLinearGradient(0, 0, 193, 0);
-      shade.addColorStop(0, '#111327aa');
-      shade.addColorStop(1, '#13132b00');
-      c.fillStyle = shade;
-      c.fillRect(0, 0, 193, 1024);
-      c.translate(1024, 0);
-      c.scale(-1, 1);
-    }
-  });
-  texture.wrapT = T.RepeatWrapping;
-  texture.repeat.y = 6;
-  texture.anisotropy = 4;
-  return texture;
-}
 
 // Reuse the same baked rail draw call for all scenery. Keep the centre
 // of the bridge open and the beacon at x = ±4.65 clear for its flame.
@@ -296,60 +160,60 @@ export function battlements(realm: number) {
     m.cone(trim, pole, 1.43, -2, 0.09, 0.09, 4.74);
     m.gem(trim, pole, 3.89, -2, 0.29, 0.6, 0.291);
     m.box(trim, pole + s * 0.51, 3.46, -2, 1.39, 0.079, 0.092);
-    const b = pole + s * 0.55;
-    m.box(flag, b, 2.42, -2, 1, 1.98, 0.075);
-    m.facet(flag, b - 0.5, 1.45, -2, b + 0.5, 1.45, -2, b, 0.72, -2);
-    m.gem(trim, b, 2.346, -1.953, 0.654, 1.41, 0.086);
-    m.gem(flag, b, 2.346, -1.898, 0.412, 0.906, 0.068);
-    m.gem(0xffdb88, b, 2.346, -1.844, 0.169, 0.497, 0.068);
-    m.box(trim, b, 3.23, -1.946, 1, 0.059, 0.046);
   }
   return m.finish();
 }
 
 const colors = { mages: '#38fff0', power: '#ffbe48', haste: '#d59aff' };
-export function gateArt(gift: Reward, party: string) {
+export function gateFrame() {
+  const image = new Image();
+  image.src = new URL('../../rune-march/art/inlay.webp', import.meta.url).href;
+  return image;
+}
+
+export function gateArt(gift: Reward, party: string, frame: HTMLImageElement) {
   const { kind, amount } = gift;
   const color = colors[kind];
-  // The entire carving lies on the paving. Its long axis is foreshortened
-  // by the bridge camera, so leave the largest lettering at the far edge.
-  const texture = painted(512, 512, (c) => {
-    const edge = new Path2D('M12 68 L69 11 H443 L500 68 V444 L443 501 H69 L12 444 Z');
-    const grad = c.createLinearGradient(0, 0, 0, 512);
-    grad.addColorStop(0, '#081024');
-    grad.addColorStop(0.78, '#182339');
-    grad.addColorStop(1, '#263446');
-    c.fillStyle = grad;
-    c.fill(edge);
-    c.strokeStyle = '#101623';
-    c.lineWidth = 21;
-    c.stroke(edge);
-    c.strokeStyle = color;
-    c.lineWidth = 8;
-    c.stroke(edge);
-    c.shadowColor = color;
-    c.shadowBlur = 16;
-    for (const x of [45, 467]) {
-      c.fillStyle = color;
-      c.beginPath();
-      c.moveTo(x, 148);
-      c.lineTo(x + 11, 251);
-      c.lineTo(x, 354);
-      c.lineTo(x - 11, 251);
-      c.fill();
-    }
-    c.fill(new Path2D('M122 455 L256 412 L390 455 L256 438 Z'));
-    c.shadowBlur = 0;
+  // Draw the numbers immediately, even before a first-time download.
+  const draw = (c: Paint) => {
+    c.save();
+    c.fillStyle = '#081024';
+    c.fillRect(0, 0, 512, 512);
+    if (frame.naturalWidth) c.drawImage(frame, 0, 0, 512, 512);
+    c.globalCompositeOperation = 'color';
+    c.fillStyle = color;
+    c.fillRect(0, 0, 512, 512);
+    c.globalCompositeOperation = 'source-over';
+    const light = c.createLinearGradient(0, 200, 0, 489);
+    light.addColorStop(0, color + '00');
+    light.addColorStop(1, color + '38');
+    c.fillStyle = light;
+    c.fillRect(36, 200, 440, 259);
+    c.shadowColor = '#050410';
+    c.shadowBlur = 8;
+    c.shadowOffsetY = 5;
     c.textAlign = 'center';
+    // Compensate for the perspective of the bridge camera.
     c.scale(1, 1.85);
     c.font = '800 102px system-ui, sans-serif';
     c.fillStyle = '#fffbea';
-    c.fillText('+' + amount + (kind === 'mages' ? '' : '%'), 256, 126);
-    c.font = '700 59px system-ui, sans-serif';
+    c.fillText('+' + amount + (kind === 'mages' ? '' : '%'), 256, 133, 380);
+    c.font = '750 61px system-ui, sans-serif';
     c.fillStyle = color;
     const label = kind === 'mages' ? party : kind;
-    c.fillText(label[0].toUpperCase() + label.slice(1), 256, 199, 373);
-  });
+    c.fillText(label[0].toUpperCase() + label.slice(1), 256, 202, 364);
+    c.restore();
+  };
+  const texture = painted(512, 512, draw);
+  if (!frame.complete)
+    frame.addEventListener(
+      'load',
+      () => {
+        draw(texture.image.getContext('2d')!);
+        texture.needsUpdate = true;
+      },
+      { once: true },
+    );
   texture.anisotropy = 4;
   return texture;
 }

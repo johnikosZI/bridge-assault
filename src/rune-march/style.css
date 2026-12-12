@@ -2844,9 +2844,11 @@ dialog[data-page='bag'] {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
+  height: 106%;
+  background-size: 301% 100%;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 -25cqh 22cqh -10cqh #09092599;
+  pointer-events: none;
 }
 #valley:has(.room-sky)::after {
   display: none;

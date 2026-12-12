@@ -1,4 +1,4 @@
-import { Sculpt } from './models.ts';
+import { Sculpt, membrane } from './models.ts';
 import type { Role } from './expedition.ts';
 
 const ink = 0x201427,
@@ -120,6 +120,10 @@ export function trailModel(role: Role) {
       m.box(color, -0.13, 2.16, 0, 0.96, 0.72, 0.12);
       m.gem(glow, -0.11, 2.15, 0.11, 0.31, 0.49, 0.1);
     } else if (role === 'goblin') {
+      m.cone(0x742242, 0, 1.675, -0.05, 1.02, 0.317, 0.425, -0.135, -0.32);
+      m.cone(gilt, 0, 1.556, 0, 1.103, 1.096, 0.101);
+      m.gem(0xa1b746, 0, 1.212, 0.501, 0.189, 0.267, 0.329, 0, -0.27);
+      for (const side of sides) m.gem(ivory, 0.178 * side, 1.024, 0.476, 0.08, 0.22, 0.094);
       m.rock(0x974624, 0.49, 0.72, -0.31, 0.97, 1.12, 0.89);
       m.rock(gilt, 0.59, 1.23, -0.31, 0.59, 0.29, 0.49);
     } else if (role === 'healer' || role === 'summoner') {
@@ -157,40 +161,21 @@ export type Landmark = 'village' | 'vault' | 'spider';
 export function landmark(kind: Landmark) {
   const m = new Sculpt();
   if (kind === 'village') {
-    m.box(0x784030, 0, 1, 0, 2.97, 3.75, 3.1);
-    m.box(0xffb563, 0, 1.55, 0, 3.07, 1.54, 3.17);
-    for (const s of sides) {
-      m.box(0x48252b, 1.48 * s, 1.27, 1.55, 0.23, 3.05, 0.23);
-      m.box(ink, 1.35 * s, 1.74, 1.62, 0.74, 1.18, 0.12);
-      for (const floor of [1.51, 1.97]) m.box(glow, 1.35 * s, floor, 1.72, 0.54, 0.34, 0.05);
-      for (const z of [-0.7, 0.7]) {
-        m.box(ink, s * 1.56, 1.6, z, 0.16, 1.2, 0.95);
-        m.box(0xffb338, s * 1.67, 1.59, z, 0.08, 0.93, 0.71);
-        m.box(0x4b201d, s * 1.75, 1.59, z, 0.06, 0.08, 0.81);
-      }
-      for (let i = 0; i < 4; i++) {
-        m.box(i % 2 ? 0xae3b2a : 0xd15e28, s * (1.59 - i * 0.45), 2.72 + i * 0.48, 0, 0.79, 0.31, 3.85, -s * 0.85);
-      }
-    }
-    m.box(gilt, 0, 4.45, 0, 0.27, 0.27, 3.97);
-    m.box(0x582d2b, 0.73, 3.99, -1, 0.54, 1.86, 0.61);
-    m.box(gilt, 0.73, 4.93, -1, 0.74, 0.19, 0.82);
+    // A timber pier with a pitched lantern roof and hanging eaves.
+    m.box(0x311c28, 0, 0, 0, 1.11, 3.76, 1.12);
+    for (const y of [0.64, 1.63, 1.85]) m.box(0x985426, 0, y, 0, 1.34, 0.148, 1.34);
+    m.box(0xff9b33, 0, 2.304, 0, 0.931, 0.887, 0.93);
+    for (const a of sides) for (const b of sides) m.box(ink, 0.462 * a, 2.34, 0.462 * b, 0.134, 1.02, 0.134);
+    m.cone(0x2e243e, 0, 2.86, 0, 2.38, 1.49, 0.31, 0, 0, 4);
+    m.cone(0x344987, 0, 3.228, 0, 2.126, 0.456, 0.755, 0, 0, 4);
+    m.gem(gilt, 0, 3.65, 0, 0.285, 0.62, 0.285);
   } else if (kind === 'vault') {
-    for (let i = 0; i < 5; i++)
-      m.rock(i % 2 ? 0x392443 : 0x523761, 0.49 * Math.cos(i * 2), 0.95 * i - 0.15, 0, 2.32, 2.42, 3.49, i);
-    for (const side of sides)
-      for (let i = 0; i < 4; i++) {
-        m.gem(
-          i % 2 ? 0xc579ff : 0x61ddfc,
-          side * 1.25,
-          1.82 + i * 0.62,
-          0.79 + i * 0.16,
-          0.79,
-          1.94,
-          0.89,
-          side * 0.5,
-        );
-      }
+    // Narrow clusters clear the sightline down to the forge.
+    for (let i = -1; i <= 1; i++) {
+      const h = i === 0 ? 1.785 : 1.121;
+      m.rock(0x36234e, i * 0.316, 0.434, 0, 0.929, 1.125, 0.947);
+      m.gem(i === 0 ? 0x51d5fc : 0x7f5de6, i * 0.422, 1.137, 0.21, h * 0.415, h, h * 0.436, -i * 0.42);
+    }
   } else {
     // A sagging woven fan along each side of the lair.
     for (let i = 0; i < 8; i++) {
@@ -272,6 +257,20 @@ export function drake(part: 'body' | 'left' | 'right' | 'egg') {
     m.link(jade, [0, -0.14, 1.46], [0.31, 0.07, 2.26], 0.37, 0.04);
     m.gem(gilt, 0.31, 0.07, 2.26, 0.48, 0.29, 0.58);
     for (const s of sides) {
+      for (let i = 0; i < 4; i++) {
+        m.gem(
+          i % 2 ? mint : jade,
+          s * (0.439 - 0.042 * i),
+          0.341 - i * 0.047,
+          0.33 + 0.298 * i,
+          0.387,
+          0.274,
+          0.635,
+          s * 0.324,
+          -0.37,
+        );
+      }
+      m.link(gilt, [s * 0.42, 0.471, 0.32], [s * 0.41, 0.476, -0.239], 0.109);
       m.link(gilt, [s * 0.26, 0.68, -1.94], [s * 0.63, 1.18, -1.27], 0.28, 0.02);
       m.gem(glow, s * 0.37, 0.59, -2.02, 0.24, 0.23, 0.29);
       m.link(deep, [s * 0.39, 0, 0.48], [s * 0.49, -0.38, 0.84], 0.28, 0.17);
@@ -280,24 +279,27 @@ export function drake(part: 'body' | 'left' | 'right' | 'egg') {
     for (let i = 0; i < 5; i++) m.gem(gilt, 0, 0.48 - 0.12 * i, 0.55 + i * 0.23, 0.24, 0.45, 0.22);
   } else {
     const s = part === 'left' ? -1 : 1;
-    const wrist: [number, number, number] = [s * 1.18, 0.55, -0.73];
+    const wrist: [number, number, number] = [s * 1.34, 0.54, -1.02];
     m.link(deep, [0, 0, 0], wrist, 0.27, 0.16);
-    m.link(gilt, wrist, [s * 1.39, 0.74, -1.03], 0.2, 0.015);
+    m.link(gilt, wrist, [s * 1.596, 0.838, -1.496], 0.2, 0.015);
     const edge: [number, number, number][] = [
-      [s * 2.22, 0.9, -0.33],
-      [s * 1.85, 0.48, 0.21],
-      [s * 2.12, 0.29, 0.68],
-      [s * 1.4, 0.17, 0.61],
-      [s * 1.5, 0, 1.17],
-      [s * 0.82, -0.04, 0.84],
-      [s * 0.63, -0.08, 1.22],
-      [0, 0, 0.56],
+      [s * 2.83, 0.77, -0.548],
+      [s * 2.27, 0.47, -0.137],
+      [s * 2.523, 0.28, 0.733],
+      [s * 1.726, 0.202, 0.388],
+      [s * 1.586, 0.12, 1.353],
+      [s * 0.966, 0.087, 0.837],
+      [s * 0.63, 0, 1.504],
+      [0, 0, 0.47],
       [0, 0, 0],
     ];
-    for (let i = 0; i < edge.length - 1; i++) {
-      m.facet(i % 2 ? 0x33bcae : jade, ...wrist, ...edge[i], ...edge[i + 1]);
-      if (i % 2 === 0) m.link(i === 0 ? gilt : deep, wrist, edge[i], 0.14, 0.04);
-      m.link(mint, edge[i], edge[i + 1], 0.045);
+    membrane(m, wrist, edge, [0x07517b, 0x049f9b, 0x58ead2], deep);
+    m.link(gilt, wrist, [s * 2.83, 0.77, -0.548], 0.136, 0.028);
+    m.rock(deep, ...wrist, 0.39, 0.35, 0.37);
+    m.gem(gilt, s * 1.35, 0.729, -1.029, 0.302, 0.204, 0.5);
+    for (let i = 0; i < 7; i += 2) {
+      const [x, y, z] = edge[i];
+      m.link(ivory, [x, y, z], [x + s * 0.125, y - 0.04, z + 0.16], 0.082, 0.002);
     }
   }
   return m.finish();
@@ -438,5 +440,21 @@ export function skyCutter() {
   m.cone(ink, 0, 0.73, 0.74, 0.64, 0.71, 1.42, 0, Math.PI / 2);
   m.cone(gilt, 0, 0.73, 1.38, 0.77, 0.73, 0.13, 0, Math.PI / 2);
   m.rock(red, 0, 0.73, 1.45, 0.53, 0.53, 0.27);
+  return m.finish();
+}
+
+export function frostSnare() {
+  const m = new Sculpt();
+  for (const s of sides) {
+    m.link(0x324a71, [s * 1.32, 0.064, -0.692], [-s * 1.32, 0.064, 0.692], 0.149);
+    for (const z of sides) {
+      m.rock(gilt, s * 1.318, 0.12, z * 0.692, 0.337, 0.19, 0.352);
+      m.gem(0x86f2ff, s * 1.318, 0.286, z * 0.692, 0.221, 0.543, 0.242, s * 0.355);
+    }
+    m.link(0x51cbff, [s * 1.334, 0.127, -0.7], [s * 1.334, 0.127, 0.7], 0.072);
+  }
+  m.cone(0x253e6b, 0, 0.096, 0, 1.178, 0.78, 0.193, 0, 0, 6);
+  m.cone(gilt, 0, 0.18, 0, 0.816, 0.865, 0.078, 0, 0, 6);
+  m.gem(0xa1ffff, 0, 0.265, 0, 0.594, 0.342, 0.784);
   return m.finish();
 }
