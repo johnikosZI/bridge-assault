@@ -18,6 +18,23 @@ export const SOLDIER_HIP_Y = 0.42;
 /** Sideways distance of each leg from the body centreline. */
 export const SOLDIER_LEG_X = 0.085;
 
+/** The two legs share a hip and rotate around X in opposite directions. Write both
+ * transforms straight into the instance buffer, with just one sine/cosine pair. */
+export function poseLegs(legs: THREE.InstancedMesh, slot: number, x: number, y: number, z: number, swing: number, size: number): void {
+  const m = legs.instanceMatrix.array;
+  const c = Math.cos(swing) * size, s = Math.sin(swing) * size;
+  // All other components stay at the identity values set by InstancedMesh.
+  for (let side = -1, i = slot * 32; side <= 1; side += 2, i += 16) {
+    m[i] = size;
+    m[i + 5] = m[i + 10] = c;
+    m[i + 6] = -side * s;
+    m[i + 9] = side * s;
+    m[i + 12] = x + side * SOLDIER_LEG_X * size;
+    m[i + 13] = y;
+    m[i + 14] = z;
+  }
+}
+
 export interface FormationSlot {
   ox: number;
   oz: number;
@@ -488,6 +505,22 @@ const R_BONE = 0xeadfc8;
 export interface RaiderGeometry {
   body: THREE.BufferGeometry;
   leg: THREE.BufferGeometry;
+}
+
+/** On phones, distant raiders are only a few pixels tall. Their helmet, crest,
+ * raised arm, shield and boots share a single pose until they approach. */
+let distantRaider: THREE.BufferGeometry | undefined;
+export function getDistantRaider(): THREE.BufferGeometry {
+  return distantRaider ??= new PartBuilder()
+    .box(.29, .43, .16, 0, -.21, 0, R_DARK)
+    .box(.45, .41, .24, 0, .2, 0, R_PLATE)
+    .box(.28, .25, .24, 0, .51, 0, R_CHAR)
+    .box(.2, .05, .025, 0, .52, -.13, 0xffc233)
+    .cone(.07, .19, 0, .7, 0, R_HOT)
+    .box(.24, .32, .06, -.17, .21, -.2, R_CRIMSON)
+    .box(.08, .6, .09, .21, .69, -.11, R_CHAR, -.24)
+    .box(.05, .21, .21, .21, .98, -.24, R_HOT)
+    .build({faceCamera:true, directional:true});
 }
 
 let raiderCache: RaiderGeometry | null = null;

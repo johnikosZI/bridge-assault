@@ -1,3 +1,4 @@
+import { Phoenix, GateShards } from './art/phoenix';
 import { Battlefield } from './art/battlefield';
 import { Regiment } from './art/regiment';
 import { Legend } from './art/legend';
@@ -117,7 +118,8 @@ import {
   getRaiderMaterials,
   getEquippedTrooperGeometry,
   SOLDIER_HIP_Y,
-  SOLDIER_LEG_X,
+  poseLegs,
+  getDistantRaider,
   type FormationSlot,
 } from './soldiers';
 import {
@@ -500,6 +502,7 @@ const SPAWN_AHEAD = 150;
  * in with their normal pop-in animation as they cross it. (Everything still SIMULATES out to SPAWN_AHEAD.)
  */
 const DRAW_DISTANCE = 100;
+const MOBILE_DRAW_DISTANCE = [80, 74, 69];
 /** Raiders drawn per horde, and how many retired horde visuals are kept for reuse. */
 const HORDE_VIS_CAP = QUALITY.hordeVisCap;
 /** Raiders a horde shows on the full-detail profile: lower caps space out to fill the same footprint. */
@@ -676,6 +679,8 @@ export class BridgeGameEngine {
 
   private regiment!: Regiment;
   private battlefield = new Battlefield();
+  private phoenix = new Phoenix();
+  private gateShards = new GateShards();
   private triumph: Triumph | null = null;
   private stageRoot = new THREE.Group();
   private finishLineGroup: THREE.Group | null = null;
@@ -737,6 +742,9 @@ export class BridgeGameEngine {
   private perfFrames = 0;
   private perfTime = 0;
   private perfSlowWindows = 0;
+  private shadowSize = 0;
+  private shadowSlots = 0;
+  private viewport = new THREE.Vector2();
 
   private dummy = new THREE.Object3D();
   private tmpColor = new THREE.Color();
@@ -1002,6 +1010,7 @@ export class BridgeGameEngine {
     this.renderer = createGameRenderer();
     this.pixelRatio = this.renderer.getPixelRatio();
     this.renderer.setSize(container.clientWidth || 393, container.clientHeight || 852);
+    this.renderer.getSize(this.viewport);
     container.appendChild(this.renderer.domElement);
     if (this.fpsLabel) {
       this.fpsLabel.className = 'fps-label';
@@ -1038,7 +1047,7 @@ export class BridgeGameEngine {
     this.rim.position.set(-16, 12, -20);
     this.scene.add(this.rim);
 
-    this.scene.add(this.stageRoot, this.battlefield.root);
+    this.scene.add(this.stageRoot, this.battlefield.root, this.phoenix.root, this.gateShards.mesh);
 
     this.initPlayerSquad();
     this.scene.add(this.playerRoot);
@@ -1168,6 +1177,8 @@ export class BridgeGameEngine {
     this.soldierBodies = make(geo.body, armorMat, MAX_VISIBLE_SOLDIERS);
     this.soldierLegs = make(geo.leg, armorMat, MAX_VISIBLE_SOLDIERS * 2);
     this.soldierRifles = make(geo.rifle, this.rifleMat, MAX_VISIBLE_SOLDIERS);
+    // All upper-body accessories use the exact same pose and GPU buffer.
+    this.soldierRifles.instanceMatrix = this.soldierBodies.instanceMatrix;
     this.soldierShadows = make(getContactShadowGeometry(), createContactShadowMaterial(), MAX_VISIBLE_SOLDIERS);
     this.soldierShadows.renderOrder = 1;
 
@@ -1307,6 +1318,7 @@ export class BridgeGameEngine {
     const h = this.container.clientHeight || 852;
     this.camera.aspect = w / h;
     this.renderer.setSize(w, h);
+    this.viewport.set(w, h);
     this.refreshCameraTargets(true);
   };
 
@@ -1424,6 +1436,7 @@ export class BridgeGameEngine {
     warm.add(buildMortarHazardModel().root, buildMortarHazardModel('plasma').root);
 
     const horde = this.acquireHordeVisual();
+    if (QUALITY.mobile) horde.bodyInst.geometry = getDistantRaider();
     warm.add(horde.root);
     // Everything already in the scene (squad, vehicles, mech, FX pools), then the stand-ins
     this.renderer.compile(this.scene, this.camera);
@@ -1508,6 +1521,7 @@ export class BridgeGameEngine {
         ? TUTORIAL_STAGE
         : stageId === LINKED_GATE_TRIAL.id ? LINKED_GATE_TRIAL : course ?? STAGES.find((s) => s.id === stageId) ?? STAGES[0];
 
+    this.shadowSlots = 0;
     this.soldierOffsets = this.isGateTrial ? this.trialFormation : this.standardFormation;
 
     if (this.contract) {
@@ -2281,6 +2295,7 @@ export class BridgeGameEngine {
 
   private clearStage(): void {
     this.endTriumph();
+    this.phoenix.root.visible = this.gateShards.mesh.visible = false;
     this.trailVisual = null;
     this.trophyVisual = null;
     this.gearGlints = null;
@@ -2487,8 +2502,8 @@ export class BridgeGameEngine {
 
   private projectToScreen(x: number, y: number, z: number): { sx: number; sy: number } {
     this.tmpVec.set(x, y, z).project(this.camera);
-    const w = this.container.clientWidth || 393;
-    const h = this.container.clientHeight || 852;
+    // Layout may be dirty after a HUD change. Use the canvas size from the last resize.
+    const { x: w, y: h } = this.viewport;
     return {
       sx: (this.tmpVec.x * 0.5 + 0.5) * w,
       sy: (-this.tmpVec.y * 0.5 + 0.5) * h,
@@ -2542,6 +2557,14 @@ export class BridgeGameEngine {
   };
 
   private animateAtmosphere(env: BridgeEnvironment): void {
+    if (QUALITY.mobile) {
+      // Finite crossings translate the entire environment. Cull in camera space on both legs.
+      const horizon = this.pixelRatioStep === 0 ? -105 : -87;
+      for (const span of env.propChunks) {
+        const z = span.position.z + this.env.root.position.z;
+        span.visible = z > horizon && z < env.chunkLength + 14;
+      }
+    }
     if (!env.motes.visible) return;
     env.motes.position.z = -this.env.root.position.z;
     const uniforms = env.motes.material.uniforms;
@@ -2563,6 +2586,8 @@ export class BridgeGameEngine {
       if (!drafting) {
         this.updatePlaying(dt);
         if (!this.perkDraft) this.updateFinisher(realDt);
+        this.phoenix.update(dt, this.layout.bridgeWidth / 2);
+        this.gateShards.update(dt);
         if (!this.crossing && this.env.motes.visible) {
           this.battlefield.update(dt, this.frameScroll, this.env.biome, this.env.propChunks);
         }
@@ -2574,6 +2599,9 @@ export class BridgeGameEngine {
     }
 
     if (this.phase !== 'playing') this.coachMarker.root.visible = false;
+    if (this.phase === 'defeat' || this.phase === 'victory') {
+      this.phoenix.root.visible = this.gateShards.mesh.visible = false;
+    }
 
     this.updateDefenseLine(dt);
     this.updateParticles(dt);
@@ -2587,8 +2615,10 @@ export class BridgeGameEngine {
    * the line. Purely visual: positions, activation and combat are unaffected.
    */
   private cullDistantEntities(): void {
-    const far = -DRAW_DISTANCE;
-    for (const g of this.gates) if (!g.triggered) this.setDrawn(g, g.visual.root, g.z > far);
+    // Keep the full preview distance for gate choices. Even the shortest mobile
+    // range gives enemies time to fade in before they start moving at 62 m.
+    const far = QUALITY.mobile ? -(MOBILE_DRAW_DISTANCE[this.pixelRatioStep] ?? 69) : -DRAW_DISTANCE;
+    for (const g of this.gates) if (!g.triggered) this.setDrawn(g, g.visual.root, g.z > -DRAW_DISTANCE);
     for (const k of this.knights) if (!k.dead) this.setDrawn(k, k.visual.root, k.z > far);
     for (const b of this.barrels) if (!b.collected) this.setDrawn(b, b.visual.root, b.z > far);
     for (const h of this.hordes) if (!h.dead) this.setDrawn(h, h.root, h.z > far);
@@ -2617,7 +2647,7 @@ export class BridgeGameEngine {
     if (this.fpsLabel && this.fpsLabel.hidden === (this.phase === 'playing')) {
       this.fpsLabel.hidden = this.phase !== 'playing';
     }
-    if (this.phase !== 'playing' || rawDt > 0.25) return;
+    if (this.phase !== 'playing' || this.perkDraft || rawDt > 0.25 || rawDt <= 0) return;
     this.perfFrames += 1;
     this.perfTime += rawDt;
     if (this.perfFrames < PERF_WINDOW_FRAMES) return;
@@ -3522,8 +3552,10 @@ export class BridgeGameEngine {
           gate.pickupFlash = Math.max(0, gate.pickupFlash - dt);
           gate.z += scrollDz;
           gate.visual.root.position.z = gate.z;
-          gate.visual.root.position.y = 0.35 * (1 - gate.pickupFlash / GATE_PICKUP_FLASH);
-          gate.visual.root.scale.setScalar(1 + 0.15 * Math.sin(Math.PI * gate.pickupFlash / GATE_PICKUP_FLASH));
+          // Only collapse after the choice resolves, so the slab clears the formation.
+          const life = gate.pickupFlash / GATE_PICKUP_FLASH;
+          gate.visual.panelMat.opacity = .97 * life * life;
+          gate.visual.root.scale.set(1 + .12 * Math.sin(Math.PI * life), life, life);
           gate.visual.root.visible = gate.pickupFlash > 0;
         }
         continue;
@@ -3672,6 +3704,7 @@ export class BridgeGameEngine {
       } else {
         const isBig = gate.op === 'mul' || gate.value >= 10 || gate.op !== 'add';
         sound.playGateCue(isBig ? 'big' : 'small', 'latch');
+        if (this.env.motes.visible) this.gateShards.open(gate.x, gate.width, isBig);
         this.spawnBurst(gate.x, 1.0, 0, 0x3ec8ff, 14, 6);
         if (gate.op === 'damage' || gate.op === 'firerate') {
           this.shakeStrength = Math.max(this.shakeStrength, 0.16);
@@ -4572,6 +4605,8 @@ export class BridgeGameEngine {
     const vis = Math.max(0, Math.min(Math.ceil(h.count), h.offsets.length));
     // Raiders only break into their run once the horde has activated and is closing on the squad
     const marching = this.phase === 'playing' && h.z > ACTIVATION_Z;
+    const distant = QUALITY.mobile && h.z < -(this.pixelRatioStep ? 28 : 36);
+    h.bodyInst.geometry = distant ? getDistantRaider() : getRaiderGeometry().body;
     const d = this.dummy;
     d.scale.setScalar(1);
 
@@ -4592,22 +4627,14 @@ export class BridgeGameEngine {
       d.updateMatrix();
       h.bodyInst.setMatrixAt(i, d.matrix);
 
-      d.position.set(o.ox - SOLDIER_LEG_X, y, o.oz);
-      d.rotation.set(swing, 0, 0);
-      d.updateMatrix();
-      h.legInst.setMatrixAt(i * 2, d.matrix);
-
-      d.position.set(o.ox + SOLDIER_LEG_X, y, o.oz);
-      d.rotation.set(-swing, 0, 0);
-      d.updateMatrix();
-      h.legInst.setMatrixAt(i * 2 + 1, d.matrix);
+      if (!distant) poseLegs(h.legInst, i, o.ox, y, o.oz, swing, 1);
     }
     d.rotation.set(0, 0, 0);
 
     // Fallen raiders simply drop out of the draw range (contact shadows are static per slot)
     this.commitInstances(h.bodyInst, vis);
-    this.commitInstances(h.legInst, vis * 2);
-    h.shadowInst.count = vis;
+    this.commitInstances(h.legInst, distant ? 0 : vis * 2);
+    h.shadowInst.count = distant ? 0 : vis;
     h.layoutDirty = false;
     h.marching = marching;
   }
@@ -5318,6 +5345,7 @@ export class BridgeGameEngine {
     this.comboTier = tier;
     if (tier >= 3) {
       this.feverTime = FEVER_DURATION;
+      if (this.env.motes.visible && !this.isTutorial) this.phoenix.launch(this.playerX);
       sound.playComboUp(true);
       this.onFx('flash-gold');
       this.shocks.ring(this.playerX, 0, 6.5, 0xffd447, 0.6);
@@ -6691,7 +6719,9 @@ export class BridgeGameEngine {
     let front = 0, rear = 0;
     const d = this.dummy;
     d.scale.setScalar(size);
-    const legX = SOLDIER_LEG_X * size;
+    // Shadows follow formation slots, not the walk cycle. Rebuild only for
+    // incoming troops, a new formation or a Titan scale transition.
+    const shadowFrom = size === this.shadowSize ? this.shadowSlots : 0;
 
     for (let i = 0; i < visible; i++) {
       const o = this.soldierOffsets[i];
@@ -6711,23 +6741,14 @@ export class BridgeGameEngine {
       d.rotation.set((backpedalling ? 0.09 : -0.14) * stride, swing * 0.09, 0);
       d.updateMatrix();
       this.soldierBodies.setMatrixAt(i, d.matrix);
-      this.soldierRifles.setMatrixAt(i, d.matrix);
+      poseLegs(this.soldierLegs, i, ox, y, oz, swing, size);
 
-      // Legs swing from the hip in opposite phase
-      d.position.set(ox - legX, y, oz);
-      d.rotation.set(swing, 0, 0);
-      d.updateMatrix();
-      this.soldierLegs.setMatrixAt(i * 2, d.matrix);
-
-      d.position.set(ox + legX, y, oz);
-      d.rotation.set(-swing, 0, 0);
-      d.updateMatrix();
-      this.soldierLegs.setMatrixAt(i * 2 + 1, d.matrix);
-
-      d.position.set(ox, CONTACT_SHADOW_Y, oz + 0.03);
-      d.rotation.set(0, 0, 0);
-      d.updateMatrix();
-      this.soldierShadows.setMatrixAt(i, d.matrix);
+      if (i >= shadowFrom) {
+        d.position.set(ox, CONTACT_SHADOW_Y, oz + 0.03);
+        d.rotation.set(0, 0, 0);
+        d.updateMatrix();
+        this.soldierShadows.setMatrixAt(i, d.matrix);
+      }
     }
     d.rotation.set(0, 0, 0);
     d.scale.setScalar(1);
@@ -6753,9 +6774,12 @@ export class BridgeGameEngine {
     // Only the living troopers are drawn (and only their slice of each instance buffer is uploaded)
     this.commitInstances(this.soldierBodies, visible);
     this.regiment.update(this.squadCount, this.animTime);
-    this.commitInstances(this.soldierRifles, visible);
+    this.soldierRifles.count = visible;
     this.commitInstances(this.soldierLegs, visible * 2);
-    this.commitInstances(this.soldierShadows, visible);
+    this.soldierShadows.count = visible;
+    if (visible > shadowFrom) this.commitInstances(this.soldierShadows, visible);
+    this.shadowSize = size;
+    this.shadowSlots = Math.max(visible, shadowFrom);
 
     this.updateRifleGlow();
   }
