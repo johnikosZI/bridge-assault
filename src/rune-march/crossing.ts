@@ -12,7 +12,7 @@ export class Crossing {
   }
   private fly(j: Adventure, b: Battle, dt: number) {
     if (this.collected < 3 && Math.abs(b.x - this.wind(j)) < 1.26) {
-      this.lift += dt;
+      this.lift += dt * (j.pirates.crew === 'away' ? 1.75 : 1);
       if (this.lift >= 3) {
         this.lift = 0;
         this.collected++;

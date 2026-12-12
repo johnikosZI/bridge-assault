@@ -3401,3 +3401,153 @@ test('both locks and the class mission together skip the final siege', () => {
       assert.equal(j.segment, j.breachRun ? 'boss' : j.finaleRoad);
     }
 });
+
+test('a late Blink, charged trap shot and timed parry each turn a wave, exactly once per cast', () => {
+  for (const hero of classes) {
+    const b = new Battle(8, readSave(null, hero));
+    const j = b.journey;
+    const c = j.counter;
+    const pack = [-2, 0, 2].map((x) => b.spawn('imp', x, 7));
+    if (hero === 'ranger') {
+      assert.ok(b.use(1));
+      assert.ok(!c.ready(b));
+      b.art.step(b, 0.23);
+      assert.ok(c.ready(b));
+      b.x = 3;
+      assert.ok(!c.ready(b));
+      b.x = 0;
+      b.units = []; // A fallen foe leaves the ice primed.
+      assert.ok(b.use(0));
+      b.units = pack;
+    } else {
+      b.mark(b.x, 1, 1.4, 'fire');
+      assert.ok(!c.ready(b));
+      b.strikes[0].time = 0.56;
+      assert.ok(c.ready(b));
+      assert.ok(b.use(1));
+      if (hero === 'paladin') {
+        assert.equal(c.count, 0);
+        b.hurt(5, b.strikes[0]);
+      }
+    }
+    assert.equal(c.count, 1);
+    assert.ok(!c.ready(b));
+    for (let i = 0; i < 150; i++) c.step(b, 1 / 60);
+    assert.ok(pack.every((u) => u.hp <= 0));
+    assert.equal(c.kills, 3);
+    assert.equal(c.life, 0);
+  }
+});
+
+test('each class can reclaim its captives, take the skyship and bring the crew home only with three tailwinds', () => {
+  for (const hero of classes)
+    for (const success of [false, true])
+      for (const route of [0, 1]) {
+        const b = new Battle(6, readSave(null, hero));
+        const j = b.journey,
+          r = j.pirates;
+        b.party = 30;
+        j.fork();
+        b.choose(route);
+        j.camp();
+        b.choose(0);
+        assert.ok(r.active && !j.moth.available(j));
+        b.x = r.aim(b);
+        assert.ok(!r.ready(b));
+        b.use(1);
+        r.step(b, r.duration);
+        assert.equal(r.lost, 6);
+        assert.equal(b.party, 24);
+        r.step(b, 1.3);
+        r.step(b, r.duration - 1);
+        b.x = -r.aim(b);
+        assert.ok(!r.ready(b));
+        b.x = r.aim(b);
+        assert.ok(r.ready(b));
+        assert.ok(b.use(1));
+        assert.ok(r.won && !r.ready(b) && !r.lost && j.goal.met);
+        assert.equal(b.party, route ? 30 : 36);
+        assert.equal(j.secret, !!route);
+        assert.equal(j.rescued, route ? 0 : 6);
+        j.step(b, 1.55);
+        assert.ok(j.sailing && !r.active);
+        const full = b.party,
+          gold = b.gold;
+        assert.ok(j.deploy(b));
+        assert.ok(!j.deploy(b));
+        assert.equal(b.party, full - 6);
+        j.crossing.collected = success ? 3 : 2;
+        r.dock(b);
+        r.dock(b);
+        assert.equal(r.crew, success ? 'home' : 'lost');
+        assert.equal(b.party, full - (success ? 0 : 6));
+        assert.equal(b.gold, gold + (success ? 90 : 0));
+        assert.equal(b.losses, success ? 0 : 6);
+      }
+});
+
+test('raiders never take the last ally, and declining a bounty preserves both passes', () => {
+  for (const n of [1, 3, 9, 36]) {
+    const b = new Battle(10, readSave(null));
+    const j = b.journey,
+      r = j.pirates;
+    j.fork();
+    b.choose(0);
+    j.camp();
+    j.moth.bounty = 'ready';
+    assert.ok(!r.planned(j));
+    j.moth.bounty = 'off';
+    b.party = n;
+    b.choose(1);
+    assert.ok(r.active);
+    for (let i = 0; i < 2; i++) {
+      r.step(b, r.duration);
+      r.step(b, 1.3);
+    }
+    assert.ok(!r.active && r.finished && !r.won);
+    assert.ok(b.party >= 1 && b.party + b.losses === n);
+    assert.equal(r.lost, b.losses);
+  }
+});
+
+test('a camp rune rewards its own movement, once per exposed phase, without skipping either shield', () => {
+  for (const echo of ['storm', 'venom', 'bounce', 'blast', 'souls']) {
+    const b = new Battle(7, readSave(null));
+    const j = b.journey;
+    j.enter('boss');
+    j.echo = echo;
+    j.runes.add(echo);
+    const enemy = (b.boss = b.spawn(b.chapter.form, 2.5, 13));
+    function move() {
+      b.art.resetMove(b);
+      b.x = 2.7;
+      if (echo === 'storm') {
+        b.art.step(b, 0.01);
+        b.x = -2.7;
+        b.art.step(b, 0.01);
+      } else if (echo === 'venom') {
+        b.art.step(b, 0.01);
+        b.art.step(b, 1.51);
+      } else if (echo === 'souls') {
+        j.surge = 1.8;
+        j.interrupt(b, enemy);
+      } else {
+        if (echo === 'blast') b.x = 0;
+        for (let i = 0; i < 3; i++) b.art.armed(b, { target: enemy, power: 1 });
+      }
+    }
+    move();
+    move();
+    assert.equal(j.runeHits, 1, echo);
+    assert.ok(Math.abs(enemy.hp / enemy.max - 0.88) < 1e-6, echo);
+    enemy.hp = enemy.max * 0.68;
+    j.step(b, 0.01);
+    assert.ok(j.sealed);
+    move();
+    assert.equal(j.runeHits, 1);
+    j.rite.left = 0;
+    move();
+    assert.equal(j.runeHits, 2);
+    assert.ok(Math.abs(enemy.hp / enemy.max - 0.56) < 1e-6, echo);
+  }
+});

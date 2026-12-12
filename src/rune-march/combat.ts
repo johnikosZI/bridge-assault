@@ -4,7 +4,7 @@ import { legend, slots, type Slot, type Kit } from './gear.ts';
 
 type State = { time: number; party: number; guard: number; x: number };
 export type Sight = { x: number; d: number };
-type Field = Sight & { life: number; type: 'trap' | 'trail' | 'cloud'; tick: number };
+type Field = Sight & { armed?: boolean; life: number; type: 'trap' | 'trail' | 'cloud'; tick: number };
 type Spirit = { life: number; kind: 'shade' | 'skeleton' | 'archer' };
 type Flash = Sight & { life: number; color: number; from?: Sight };
 export const alive = (u: Unit) => u.hp > 0 && !u.hidden && u.d > 0 && u.d <= 30;
@@ -142,6 +142,13 @@ export class Arts {
     b.cue('shield', b.x, 1, 'Shade guard');
     return true;
   }
+  resetMove(b: Battle) {
+    this.fromRail = 0;
+    this.nextMove = b.time;
+    this.stillX = b.x;
+    this.still = 0;
+    this.volleys = 0;
+  }
   private moveEcho(b: Battle) {
     const j = b.journey;
     if (j?.wild === 'storm' && j.rite.left && !j.rite.extended) {
@@ -153,7 +160,8 @@ export class Arts {
       b.guard++;
       b.cue('shield', b.x, 1, '+1 guard', 'guard');
     }
-    b.journey?.moth.wake(b);
+    j?.strikeRune(b);
+    j?.moth.wake(b);
     this.nextMove = b.time + 6;
     this.still = 0;
     this.volleys = 0;
@@ -299,12 +307,26 @@ export class Arts {
       b.cue(b.hero === 'mage' ? 'chain' : b.hero === 'ranger' ? 'burst' : 'smash', sky.x, sky.d);
       return true;
     }
+    const counter = b.journey?.counter;
+    if (slot === 0 && b.hero === 'ranger' && counter?.ready(b)) {
+      const trap = counter.trap(b)!;
+      counter.start(b, trap.x, trap.d);
+      trap.life = 0;
+      // Blasting a charged trap does not require a surviving target.
+      if (!foe) {
+        b.cue('burst', trap.x, trap.d);
+        this.cool[0] = spec.seconds;
+        return true;
+      }
+    }
     if (slot === 0 && !foe) return false;
+    if (slot === 1 && b.hero === 'mage' && counter?.ready(b)) counter.start(b, b.x, 0);
+    const intercept = slot === 1 && b.journey?.pirates.ready(b);
     this.cool[slot] = spec.seconds;
     this.trained[slot] = true;
     let portal: number | undefined;
     if (slot === 1) {
-      portal = b.journey?.moth.catch(b);
+      portal = intercept ? b.journey!.pirates.intercept(b) : b.journey?.moth.catch(b);
       b.journey?.bond.onSecond(b);
     }
     const power = this.power(b);
@@ -475,6 +497,7 @@ export class Arts {
   step(b: Battle, dt: number) {
     this.parry = Math.max(0, this.parry - dt);
     if (b.journey?.echo) this.footwork(b, dt);
+    if (b.status !== 'playing') return;
     this.flare = Math.max(0, this.flare - dt);
     if (this.echoAt && b.time >= this.echoAt) this.echoStrike(b);
     if (this.rain && (this.pulse -= dt) <= 0) {
@@ -523,6 +546,7 @@ export class Arts {
       for (const u of b.units)
         if (alive(u) && inReach(f, u, f.type === 'trail' ? 0.85 : 1.82, f.type === 'trap' ? 6.9 : 3.3)) {
           if (f.type === 'trap') {
+            if (hostile(u)) f.armed = true;
             u.chill = 2;
             if (!u.boss && !object(u)) u.stun = 0.35;
           } else if (!object(u)) b.hit(u, this.power(b) * 0.25, false, true);

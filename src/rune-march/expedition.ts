@@ -125,6 +125,13 @@ export const echoes = {
   souls: { name: 'Wild Hunt', color: 0xd0acff, text: 'Call three spectral archers.' },
 } as const;
 export type Echo = keyof typeof echoes;
+export const finishingMoves: Record<Echo, string> = {
+  storm: 'Cross rails',
+  blast: '3 centre volleys',
+  bounce: 'Rail shot',
+  venom: 'Hold 1.5s',
+  souls: 'Interrupt Ruin',
+};
 export const routes = [
   {
     name: 'Lantern Village',

@@ -76,6 +76,7 @@ export class Moth {
   }
   available(j: Adventure) {
     return (
+      !j.pirates.active &&
       !j.breakout.active &&
       !j.breakout.done &&
       j.stage >= 4 &&

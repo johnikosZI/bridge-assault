@@ -40,6 +40,7 @@ export class Raids {
     if (
       !j ||
       j.prompt ||
+      (j.pirates.active && j.pirates.settling) ||
       j.company.fighting ||
       j.previewing ||
       b.boss ||

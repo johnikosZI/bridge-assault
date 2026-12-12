@@ -773,6 +773,7 @@ export class Battle {
     // the crown once. The normal grace period prevents a swarm double hit.
     if (strike && this.art.parry > 0) {
       this.art.parry = 0;
+      if (this.journey && !this.journey.counter.life) this.journey.counter.start(this, this.x, 0);
       this.counterReady = true;
       this.art.prime(this);
       this.ward = 0.6;
@@ -1242,6 +1243,8 @@ export class Battle {
     }
     this.steer(dt);
     if (this.tutorial) this.practice(dt);
+    this.journey?.counter.step(this, dt);
+    if (this.status !== 'playing') return;
     this.art.step(this, dt);
     this.journey?.gates.step(this, dt);
     if (this.status !== 'playing') return;

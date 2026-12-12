@@ -1,4 +1,5 @@
 import { awakenings, echoes, chaseTips, detours, routes, runes, tactics, techniques } from './expedition.ts';
+import { counters } from './counters.ts';
 import { breakouts } from './breakout.ts';
 import { rites } from './rites.ts';
 import { vows } from './mastery.ts';
@@ -20,7 +21,7 @@ const basics = [
   [
     'map',
     'Expeditions',
-    'The first clear of chapter one takes you from a rescue or heist straight to the duel. Chapter two adds the crossing. Detours and Blood Moon open on chapter three or a replay. Choose a route and its first rune on the bridge. At camp, matching runes boost your first spell. Unpaired Stormcaller adds 1.5s to a seal once by crossing both rails, Ricochet can grant guard up to starting guard +3, Fireworks doubles blast damage to seals and poison adds 22% against bosses. Necromancy spends three shades to block a strike every 12s. Tap a sign or steer to choose as its bar runs out. Rescue all three cages or catch the goblin for an early exit. Pick your second rune by the fire, steal idols to risk closing lanes in the vault or catch lanterns to clear enemies and earn guard in the village, then take a detour or continue. Breach a guardian’s first seal during the siege or gauntlet for a shortcut and a Finesse mark. Its pattern changes in the duel. If you repelled the guardian on the bridge, catch the glowing relic in your lane at its last shield. Aim at the boss and tap Throw. Wait for the star to deal 18% instead of 8% and earn Finesse. The third chapter of each world takes you to the clouds. From world two you can earn a direct duel for 80 gold and 200 XP on victory. Winning after a successful mirror shortcut earns 120 XP. In chapter one, catch the golden moth late. In two, repel the opening ambush. In three, fly through both rings. In four, repel the ambush and catch the moth.',
+    'The first clear of chapter one takes you from a rescue or heist straight to the duel. Chapter two adds the crossing. Detours and Blood Moon open on chapter three or a replay. Choose a route and its first rune on the bridge. At camp, matching runes boost your first spell. Unpaired Stormcaller adds 1.5s to a seal once by crossing both rails, Ricochet can grant guard up to starting guard +3, Fireworks doubles blast damage to seals and poison adds 22% against bosses. Necromancy spends three shades to block a strike every 12s. Tap a sign or steer to choose as its bar runs out. Rescue all three cages or catch the goblin for an early exit. Pick your second rune by the fire, steal idols to risk closing lanes in the vault or catch lanterns to clear enemies and earn guard in the village, then take a detour or continue. Breach a guardian’s first seal during the siege or gauntlet for a shortcut and a Finesse mark. Its pattern changes in the duel. If you repelled the guardian on the bridge, catch the glowing relic in your lane at its last shield. Aim at the boss and tap Throw. Wait for the star to deal 18% instead of 8% and earn Finesse. The third chapter of each world takes you to the clouds. From world two you can earn a direct duel for 80 gold and 200 XP on victory. Winning after a successful mirror shortcut earns 120 XP. In chapter one, catch the golden moth late. In two, repel the opening ambush. In three, fly through both rings. In four, repel the ambush and either open both locks or catch the moth.',
   ],
   [
     'wings',
@@ -35,8 +36,13 @@ const basics = [
   ],
   [
     'haste',
+    'Sky raiders',
+    'In chapter three of each world, the raiders take up to six allies with each hook. Stand on gold and cast your second technique as the meter enters the gold band. Blink across from the portal, Trap ahead of the ship or Heal just before impact. Miss once and the crew can still be rescued on the next pass. Take the ship to fill your star and claim six villagers or a 60g vault key. In Cloud Regatta, tap Crew 6 (R) to fill tailwinds 75% faster. Get all three to recover the six and earn 90g. Otherwise you lose them.',
+  ],
+  [
+    'haste',
     'The golden moth',
-    'From world two, perform the move printed on your second rune in the first 6.7s after camp, or raise three shades with Necromancy. Aim at the golden moth and tap Blink, Trap or Heal. Catch it to open a shortcut with all three cages or the vault key. Wait for ★ for 60 more gold and Finesse. At camp with 18 allies, tap Send 6 for an optional 120g bounty. The scouts ready your second technique when the moth appears. Stand with them. Mages Blink from the mirror lane, Rangers Trap the path ahead, and Paladins follow for half a second then Heal. Miss the moth and lose the six.',
+    'From world two, take a bounty or play the first chapter of the world. Perform the move printed on your second rune in the first 6.7s after camp, or raise three shades with Necromancy. Aim at the golden moth and tap Blink, Trap or Heal. Catch it to open a shortcut with all three cages or the vault key. Wait for ★ for 60 more gold and Finesse. At camp with 18 allies, tap Send 6 for an optional 120g bounty. The scouts ready your second technique when the moth appears. Stand with them. Mages Blink from the mirror lane, Rangers Trap the path ahead, and Paladins follow for half a second then Heal. Miss the moth and lose the six.',
   ],
   [
     'crystal',
@@ -67,6 +73,18 @@ const basics = [
     'crystal',
     'Rune seals',
     'At 68% and 34% boss health, solve a seal challenge. See Worlds for each one. A missed seal or Ruin breaks a diamond, even during immunity. Villagers can save one diamond. The vault key opens a 35g circle during each challenge. Stand on it for 0.8s before breaking the last seal.',
+  ],
+  [
+    'star',
+    'Class counters',
+    Object.values(counters)
+      .map(([name, detail]) => name + ' · ' + detail)
+      .join(' ') + ' Each counter adds 25 star charge. It can hit the boss once for up to 11% health.',
+  ],
+  [
+    'star',
+    'Rune strikes',
+    'Each boss phase lets you land a hit for up to 12% by using your camp rune while the boss is exposed. Cross rails with Stormcaller, shoot from a rail with Ricochet, stand still for 1.5 seconds with Adder’s Kiss, fire three centre volleys with Fireworks or interrupt Ruin with Necromancy. Check March recap after a win for your total.',
   ],
   [
     'star',
