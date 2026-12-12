@@ -47,7 +47,7 @@ jobs:
           node scripts/build.mjs
           # Build V2 separately after the main offline manifest is sealed.
           # Pin the reviewed preview so a branch push cannot change a main release.
-          V2_REV=d429473f3717c3b3b0a208b1d378ec4eee0b36e0
+          V2_REV=4e076bde8f66221b297f1924bbe8e383fecdc67f
           git fetch -q --depth=1 origin "$V2_REV"
           mkdir "$RUNNER_TEMP/v2"
           git archive "$V2_REV" | tar -x -C "$RUNNER_TEMP/v2"
