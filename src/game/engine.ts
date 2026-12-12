@@ -1,3 +1,4 @@
+import { telemetry } from './telemetry';
 import { Phoenix, GateShards } from './art/phoenix';
 import { Battlefield } from './art/battlefield';
 import { crownGold, crownRoute, recordKeep, veteranGuard } from './campaign';
@@ -18,7 +19,7 @@ import { bankCrossing, canCross, nextAfterBoss, crossingById, CROSSING_BORDER, t
 import { CrossingBattle, buildCrossingPad } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
-import { albedoScale, createGameRenderer, QUALITY, type LitMaterial } from './perf';
+import { albedoScale, BattleScene, createGameRenderer, QUALITY, type LitMaterial } from './perf';
 import { FxSprites } from './fxSprites';
 import {
   buildAegisDomeModel,
@@ -120,6 +121,8 @@ import {
   getEquippedTrooperGeometry,
   SOLDIER_HIP_Y,
   poseLegs,
+  poseBody,
+  getMarchingRaider,
   getDistantRaider,
   type FormationSlot,
 } from './soldiers';
@@ -134,8 +137,7 @@ import {
 import {
   createHpBarSprite,
   createSquadCounterSprite,
-  disposeMysteryFrameTextures,
-  flushSpriteRedraws,
+  disposeGateTextures,
   formatGateLabel,
   isGatePositive,
   MYSTERY_LOCKED_FRAME,
@@ -746,9 +748,11 @@ export class BridgeGameEngine {
   private readonly debugFps = new URLSearchParams(location.search).get('fps') === '1';
   private pixelRatio = 1;
   private pixelRatioStep = 0;
+  private stillFrame = false;
   private perfFrames = 0;
   private perfTime = 0;
   private perfSlowWindows = 0;
+  private perfMisses = 0;
   private shadowSize = 0;
   private shadowSlots = 0;
   private viewport = new THREE.Vector2();
@@ -1023,7 +1027,7 @@ export class BridgeGameEngine {
     this.fpsLabel.hidden = true;
     document.querySelector('#hud-top .buff-row')!.appendChild(this.fpsLabel);
 
-    this.scene = new THREE.Scene();
+    this.scene = new BattleScene();
     this.scene.background = new THREE.Color(0x221f1c);
     this.scene.fog = new THREE.FogExp2(0x25211e, 0.0105);
 
@@ -1282,7 +1286,7 @@ export class BridgeGameEngine {
       if (!this.dragging || this.phase !== 'playing' || this.perkDraft) return;
       const dx = e.clientX - this.lastPointerX;
       this.lastPointerX = e.clientX;
-      const width = Math.max(260, dom.clientWidth);
+      const width = Math.max(260, this.viewport.x);
       // At the default sensitivity a full-width swipe crosses either bridge layout.
       const sensitivity = (this.layout.bridgeWidth * 1.15 * (this.save.steeringSensitivity ?? 1)) / width;
       this.targetX = THREE.MathUtils.clamp(
@@ -1325,6 +1329,7 @@ export class BridgeGameEngine {
     this.camera.aspect = w / h;
     this.renderer.setSize(w, h);
     this.viewport.set(w, h);
+    this.stillFrame = false;
     this.refreshCameraTargets(true);
   };
 
@@ -1442,7 +1447,10 @@ export class BridgeGameEngine {
     warm.add(buildMortarHazardModel().root, buildMortarHazardModel('plasma').root);
 
     const horde = this.acquireHordeVisual();
-    if (QUALITY.mobile) horde.bodyInst.geometry = getDistantRaider();
+    if (QUALITY.mobile) {
+      getMarchingRaider();
+      horde.bodyInst.geometry = getDistantRaider();
+    }
     warm.add(horde.root);
     // Everything already in the scene (squad, vehicles, mech, FX pools), then the stand-ins
     this.renderer.compile(this.scene, this.camera);
@@ -1564,8 +1572,9 @@ export class BridgeGameEngine {
     this.crownGates = crownRoute(this.stage);
     this.veterans = veteranGuard(this.save, this.stage.id);
     this.squadCount = course?.start ?? (this.isTutorial ? 10 : getStartingSquad(this.save) + this.veterans);
+    this.stillFrame = false;
     this.fpsLabel.textContent = '';
-    this.perfTime = this.perfFrames = this.perfSlowWindows = 0;
+    this.perfTime = this.perfFrames = this.perfSlowWindows = this.perfMisses = 0;
     if (this.isEndless && this.endlessRun.mode === 'veteran') this.squadCount += VETERAN_START_REINFORCEMENTS;
     this.runCoins = 0;
     this.kills = 0;
@@ -2052,9 +2061,9 @@ export class BridgeGameEngine {
     coinReward: number,
     laneCount: 2 | 3
   ): HordeEntity {
-    // 3 draw calls per horde, all sharing one raider geometry + material set. The meshes themselves
+    // 3 draw calls per horde using shared raider geometry and materials. The meshes themselves
     // come from a pool: necromancer summons and AMBUSH packs appear mid-fight, and allocating three
-    // instanced meshes plus an HP canvas each time was a guaranteed frame hitch on phones.
+    // instanced meshes on each spawn was a guaranteed frame hitch on phones.
     const visCount = Math.min(count, HORDE_VIS_CAP);
     const { root, bodyInst, legInst, shadowInst, hpBar } = this.acquireHordeVisual();
     root.position.set(x, 0, z);
@@ -2338,7 +2347,7 @@ export class BridgeGameEngine {
     this.finishLineGroup = null;
     this.crossing = null;
     // Every `?` gate is gone, so the cached reel frames can be released (rebuilt lazily per stage)
-    disposeMysteryFrameTextures();
+    disposeGateTextures();
   }
 
   private retireExpiredEntities(): void {
@@ -2564,6 +2573,12 @@ export class BridgeGameEngine {
     this.lastFrameTime = now;
     // The illustrated menus are opaque. Keep the clock current without drawing a hidden bridge.
     if (this.phase === 'title') return;
+    if (this.phase === 'playing' && !this.perkDraft) telemetry.frame(rawDt * 1000);
+    // Hold the last frame under static overlays. Render once after a resize,
+    // and always let the winning squad finish marching through the keep.
+    const still = (this.phase !== 'playing' || this.perkDraft !== null) && !this.triumph;
+    if (still && this.stillFrame) return;
+    this.stillFrame = still;
     const elapsed = Math.min(rawDt, 0.05) * this.runSpeed;
     // Keep collision and steering steps within the same limit at low frame rates in Turbo.
     const steps = elapsed > 0.05 ? 2 : 1;
@@ -2571,7 +2586,6 @@ export class BridgeGameEngine {
     if (this.phase !== 'victory') this.cullDistantEntities();
     this.animateAtmosphere(this.env);
     if (this.arrivalEnv) this.animateAtmosphere(this.arrivalEnv);
-    flushSpriteRedraws(now);
     this.renderer.render(this.scene, this.camera);
     this.updateResolutionGovernor(rawDt);
   };
@@ -2579,7 +2593,7 @@ export class BridgeGameEngine {
   private animateAtmosphere(env: BridgeEnvironment): void {
     if (QUALITY.mobile) {
       // Finite crossings translate the entire environment. Cull in camera space on both legs.
-      const horizon = this.pixelRatioStep === 0 ? -105 : -87;
+      const horizon = this.pixelRatioStep === 0 ? -105 : this.pixelRatioStep === 1 ? -87 : -72;
       for (const span of env.propChunks) {
         const z = span.position.z + this.env.root.position.z;
         span.visible = z > horizon && z < env.chunkLength + 14;
@@ -2656,9 +2670,9 @@ export class BridgeGameEngine {
   }
 
   /**
-   * Safety net for weaker devices: two consecutive ~1.5s windows averaging under 58 fps step the canvas
-   * resolution down a notch (see QUALITY.pixelRatioSteps). Fill rate is the one cost that scales with
-   * every pixel on screen, so this buys back the most GPU time for the least visible change.
+   * On phones react within two 45-frame windows. A few isolated long frames
+   * shouldn't blur a whole run. Repeated missed refreshes warrant less work
+   * even if quicker frames on a high-refresh display bring the average up.
    */
   private updateResolutionGovernor(rawDt: number): void {
     // Only judge real gameplay frames, and ignore tab switches / lock-screen stalls
@@ -2667,9 +2681,12 @@ export class BridgeGameEngine {
     if (this.phase !== 'playing' || this.perkDraft || rawDt > 0.25 || rawDt <= 0) return;
     this.perfFrames += 1;
     this.perfTime += rawDt;
-    if (this.perfFrames < PERF_WINDOW_FRAMES) return;
+    if (rawDt > 0.024) this.perfMisses++;
+    if (this.perfFrames < (QUALITY.mobile ? 45 : PERF_WINDOW_FRAMES)) return;
 
     const average = this.perfTime / this.perfFrames;
+    const misses = this.perfMisses;
+    this.perfMisses = 0;
     if (showFps) this.fpsLabel.textContent = (1 / average).toFixed(1) + ' FPS';
     this.perfFrames = 0;
     this.perfTime = 0;
@@ -2679,7 +2696,10 @@ export class BridgeGameEngine {
     // Reserve sub-1x rendering for sustained misses even at 1x. Keep the HUD at native resolution.
     const fallback = nextStep < 1;
     const threshold = fallback ? 1 / 55 : SLOW_FRAME_SECONDS;
-    this.perfSlowWindows = average > threshold ? this.perfSlowWindows + 1 : 0;
+    const slow = QUALITY.mobile
+      ? average > threshold || misses >= (fallback ? 5 : 3)
+      : average > threshold;
+    this.perfSlowWindows = slow ? this.perfSlowWindows + 1 : 0;
     if (this.perfSlowWindows < (fallback ? 3 : 2)) return;
 
     this.perfSlowWindows = 0;
@@ -4625,10 +4645,11 @@ export class BridgeGameEngine {
     const vis = Math.max(0, Math.min(Math.ceil(h.count), h.offsets.length));
     // Raiders only break into their run once the horde has activated and is closing on the squad
     const marching = this.phase === 'playing' && h.z > ACTIVATION_Z;
-    const distant = QUALITY.mobile && h.z < -(this.pixelRatioStep ? 28 : 36);
-    h.bodyInst.geometry = distant ? getDistantRaider() : getRaiderGeometry().body;
-    const d = this.dummy;
-    d.scale.setScalar(1);
+    const distant = QUALITY.mobile && h.z < -(this.pixelRatioStep ? 25 : 36);
+    const middle = QUALITY.mobile && h.z < -(this.pixelRatioStep ? 10 : 16);
+    const geometry = middle ? getMarchingRaider() : getRaiderGeometry();
+    h.bodyInst.geometry = distant ? getDistantRaider() : geometry.body;
+    h.legInst.geometry = geometry.leg;
 
     for (let i = 0; i < vis; i++) {
       const o = h.offsets[i];
@@ -4642,14 +4663,10 @@ export class BridgeGameEngine {
       const y = SOLDIER_HIP_Y + bob;
 
       // Upper body leans into the charge (+Z) and rolls with each step so the raised axes sway
-      d.position.set(o.ox, y, o.oz);
-      d.rotation.set(marching ? 0.15 : 0, swing * 0.12, swing * 0.06);
-      d.updateMatrix();
-      h.bodyInst.setMatrixAt(i, d.matrix);
+      poseBody(h.bodyInst, i, o.ox, y, o.oz, marching ? 0.15 : 0, swing * 0.12, swing * 0.06, 1);
 
       if (!distant) poseLegs(h.legInst, i, o.ox, y, o.oz, swing, 1);
     }
-    d.rotation.set(0, 0, 0);
 
     // Fallen raiders simply drop out of the draw range (contact shadows are static per slot)
     this.commitInstances(h.bodyInst, vis);
@@ -6762,10 +6779,7 @@ export class BridgeGameEngine {
       const y = (SOLDIER_HIP_Y + bob) * size;
 
       // Upper body + rifle share one matrix: lean into the run, shoulders counter-rotate with the stride
-      d.position.set(ox, y, oz);
-      d.rotation.set((backpedalling ? 0.09 : -0.14) * stride, swing * 0.09, 0);
-      d.updateMatrix();
-      this.soldierBodies.setMatrixAt(i, d.matrix);
+      poseBody(this.soldierBodies, i, ox, y, oz, (backpedalling ? 0.09 : -0.14) * stride, swing * 0.09, 0, size);
       poseLegs(this.soldierLegs, i, ox, y, oz, swing, size);
 
       if (i >= shadowFrom) {
@@ -6833,8 +6847,9 @@ export class BridgeGameEngine {
   }
 
   private spawnBurst(x: number, y: number, z: number, color: number, amount: number, speed: number): void {
-    // Lighter profiles throw less debris per blast (never fewer than 3 chunks, so small hits still pop)
-    const count = QUALITY.burstScale < 1 ? Math.max(3, Math.round(amount * QUALITY.burstScale)) : amount;
+    // Lighter profiles throw less debris per blast (keep small hits visible)
+    const scale = QUALITY.mobile && this.pixelRatioStep >= 2 ? 0.35 : QUALITY.burstScale;
+    const count = scale < 1 ? Math.min(amount, Math.max(2, Math.round(amount * scale))) : amount;
     this.fxSprites.burst(x, y, z, color, amount, speed);
     let spawned = 0;
     for (let n = 0; n < MAX_PARTICLES && spawned < count; n++) {

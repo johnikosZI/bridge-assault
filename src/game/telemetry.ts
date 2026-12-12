@@ -1,3 +1,4 @@
+import { FrameStats } from './frameStats';
 import { QUALITY } from './perf';
 
 /**
@@ -74,34 +75,6 @@ function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext | null): str
   }
 }
 
-/** Frame-time histogram for one run: cheap enough to update every frame. */
-class FrameStats {
-  private times: number[] = [];
-  private total = 0;
-  reset(): void { this.times = []; this.total = 0; }
-  add(ms: number): void {
-    if (ms <= 0 || ms > 1000) return; // tab switches and breakpoints
-    this.total += ms;
-    if (this.times.length < 20000) this.times.push(ms);
-  }
-  summary() {
-    const n = this.times.length;
-    if (!n) return null;
-    const sorted = [...this.times].sort((a, b) => a - b);
-    const at = (q: number) => sorted[Math.min(n - 1, Math.floor(q * n))];
-    const round = (v: number) => Math.round(v * 10) / 10;
-    return {
-      frames: n,
-      fpsAvg: round(1000 * n / this.total),
-      msP50: round(at(0.5)),
-      msP95: round(at(0.95)),
-      msP99: round(at(0.99)),
-      slow33: round(100 * this.times.filter(t => t > 34).length / n), // % of frames under 30 fps
-      slow50: round(100 * this.times.filter(t => t > 50).length / n), // % visible hitches
-    };
-  }
-}
-
 class Telemetry {
   private readonly install = installId();
   private readonly session = Math.random().toString(36).slice(2, 10);
@@ -113,7 +86,6 @@ class Telemetry {
   private seenErrors = new Set<string>();
   private frames = new FrameStats();
   private run: (RunInfo & {start: number}) | null = null;
-  private last = 0;
   private playing = false;
   private started = performance.now();
   private playSeconds = 0;
@@ -130,12 +102,10 @@ class Telemetry {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') this.flush();
     });
-    const loop = (now: number) => {
-      if (this.playing && this.last) this.frames.add(now - this.last);
-      this.last = now;
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
+  }
+
+  frame(ms: number): void {
+    if (this.enabled && this.playing) this.frames.add(ms);
   }
 
   setEnabled(on: boolean): void {
@@ -175,7 +145,6 @@ class Telemetry {
   /** The run is paused or a menu is open: stop counting frames without ending the run. */
   setPlaying(on: boolean): void {
     this.playing = on && !!this.run;
-    this.last = 0;
   }
 
   runEnd(result: RunResult): void {
