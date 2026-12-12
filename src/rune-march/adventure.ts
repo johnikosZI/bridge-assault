@@ -6,6 +6,8 @@ import { Reversal } from './reversal.ts';
 import { Breakout } from './breakout.ts';
 import { Moth } from './moth.ts';
 import { Ambush } from './ambush.ts';
+import { Counter } from './counters.ts';
+import { SkyRaid } from './skyRaid.ts';
 import { Skywing } from './skywing.ts';
 import { Company } from './company.ts';
 import { Eclipse } from './eclipse.ts';
@@ -16,7 +18,7 @@ import { Rite } from './rites.ts';
 import { Raids } from './raids.ts';
 import { guardianTurn } from './encounters.ts';
 import type { Battle, Unit } from './battle.ts';
-import { Itinerary, pairs, squads, type Role, type Segment } from './expedition.ts';
+import { Itinerary, echoes, pairs, squads, type Role, type Segment } from './expedition.ts';
 
 // One clock and one encounter director for every hero. All timelines use
 // simulation time. A choice, guide or pause never spends a second of combat.
@@ -28,6 +30,11 @@ export class Adventure extends Itinerary {
   readonly moon = new Eclipse();
   readonly company = new Company();
   readonly sky = new Skywing();
+  readonly pirates = new SkyRaid();
+  readonly counter = new Counter();
+  deploy(b: Battle) {
+    return this.pirates.board(b) || this.vanguard.post(b);
+  }
   readonly reversal = new Reversal();
   readonly ambush = new Ambush();
   readonly moth = new Moth();
@@ -61,7 +68,11 @@ export class Adventure extends Itinerary {
   private gilded = false;
   sweep = false;
   get raidBonus() {
-    return this.breakout.cleared || (this.route === 'vault' ? this.gilded && this.secret : this.rescued >= 6);
+    return (
+      this.pirates.won ||
+      this.breakout.cleared ||
+      (this.route === 'vault' ? this.gilded && this.secret : this.rescued >= 6)
+    );
   }
   get eclipse() {
     return this.segment === 'ambush' && this.moon.active;
@@ -105,7 +116,7 @@ export class Adventure extends Itinerary {
     if (!this.liveFork || (index !== 0 && index !== 1)) return false;
     this.fork();
     this.pick(b, index);
-    this.announce(b, index ? 'Hollow Vault' : 'Lantern Village');
+    this.announce(b, index ? 'Hollow Vault · Gold' : 'Lantern Village · Allies');
     return true;
   }
   precision = 0;
@@ -156,7 +167,9 @@ export class Adventure extends Itinerary {
       case 1:
         return { name: vault ? 'Steal two idols' : 'Light two beacons', met: this.crossing.collected >= 2 };
       case 2:
-        return { name: 'Interrupt a cast', met: this.interrupts > 0 };
+        return this.moth.bounty !== 'off'
+          ? { name: 'Catch the golden moth', met: this.moth.caught }
+          : { name: 'Capture the skyship', met: this.pirates.won };
       default:
         return { name: 'Finish with all diamonds', met: this.mistakes === 0 };
     }
@@ -166,7 +179,7 @@ export class Adventure extends Itinerary {
   }
   get room() {
     if (this.breakout.active) return undefined;
-    if (this.riding) return 'sky';
+    if (this.riding || this.pirates.active) return 'sky';
     if (this.segment === 'rift') return 'rift';
     if (this.eclipse) return 'moon';
     // Let the home realm show through as the moth opens the crossing.
@@ -178,6 +191,7 @@ export class Adventure extends Itinerary {
     return undefined;
   }
   override get title() {
+    if (this.pirates.active) return 'Sky raiders';
     if (this.breakout.active) return this.breakout.spec[0];
     if (this.eclipse) return 'Blood Moon';
     if (this.sailing) return 'Cloud regatta';
@@ -295,6 +309,7 @@ export class Adventure extends Itinerary {
     }
     if (kind === 'camp') {
       if (this.breakout.planned(this)) this.breakout.begin(this, b);
+      else if (this.pirates.planned(this)) this.pirates.begin(this, b);
       else this.moth.send(b);
       b.guard += 2;
       b.art.cool = [0, 0];
@@ -561,7 +576,10 @@ export class Adventure extends Itinerary {
         }
       }
     }
-    if (this.breakout.active) {
+    if (this.pirates.active) {
+      this.pirates.step(b, dt);
+      if (this.pirates.finished) this.exitAt = this.elapsed;
+    } else if (this.breakout.active) {
       this.breakout.step(this, b, dt);
       if (this.breakout.done) this.exitAt = this.elapsed + 0.15;
     } else this.moth.step(this, dt, b);
@@ -571,7 +589,7 @@ export class Adventure extends Itinerary {
     else if (this.segment === 'ambush') this.crossing.step(this, b, dt);
     if (b.status !== 'playing') return 0;
     // A clean route opens the door as soon as the last threat clears.
-    if (!this.exitAt && !this.breakout.active && !this.moth.away) {
+    if (!this.exitAt && !this.breakout.active && !this.pirates.active && !this.moth.away) {
       if ((this.segment === 'village' && this.rescued >= 6) || (this.segment === 'vault' && this.secret))
         this.exitAt = this.elapsed + 0.92;
       if (
@@ -591,6 +609,7 @@ export class Adventure extends Itinerary {
       !(this.crossingFinal && this.herald === 'ready' && this.elapsed >= 5.5 && this.elapsed < 11) &&
       !this.shortcut &&
       !this.breakout.active &&
+      !this.pirates.active &&
       this.elapsed >= this.next &&
       this.duration - this.elapsed > (moving ? 4 : 5)
     ) {
@@ -653,6 +672,7 @@ export class Adventure extends Itinerary {
           );
           break;
         case 'ambush':
+          this.pirates.dock(b);
           this.crossing.drop = undefined;
           if (this.prologue) this.enter('boss');
           else this.offer(b.gold);
@@ -687,6 +707,46 @@ export class Adventure extends Itinerary {
     return scroll;
   }
 
+  // Let the same motion practised on the road carry through to the duel.
+  // A player's first move after each shield breaks lands a single heavy hit.
+  private runePhase = 0;
+  runeHits = 0;
+  canStrike(b: Battle) {
+    return (
+      !!b.boss &&
+      this.segment === 'boss' &&
+      !this.sealed &&
+      this.runePhase !== this.phase &&
+      b.boss.hp > b.boss.max * (this.phase === 1 ? 0.68 : this.phase === 2 ? 0.34 : 0)
+    );
+  }
+  strikeRune(b: Battle) {
+    if (!this.echo || !this.canStrike(b) || b.status !== 'playing') return;
+    this.runePhase = this.phase;
+    this.runeHits++;
+    const boss = b.boss!;
+    const old = boss.hp;
+    const spell = echoes[this.echo];
+    // Link the point of origin to the build. A bank shot comes off the
+    // wall, meteors fall from behind the boss and lightning spans both rails.
+    for (const side of [-1, 1]) {
+      const origin = {
+        storm: { x: side * 4, d: 8 },
+        blast: { x: side * 2.8, d: boss.d + 12 },
+        bounce: { x: Math.sign(b.x) * 4, d: boss.d * 0.45 + side },
+        venom: { x: boss.x + side * 2.8, d: boss.d - 2 },
+        souls: { x: side * 3, d: 1 },
+      }[this.echo];
+      b.art.spark(boss, spell.color, origin);
+    }
+    b.hit(boss, boss.max * 0.12);
+    b.cue('smash', boss.x, boss.d);
+    this.announce(
+      b,
+      spell.name + ' · −' + Math.ceil(((old - Math.max(0, boss.hp)) * 100) / boss.max - 1e-6) + '%',
+      1.33,
+    );
+  }
   private prepareDuel(b: Battle) {
     if (!this.glass && this.route === 'village' && this.rescued) {
       this.lantern = true;
@@ -697,6 +757,7 @@ export class Adventure extends Itinerary {
       b.cue('shield', 0, 0, '+' + this.rescued + ' guard', 'guard');
     }
     b.art.cool = [0, 0];
+    b.art.resetMove(b);
   }
 
   private release(b: Battle, u: Unit) {
@@ -821,6 +882,7 @@ export class Adventure extends Itinerary {
       this.mend(b, true);
     }
     this.bond.onInterrupt(b);
+    if (u.boss && this.echo === 'souls') this.strikeRune(b);
     b.art.prime(b);
     if (u !== this.ambush.actor) b.counterReady = true;
     b.cue(

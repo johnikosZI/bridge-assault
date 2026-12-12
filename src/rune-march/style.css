@@ -2983,7 +2983,7 @@ dialog[data-page='bag'] {
 #valley:has(.room-sky)::after {
   display: none;
 }
-#rune-tag {
+#timed-buff, #rune-tag {
   position: absolute;
   right: 2%;
   bottom: calc(var(--safe-bottom) + clamp(98px, 25cqw, 132px));
@@ -3317,7 +3317,7 @@ dialog:has(.moon-choice) .trail-view {
 #omen.timing::after {
   content: '';
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0 auto 0 var(--offset, 0%);
   width: var(--perfect);
   border-right: 2px solid #ffffd4;
   background: repeating-linear-gradient(115deg, #ffe67c88 0 4px, #ffde7547 4px 8px);
@@ -3549,3 +3549,14 @@ dialog[open][data-page='result']:has(.next-actions) {
   [data-page='result'] .earnings { padding-block: 4px; }
   [data-page='result'] header { min-height: 32px; margin-bottom: 4px; padding-bottom: 4px; }
 }
+
+/* Keep the countdown with the power it belongs to. Only one temporary
+   world buff or rune occupies the right side of the status row. */
+#ultimate.casting span {
+  color: #edffff;
+  background: conic-gradient(#65fff9 var(--charge), #34293b 0);
+  box-shadow: 0 0 12px #4afdfacc;
+}
+#ultimate.casting b { color: #a3fff9; }
+#timed-buff:not([hidden]) + #rune-tag, #hud.concentrate #timed-buff {display:none;}
+#timed-buff {color: #ffeab5;}

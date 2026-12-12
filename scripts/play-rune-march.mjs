@@ -157,6 +157,15 @@ function decide(b, player, rand) {
     const safe = [-3, -1.5, 0, 1.5, 3].filter((x) => !risky(x));
     aim = safe.sort((a, c) => Math.abs(a - aim) - Math.abs(c - aim))[0] ?? aim;
   }
+  const ship = b.journey?.pirates;
+  if (ship?.active) {
+    return {
+      aim: ship.aim(b) + (rand() * 2 - 1) * player.spread,
+      first: args.techniques && !!target,
+      second: args.techniques && ship.ready(b) && rand() > player.miss,
+      cast: false,
+    };
+  }
   const breakout = b.journey?.breakout;
   if (breakout?.active && !breakout.settling) {
     return {
@@ -212,6 +221,8 @@ function decide(b, player, rand) {
       second: commit && team.button(b) === 1,
     };
   }
+  if (args.techniques && b.journey?.counter.ready(b) && rand() > player.miss)
+    return { aim: b.x, first: b.hero === 'ranger', second: b.hero !== 'ranger', cast: false };
   const cast = b.charge >= 100 && (b.boss || marks.length || foes.length >= 4) && rand() > 0.25;
   const first = sky?.egg
     ? args.techniques && sky.ready(b) && rand() >= player.miss
@@ -273,6 +284,7 @@ function play(b, player, rand, repeat) {
     breakFrames = 0;
   const segments = {};
   for (let i = 0; i < limit * 60 && b.status === 'playing'; i++) {
+    if (args.squad && b.journey?.pirates.canCrew(b)) b.journey.deploy(b);
     if (args.squad && b.journey?.company.available(b.journey, b) && b.journey.elapsed > 5.1) {
       b.journey.send(b);
       queue.length = 0;
@@ -419,6 +431,12 @@ function play(b, player, rand, repeat) {
     sweep: b.journey?.sweep,
     squad: b.journey?.company.state,
     bounty: b.journey?.moth.bounty,
+    runeHits: b.journey?.runeHits,
+    counters: b.journey?.counter.count,
+    countersKills: b.journey?.counter.kills,
+    boarded: b.journey?.pirates.won,
+    crew: b.journey?.pirates.crew,
+    abducted: b.journey?.pirates.lost,
     moth: b.journey?.moth.caught,
     golden: b.journey?.moth.perfect,
     ambush: b.journey?.ambush.outcome,

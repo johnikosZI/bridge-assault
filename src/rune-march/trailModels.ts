@@ -407,3 +407,36 @@ export function relicModel(realm: number) {
   }
   return m.finish();
 }
+
+// A gilded cloud cutter with twin rotors. Cloth is built from separate
+// gores so the envelope keeps its stripes while the ship banks.
+export function skyCutter() {
+  const m = new Sculpt();
+  const red = 0xbb2444,
+    deep = 0x451029,
+    keel = 0x552744;
+  for (let i = -5; i <= 5; i++) {
+    const r = Math.sqrt(1 - (i / 5.65) ** 2);
+    m.cone(i % 2 ? red : ivory, i * 0.365, 2.76, 0, 2.17 * r, 2.17 * r, 0.38, Math.PI / 2, 0, 12);
+    if (Math.abs(i) === 3) m.cone(gilt, i * 0.365, 2.76, 0, 2.24 * r, 2.24 * r, 0.12, Math.PI / 2, 0, 12);
+  }
+  m.rock(deep, 0, 2.72, 0.94, 1.48, 1.52, 0.56);
+  m.rock(ivory, 0, 2.84, 1.22, 0.91, 0.81, 0.4);
+  m.box(ivory, 0, 2.55, 1.23, 0.48, 0.35, 0.31);
+  for (const s of sides) {
+    m.rock(ink, 0.174 * s, 2.83, 1.416, 0.22, 0.24, 0.103, 0.3 * s);
+    m.link(ivory, [-0.56, 2.22 + s * 0.23, 1.25], [0.56, 2.22 - s * 0.23, 1.25], 0.09);
+    m.cone(gilt, 2.12 * s, 2.76, 0, 0.9, 0.19, 0.42, (-s * Math.PI) / 2);
+    m.link(gilt, [0.76 * s, 0.68, 0.42], [1.32 * s, 2.65, 0.43], 0.09);
+    m.link(ink, [1.22 * s, 0.68, -0.3], [1.36 * s, 2.61, -0.38], 0.09);
+    m.link(gilt, [1.04 * s, 0.49, 0], [1.95 * s, 0.93, 0], 0.14);
+    m.rock(keel, 1.95 * s, 0.95, 0, 0.84, 0.76, 0.86);
+    m.cone(gilt, 1.95 * s, 0.95, 0.49, 0.52, 0.23, 0.74, 0, Math.PI / 2);
+  }
+  for (let i = 0; i < 4; i++) m.box(i === 3 ? gilt : keel, 0, i * 0.23, 0, 1.49 + i * 0.5, 0.25, 1.26 + i * 0.11);
+  for (let i = -2; i <= 2; i++) m.rock(glow, i * 0.43, 0.42, 0.77, 0.19, 0.19, 0.12);
+  m.cone(ink, 0, 0.73, 0.74, 0.64, 0.71, 1.42, 0, Math.PI / 2);
+  m.cone(gilt, 0, 0.73, 1.38, 0.77, 0.73, 0.13, 0, Math.PI / 2);
+  m.rock(red, 0, 0.73, 1.45, 0.53, 0.53, 0.27);
+  return m.finish();
+}
