@@ -1,10 +1,10 @@
-import { hunts, oaths, type Hero, type Chapter } from './heroes.ts';
+import { heroes, hunts, oaths, type Hero, type Chapter } from './heroes.ts';
 import { equipped, kit, type Kit, type Item } from './gear.ts';
-export const realms = ['Amber Vale', 'Frostwild', 'The Cinderlands'];
+import { extendRoute, trialLimit, worlds } from './worlds.ts';
 // Each symbol is a bridge encounter. a/b/c/p are pairs of gates, w and s are
 // single and sweeping strikes, v is a vault, B bats, g a mixed pack, G a horde,
 // h/H a brute with a small/large escort, r a barricade, t a soul thief.
-export const chapters = [
+const original = [
   { name: 'Sunward Span', boss: 'Gorr the Gatekeeper', form: 'titan', waves: 'aBrpwgctv' },
   { name: 'Thornwatch', boss: 'Thornwing', form: 'drake', waves: 'bcHarvgwtBp' },
   { name: 'The High Road', boss: 'Mother of Ash', form: 'seer', waves: 'aHwBrvcGptB' },
@@ -18,18 +18,23 @@ export const chapters = [
   { name: 'The Ember Vault', boss: 'The Flamebinder', form: 'seer', waves: 'ahGtrpvHwgBHvcp' },
   { name: 'The Last Citadel', boss: 'Vorr, Sun Eater', form: 'titan', waves: 'bGrwpHvtcaHsgBHv' },
 ] as const;
-export const routes: Record<Hero, readonly Chapter[]> = { mage: chapters, ranger: hunts, paladin: oaths };
+export const chapters = extendRoute('mage', original, heroes.mage.realms);
+export const routes: Record<Hero, readonly Chapter[]> = {
+  mage: chapters,
+  ranger: extendRoute('ranger', hunts, heroes.ranger.realms),
+  paladin: extendRoute('paladin', oaths, heroes.paladin.realms),
+};
 export const saveKey = 'rune-march:v1';
 export const upgrades = ['mages', 'power', 'haste'] as const;
 export type Skill = (typeof upgrades)[number];
 export const titles = { mages: 'Starting mages', power: 'Spell power', haste: 'Cast speed' };
-export const maxRank = 12;
+export const maxRank = 16;
 export const maxMages = 36;
 export const price = (rank: number) => 45 + rank * 18 + rank * rank * 3;
 export const value = (skill: Skill, rank: number) =>
   skill === 'mages' ? 5 + rank : 100 + rank * (skill === 'power' ? 9 : 6);
 export const display = (skill: Skill, rank: number) => value(skill, rank) + (skill === 'mages' ? '' : '%');
-export type Save = Kit & Record<Skill, number> & { gold: number; sound: boolean; stars: number[] };
+export type Save = Kit & Record<Skill, number> & { gold: number; sound: boolean; stars: number[]; trials: number[] };
 // Character previews use the same starting stats as the next march.
 export function startingStats(save: Save, preview?: Item) {
   const stats = equipped(save, preview);
@@ -37,6 +42,7 @@ export function startingStats(save: Save, preview?: Item) {
   stats.power += value('power', save.power);
   stats.haste += value('haste', save.haste);
   stats.move += 100;
+  stats.charge = Math.min(100, stats.charge);
   return stats;
 }
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
@@ -52,6 +58,10 @@ export function readSave(raw: string | null, hero: Hero = 'mage'): Save {
     ...kit(data, hero),
     gold: count(data?.gold),
     sound: data?.sound !== false,
+    trials: worlds.map((_, i) => {
+      const t = data?.trials?.[i];
+      return typeof t === 'number' && t > 0 && t <= trialLimit ? t : 0;
+    }),
     stars: routes[hero].map((_, i) => count(data?.stars?.[i], 3)),
     mages: count(data?.mages, maxRank),
     power: count(data?.power, maxRank),

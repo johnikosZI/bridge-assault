@@ -4,19 +4,36 @@ The standalone game lives at [/bridge-assault/rune-march/](https://johnikoszi.gi
 
 ## Playing
 
-Use **Switch** on the home screen to choose Aelyra the Battlemage, Kest the Ranger or Borin the Paladin. Each has 12 stages and a separate character save. Existing progress stays with Aelyra. Sound is shared. New characters can take **First Steps** or choose a stage from **Campaign**. Replay the six lessons through **Campaign** or **Guide**. First completion earns 60 gold and a class weapon.
+Use **Switch** on the home screen to choose Aelyra the Battlemage, Kest the Ranger or Borin the Paladin. Each hero has a separate save and 32 stages across eight worlds. Sound is shared. Returning heroes keep their gear, stars, ranks and gold. Finishing the original 12 stages unlocks Gloam Garden at stage 13. New characters can take **First Steps** or choose a stage from **Campaign**. Replay the six lessons through **Campaign** or **Guide**. First completion earns 60 gold and a class weapon.
 
-Drag across the screen or use A/D or the arrow keys. The leader chooses the gate, targets treasure chests and determines whether a red mark hits. Power and haste stack for the current march. Recruits over the 36-member limit are exchanged for five gold each. Shots target enemies in your aim lane. Follow coins through gaps in the barricades, intercept purple soul thieves before they take three allies, and leave the red path before the incoming wave reaches your leader. Use Space or tap the full star to trigger your class ability. Press P or Escape to pause.
+Drag across the screen or use A/D or the arrow keys. The leader chooses the gate, targets treasure chests and determines whether a red mark hits. A floating gain and a flash on the matching stat confirm the gate choice. Power and haste stack for the current march. Recruits over the 36-member limit are exchanged for five gold each. Shots target enemies in your aim lane. Follow coins through gaps in the barricades, intercept purple soul thieves before they take three allies, and leave the red path before the incoming wave reaches your leader. Use Space or tap the full star to trigger your class ability. Press P or Escape to pause.
 
 Spinning blades lock onto your position when they appear. Paired blades leave a gap marked by a coin. From stage three, a blade can follow the pair and attack your new position. From stage five, some gaps shift to the far side of the bridge. A hit costs allies or guard, and dodged attacks have no impact sound.
 
-When a boss marks your position, dodge clear without an active protection effect to ready a counterattack. Your aim lines turn gold. The next shot you line up on that boss deals an extra 7% of its maximum health. Only one counterattack can be ready at a time.
+When a boss marks your position, dodge clear without an active protection effect to ready a counterattack. Your aim lines turn gold. The next shot you line up on that boss deals an extra 7% of its maximum health. Breaking a guardian’s ward or clearing a seer’s bat swarm also readies a counter. Only one counterattack can be ready at a time.
 
 Each stage awards a star for clearing it, a star for keeping at least ten allies and a star for taking no losses. Replay unlocked stages in Campaign. Clearing a full pack earns five bonus gold, shown as a floating **5g** where the last enemy fell. Forge ranks cost gold when you buy them and apply from the next battle.
 
+## Worlds and Crown Trials
+
+Open **Campaign** and tap a number to see the landscape, enemies, crystal power and guardian for that world. The route through the first three worlds depends on the hero. Collect crystals by steering into them. The hero’s class ability can protect the party during a crossing.
+
+| World | Local threat | Crystal | Fourth-stage guardian |
+| --- | --- | --- | --- |
+| Amber Vale | Zigzagging spriggans | Heartwood recruits three allies | Break Old King Bramble’s seed pod to drop his shield. |
+| Frostwild | Skating aurora wisps | Rimeglass gives Frost and two guard | Dodge the charge of Tusk of Winter, then cross the avalanche. |
+| The Cinderlands | Leaping coalhoppers | Wildfire doubles damage for six seconds | The Three Hungers breathe left, right, then down both sides. |
+| Gloam Garden | Puffcaps split into spores | Bloom grows five allies over five seconds | Destroy the bud before Duchess Flytrap can heal. |
+| Clockwork Carnival | Wind-up jesters rush together | Stolen Time stops enemy movement for four seconds | Jack O’Clock swings a pendulum and hides behind a clock shield. |
+| Sunken Sky | Bell jellies drift with the tide | Pearl Shell gives six guard | Swap sides between Admiral Ink’s tentacle strikes. |
+| Moonfall | Comet moths converge | Star Engine fills the star and doubles fire rate for five seconds | Lure the Lunar Owl’s meteor away from the next safe lane. |
+| The Last Eclipse | Afterimages pursue the leader | Second Sun doubles damage and grants Frost for six seconds | Break the Unblinking Sun’s ward while evading its beams and swarms. |
+
+After a fourth-stage victory, open that world in **Campaign** and tap **Crown Trial**. The enraged guardian starts at the portal. Win within 40 seconds. Three hits shatter the crown, even when guard absorbs the damage. Your class ability protects the crown. Trial counterattacks deal 10% bonus damage. Each hero earns an extra 100 gold for the first clear of each trial and keeps a personal best time. Trials leave equipment, shop stock and campaign stars unchanged.
+
 ## Equipment
 
-Each victory awards one piece of gear, cycling through all eight slots. Chests give 25 gold and imbue shots with Frost for eight seconds. Each hit slows the target for two seconds, including enemies hit by piercing or splash damage. Further hits refresh the chill. The result screen shows your earnings and wallet balance. Each new item appears above the piece you have equipped in that slot. **If equipped** shows the gains and losses for that swap. Tap the reward to see the full comparison in your bag. Exact duplicates convert to gold once and are included in the earned total. Nothing equips or spends gold at the end of a march.
+Each campaign victory awards one piece of gear, cycling through all eight slots. Chests give 25 gold and imbue shots with Frost for eight seconds. Each hit slows the target for two seconds, including enemies hit by piercing or splash damage. Further hits refresh the chill. Enemies move 65% slower and bosses move 35% slower while chilled. The bridge and attack timers keep their regular pace. The result screen shows your earnings and wallet balance. Each new item appears above the piece you have equipped in that slot. **If equipped** shows the gains and losses for that swap. Tap the reward to see the full comparison in your bag. Exact duplicates convert to gold once and are included in the earned total. Nothing equips or spends gold at the end of a march.
 
 Tap the **bag** beside the hero selector or open **Character → Bag**. Each hero keeps their own inventory. The grid shows spare gear, with the item level in the corner and the rarity on the border. Use the menus to filter by slot or sort by newest, level or slot. Use the page buttons to browse larger collections.
 
@@ -36,9 +53,11 @@ Might glows orange, Wind glows turquoise and Balance glows violet. The item bord
 
 Run `npm run dev` and open `/rune-march/`. Run `npm test` for the simulation and `npm run build` for production. The build compiles the game as an independent Vite entry before generating a scoped service worker in `dist/rune-march/`. No sibling game assets or remote services are needed during play.
 
+Run `node scripts/play-rune-march.mjs --seeds 20` on Node 22.18+ to simulate both reaction profiles on all three routes. Each bot starts with training, steers from visible threats and spends earned gold. The harness also runs stationary controls and tries the Crown Trials on copies of the save at unlock and after the last stage. Add `--json` for the individual results. To repeat one campaign, use `--hero ranger --profile slower --seed 3 --seeds 1`.
+
 ## Artwork
 
-The built-in image generation tool created these static illustrations. They were encoded as WebP for the game. The 3D figures, bridge, interface glyphs and music are created in code. The Ranger uses two poses to animate his bow. Kenney’s Particle Pack supplies textures for spinning blades and shot trails. Sound effects mix synthesis with recordings, including archers by copyc4t and fantasy effects by Vehicle. See [visual credits](../public/rune-march/effects/credits.txt) and [sound credits](../public/rune-march/audio/credits.txt).
+The seven new world panoramas are original procedural illustrations. The moving creatures, guardian models and world decorations are built in code. The built-in image generation tool created the static illustrations listed below. They were encoded as WebP for the game. The 3D figures, bridge, interface glyphs and music are created in code. The Ranger uses two poses to animate his bow. Kenney’s Particle Pack supplies textures for spinning blades and shot trails. Sound effects mix synthesis with recordings, including archers by copyc4t and fantasy effects by Vehicle. See [visual credits](../public/rune-march/effects/credits.txt) and [sound credits](../public/rune-march/audio/credits.txt).
 
 ### Cover
 

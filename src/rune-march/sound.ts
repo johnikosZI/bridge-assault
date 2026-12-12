@@ -232,6 +232,14 @@ export class Score {
         this.note(640, 1440, 0.155, 0.072);
         this.note(2800, 640, 0.174, 0.061, 'noise');
         break;
+      case 'swarm':
+        this.sample('rush', 0.31, 0.79);
+        this.note(200, 470, 0.19, 0.09, 'triangle');
+        this.note(160, 390, 0.26, 0.066, 'triangle', 0.14);
+        break;
+      case 'relic':
+        chord([659, 988, 1318, 1976], 0.058);
+        break;
       case 'chill':
         this.sample('shatter', 0.22, 1.54);
         break;
@@ -284,12 +292,14 @@ export class Score {
         break;
     }
   }
-  music(boss: boolean) {
+  music(boss: boolean, realm: number) {
     const t = this.ctx?.currentTime;
     if (!this.enabled || t == null || t < this.next) return;
-    this.next = t + (boss ? 0.232 : 0.309);
+    const pace = [1, 1.06, 0.94, 1.09, 0.86, 1.12, 1.04, 0.91][realm];
+    this.next = t + (boss ? 0.232 : 0.309) * pace;
     const i = this.beat++ % 32;
-    const base = (boss ? [146.83, 155.56, 116.54, 110] : [146.83, 116.54, 174.61, 130.81])[Math.floor(i / 8)];
+    const key = [1, 1.125, 0.75, 1.333, 1.25, 0.889, 1.5, 0.667][realm];
+    const base = key * (boss ? [146.83, 155.56, 116.54, 110] : [146.83, 116.54, 174.61, 130.81])[Math.floor(i / 8)];
     if (!(i % 8)) {
       for (const harmonic of [1, 1.5, 2, 2.99]) {
         this.note(base * harmonic, base * harmonic * 1.003, 3.25, 0.052, 'triangle');
@@ -297,7 +307,10 @@ export class Score {
     }
     if (i % 4 === 1 || i % 4 === 3) {
       const melody = [3, 4, 4.5, 4, 5, 4, 3, 2.25, 2, 3, 4, 5, 4, 3, 2.25, 3][Math.floor(i / 2)] * base;
-      this.note(melody * 0.991, melody, 0.84, 0.056);
+      this.note(melody * 0.991, melody, realm === 4 ? 0.21 : 0.84, 0.056);
+      if (realm === 1 || realm === 6) this.note(melody * 2, melody * 2.008, 1.2, 0.025, 'sine', 0.104);
+      if (realm === 3 || realm === 5) this.note(melody * 0.51, melody * 0.75, 0.63, 0.045, 'triangle', 0.165);
+      if (realm === 2 || realm === 7) this.note(base, base / 2, 0.38, 0.072, 'triangle', 0.115);
     }
     if (!(i % 4)) this.note(base / 2, base / 2, 1.6, 0.135, 'triangle');
     if (!(i % 2) || i % 8 === 7) {

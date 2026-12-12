@@ -1,3 +1,5 @@
+import { guardianTurn, guardianX, advanceNative } from './encounters.ts';
+import { perWorld, isFinale, trialLimit, crownLives } from './worlds.ts';
 import { heroes, type Hero, type Chapter } from './heroes.ts';
 import { dropSlot, receive, refund, type Item } from './gear.ts';
 import { outfit, type Outfit } from './appearance.ts';
@@ -6,7 +8,18 @@ import type { Save, Skill } from './campaign.ts';
 
 export const edge = 3.35;
 export const reach = 30;
-export type Foe = 'imp' | 'brute' | 'bat' | 'thief' | 'chest' | 'titan' | 'drake' | 'seer';
+export type Foe =
+  | 'imp'
+  | 'brute'
+  | 'bat'
+  | 'thief'
+  | 'chest'
+  | 'titan'
+  | 'drake'
+  | 'seer'
+  | 'native'
+  | 'totem'
+  | 'sovereign';
 export interface Unit {
   id: number;
   kind: Foe;
@@ -20,7 +33,8 @@ export interface Unit {
   hit: number;
   chill: number;
   boss: boolean;
-  pack?: { remaining: number };
+  small?: boolean;
+  pack?: { remaining: number; counter?: boolean };
 }
 export type Reward = { kind: Skill; amount: number };
 export type Row = { d: number; left: Reward; right: Reward };
@@ -29,7 +43,7 @@ export type Strike = {
   width: number;
   time: number;
   life: number;
-  type: 'slam' | 'fire' | 'hex' | 'wheel';
+  type: 'slam' | 'fire' | 'hex' | 'wheel' | 'realm';
   delay?: number;
   targeted?: boolean;
 };
@@ -63,9 +77,11 @@ export type Cue =
   | 'boss'
   | 'win'
   | 'lose'
+  | 'relic'
+  | 'swarm'
   | 'chill'
   | 'hit';
-export type Effect = { sound: Cue; x: number; d: number; text?: string; gain?: Skill | 'gold' };
+export type Effect = { sound: Cue; x: number; d: number; text?: string; gain?: Skill | 'gold' | 'guard' };
 const gifts = {
   a: [
     { kind: 'mages', amount: 4 },
@@ -93,7 +109,7 @@ function schedule(waves: string, speed: number) {
     const prev = waves[i - 1];
     if (i) {
       let spacing = 18;
-      if (prev === 'r' && 'BgGHhv'.includes(code)) spacing = 26;
+      if (prev === 'r' && 'BgGHhvnNk'.includes(code)) spacing = 26;
       if ('abcpr'.includes(prev) && 'ws'.includes(code)) spacing = 28 - speed;
       if ('abcp'.includes(prev) && 'abcpr'.includes(code)) spacing = 14;
       offset += spacing;
@@ -104,33 +120,47 @@ function schedule(waves: string, speed: number) {
 
 type Roll = { at: number; pattern: 'aim' | 'split' | 'flank' | 'return' };
 
+// On the original roads the first native wave escorts the crystal.
+// Later chapters have dedicated crystal waves, sometimes more than one.
+const pickupWindow = 1.05;
+const escortsCrystal = (waves: string, i: number) =>
+  waves[i] === 'k' || (i === waves.search(/[nN]/) && !waves.includes('k'));
+
 // Schedule by arrival time. Leave space to commit to a gate, collect the full
 // coin trail, and recover from a fire sweep before the next dodge.
 function wheelRuns(waves: string, offsets: number[], speed: number, stage: number, end: number) {
   const reserved: [number, number][] = [];
+  const crystals: number[] = [];
   for (let i = 0; i < waves.length; i++) {
     const start = offsets[i] / speed;
     const arrival = start + (i ? 28 : 19) / speed;
     const code = waves[i];
     if ('abcp'.includes(code)) reserved.push([arrival - 1.05, arrival + 1.05]);
+    if (escortsCrystal(waves, i)) crystals.push(arrival);
     if (code === 'r') reserved.push([arrival - 8 / speed - 1.2, arrival + 1.9]);
     if ('ws'.includes(code)) reserved.push([start + 0.65, start + (code === 's' ? 5.4 : 3.85)]);
     if (code === 't') reserved.push([start + 2.9, start + 4.8]);
   }
-  const open = (t: number) => t < end - 0.85 && reserved.every(([a, b]) => t < a || t > b);
+  // A centered pincer can share a pickup window. Place the crystal
+  // in its safe gap in wave(), and keep all other impacts away.
+  const open = (t: number, centerGap = false) =>
+    t < end - 0.85 &&
+    (centerGap || crystals.every((c) => Math.abs(c - t) > pickupWindow)) &&
+    reserved.every(([a, b]) => t < a || t > b);
   const runs: Roll[] = [];
   let beat = 0;
   for (let t = 6; t < end; ) {
-    if (!open(t)) {
+    const pair = beat % 3 === 1;
+    const flank = stage >= 4 && beat % 6 === 4;
+    if (!open(t, pair && !flank)) {
       t += 0.2;
       continue;
     }
-    const pair = beat % 3 === 1;
-    const flank = stage >= 4 && beat % 6 === 4;
     runs.push({ at: t, pattern: flank ? 'flank' : pair ? 'split' : 'aim' });
     beat++;
-    // Later chapters follow the pair with a strike on the new position.
-    if (pair && stage >= 2 && open(t + 1.65)) {
+    // After the Carnival opens, a second blade can also chase a solo dodge.
+    const follow = (pair && stage >= 2) || (stage >= 16 && beat % 3 === 0);
+    if (follow && open(t + 1.65)) {
       t += 1.65;
       runs.push({ at: t, pattern: 'return' });
     }
@@ -150,6 +180,10 @@ export class Battle {
   private readonly offsets: number[];
   private readonly rolls: Roll[];
   readonly tutorial: boolean;
+  readonly trial: boolean;
+  record = false;
+  crownBonus = 0;
+  lives = crownLives;
   guard: number;
   lesson = 0;
   walls: { x: number; d: number }[] = [];
@@ -175,6 +209,12 @@ export class Battle {
   counterReady = false;
   starTime = 0;
   frost = 0;
+  blessing = 0;
+  relics: { x: number; d: number }[] = [];
+  totem?: Unit;
+  private rallied = false;
+  private readonly baseGuard: number;
+  private spins = 0;
   ward = 0;
   time = 0;
   travel = 0;
@@ -196,24 +236,34 @@ export class Battle {
   private shot = 0;
   private resolved = false;
 
-  constructor(stage: number, save: Save) {
+  constructor(stage: number, save: Save, trial = false) {
+    this.trial = trial && isFinale(stage) && !!save.stars[stage];
     this.tutorial = stage === -1;
     this.stage = stage;
     this.hero = save.hero;
     this.chapter = this.tutorial
       ? { name: 'First Steps', boss: 'The Trial Keeper', form: 'titan', waves: '' }
       : routes[this.hero][stage];
-    this.realm = heroes[this.hero].realms[Math.floor(Math.max(0, stage) / 4)];
+    this.realm = heroes[this.hero].realms[Math.floor(Math.max(0, stage) / perWorld)];
     this.rotation = save.rotation;
     const stats = startingStats(save);
     this.gear = outfit(save);
     this.move = this.tutorial ? 1 : stats.move / 100;
     this.charge = this.tutorial ? 0 : stats.charge;
-    this.guard = stats.guard;
+    this.guard = this.baseGuard = stats.guard;
     this.party = stats.allies;
     this.basePower = stats.power;
     this.baseHaste = stats.haste;
-    this.speed = 5 + stage * 0.1;
+    this.speed = 5 + Math.min(stage, 11) * 0.1 + Math.max(0, stage - 11) * 0.026;
+    if (this.trial) {
+      // The rematch begins at the portal. No additional gates, loot rolls
+      // or campaign unlocks can be earned from this short encounter.
+      this.chapter = { ...this.chapter, waves: '' };
+      this.length = 0;
+      this.offsets = [];
+      this.rolls = [];
+      return;
+    }
     this.offsets = schedule(this.chapter.waves, this.speed);
     this.length = this.tutorial ? 6 : this.offsets[this.offsets.length - 1] + 33;
     this.rolls = this.tutorial
@@ -227,12 +277,25 @@ export class Battle {
   }
 
   get stars() {
-    return !this.tutorial && this.status === 'won' ? 1 + Number(this.party >= 10) + Number(!this.losses) : 0;
+    return !this.trial && !this.tutorial && this.status === 'won'
+      ? 1 + Number(this.party >= 10) + Number(!this.losses)
+      : 0;
   }
 
   bank(save: Save) {
     if (this.resolved || this.status === 'playing') return;
     this.resolved = true;
+    if (this.trial) {
+      const best = save.trials[this.realm];
+      if (this.status === 'won' && (!best || this.time < best)) {
+        this.record = true;
+        save.trials[this.realm] = this.time;
+        if (!best) this.crownBonus = 100;
+      }
+      this.gold += this.crownBonus;
+      save.gold += this.gold;
+      return;
+    }
     let item: Item | undefined;
     if (this.tutorial) {
       this.gold = save.trained ? 0 : 60;
@@ -274,19 +337,30 @@ export class Battle {
       0,
       heroes[this.hero].ability + '!',
     );
-    if (this.hero === 'paladin') this.guard += 3;
+    if (this.hero === 'paladin') this.guard += clamp(this.baseGuard + 3 - this.guard, 0, 3);
     if (this.hero === 'mage')
       for (const u of this.units) if (u.kind !== 'chest') this.hit(u, u.boss ? u.max * 0.12 : u.max);
   }
 
   private spawn(kind: Foe, x: number, d: number) {
     const tier = Math.max(0, this.stage);
-    const boss = kind === 'titan' || kind === 'drake' || kind === 'seer';
+    const boss = kind === 'titan' || kind === 'drake' || kind === 'seer' || kind === 'sovereign';
     const scale = 1 + tier * 0.2 + tier ** 2 * 0.034;
     const hp = boss
-      ? (810 + tier * 295 + tier ** 2 * 43) * ((tier + 1) % 4 ? 1 : this.hero === 'mage' && tier >= 7 ? 1.18 : 1.3)
-      : { chest: 14, imp: 6, brute: 25, bat: 5, thief: 11 }[kind] * scale;
-    const speed = kind === 'thief' ? 1 : kind === 'bat' ? 4.5 : kind === 'imp' ? 2.1 : kind === 'brute' ? 1.55 : 0;
+      ? (810 + tier * 295 + tier ** 2 * 43) * (this.trial ? 1.05 : isFinale(tier) ? 1.36 : 1)
+      : { chest: 14, imp: 6, brute: 25, bat: 5, thief: 11, native: 7, totem: 18 }[kind] * scale;
+    const speed =
+      kind === 'native'
+        ? 2.63
+        : kind === 'thief'
+          ? 1
+          : kind === 'bat'
+            ? 4.5
+            : kind === 'imp'
+              ? 2.1
+              : kind === 'brute'
+                ? 1.55
+                : 0;
     const unit: Unit = {
       id: ++this.nextId,
       kind,
@@ -310,6 +384,13 @@ export class Battle {
     if (code === 'a' || code === 'b' || code === 'c' || code === 'p') {
       const pair = gifts[code];
       this.rows.push({ d, left: pair[side < 0 ? 1 : 0], right: pair[side < 0 ? 0 : 1] });
+    } else if (code === 'n' || code === 'N' || code === 'k') {
+      if (escortsCrystal(this.chapter.waves, index)) {
+        const arrival = (this.offsets[index] + 28) / this.speed;
+        const centerGap = this.rolls.some((r) => r.pattern === 'split' && Math.abs(r.at - arrival) <= pickupWindow);
+        this.relics.push({ x: centerGap ? 0 : side * 2.5, d });
+      }
+      this.swarm(code === 'N' ? 14 : code === 'k' ? 4 : 6, d, side);
     } else if (code === 'r') {
       this.barricade(side * 2.64, d);
     } else if (code === 't') {
@@ -337,6 +418,74 @@ export class Battle {
     }
   }
 
+  private swarm(count: number, d: number, side: number) {
+    const pack = { remaining: count };
+    this.cue('swarm', 0, d);
+    for (let i = 0; i < count; i++) {
+      const x = side * (((i % 5) - 2) * 1.42 + (Math.floor(i / 5) % 2 ? 0.58 : 0));
+      const u = this.spawn('native', x, d + Math.floor(i / 5) * 1.94 + (i % 2) * 0.64);
+      u.pack = pack;
+      if (this.boss) u.speed = 3.72;
+    }
+  }
+
+  get stopped() {
+    return this.realm === 4 && this.blessing > 0;
+  }
+  get shielded() {
+    return !!this.totem && this.totem.hp > 0 && this.realm !== 3;
+  }
+
+  private collectRune(x: number) {
+    const guard = this.realm === 1 ? 2 : this.realm === 5 ? 6 : 0;
+    if (guard) {
+      this.guard += guard;
+      this.cue('relic', x, 0, '+' + guard + ' guard', 'guard');
+    } else this.cue('relic', x, 0);
+    switch (this.realm) {
+      case 0:
+        this.reward({ kind: 'mages', amount: 3 });
+        break;
+      case 1:
+        this.frost = Math.max(this.frost, 8);
+        break;
+      case 2:
+        this.blessing = 6;
+        break;
+      case 3:
+        this.blessing = 5;
+        break;
+      case 4:
+        this.blessing = 4;
+        break;
+      case 6:
+        this.charge = 100;
+        this.blessing = 5;
+        break;
+      case 7:
+        this.blessing = 6;
+        this.frost = Math.max(this.frost, 6);
+        break;
+    }
+  }
+
+  private relicStep(dt: number, scroll: number) {
+    const previous = this.blessing;
+    this.blessing = Math.max(0, previous - dt);
+    if (this.realm === 3) {
+      // Award exactly five pulses even when frames straddle whole seconds.
+      const growth = Math.ceil(previous) - Math.ceil(this.blessing);
+      const overflow = Math.max(0, this.party + growth - maxMages);
+      this.party += growth - overflow;
+      this.gold += overflow * 5;
+    }
+    for (const rune of this.relics) {
+      rune.d -= scroll;
+      if (rune.d <= 0 && Math.abs(rune.x - this.x) < 1.08) this.collectRune(rune.x);
+    }
+    this.relics = this.relics.filter((r) => r.d > 0);
+  }
+
   private barricade(x: number, d: number, announce = true) {
     this.walls.push({ x, d });
     for (let i = 1; i <= 4; i++) this.coins.push({ x, d: d - i * 2 });
@@ -349,6 +498,17 @@ export class Battle {
   }
 
   private roll(pattern: Roll['pattern'], life: number) {
+    // Mix the world's own danger into the blade rhythm, keeping the same
+    // protected arrival windows around gates and barricades.
+    if (pattern === 'aim' && this.stage > 0 && ++this.spins % 2 === 0) {
+      const side = this.x < 0 ? -1 : 1;
+      if (this.realm === 0 || this.realm === 5) {
+        const gap = this.realm === 0 ? 0 : -side * 2.8;
+        for (const lane of [-2.8, 0, 2.8]) if (lane !== gap) this.mark(lane, 1.47, life, 'realm');
+      } else if (this.realm === 2 || this.realm === 4) this.mark(side * 2.1, 2.12, life, 'realm');
+      else this.mark(clamp(this.x, -2.8, 2.8), this.realm === 1 ? 1.8 : 1.52, life, 'realm');
+      return;
+    }
     this.cue('roll', this.x, 15);
     if (pattern === 'split' || pattern === 'flank') {
       // From the second realm on, some pairs leave the far side open.
@@ -369,6 +529,31 @@ export class Battle {
 
   private bossTurn(unit: Unit) {
     const count = this.attacks++;
+    // Midway through an outer-world duel, the local creatures rally.
+    // Wait for a turn boundary so this never covers a delayed sweep.
+    if (unit.kind !== 'sovereign' && this.stage >= 12 && !this.rallied && unit.hp < unit.max * 0.62) {
+      this.rallied = true;
+      this.swarm(4 + Math.floor((this.stage - 12) / 5), 15, unit.x < 0 ? -1 : 1);
+      this.mark(this.x, 1.55, 1.32, 'realm');
+      this.attack = 2.45;
+      return;
+    }
+    if (unit.kind === 'sovereign') {
+      const turn = guardianTurn(
+        this.realm,
+        count,
+        this.trial ? Math.min(0.32, unit.hp / unit.max) : unit.hp / unit.max,
+        this.x,
+      );
+      for (const m of turn.hits) this.mark(m.x, m.width, m.life, m.type, m.delay);
+      if (turn.swarm) this.swarm(turn.swarm, 15, unit.x < 0 ? -1 : 1);
+      if (turn.ward) {
+        this.totem = this.spawn('totem', unit.x < 0 ? 2.67 : -2.67, 9);
+        this.cue('shield', this.totem.x, 9);
+      }
+      this.attack = turn.duration;
+      return;
+    }
     const delay = Math.max(1.06, 1.85 - this.stage * 0.055);
     if (unit.kind === 'drake' && count % 2) {
       // Sweep in the wake of the dragon. Following its flight gives the player
@@ -380,8 +565,9 @@ export class Battle {
     } else if (unit.kind === 'seer' && count % 2) {
       // Fan out from the seer's side so a player can sweep through the swarm.
       const side = unit.x > 0 ? 1 : -1;
-      for (let i = 0; i < 5; i++) this.spawn('bat', side * (3 - i * 1.5), unit.d + i * 0.9);
-      this.cue('boss', 0, unit.d, 'Night swarm');
+      const pack = { remaining: 5, counter: true };
+      for (let i = 0; i < 5; i++) this.spawn('bat', side * (3 - i * 1.5), unit.d + i * 0.9).pack = pack;
+      this.cue('swarm', 0, unit.d);
     } else if (unit.kind === 'titan' && count % 3 === 1) {
       this.mark(-3, 1.9, delay, 'slam');
       this.mark(3, 1.9, delay, 'slam');
@@ -393,6 +579,13 @@ export class Battle {
 
   private hurt(amount: number, strike?: Strike) {
     if (this.starTime > 0 || this.ward > 0 || this.status !== 'playing') return;
+    // Guard still protects allies, but every unprotected impact cracks
+    // the crown once. The normal grace period prevents a swarm double hit.
+    if (this.trial && --this.lives === 0) {
+      this.status = 'lost';
+      this.cue('lose', this.x, 0);
+      return;
+    }
     if (this.guard > 0) {
       const blocked = Math.min(this.guard, amount);
       this.guard -= blocked;
@@ -407,7 +600,12 @@ export class Battle {
     if (!amount) return;
     // The impact sound and shake belong to a damaging strike. Fully blocked
     // strikes already have shield feedback, and misses should pass quietly.
-    if (strike) this.cue(strike.type === 'slam' || strike.type === 'wheel' ? 'smash' : strike.type, strike.x, 0);
+    if (strike)
+      this.cue(
+        strike.type === 'slam' || strike.type === 'wheel' || strike.type === 'realm' ? 'smash' : strike.type,
+        strike.x,
+        0,
+      );
     this.losses += Math.min(amount, this.party);
     this.party = Math.max(0, this.party - amount);
     this.ward = 0.65;
@@ -434,9 +632,9 @@ export class Battle {
 
   private hit(u: Unit, damage: number, frost = false) {
     if (u.hp <= 0 || this.status !== 'playing') return;
-    u.hp -= damage;
+    u.hp -= u.boss && this.shielded ? damage * 0.22 : damage;
     u.hit = 0.1;
-    const icy = frost && u.kind !== 'chest';
+    const icy = frost && u.kind !== 'chest' && u.kind !== 'totem';
     if (icy) {
       if (!u.chill) this.cue('chill', u.x, u.d);
       u.chill = 2;
@@ -445,18 +643,44 @@ export class Battle {
       if (!icy) this.cue('hit', u.x, u.d);
       return;
     }
+    if (u.kind === 'totem') {
+      this.totem = undefined;
+      this.counterReady = true;
+      this.cue('chime', u.x, u.d);
+      return;
+    }
+    if (u.kind === 'native' && this.realm === 3 && !u.small && u.d > 3) {
+      for (const dir of [-1, 1]) {
+        const spore = this.spawn('native', clamp(u.x + dir * 0.69, -3.5, 3.5), u.d + 1.36);
+        spore.small = true;
+        spore.hp = spore.max = u.max * 0.3;
+        spore.pack = u.pack;
+        if (u.pack) u.pack.remaining++;
+      }
+    }
     this.gold += u.boss ? 20 : u.kind === 'chest' ? 25 : u.kind === 'brute' ? 5 : 1;
     if (u.boss) {
       this.status = 'won';
       this.cue('win', u.x, u.d);
       return;
     }
-    if (!this.starTime)
-      this.charge = Math.min(100, this.charge + (u.kind === 'brute' || u.kind === 'thief' ? 22 : 9));
+    if (!this.starTime) {
+      const points = u.small
+        ? 1
+        : u.kind === 'native'
+          ? 4
+          : u.kind === 'brute' || u.kind === 'thief'
+            ? 22
+            : this.stage >= 12
+              ? 7
+              : 9;
+      this.charge = Math.min(100, this.charge + points);
+    }
     if (u.kind === 'chest') {
       this.frost = 8;
       this.cue('chest', u.x, u.d, this.tutorial ? 'Chest opened!' : '+25 gold · Frost');
     } else if (u.pack && --u.pack.remaining === 0) {
+      if (u.pack.counter) this.counterReady = true;
       const bonus = 5;
       this.gold += bonus;
       this.cue('chime', u.x, u.d, bonus + 'g', 'gold');
@@ -470,10 +694,12 @@ export class Battle {
   private impact({ target: t, power, counter, frost }: Bolt) {
     // Small parties can turn a duel around by dodging and lining up again.
     // Only the marked boss takes the bonus, never the splash targets.
-    this.hit(t, power + (counter ? t.max * 0.07 : 0), frost);
+    const beforeSplit = this.units.length;
+    this.hit(t, power + (counter ? t.max * (this.trial ? 0.1 : 0.07) : 0), frost);
     const ranger = this.hero === 'ranger';
     const width = ranger ? 0.72 : this.hero === 'mage' ? 1.54 : 1.92;
-    for (const other of this.units) {
+    for (let i = 0; i < beforeSplit; i++) {
+      const other = this.units[i];
       if (other === t || other.kind === 'chest' || other.hp <= 0 || Math.abs(other.x - t.x) > width) continue;
       if (ranger) {
         if (other.d < t.d) continue;
@@ -491,12 +717,14 @@ export class Battle {
     const stats = heroes[this.hero];
     const targets = this.units.filter((u) => u.hp > 0 && u.d < reach && this.inLane(u));
     if (!targets.length) return;
-    const score = (u: Unit) => u.d + Math.abs(u.x - this.x) * 2.6 - (u.kind === 'chest' ? 12 : 0);
+    const score = (u: Unit) =>
+      u.d + Math.abs(u.x - this.x) * 2.6 - (u.kind === 'totem' ? 24 : u.kind === 'chest' ? 12 : 0);
     targets.sort((a, b) => score(a) - score(b));
     const count = Math.min(9, this.party);
     const power =
       (((this.party / count) * (this.basePower + this.power)) / 100) *
       stats.damage *
+      (this.blessing && (this.realm === 2 || this.realm === 7) ? 2 : 1) *
       (this.starTime ? (this.hero === 'ranger' ? 1.35 : 2) : 1);
     const pending = new Map<Unit, number>();
     for (const b of this.bolts) pending.set(b.target, (pending.get(b.target) ?? 0) + b.power);
@@ -520,6 +748,7 @@ export class Battle {
     this.cooldown =
       (stats.interval * 100) /
       (this.baseHaste + this.haste) /
+      (this.blessing && this.realm === 6 ? 2 : 1) /
       (this.starTime ? (this.hero === 'ranger' ? 2.5 : 1.55) : 1);
     this.shotInterval = this.cooldown;
     this.cue(this.hero === 'ranger' ? 'bow' : this.hero === 'paladin' ? 'hammer' : 'cast', this.x, 0);
@@ -593,6 +822,12 @@ export class Battle {
   step(dt: number) {
     if (this.status !== 'playing') return;
     this.time += dt;
+    if (this.trial && this.time > trialLimit) {
+      this.time = trialLimit;
+      this.status = 'lost';
+      this.cue('lose', this.x, 0);
+      return;
+    }
     this.ward = Math.max(0, this.ward - dt);
     this.frost = Math.max(0, this.frost - dt);
     this.starTime = Math.max(0, this.starTime - dt);
@@ -605,6 +840,7 @@ export class Battle {
         ? dt * 5
         : 0
       : Math.min(this.length - this.travel, dt * this.speed);
+    this.relicStep(dt, scroll);
     if (scroll > 0 && (this.steps -= dt) <= 0) {
       this.steps = 0.39;
       this.cue('step', 0, 0);
@@ -651,6 +887,7 @@ export class Battle {
     }
     this.rows = this.rows.filter((row) => row.d > 0);
     for (const strike of this.strikes) {
+      if (this.stopped && this.boss) continue;
       if (strike.delay && strike.delay > 0) {
         strike.delay -= dt;
         if (strike.delay <= 0) this.cue('warning', strike.x, 0);
@@ -664,23 +901,38 @@ export class Battle {
       strike.time -= dt;
       if (strike.time > 0) continue;
       this.dodged = Math.abs(this.x - strike.x) >= strike.width;
-      if (!this.dodged) this.hurt(Math.ceil(this.party * (this.boss ? 0.34 : 0.24)), strike);
-      else if (strike.targeted && !this.starTime && !this.ward) this.counterReady = true;
+      if (!this.dodged) {
+        const severity = (this.boss ? 0.34 : 0.24) + Math.max(0, this.stage - 15) * 0.005;
+        this.hurt(Math.ceil(this.party * severity), strike);
+      } else if (strike.targeted && !this.starTime && !this.ward) this.counterReady = true;
     }
     this.strikes = this.strikes.filter((s) => s.time > 0);
     for (const u of this.units) {
       // Chill slows personal movement, including flight and lateral motion.
       // The bridge and incoming attack timers still run in real time.
-      const motion = dt - Math.min(u.chill, dt) * (u.boss ? 0.35 : 0.65);
+      const motion = this.stopped ? 0 : dt - Math.min(u.chill, dt) * (u.boss ? 0.35 : 0.65);
       u.chill = Math.max(0, u.chill - dt);
       u.age += motion;
       u.hit = Math.max(0, u.hit - dt);
-      u.d -= scroll + motion * u.speed;
+      u.d -= scroll + (u.kind === 'native' ? 0 : motion * u.speed);
+      if (u.kind === 'native') advanceNative(u, this.realm, motion, this.x);
+      if (u.kind === 'totem' && u.age >= 3.36) {
+        if (this.realm === 3 && this.boss)
+          this.boss.hp = Math.min(this.boss.max, this.boss.hp + this.boss.max * 0.045);
+        this.totem = undefined;
+        u.hp = 0;
+        continue;
+      }
       if (u.kind === 'bat') u.x = u.origin + 0.58 * Math.sin(u.age * 4 + u.id);
       if (u.boss && this.travel >= this.length) {
         u.d = Math.max(13, 24 - 8 * u.age);
-        u.x = u.kind === 'drake' ? this.drakeX(u.age) : Math.sin(u.age * 0.72) * 2.35;
-        this.attack -= dt;
+        u.x =
+          u.kind === 'sovereign'
+            ? guardianX(this.realm, u.age)
+            : u.kind === 'drake'
+              ? this.drakeX(u.age)
+              : Math.sin(u.age * 0.72) * 2.35;
+        if (!this.stopped) this.attack -= dt;
         if (this.attack <= 0) this.bossTurn(u);
         this.charge = Math.min(100, this.charge + (this.starTime ? 0 : dt * 4));
       }
@@ -690,7 +942,7 @@ export class Battle {
           this.hurt(3);
           this.cue('thief', u.x, 0, 'Thief escaped!');
         } else if (u.kind !== 'chest' && Math.abs(u.x - this.x) < (u.kind === 'brute' ? 1.85 : 1.16))
-          this.hurt(u.kind === 'brute' ? 4 : 2);
+          this.hurt(u.kind === 'brute' ? 4 : u.kind === 'native' && !u.small ? 3 : 2);
         u.hp = 0;
       }
     }

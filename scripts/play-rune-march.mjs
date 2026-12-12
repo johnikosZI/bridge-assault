@@ -1,0 +1,356 @@
+// Seeded campaign playtests, Node 22.18+
+// node scripts/play-rune-march.mjs --seeds 10
+// Pass --no-camp or --no-trials to skip the separate control runs.
+// node scripts/play-rune-march.mjs --profile slower --hero ranger --seed 3 --seeds 1 --json
+import { parseArgs } from 'node:util';
+import { Battle, edge, reach } from '../src/rune-march/battle.ts';
+import {
+  buy,
+  maxRank,
+  price,
+  readSave,
+  routes,
+  startingStats,
+  unlocked,
+  upgrades,
+} from '../src/rune-march/campaign.ts';
+import { cost, equip, purchase, stock } from '../src/rune-march/gear.ts';
+
+const profiles = {
+  // Frames between observations, motor delay, steering spread, chance of missing a cue.
+  typical: { scan: 10, delay: 12, spread: 0.36, miss: 0.08 },
+  slower: { scan: 15, delay: 18, spread: 0.58, miss: 0.18 },
+};
+const { values: args } = parseArgs({
+  options: {
+    seeds: { type: 'string', default: '5' },
+    seed: { type: 'string', default: '1' },
+    profile: { type: 'string' },
+    hero: { type: 'string' },
+    json: { type: 'boolean' },
+    camp: { type: 'boolean', default: true },
+    trials: { type: 'boolean', default: true },
+  },
+  allowNegative: true,
+});
+for (const k of ['seed', 'seeds']) {
+  args[k] = Number(args[k]);
+  if (!Number.isSafeInteger(args[k]) || args[k] < 1) throw Error('Expected a positive integer for --' + k);
+}
+if (!Number.isSafeInteger(args.seed + args.seeds)) throw Error('Seed range exceeds the integer limit');
+function select(options, key) {
+  if (!key) return Object.keys(options);
+  if (!Object.hasOwn(options, key)) throw Error('Choose from ' + Object.keys(options).join(', '));
+  return [key];
+}
+
+function generator(seed) {
+  let state = seed;
+  return () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+}
+
+// Compare the same preview stats as the in-game bag and forge. No free upgrades,
+// assumed drops, or resets after a loss. Keep spares and skip paid stock rerolls.
+function utility({ allies, power, haste, guard, move, charge }) {
+  return Math.log(allies + 6) + Math.log(power) + Math.log(haste) + guard * 0.028 + move * 0.002 + charge * 0.0015;
+}
+function shop(save) {
+  for (const [i, item] of save.bag.entries()) {
+    if (utility(startingStats(save, item)) > utility(startingStats(save))) equip(save, i);
+  }
+  while (true) {
+    const now = utility(startingStats(save));
+    const choices = [];
+    for (const skill of upgrades) {
+      const rank = save[skill];
+      if (rank < maxRank && price(rank) <= save.gold) {
+        const better = utility(startingStats({ ...save, [skill]: rank + 1 }));
+        choices.push({ value: (better - now) / price(rank), skill });
+      }
+    }
+    for (const [index, item] of stock(save).entries()) {
+      const better = utility(startingStats(save, item));
+      if (cost(item) <= save.gold && better > now) choices.push({ value: (better - now) / cost(item), index });
+    }
+    const best = choices.sort((a, b) => b.value - a.value)[0];
+    if (!best) break;
+    if (best.skill) {
+      if (!buy(save, best.skill)) throw Error('Forge preview disagrees with purchase');
+    } else {
+      if (!purchase(save, best.index)) break;
+      equip(save, save.bag.length - 1);
+    }
+  }
+  const reload = readSave(JSON.stringify(save), save.hero);
+  if (
+    JSON.stringify(startingStats(reload)) !== JSON.stringify(startingStats(save)) ||
+    reload.bag.length !== save.bag.length
+  )
+    throw Error('Equipment changed on reload for ' + save.hero + ' after stage ' + save.stars.filter(Boolean).length);
+  return reload;
+}
+
+const visible = (mark) => !(mark.delay > 0);
+const priority = { totem: 23, thief: 16, chest: 9 };
+function decide(b, player, rand) {
+  // Only use present screen information. Never peek at queued attacks or wave scripts.
+  const score = (u) => u.d + Math.abs(u.x - b.x) * 1.2 - (priority[u.kind] ?? 0);
+  const foes = b.units.filter((u) => u.d < reach && u.hp > 0).sort((a, c) => score(a) - score(c));
+  const target = foes.length > 1 && rand() < player.miss ? foes[1] : foes[0];
+  let aim = target?.x ?? b.aim;
+  const row = b.rows[0],
+    wall = b.walls[0],
+    relic = b.relics?.[0];
+  const coin = b.coins.find((c) => c.d < b.speed * 1.1);
+  if (coin && !target) aim = coin.x;
+  if (relic && relic.d < b.speed * 1.2) aim = relic.x;
+  if (row && row.d < b.speed * 1.1) {
+    const recruit = b.party < 22 && (row.left.kind === 'mages' || row.right.kind === 'mages');
+    const left = b.tutorial || (recruit && rand() > player.miss ? row.left.kind === 'mages' : rand() < 0.5);
+    aim = left ? -2 : 2;
+  }
+  if (wall && wall.d < b.speed * 1.6) aim = wall.x;
+  const marks = b.strikes.filter((s) => visible(s) && s.time < 1 && s.time > b.starTime);
+  const risky = (x) => marks.some((s) => Math.abs(s.x - x) < s.width + 0.18);
+  if (risky(aim) && rand() >= player.miss) {
+    const safe = [-3, -1.5, 0, 1.5, 3].filter((x) => !risky(x));
+    aim = safe.sort((a, c) => Math.abs(a - aim) - Math.abs(c - aim))[0] ?? aim;
+  }
+  const cast = b.charge >= 100 && (b.boss || marks.length || foes.length >= 4) && rand() > 0.25;
+  return { aim: aim + (rand() * 2 - 1) * player.spread, cast };
+}
+
+const dt = 1 / 60;
+const round = (n) => Math.round(10 * n) / 10;
+function play(b, player, rand) {
+  let next = 0,
+    boss = 0,
+    casts = 0,
+    quiet = 0,
+    idle = 0,
+    noTarget = 0,
+    longest = 0,
+    peakUnits = 0,
+    relics = 0,
+    blocks = 0;
+  const queue = [],
+    hits = {};
+  const limit = b.trial ? 41 : 180;
+  for (let i = 0; i < limit * 60 && b.status === 'playing'; i++) {
+    if (i >= next) {
+      next = i + player.scan + Math.floor(rand() * 6);
+      queue.push({ ...decide(b, player, rand), at: i + player.delay + Math.floor(rand() * 4) });
+    }
+    if (queue[0]?.at === i) {
+      const command = queue.shift();
+      b.aim = command.aim;
+      if (command.cast && !b.starTime) {
+        b.cast();
+        if (b.starTime) casts++;
+      }
+    }
+    peakUnits = Math.max(peakUnits, b.units.length);
+    if (b.boss) boss++;
+    else {
+      const target = b.units.some((u) => u.d < reach && u.hp > 0);
+      noTarget = target ? 0 : noTarget + 1;
+      longest = Math.max(longest, noTarget);
+      // Empty lanes still demand input when a gate, collectible or strike is present.
+      const active =
+        target ||
+        b.strikes.some(visible) ||
+        b.coins.length ||
+        b.relics?.length ||
+        b.walls.length ||
+        b.rows.some((row) => row.d < b.speed * 2);
+      quiet = active ? 0 : quiet + 1;
+      idle = Math.max(idle, quiet);
+    }
+    const losses = b.losses;
+    const marks = b.strikes;
+    const walls = b.walls;
+    const units = b.units;
+    b.step(dt);
+    if (b.losses > losses) {
+      const strike = marks.find((s) => s.time <= 0 && Math.abs(s.x - b.x) < s.width);
+      const cause =
+        strike?.type ??
+        (walls.some((w) => w.d <= 0)
+          ? 'wall'
+          : (units.find((u) => u.d <= 0 && u.kind !== 'chest')?.kind ?? 'contact'));
+      hits[cause] = (hits[cause] ?? 0) + b.losses - losses;
+    }
+    for (const e of b.effects) {
+      if (e.sound === 'block') blocks++;
+      if (e.sound === 'relic') relics++;
+    }
+    b.effects.length = 0;
+  }
+  return {
+    status: b.status === 'playing' ? 'timeout' : b.status,
+    stars: b.stars,
+    losses: b.losses,
+    party: b.party,
+    casts,
+    blocks,
+    peakUnits,
+    relics,
+    hits,
+    seconds: round(b.time),
+    boss: round(boss * dt),
+    idle: round(idle * dt),
+    noTarget: round(longest * dt),
+  };
+}
+
+function stationary(stage, save, x) {
+  const b = new Battle(stage, save);
+  b.aim = x;
+  for (let i = 0; i < 180 * 60 && b.status === 'playing'; i++) {
+    b.step(dt);
+    b.effects.length = 0;
+  }
+  return b.status;
+}
+
+const results = [],
+  trials = [],
+  blocked = [],
+  campWins = [],
+  campTimeouts = [];
+let camps = 0;
+// Run each unlocked guardian twice with the same input seed. Neither copy
+// banks rewards, so retries, upgrades and gold in the real campaign are untouched.
+function trial(save, stage, profile, seed, phase) {
+  if (!args.trials || routes[save.hero][stage]?.form !== 'sovereign' || !save.stars[stage]) return;
+  const b = new Battle(stage, structuredClone(save), true);
+  if (!b.trial) return;
+  const rand = generator(seed * 100003 + (stage + 1) * 101 + 7);
+  trials.push({
+    profile,
+    seed,
+    phase,
+    hero: save.hero,
+    stage: stage + 1,
+    realm: b.realm,
+    name: b.chapter.boss,
+    ranks: upgrades.map((skill) => save[skill]),
+    ...play(b, profiles[profile], rand),
+  });
+}
+
+function campaign(profile, hero, seed) {
+  let save = readSave(null, hero);
+  for (let stage = -1; stage < routes[hero].length; stage++) {
+    if (stage > unlocked(save)) throw Error('Tried to skip locked stage');
+    const where = { profile, hero, seed, stage: stage + 1 };
+    if (args.camp && seed === args.seed && stage >= 0) {
+      for (const x of [-edge, 0, edge]) {
+        camps++;
+        const outcome = stationary(stage, save, x);
+        if (outcome === 'won') campWins.push({ ...where, x });
+        if (outcome === 'playing') campTimeouts.push({ ...where, x });
+      }
+    }
+    for (let attempt = 1; ; attempt++) {
+      // A fresh deterministic stream per stage avoids changing every subsequent
+      // input when one boss's duration changes.
+      const rand = generator(seed * 100003 + (stage + 1) * 101 + attempt * 19);
+      const b = new Battle(stage, save);
+      const run = play(b, profiles[profile], rand);
+      if (stage >= 0)
+        results.push({
+          ...where,
+          name: b.chapter.name,
+          realm: b.realm,
+          attempt,
+          ranks: upgrades.map((skill) => save[skill]),
+          gear: Object.keys(b.gear).length,
+          gold: save.gold,
+          ...run,
+        });
+      if (run.status === 'timeout' || (attempt === 6 && run.status !== 'won')) {
+        blocked.push({ ...where, attempt, reason: run.status });
+        return;
+      }
+      b.bank(save);
+      save = shop(save);
+      if (run.status === 'won') break;
+    }
+    trial(save, stage, profile, seed, 'unlock');
+  }
+  for (let stage = 0; stage < routes[hero].length; stage++) trial(save, stage, profile, seed, 'complete');
+}
+
+for (const profile of select(profiles, args.profile))
+  for (const hero of select(routes, args.hero))
+    for (let seed = args.seed; seed < args.seed + args.seeds; seed++) campaign(profile, hero, seed);
+
+if (args.json) console.log(JSON.stringify({ results, trials, blocked, camps, campWins, campTimeouts }));
+else {
+  for (const [profile, runs] of Object.entries(Object.groupBy(results, (r) => r.profile))) {
+    const first = runs.filter((r) => r.attempt === 1);
+    const rows = Object.entries(Object.groupBy(first, (r) => r.hero + ' ' + r.stage + ' ' + r.name)).map(
+      ([level, group]) => {
+        const avg = (key) => round(group.reduce((s, r) => s + r[key], 0) / group.length);
+        return {
+          level,
+          failed: group.filter((r) => r.status !== 'won').length,
+          losses: avg('losses'),
+          idle: avg('idle'),
+          boss: avg('boss'),
+          seconds: avg('seconds'),
+        };
+      },
+    );
+    console.log(
+      profile,
+      'first clears',
+      first.filter((r) => r.status === 'won').length,
+      '/',
+      first.length,
+      'perfect runs',
+      first.filter((r) => r.stars === 3).length,
+      'retries',
+      runs.length - first.length,
+    );
+    for (const k of ['failed', 'losses', 'idle', 'boss', 'seconds']) {
+      const worst = rows
+        .filter((r) => r[k] > 0)
+        .sort((a, b) => b[k] - a[k])
+        .slice(0, 3);
+      console.log(' ', k, worst.map((r) => r.level + ' (' + r[k] + ')').join(', ') || 'none');
+    }
+    const hard = runs.filter((r) => r.attempt >= 3 && r.status === 'won');
+    if (hard.length)
+      console.log(
+        '  Three or more attempts',
+        hard.map((r) => [r.hero, r.stage, r.seed, r.attempt]),
+      );
+  }
+  for (const [mode, runs] of Object.entries(Object.groupBy(trials, (r) => r.profile + ' ' + r.phase))) {
+    const wins = runs.filter((r) => r.status === 'won');
+    const meanTime = wins.length ? round(wins.reduce((sum, r) => sum + r.seconds, 0) / wins.length) + 's' : '—';
+    const defeats = Object.groupBy(
+      runs.filter((r) => r.status !== 'won'),
+      (r) => r.name,
+    );
+    const hardest = Object.entries(defeats).sort((a, b) => b[1].length - a[1].length)[0];
+    console.log(
+      'Crown Trials',
+      mode,
+      'clears',
+      wins.length,
+      '/',
+      runs.length,
+      'mean clear',
+      meanTime,
+      'most losses',
+      hardest ? hardest[0] + ' (' + hardest[1].length + ')' : 'none',
+    );
+  }
+  console.log('Stationary wins', campWins.length, '/', camps, campWins.slice(0, 5));
+  if (campTimeouts.length) console.log('Stationary timeouts', campTimeouts.length, campTimeouts.slice(0, 5));
+  console.log('Unfinished campaigns', blocked.length, blocked.slice(0, 5));
+}
+if (blocked.length || trials.some((r) => r.status === 'timeout')) process.exitCode = 1;

@@ -1,3 +1,4 @@
+import { stageCount } from './worlds.ts';
 import { classes, type Hero } from './heroes.ts';
 
 // Keep the original 'armor' key for existing chest pieces and equipment indices.
@@ -28,7 +29,7 @@ export function kit(data: Partial<Kit> | undefined, hero: Hero): Kit {
         !slots.includes(it.slot) ||
         !Number.isInteger(it.level) ||
         it.level < 1 ||
-        it.level > 14 ||
+        it.level > stageCount + 2 ||
         !Number.isInteger(it.style) ||
         it.style < 0 ||
         it.style > 2
@@ -47,7 +48,20 @@ export function kit(data: Partial<Kit> | undefined, hero: Hero): Kit {
     trained: data?.trained === true,
   };
 }
-const families = ['Dawn', 'Grove', 'Frost', 'Cinder', 'Crown'];
+const families = [
+  'Dawn',
+  'Grove',
+  'Frost',
+  'Cinder',
+  'Crown',
+  'Bloom',
+  'Brass',
+  'Coral',
+  'Tide',
+  'Astral',
+  'Umbral',
+  'Eclipse',
+];
 const traits = ['of Might', 'of Wind', 'of Balance'];
 const names: Record<Slot, string[]> = {
   head: ['Hood', 'Cowl', 'Greathelm'],
@@ -60,7 +74,7 @@ const names: Record<Slot, string[]> = {
   weapon: ['Staff', 'Longbow', 'Maul'],
 };
 export const itemName = (hero: Hero, item: Item) =>
-  families[Math.min(4, Math.floor((item.level - 1) / 3))] +
+  families[Math.min(families.length - 1, Math.floor((item.level - 1) / 3))] +
   ' ' +
   names[item.slot][classes.indexOf(hero)] +
   ' ' +
@@ -75,19 +89,22 @@ export function bonus(it?: Item) {
   if (!it) return stats;
   const n = it.level,
     type = it.style;
+  // Higher tiers keep their offensive scaling. Guard grows more slowly
+  // beyond the original item cap so a late hazard can still cost allies.
+  const defense = n <= 14 ? n : 14 + (n - 14) * 0.35;
   if (it.slot === 'weapon') {
     stats.power = 3 + n * [4, 1, 3][type];
     stats.haste = n * [0, 3, 1][type];
   } else if (it.slot === 'armor') {
     stats.power = type === 0 ? 2 * n : 0;
     stats.haste = type === 1 ? 2 * n : 0;
-    stats.guard = 1 + Math.floor(n / 2) + (type === 2 ? 2 : 0);
+    stats.guard = 1 + Math.floor(defense / 2) + (type === 2 ? 2 : 0);
   } else {
     // Accessories have a slot specialty and a smaller bonus from the item trait.
     const rank = Math.ceil(n / 4);
     if (it.slot === 'head') stats.allies = n >= 9 ? 2 : 1;
     if (it.slot === 'neck') stats.charge = 8 + 2 * n;
-    if (it.slot === 'shoulders') stats.guard = Math.ceil(n / 5);
+    if (it.slot === 'shoulders') stats.guard = Math.ceil(defense / 5);
     if (it.slot === 'hands') stats.haste = 2 + Math.ceil(n / 2);
     if (it.slot === 'legs') stats.power = 2 + Math.ceil(n / 2);
     if (it.slot === 'boots') stats.move = 6 + n;

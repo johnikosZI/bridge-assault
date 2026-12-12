@@ -25,7 +25,6 @@ import {
   price,
   loadRoster,
   serialize,
-  realms,
   saveKey,
   titles,
   unlocked,
@@ -33,6 +32,8 @@ import {
 } from './campaign.ts';
 import { portrait } from './portrait.ts';
 import { icon } from './icons.ts';
+import { worlds, perWorld, isFinale, trialLimit, crownLives } from './worlds.ts';
+import { paintWorld, worldArt } from './worldArt.ts';
 import { Battlefield } from './scene.ts';
 import { Score } from './sound.ts';
 
@@ -180,27 +181,54 @@ function titleScreen() {
   el('ready').hidden = !upgrades.some((k) => save[k] < maxRank && price(save[k]) <= save.gold);
   soundButton();
 }
-function map() {
+function map(region = Math.floor(unlocked(save) / perWorld)) {
   page = 'map';
   const last = unlocked(save);
+  const start = region * perWorld,
+    final = start + perWorld - 1;
+  const realm = hero.realms[region],
+    w = worlds[realm];
+  const earned = save.stars.slice(start, final + 1).reduce((n, x) => n + x, 0);
+  const best = save.trials[realm];
+  const locations = hero.realms
+    .map(
+      (id, i) =>
+        `<button data-do="world-${i}" aria-pressed="${region === i}" aria-label="World ${i + 1} · ${worlds[id].name}" class="${save.stars[(i + 1) * perWorld - 1] ? 'cleared' : i * perWorld > last ? 'locked' : ''}">${i + 1}</button>`,
+    )
+    .join('');
+  const levels = chapters
+    .slice(start, final + 1)
+    .map((c, j) => {
+      const n = start + j,
+        locked = n > last;
+      return `<button data-do="level-${n}" ${locked ? 'disabled' : ''} class="${n === last ? 'current' : ''}"><span>${n + 1}. ${c.name}</span>${locked ? icon('lock') : stars(save.stars[n])}</button>`;
+    })
+    .join('');
   modal(
     hero.campaign,
-    `<button class="flat learn" data-do="tutorial">${icon('book')} ${save.trained ? 'Replay tutorial' : 'Play tutorial'} · First Steps</button><div class="sub">${save.stars.reduce((n, x) => n + x, 0)} / ${chapters.length * 3} ${icon('star')}${wallet()}</div>` +
-      realms
-        .map(
-          (_, i) =>
-            `<h3>${realms[hero.realms[i]]}</h3><p class="story">${hero.story[i]}</p><div class="levels">${chapters
-              .slice(i * 4, i * 4 + 4)
-              .map((c, j) => {
-                const n = i * 4 + j,
-                  locked = n > last;
-                return `<button data-do="level-${n}" ${locked ? 'disabled' : ''} class="${n === last ? 'current' : ''}">
-        <span>${n + 1}. ${c.name}</span>${locked ? icon('lock') : stars(save.stars[n])}</button>`;
-              })
-              .join('')}</div>`,
-        )
-        .join('') +
-      '<p>Earn a star for victory, one for finishing with 10+ allies and one for losing none.</p>',
+    `<div class="atlas" style="--realm:${w.tint}">
+    <nav aria-label="Worlds">${locations}</nav>
+    <div class="panorama" style="background-image:linear-gradient(transparent 12%,#0313221f 38%,#041221f5 99%),url('${worldArt[realm]}')">
+      <span>World ${region + 1} / ${worlds.length}</span><b>${earned} / ${perWorld * 3} ${icon('star')}</b>
+      <h3>${w.name}</h3>
+    </div>
+    <p class="story">${hero.story[region]}</p>
+    <div class="levels">${levels}</div>
+    <div class="atlas-notes">
+      <p><b>${w.enemy}</b> ${w.field}</p>
+      <p><b>${w.rune}</b> ${w.boon}</p>
+      <p><b>${w.boss}</b> ${w.duel}</p>
+    </div>
+    ${
+      save.stars[final]
+        ? `<button class="flat rematch" data-do="trial-${final}">${icon('star')} Crown Trial · ${best ? 'Best ' + best.toFixed(1) + 's' : trialLimit + 's'}</button>
+    <p class="trial-rule">${trialLimit}s to win. Three hits break the crown even with guard.${best ? '' : ' First win +100g.'}</p>`
+        : ''
+    }
+    <div class="sub"><span>${save.stars.reduce((n, x) => n + x, 0)} / ${chapters.length * 3} ${icon('star')}</span>${wallet()}</div>
+    <button class="flat learn" data-do="tutorial">${icon('book')} ${save.trained ? 'Replay tutorial' : 'Play tutorial'} · First Steps</button>
+
+    </div>`,
   );
 }
 function forge() {
@@ -257,7 +285,22 @@ function help() {
         [
           'bag',
           'Find gear',
-          'Each boss drops one item. Tap it to compare with your gear. Tap a slot on Character to filter the bag. Duplicate drops turn into gold.',
+          'Each campaign victory awards one item. Tap it to compare with your gear. Tap a slot on Character to filter the bag. Duplicate drops turn into gold.',
+        ],
+        [
+          'star',
+          'World crystals',
+          'Steer into the glowing crystal to claim the world’s power. Find the local creatures, crystal and guardian in Campaign.',
+        ],
+        [
+          'power',
+          'Crown Trials',
+          'Clear the fourth stage of a world to unlock a rematch in Campaign. You have 40 seconds. Three hits break the crown even with guard. Class abilities protect it.',
+        ],
+        [
+          'star',
+          'Earn stars',
+          'Earn one star for winning, one for finishing with 10 or more allies and one for losing none. Replays keep your best score.',
         ],
         ['party', 'Clear a pack', 'Defeat an entire pack before it passes to earn 5 bonus gold.'],
         ['haste', 'Stop soul thieves', 'Target the purple thief. If it escapes, it takes three allies.'],
@@ -269,7 +312,7 @@ function help() {
         [
           'power',
           'Counter a boss',
-          'Dodge a boss attack aimed at you without using protection. Line up again for a gold shot worth 7% of the boss’s health in bonus damage.',
+          'Dodge a boss attack aimed at you without using protection. Line up again for a gold shot worth 7% of the boss’s health in bonus damage, or 10% in trials. Break a glowing ward or clear a seer’s entire bat swarm to ready another counter.',
         ],
         [
           'star',
@@ -285,10 +328,10 @@ function help() {
   );
 }
 
-function start(stage: number) {
+function start(stage: number, trial = false) {
   if (!Number.isInteger(stage) || stage < -1 || stage > unlocked(save)) return;
   score.enable(save.sound);
-  const next = new Battle(stage, save);
+  const next = new Battle(stage, save, trial);
   game.classList.add('playing');
   try {
     world ??= new Battlefield(canvas);
@@ -310,12 +353,14 @@ function start(stage: number) {
   page = 'run';
   home.hidden = true;
   hud.hidden = false;
-  el('valley').className = 'realm-' + battle.realm;
+  paintWorld(el('valley'), battle.realm);
   el('lesson').hidden = !battle.tutorial;
   if (!battle.tutorial) el('lesson').textContent = '';
   ultimate.setAttribute('aria-label', 'Cast ' + hero.ability);
   ultimate.querySelector('small')!.textContent = hero.ability;
-  el('stage').textContent = (battle.tutorial ? 'Tutorial' : stage + 1) + ' · ' + battle.chapter.name;
+  el('stage').textContent = battle.trial
+    ? 'Crown Trial'
+    : (battle.tutorial ? 'Tutorial' : stage + 1) + ' · ' + battle.chapter.name;
   el('enemy').textContent = battle.chapter.boss;
 
   el('callout').textContent = '';
@@ -328,6 +373,7 @@ function start(stage: number) {
   battle.step(0);
   world.render(battle, 0);
   drawHud(battle);
+  battle.effects.length = 0;
   animation = requestAnimationFrame(frame);
 }
 function pause() {
@@ -340,7 +386,8 @@ function pause() {
   modal(
     'Paused',
     `<h3>${battle.chapter.name}</h3>
-    <p>Bonuses this march<br>+${battle.power}% power &nbsp;·&nbsp; +${battle.haste}% cast speed</p>
+    ${battle.tutorial ? '' : `<p>${worlds[battle.realm].name} · ${battle.trial ? 'Crown Trial' : battle.chapter.boss}</p><p>${battle.boss && isFinale(battle.stage) ? worlds[battle.realm].duel : worlds[battle.realm].rune + ' · ' + worlds[battle.realm].boon}</p>`}
+    ${battle.trial ? '<p>Win in ' + trialLimit + 's. Three hits break the crown even with guard. Class abilities protect it.</p>' : `<p>Bonuses this march<br>+${battle.power}% power &nbsp;·&nbsp; +${battle.haste}% cast speed</p>`}
     ${button('resume', 'Resume', true)}
     <div class="actions">${button('sound', 'Sound')}${button('quit', 'Retreat')}</div>
     <p>Retreat ends this march and forfeits its gold.</p>`,
@@ -359,7 +406,23 @@ function results(b: Battle) {
   page = 'result';
   const won = b.status === 'won',
     final = won && b.stage === chapters.length - 1;
+  if (b.trial) {
+    const best = save.trials[b.realm];
+    modal(
+      won ? 'Crown claimed' : !b.lives ? 'Crown shattered' : b.party ? 'Time’s up' : 'Defeated',
+      `<div class="outcome">${icon('star')}<h3>${b.chapter.boss}</h3>
+      <p>${won ? b.time.toFixed(1) + 's' + (b.record ? ' · Personal best' : '') : 'Win in ' + trialLimit + 's. Three hits break the crown, even with guard.'}</p>
+      <p>${best && !b.record ? 'Best ' + best.toFixed(1) + 's · ' : ''}${b.gold} gold earned</p>
+      ${b.crownBonus ? '<p>Includes ' + b.crownBonus + ' gold for your first clear.</p>' : ''}</div>
+      ${button('trial-' + b.stage, won ? 'Race again' : 'Try again', true)}
+      <div class="actions">${button('atlas-' + Math.floor(b.stage / perWorld), 'Worlds')}${button('home', 'Home')}</div>`,
+      false,
+    );
+    return;
+  }
   selected = won && !final ? b.stage + 1 : b.stage;
+  const unlockedWorld =
+    won && !final && isFinale(b.stage) ? worlds[hero.realms[Math.floor(selected / perWorld)]] : undefined;
   const heading = b.tutorial ? 'Training complete' : final ? 'Campaign complete' : won ? 'Victory' : 'Defeated';
   const drop = b.found ? reward(save, b.found) : '';
   modal(
@@ -370,7 +433,8 @@ function results(b: Battle) {
     ${b.tutorial ? '<p>Ready for ' + hero.campaign + '.</p>' : final ? '<p>' + hero.ending + '</p>' : won ? '<p>' + b.chapter.boss + ' has fallen.</p>' : ''}
     <div class="earnings"><strong>${icon('coin')}+${b.gold} gold earned</strong>
     <span>${b.party} ${b.party === 1 ? 'ally' : 'allies'} left · ${save.gold} gold in wallet</span></div>
-    </div>${b.tutorial && drop ? '<p class="loot-hint">Loot goes to your bag. Tap an item to compare.</p>' : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
+    </div>${unlockedWorld ? `<p class="next-world">Next world · ${unlockedWorld.name}</p>` : ''}${b.tutorial && drop ? '<p class="loot-hint">Loot goes to your bag. Tap an item to compare.</p>' : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
+    ${won && isFinale(b.stage) ? `<div class="actions">${button('atlas-' + Math.floor(b.stage / perWorld), icon('star') + ' View Crown Trial')}</div>` : ''}
     <div class="actions">${button('gear', 'Character')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
     false,
   );
@@ -382,7 +446,10 @@ function showGain({ gain, text, x, d }: Effect) {
   label.className = 'gain-float';
   label.dataset.gain = gain;
   label.textContent = text;
-  Object.assign(label.style, world.screenPosition(x, d));
+  const { left, top } = world.screenPosition(x, d);
+  const inset = gain === 'gold' ? 6 : text.length > 12 ? 27 : 19;
+  label.style.left = 'clamp(' + inset + '%, ' + left + ', ' + (100 - inset) + '%)';
+  label.style.top = top;
   hud.append(label);
   const rise = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 36;
   label.animate(
@@ -406,7 +473,14 @@ function drawHud(b: Battle) {
   if (b.tutorial) el('lesson').textContent = b.lesson + 1 + ' / 6 · ' + b.instruction;
   el('gold').textContent = b.tutorial ? 'Practice' : String(b.gold);
   el('gold').previousElementSibling?.toggleAttribute('hidden', b.tutorial);
-  el('distance').style.width = (100 * b.travel) / b.length + '%';
+  if (b.trial)
+    el('stage').textContent =
+      'Crown Trial · ' +
+      Math.ceil(trialLimit - b.time) +
+      's  ' +
+      '◆'.repeat(b.lives) +
+      '◇'.repeat(crownLives - b.lives);
+  el('distance').style.width = 100 * (b.trial ? 1 - b.time / trialLimit : b.travel / b.length) + '%';
   el('boss').hidden = !b.boss;
   if (b.boss) el('hp').style.width = Math.max(0, (100 * b.boss.hp) / b.boss.max) + '%';
   el('party').textContent = String(b.party);
@@ -442,7 +516,7 @@ function frame(now: number) {
   if (left || right) b.aim = b.x + (Number(right) - Number(left)) * dt * 10 * b.move;
   const steps = Math.ceil(dt * 60);
   for (let i = 0; i < steps; i++) b.step(dt / steps);
-  score.music(!!b.boss);
+  score.music(!!b.boss, b.realm);
   world.render(b, dt);
   drawHud(b);
   b.effects.length = 0;
@@ -615,6 +689,12 @@ document.addEventListener('click', (e) => {
           );
         }
       }
+      if (action.startsWith('world-')) map(i);
+      if (action.startsWith('atlas-')) {
+        titleScreen();
+        map(i);
+      }
+      if (action.startsWith('trial-') && save.stars[i] && isFinale(i)) start(i, true);
       if (action.startsWith('level-')) start(i);
       for (const skill of upgrades)
         if (action === 'buy-' + skill && buy(save, skill)) {
