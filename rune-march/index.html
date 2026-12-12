@@ -32,11 +32,13 @@
           <b id="enemy"></b>
           <div class="meter"><div id="hp"></div></div>
         </div>
+        <div id="lesson" role="status" hidden></div>
         <div id="callout" role="status"></div>
         <div id="foot">
           <div id="stats">
             <strong><i data-icon="party"></i><span id="party"></span></strong>
             <div id="buffs"></div>
+            <div id="guard"></div>
           </div>
           <div id="hint"></div>
           <button id="ultimate" data-do="spell" aria-label="Cast Starfall">
@@ -50,14 +52,19 @@
         <div id="cover"></div>
         <div id="embers" aria-hidden="true"></div>
         <div id="dock">
+          <div id="profile">
+            <button data-do="classes" id="choose"></button
+            ><button class="round" data-do="sound" aria-label="Toggle sound"></button>
+          </div>
           <button class="hero" data-do="start">
             <i data-icon="cross"></i><span id="start"></span><i data-icon="cross"></i>
           </button>
           <div class="nav">
             <button data-do="map"><i data-icon="map"></i>Campaign</button>
+            <button data-do="gear"><i data-icon="bag"></i>Gear</button>
+            <button data-do="vendor"><i data-icon="coin"></i>Vendor</button>
             <button data-do="forge"><i data-icon="forge"></i>Forge<span id="ready" hidden></span></button>
             <button data-do="help"><i data-icon="book"></i>Guide</button>
-            <button data-do="sound" aria-label="Toggle sound"></button>
           </div>
         </div>
       </section>

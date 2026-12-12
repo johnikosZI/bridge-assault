@@ -1,8 +1,9 @@
+import { heroes, type Hero } from './heroes.ts';
 import * as T from 'three';
 import { formation } from './battle.ts';
 import type { Battle, Effect, Foe, Reward, Unit } from './battle.ts';
 import { arch, battlements, gateArt, painted, palettes, paving } from './bridge.ts';
-import { leg, mage, monster, wing } from './models.ts';
+import { leg, heroModel, monster, wing, spike } from './models.ts';
 
 const halfPi = Math.PI / 2;
 const ground = -halfPi;
@@ -11,6 +12,7 @@ const white = 0xffffff,
   gold = 0xffbf3f;
 const size: Record<Foe, number> = {
   imp: 0.84,
+  thief: 1.09,
   bat: 0.59,
   brute: 1.34,
   chest: 1.05,
@@ -42,19 +44,11 @@ const glow = new T.MeshBasicMaterial({
 });
 const shadow = new T.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false, opacity: 0.88 });
 const warning = painted(128, 256, (c) => {
-  c.fillStyle = '#ff30294a';
+  c.fillStyle = '#fa301953';
   c.fillRect(0, 0, 128, 256);
-  c.strokeStyle = '#ff7136';
-  c.lineWidth = 6;
-  c.strokeRect(0, 0, 128, 256);
-  c.strokeStyle = '#ffea9777';
-  for (let i = 30; i <= 240; i += 50) {
-    c.beginPath();
-    c.moveTo(20, i);
-    c.lineTo(64, i + 20);
-    c.lineTo(108, i);
-    c.stroke();
-  }
+  c.fillStyle = '#ff6726';
+  c.fillRect(0, 0, 4, 256);
+  c.fillRect(124, 0, 4, 256);
 });
 const ring = painted(128, 128, (c) => {
   c.strokeStyle = '#fff';
@@ -130,8 +124,17 @@ export class Battlefield {
     new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, fog: false }),
     1,
   );
-  private leader = this.batch(mage(true), paint, 1);
-  private army = this.batch(mage(false), paint, 36);
+  private leader = this.batch(heroModel(true), paint, 1);
+  private hero: Hero = 'mage';
+  private costume = '';
+  private stakes = this.batch(spike(), paint, 42);
+  private coins = this.batch(new T.CylinderGeometry(0.32, 0.32, 0.135, 10), solid, 16);
+  private aim = this.batch(
+    plane,
+    new T.MeshBasicMaterial({ transparent: true, opacity: 0.34, depthWrite: false }),
+    2,
+  );
+  private army = this.batch(heroModel(false), paint, 36);
   private boots = this.batch(leg(), paint, 128);
   private wings = [this.batch(wing(-1)), this.batch(wing(1))];
   private monsters = new Map<Foe, Batch>();
@@ -145,11 +148,6 @@ export class Battlefield {
   private danger = this.batch(
     plane,
     new T.MeshBasicMaterial({ map: warning, transparent: true, depthWrite: false }),
-    4,
-  );
-  private flash = this.batch(
-    plane,
-    new T.MeshBasicMaterial({ transparent: true, opacity: 0.57, depthWrite: false }),
     4,
   );
   private particles: Spark[] = [];
@@ -192,10 +190,19 @@ export class Battlefield {
     this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
   }
 
-  reset(stage: number) {
+  reset(b: Battle) {
     this.particles.length = 0;
     this.shake = 0;
-    const realm = Math.floor(stage / 4);
+    const realm = b.realm;
+    const costume = [b.hero, b.weaponLevel, b.armorLevel].join('-');
+    if (this.costume !== costume) {
+      this.hero = b.hero;
+      this.costume = costume;
+      this.leader.mesh.geometry.dispose();
+      this.leader.mesh.geometry = heroModel(true, b.hero, b.weaponLevel, b.armorLevel);
+      this.army.mesh.geometry.dispose();
+      this.army.mesh.geometry = heroModel(false, b.hero);
+    }
     if (this.realm === realm) return;
     this.realm = realm;
     const p = palettes[realm];
@@ -265,10 +272,14 @@ export class Battlefield {
 
   private gate(gift: Reward, x: number, d: number, chosen: boolean) {
     const color = gift.kind === 'mages' ? blue : gift.kind === 'power' ? gold : 0xcf7aff;
-    const key = gift.kind + gift.amount;
+    const key = (gift.kind === 'mages' ? this.hero : '') + gift.kind + gift.amount;
     let plaque = this.gates.get(key);
     if (!plaque) {
-      plaque = this.batch(plane, new T.MeshBasicMaterial({ map: gateArt(gift), alphaTest: 0.45, fog: false }), 4);
+      plaque = this.batch(
+        plane,
+        new T.MeshBasicMaterial({ map: gateArt(gift, heroes[this.hero].party), alphaTest: 0.45, fog: false }),
+        4,
+      );
       this.gates.set(key, plaque);
     }
     this.orb.put(x, 0.02, -d, 5, 2.55, 1, color, ground);
@@ -286,7 +297,9 @@ export class Battlefield {
   private drawParty(b: Battle) {
     const t = b.time;
     const aim = (b.aim - b.x) * 0.121;
-    this.seal.put(b.x, 0.045, 0, 1.89, 1.89, 1, b.starTime ? gold : blue, ground, 0, t * 0.75);
+    const style = heroes[b.hero];
+    const tint = b.starTime ? gold : style.color;
+    for (const side of [-1, 1]) this.aim.put(b.x + side * style.width, 0.047, -8.3, 0.054, 16.6, 1, tint, ground);
     if (b.ward && Math.sin(t * 40) < 0) return;
     for (let i = b.party - 1; i >= 0; i--) {
       const pos = formation(i, b.party, b.x);
@@ -311,30 +324,40 @@ export class Battlefield {
         -aim,
         -aim * 0.35 + 0.041 * Math.sin(stride),
       );
-      this.orb.put(
-        x + 0.41 * n,
-        1.6 * n + bob,
-        z - 0.3 * n,
-        1.025 * n,
-        1.025 * n,
-        1,
-        b.starTime ? gold : blue,
-        -this.angle,
-      );
+      this.orb.put(x + 0.41 * n, 1.6 * n + bob, z - 0.3 * n, 1.025 * n, 1.025 * n, 1, tint, -this.angle);
     }
     if (b.starTime) {
       this.seal.put(b.x, 0.07, 0.55, 5.3, 5.3, 1, gold, ground, 0, -t * 2);
-      for (let i = 0; i < 12; i++) {
-        const phase = (t * 1.7 + i / 12) % 1;
-        const x = 3.8 * Math.sin(i * 71) + 2.2 * (1 - phase);
-        const z = -3 - ((i * 13) % 23);
-        const y = 13 * (1 - phase);
-        this.spark.put(x, y, z, 0.22, 5, 0.22, 0xff892f, 0, 0, -0.175);
-        this.gem.put(x, y, z, 0.3, 0.58, 0.3, 0xfffab5);
-        this.orb.put(x, y, z, 1.95, 1.95, 1, gold, -this.angle);
-        if (phase > 0.8) this.seal.put(x, 0.09, z, 2.3, 2.3, 1, gold, ground);
+      if (b.hero === 'mage')
+        for (let i = 0; i < 12; i++) {
+          const phase = (t * 1.7 + i / 12) % 1;
+          const x = 3.8 * Math.sin(i * 71) + 2.2 * (1 - phase);
+          const z = -3 - ((i * 13) % 23);
+          const y = 13 * (1 - phase);
+          this.spark.put(x, y, z, 0.22, 5, 0.22, 0xff892f, 0, 0, -0.175);
+          this.gem.put(x, y, z, 0.3, 0.58, 0.3, 0xfffab5);
+          this.orb.put(x, y, z, 1.95, 1.95, 1, gold, -this.angle);
+          if (phase > 0.8) this.seal.put(x, 0.09, z, 2.3, 2.3, 1, gold, ground);
+        }
+      if (b.hero === 'paladin') {
+        for (let i = 0; i < 10; i++) {
+          const a = i * 0.628 + b.time;
+          this.gem.put(b.x + 1.65 * Math.cos(a), 1.24, 0.65 + Math.sin(a) * 1.29, 0.38, 2.36, 0.31, gold);
+        }
       }
-      this.orb.put(b.x, 0.77, 0, 5.5, 5.5, 1, 0xffad3b, -this.angle);
+      if (b.hero === 'ranger')
+        for (let i = 0; i < 16; i++) {
+          this.spark.put(
+            b.x + Math.sin(i * 6.78),
+            0.76,
+            -((i * 1.62 + b.time * 37) % 24),
+            0.124,
+            0.14,
+            2,
+            style.color,
+          );
+        }
+      this.orb.put(b.x, 0.77, 0, 5.5, 5.5, 1, style.color, -this.angle);
       for (let i = 0; i < 13; i++) {
         const a = t * 2 + i * 2.4;
         this.gem.put(b.x + 2 * Math.cos(a), 1 + Math.sin(a * 3) * 0.6, 2 * Math.sin(a), 0.125, 0.44, 0.125, gold);
@@ -396,12 +419,12 @@ export class Battlefield {
         }
       }
     }
-    if (u.kind === 'brute' || u.kind === 'chest') {
+    if (u.kind === 'brute' || u.kind === 'chest' || u.kind === 'thief') {
       const ratio = u.hp / u.max;
-      this.bar.put(x, y + 2 * n, z, 1.56, 0.117, 0.106, 0x190b20);
+      this.bar.put(x, y + (u.kind === 'thief' ? 2.7 : 2) * n, z, 1.56, 0.117, 0.106, 0x190b20);
       this.bar.put(
         x - 0.735 * (1 - ratio),
-        y + 2 * n + 0.058,
+        y + (u.kind === 'thief' ? 2.7 : 2) * n + 0.058,
         z + 0.067,
         1.47 * ratio,
         0.088,
@@ -432,7 +455,7 @@ export class Battlefield {
     const { sound, x, d } = e;
     const impact = sound === 'smash' || sound === 'hurt';
     if (impact && !this.reduceMotion) this.shake = 0.18;
-    if (sound === 'cast' || sound === 'warning' || sound === 'boss' || sound === 'lose') return;
+    if (['cast', 'hammer', 'bow', 'step', 'warning', 'boss', 'lose', 'wall', 'thief', 'flap'].includes(sound)) return;
     const color = impact ? 0xff622f : sound === 'star' || sound === 'chime' || sound === 'win' ? gold : blue;
     const count = sound === 'hit' ? 2 : sound === 'chime' ? 9 : 35;
     for (let i = 0; i < count; i++) {
@@ -463,20 +486,49 @@ export class Battlefield {
       this.gate(row.left, -2.099, row.d, b.x <= 0);
       this.gate(row.right, 2.099, row.d, b.x > 0);
     }
+    for (const wall of b.walls) {
+      for (let i = 0; i < 16; i++) {
+        const x = (i - 7.5) * 0.54;
+        if (Math.abs(x - wall.x) > 1.24) this.stakes.put(x, 0, -wall.d);
+      }
+      this.bar.put(wall.x, 0.053, -wall.d, 2.48, 0.058, 0.224, 0x60ffa5);
+    }
+    for (const coin of b.coins) {
+      const z = -coin.d,
+        y = 0.67 + 0.121 * Math.sin(b.time * 6 + z);
+      this.coins.put(coin.x, y, z, 1, 1, 1, 0xffb21d, 1.15, b.time * 4);
+      this.orb.put(coin.x, y, z, 1.37, 1.37, 1, gold, -this.angle);
+    }
     for (const s of b.strikes) {
-      const p = 1 - s.time / s.life;
+      if (s.delay && s.delay > 0) continue;
+      // This front reaches the leader at the exact instant that damage resolves.
+      const d = (15 * s.time) / s.life;
       const w = s.width * 2;
-      this.danger.put(s.x, 0.086, -4, w, 14, 1, s.time > 2.25 ? 0x3f3745 : white, ground);
-      if (p > 0)
-        this.flash.put(s.x, 0.094, -11 + 7 * p, w, 14 * p, 1, s.type === 'hex' ? 0xe5188a : 0xff241a, ground);
-      this.seal.put(s.x, 0.113, 0, w * 0.87, w * 0.87, 1, 0xffec7a, ground, 0, b.time * 3);
+      const fire = s.type === 'fire',
+        hex = s.type === 'hex';
+      this.danger.put(s.x, 0.084, -d / 2, w, d + 0.57, 1, white, ground);
+      this.bar.put(s.x, 0.085, 0, w, 0.095, 0.21, 0xff331d);
+      this.bar.put(s.x, 0.21, -d, w, 0.267, 0.243, hex ? 0xcf37ff : 0xff6932);
+      const chunks = Math.ceil(w / 0.67);
+      for (let i = 0; i < chunks; i++) {
+        const x = s.x + ((i + 0.5) / chunks - 0.5) * w;
+        const y = 0.559 + 0.18 * Math.sin(b.time * 14 + i);
+        const color = fire ? 0xff8826 : hex ? 0xde44ff : 0xff4128;
+        this.orb.put(x, y, -d, 1.79, 1.79, 1, color, -this.angle);
+        if (fire || hex) {
+          this.gem.put(x, y, -d, 0.56, 1.12, 0.57, hex ? 0xff95ff : 0xffe349, -0.78, b.time * 3);
+          this.spark.put(x, y + 0.42, -d - 0.72, 0.36, 0.5, 2, color, 0.45);
+        } else this.bar.put(x, y, -d, 0.597, 0.744, 0.59, 0x8c3c34, b.time * 6, i);
+      }
     }
     this.drawParty(b);
     for (const unit of b.units) this.drawEnemy(unit, b);
     for (const bolt of b.bolts) {
       const y = 1 + (bolt.d / bolt.target.d) * (size[bolt.target.kind] - 1 + (bolt.target.kind === 'bat' ? 0.8 : 0));
-      const color = b.starTime ? gold : blue;
-      this.gem.put(bolt.x, y, -bolt.d, 0.136, 0.167, 0.85, 0xf1ffff);
+      const color = b.starTime ? gold : heroes[b.hero].color;
+      if (b.hero === 'paladin') {
+        this.bar.put(bolt.x, y, -bolt.d, 0.27, 0.223, 0.269, color, b.time * 18);
+      } else this.gem.put(bolt.x, y, -bolt.d, 0.136, 0.167, b.hero === 'ranger' ? 1.59 : 0.85, 0xf1ffff);
       this.orb.put(bolt.x, y, -bolt.d, 0.96, 0.96, 1, color, -this.angle);
       this.spark.put(bolt.x, y, -bolt.d + 0.46, 0.115, 0.109, 1.57, color);
     }

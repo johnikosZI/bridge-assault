@@ -1,3 +1,4 @@
+import type { Hero } from './heroes.ts';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Foe } from './battle.ts';
@@ -62,9 +63,23 @@ export class Sculpt {
   }
 }
 
-export function mage(leader: boolean) {
+export function heroModel(leader: boolean, hero: Hero = 'mage', weapon = 0, armor = 0) {
   const m = new Sculpt();
-  const cloak = leader ? 0x009d91 : 0x2563bd;
+  const archer = hero === 'ranger',
+    knight = hero === 'paladin';
+  const cloak = archer
+    ? leader
+      ? 0x318146
+      : 0x175849
+    : knight
+      ? leader
+        ? 0xcb342e
+        : 0x9b2318
+      : leader
+        ? 0x009d91
+        : 0x2563bd;
+  const metal = armor >= 8 ? 0xa66aff : armor >= 4 ? 0x6fd6ff : armor ? gold : iron;
+  const crystal = weapon >= 8 ? 0xff74ff : weapon >= 4 ? 0x80e4ff : weapon ? 0xffd969 : ice;
   const trim = leader ? 0x53fbdb : 0x70cdff;
   m.cone(iron, 0, 0.42, 0, 0.53, 0.37, 0.53);
   m.cone(brass, 0, 0.32, 0, 0.49, 0.48, 0.06);
@@ -95,12 +110,43 @@ export function mage(leader: boolean) {
     m.facet(brass, s * 0.27, 0.82, 0.13, s * 0.37, 0.27, 0.37, s * 0.32, 0.31, 0.37);
     m.rock(leather, s * 0.28, 0.59, -0.04, 0.19, 0.34, 0.18, s * 0.35);
     m.rock(gold, s * 0.31, 0.78, 0, 0.38, 0.27, 0.47);
-    m.rock(iron, s * 0.315, 0.83, 0, 0.335, 0.24, 0.43);
+    m.rock(knight ? gold : metal, s * 0.315, 0.83, 0, knight ? 0.51 : 0.335, 0.24, 0.43);
+    if (armor) m.gem(metal, s * 0.363, 1.01, 0, 0.195, 0.35, 0.28, -s * 0.37);
     m.gem(brass, s * 0.32, 0.93, 0, 0.18, 0.17, 0.28);
-    m.cone(0xffb26a, s * 0.287, 1.02, 0, 0.14, 0, 0.3, -s * 1.2);
-    if (leader) m.rock(0xe4611d, s * 0.213, 0.91, 0.158, 0.17, 0.46, 0.235, -s * 0.34);
+    if (hero === 'mage') m.cone(0xffb26a, s * 0.287, 1.02, 0, 0.14, 0, 0.3, -s * 1.2);
+    if (leader && hero === 'mage') m.rock(0xe4611d, s * 0.213, 0.91, 0.158, 0.17, 0.46, 0.235, -s * 0.34);
   }
   m.gem(trim, 0, 0.55, 0.314, 0.19, 0.32, 0.065, 0, -0.33);
+  if (knight) {
+    m.rock(iron, 0, 1.065, 0, 0.75, 0.62, 0.64);
+    m.cone(gold, 0, 1.1, 0, 0.745, 0.685, 0.117);
+    m.rock(0xff461e, 0, 1.356, 0.054, 0.19, 0.39, 0.666);
+    for (const sign of [-1, 1]) {
+      m.cone(gold, sign * 0.386, 1.304, 0.08, 0.167, 0, 0.544, -sign * 0.69);
+      m.cone(bone, sign * 0.43, 1.23, 0.12, 0.085, 0, 0.45, -sign * 1.1);
+    }
+    m.rock(brass, -0.457, 0.69, 0.19, 0.51, 0.766, 0.22);
+    m.gem(cloak, -0.457, 0.69, 0.321, 0.42, 0.655, 0.1);
+    m.cone(leather, 0.51, 0.85, -0.05, 0.081, 0.081, 1.3, -0.13);
+    m.box(metal, 0.575, 1.39, -0.05, 0.65, 0.354, 0.394, 0.13);
+    m.gem(weapon ? crystal : 0xff5111, 0.575, 1.406, 0.17, 0.256, 0.279, 0.092);
+    m.box(brass, 0.575, 1.578, -0.05, 0.74, 0.085, 0.415, 0.13);
+    return m.finish();
+  }
+  if (archer) {
+    m.rock(0x713b28, 0, 1.04, -0.047, 0.59, 0.613, 0.59);
+    m.rock(leader ? 0xe2eeef : 0x654333, 0, 1.196, 0.06, 0.639, 0.47, 0.58);
+    for (let i = 0; i < 4; i++)
+      m.rock(0xc9cccb, 0.08 * Math.sin(i * 1.34), 1.167 - i * 0.117, 0.328, 0.13, 0.189, 0.133);
+    m.cone(leather, -0.25, 0.744, 0.22, 0.21, 0.22, 0.76, 0.298);
+    for (const s of [-1, 1]) {
+      m.gem(0x9ddc28, -0.35 + s * 0.09, 1.17, 0.26, 0.096, 0.283, 0.1, 0.3 * s);
+      m.cone(weapon ? crystal : brass, 0.56, 0.963 + 0.308 * s, -0.101, 0.088, 0.077, 0.737, s * 0.413);
+      m.cone(cloak, 0.394, 0.963 + 0.608 * s, -0.101, 0.069, 0.068, 0.32, -s * 0.62);
+    }
+    m.box(bone, 0.39, 0.977, -0.082, 0.018, 1.53, 0.017);
+    return m.finish();
+  }
   m.rock(cloak, 0, 1.07, 0, 0.63, 0.65, 0.61);
   m.cone(cloak, 0, 1.29, 0.116, 0.42, 0.023, 0.39, 0, 0.97);
   m.rock(trim, 0, 1.36, 0.25, 0.13, 0.14, 0.15);
@@ -108,7 +154,7 @@ export function mage(leader: boolean) {
   m.cone(leather, 0.404, 0.78, -0.12, 0.065, 0.066, 1.19, 0, -0.21);
   m.cone(brass, 0.404, 1.28, -0.23, 0.09, 0.18, 0.25, 0, -0.21);
   for (const s of [-1, 1]) m.cone(gold, 0.404 + s * 0.103, 1.44, -0.27, 0.068, 0.01, 0.27, -s * 0.47, -0.21);
-  m.gem(ice, 0.404, 1.56, -0.3, 0.22, 0.36, 0.22);
+  m.gem(crystal, 0.404, 1.56, -0.3, 0.22, 0.36, 0.22);
   return m.finish();
 }
 
@@ -141,7 +187,12 @@ export function monster(kind: Foe) {
   }
   const drake = kind === 'drake' || kind === 'bat';
   const big = kind === 'titan' || kind === 'brute';
-  const seer = kind === 'seer';
+  const seer = kind === 'seer' || kind === 'thief';
+  if (kind === 'thief') {
+    m.cone(0x35104f, 0, 1.823, -0.04, 0.815, 0.25, 0.645, 0, -0.2);
+    m.gem(0xfb63ff, 0, 2.272, -0.095, 0.473, 0.64, 0.477);
+    m.cone(gold, 0, 1.811, -0.04, 0.553, 0.514, 0.074);
+  }
   const skin = drake ? 0xb33e66 : big ? 0xb96142 : seer ? 0xa45bcd : 0x89ad36;
   const armor = big ? 0x4a4159 : 0x512350;
   m.rock(armor, 0, 0.62, 0, 0.86, 0.79, 0.64);
@@ -200,5 +251,15 @@ export function wing(side: number) {
   }
   m.cone(0x5e2648, s * 0.411, 0.486, -0.146, 0.159, 0.075, 1.337, -s * 0.705, -0.21);
   m.cone(bone, s * 0.892, 0.99, -0.3, 0.122, 0, 0.33, -s * 0.75);
+  return m.finish();
+}
+
+export function spike() {
+  const m = new Sculpt();
+  m.box(0x3d2731, 0, 0.331, 0, 0.56, 0.65, 0.72);
+  m.box(0xdf4119, 0, 0.32, 0.368, 0.56, 0.13, 0.078);
+  m.cone(0x752721, 0, 0.682, 0, 0.567, 0.521, 0.178);
+  m.cone(0xf9ce9d, 0, 1.159, 0, 0.419, 0, 0.935, 0, 0.19, 5);
+  m.gem(0xff5a1c, 0, 0.798, 0.269, 0.24, 0.36, 0.14);
   return m.finish();
 }

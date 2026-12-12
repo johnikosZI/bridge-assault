@@ -185,7 +185,7 @@ export function battlements(realm: number) {
 }
 
 const colors = { mages: '#38fff0', power: '#ffbe48', haste: '#d59aff' };
-export function gateArt(gift: Reward) {
+export function gateArt(gift: Reward, party: string) {
   const { kind, amount } = gift;
   const color = colors[kind];
   return painted(512, 258, (c) => {
@@ -233,7 +233,7 @@ export function gateArt(gift: Reward) {
     c.fillText('+' + amount + (kind === 'mages' ? '' : '%'), 256, 146);
     c.font = '900 53px Georgia,serif';
     c.fillStyle = color;
-    c.fillText(kind.toUpperCase(), 256, 209);
+    c.fillText((kind === 'mages' ? party : kind).toUpperCase(), 256, 209, 374);
   });
 }
 

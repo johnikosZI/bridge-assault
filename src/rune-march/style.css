@@ -730,3 +730,289 @@ p.error {
     display: none;
   }
 }
+
+/* The same portrait and relic artwork is used on the roster, in the pack and in the shop. */
+.tile {
+  display: inline-block;
+  width: 55px;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  background: url('../../rune-march/art/armory.webp') no-repeat;
+  background-size: 300% 400%;
+  border-radius: 8px;
+  border: 1px solid #d3a46b;
+  box-shadow:
+    0 2px 6px #0306129e,
+    inset 0 0 5px #01050f91;
+}
+#dock {
+  gap: 1.6cqh;
+  padding-bottom: calc(var(--safe-bottom) + 0.95cqh);
+}
+#dock .hero {
+  min-height: clamp(58px, 8.75cqh, 85px);
+}
+#profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 94%;
+}
+#choose {
+  color: #fff0c5;
+  border: 1px solid #ad8958;
+  background: linear-gradient(100deg, #051523f2 0%, #152741ed 60%, #0b2134ef);
+  box-shadow: 0 4px 13px #0006;
+  border-radius: 7px;
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  padding: 4px 9px 4px 5px;
+  letter-spacing: 0;
+  text-align: left;
+  font-size: clamp(14px, 4cqw, 19px);
+}
+#choose .tile {
+  width: clamp(37px, 5.8cqh, 52px);
+  border-radius: 5px;
+}
+#choose em {
+  font: 700 clamp(11px, 3cqw, 15px) system-ui;
+  color: var(--aqua);
+  margin-left: auto;
+}
+#choose small {
+  display: block;
+  font: 500 clamp(11px, 3cqw, 15px) system-ui;
+  color: #d6e4eb;
+}
+#profile .round {
+  width: 42px;
+  height: 42px;
+}
+.nav button {
+  font-size: clamp(11px, 3.05cqw, 16px);
+}
+.nav button:first-child {
+  flex: 1.3;
+}
+.nav svg {
+  width: clamp(19px, 3.1cqh, 30px);
+  height: clamp(19px, 3.1cqh, 30px);
+}
+.class-pick,
+.gear-card,
+.trader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid #6c767577;
+  border-radius: 7px;
+  background: linear-gradient(105deg, #213d51a8, #091421b8);
+  margin: 9px 0;
+  padding: 11px;
+  text-align: left;
+  width: 100%;
+  letter-spacing: 0;
+}
+.class-pick .tile {
+  width: 24%;
+  max-width: 86px;
+}
+.class-pick b,
+.trader b,
+.gear-card b {
+  display: block;
+  font:
+    bold 17px/1.16 Georgia,
+    serif;
+  color: #ffdf97;
+}
+.class-pick strong {
+  display: block;
+  font:
+    bold 14px Georgia,
+    serif;
+  margin-top: 4px;
+  color: var(--aqua);
+}
+.class-pick small,
+.trader small,
+.gear-card small,
+.numbers {
+  display: block;
+  margin-top: 4px;
+  font:
+    500 13px/1.35 system-ui,
+    sans-serif;
+  color: #d2dfeb;
+}
+.class-pick em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--gold);
+}
+.class-pick.selected,
+.tabs button[aria-pressed='true'] {
+  border-color: #efc378;
+  background: linear-gradient(125deg, #155863, #11253a);
+  box-shadow: inset 0 0 0 2px #0e202c;
+}
+.learn {
+  width: 100%;
+  margin-bottom: 11px;
+}
+.story {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.gear-card {
+  gap: 11px;
+  padding: 10px;
+  --quality: #8de098;
+}
+.quality-1 {
+  --quality: #7fc3ff;
+}
+.quality-2 {
+  --quality: #df9aff;
+}
+.quality-3 {
+  --quality: #ffa94e;
+}
+.gear-card .tile {
+  border: 2px solid var(--quality);
+}
+.gear-card > div {
+  flex: 1;
+  min-width: 0;
+}
+.gear-card small {
+  margin: 0 0 3px;
+  font-size: 12px;
+}
+.gear-card b {
+  color: var(--quality);
+  font-size: 16px;
+}
+.gain {
+  color: #79ffcf;
+}
+.loss {
+  color: #ffae90;
+}
+.gear-card .actions {
+  gap: 6px;
+  margin-top: 8px;
+}
+.gear-card .flat,
+.scroll .actions .flat {
+  min-height: 41px;
+  padding: 8px;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.gear-card .buy {
+  margin-top: 6px;
+  padding: 5px 15px;
+  min-width: 110px;
+}
+.flat:disabled {
+  color: #b3c1c9;
+  background: #081522;
+  border-color: #516171;
+  box-shadow: none;
+}
+.flat:disabled .wallet {
+  color: #e6b2a6;
+}
+.flat .wallet {
+  margin: 0;
+}
+.trader {
+  padding: 0 0 6px;
+  border: none;
+  background: none;
+  gap: 9px;
+}
+.outcome > .tile {
+  width: 78px;
+}
+#guard {
+  color: var(--gold);
+}
+#lesson {
+  position: absolute;
+  top: calc(var(--safe-top) + 52px);
+  left: 5%;
+  width: 90%;
+  border: 1px solid #f2c278;
+  padding: 9px 13px;
+  background: #081728f2;
+  color: #ffefc9;
+  border-radius: 6px;
+  font: 700 clamp(14px, 3.8cqw, 19px) / 1.36 system-ui;
+  text-align: center;
+}
+#hud:has(#lesson:not([hidden])) #boss {
+  top: calc(var(--safe-top) + 119px);
+}
+#hud:has(#lesson:not([hidden])) #boss b {
+  display: none;
+}
+@media (max-width: 365px), (max-height: 680px) {
+  #choose {
+    padding: 3px 5px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  #profile {
+    gap: 6px;
+    width: 99%;
+  }
+  #dock {
+    gap: 9px;
+  }
+  .class-pick,
+  .gear-card {
+    gap: 7px;
+    padding: 7px;
+  }
+  .class-pick small,
+  .gear-card small,
+  .numbers,
+  .trader small {
+    font-size: 12px;
+  }
+  .gear-card .tile,
+  .trader .tile {
+    width: 43px;
+  }
+  .class-pick b,
+  .gear-card b {
+    font-size: 15px;
+  }
+  .gear-card .flat,
+  .scroll .actions .flat {
+    font-size: 13px;
+    padding: 6px;
+  }
+  #dock .hero {
+    min-height: 49px;
+    padding: 7px;
+    font-size: 17px;
+  }
+  #lesson {
+    padding: 6px;
+    font-size: 13px;
+  }
+}
+header h2 {
+  max-width: calc(100% - 98px);
+  text-wrap: balance;
+}
+@media (max-width: 390px) {
+  header h2 {
+    font-size: 20px;
+  }
+}
