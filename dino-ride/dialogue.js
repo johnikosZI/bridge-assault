@@ -19,6 +19,18 @@ const greetings = [
   ['sing', 'A singing dinosaur!'],
   ['dance', 'It’s a dinosaur dance party!'],
 ]
+const invitations = {
+  valley: ['bubbles', 'Pop the space bubbles!'],
+  bay: ['whee', 'Dive with Dad! Tap to swim!'],
+  hills: ['nice', 'Tap to grow flowers!'],
+  peaks: ['whee', 'Roll a snowball!'],
+  candy: ['laugh', 'Bounce on the jelly!'],
+  canyon: ['beep', 'Tap for a choo-choo!'],
+  pond: ['nice', 'Light up the pond!'],
+  sky: ['whee', 'Fly up with Dad!'],
+  cave: ['sing', 'Play the crystals!'],
+  castle: ['nice', 'Paint a rainbow!'],
+}
 const jokes = ['stinker', 'dare', 'again', 'help', 'laugh', 'squeal']
 
 export function dialogue(say, random = Math.random) {
@@ -52,8 +64,12 @@ export function dialogue(say, random = Math.random) {
       const [ids, text] = prompts[i]
       say(ids, text, 'follow')
     },
-    greet(i) {
-      const [id, text] = greetings[i]
+    greet(i, level, first) {
+      const [id, text] = first
+        ? invitations[level]
+        : level && i === 0
+          ? ['roar', 'Roar with me!']
+          : greetings[i]
       say([id], text, 'follow')
     },
     tickle(i) {

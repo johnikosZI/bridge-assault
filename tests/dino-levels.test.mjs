@@ -547,3 +547,58 @@ test('Unfinished toys remain playable while steering and carry the remaining pie
   bad.unfinished[0] = [25, 99]
   assert.deepEqual(readRide(level, bad).unfinished[0], [])
 })
+
+test('Calling a different waiting dinosaur brings that friend over without gifting a star', () => {
+  for (const level of levels) {
+    const game = ride(() => {}, level)
+    game.play()
+    waitForFriend(game)
+    game.touch(0)
+    const hits = game.state.hits.slice()
+    game.call(level.stops[2])
+    assert.equal(game.state.phase, 'arrive')
+    assert.equal(game.friend(), level.stops[2])
+    assert.deepEqual(game.state.hits, hits)
+    assert.equal(game.state.hugs, 0)
+    waitForFriend(game)
+    sayHello(game)
+    assert.equal(game.state.hugs, 1)
+    assert.equal(game.friend(), level.stops[1])
+  }
+})
+
+test('The opening activity stays for the spoken cue and a late tap, with an immediate shortcut', () => {
+  const game = ride(() => {})
+  game.play()
+  waitForFriend(game)
+  game.greet()
+  game.step(4.2)
+  assert.equal(game.state.phase, 'hello')
+  game.stay()
+  game.step(1.1)
+  assert.equal(game.state.phase, 'hello')
+  game.call(2)
+  game.stay()
+  game.step(0.1)
+  assert.equal(game.state.phase, 'leave')
+  game.step(1)
+  assert.equal(game.friend(), 2)
+})
+
+test('Replay rotates the leader unless Oliver has chosen a specific friend', () => {
+  const game = ride(() => {})
+  game.play()
+  for (const [first, pick] of [
+    [0, null],
+    [1, 2],
+    [2, null],
+  ]) {
+    assert.equal(game.friend(), first)
+    for (let n = 0; n < 3; n++) {
+      waitForFriend(game)
+      sayHello(game)
+    }
+    if (pick !== null) game.call(pick)
+    game.play()
+  }
+})

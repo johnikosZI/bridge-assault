@@ -153,3 +153,15 @@ test('Device speech finishes the current line and drops stale prompts during rap
   assert.equal(spoken.length, 2)
   assert.equal(voice.busy(), false)
 })
+
+test('The first stop invites the local game and the bubble request only plays with space bubbles', () => {
+  const lines = []
+  const dad = dialogue((ids, text) => lines.push([ids[0], text]))
+  for (const place of ['valley', 'bay', 'hills', 'peaks', 'candy', 'canyon', 'pond', 'sky', 'cave', 'castle']) {
+    dad.greet(0, place, true)
+  }
+  assert.equal(new Set(lines.map(([, text]) => text)).size, 10)
+  assert.deepEqual(lines[0], ['bubbles', 'Pop the space bubbles!'])
+  dad.greet(0, 'bay', false)
+  assert.ok(lines.slice(1).every(([clip, text]) => clip !== 'bubbles' && !/bubble/i.test(text)))
+})

@@ -70,7 +70,7 @@ export function friendBook(row, awards, game, audio) {
       [
         { left: box.x + box.width * 0.5 + 'px', top: box.y + box.height * 0.5 + 'px', scale: 0.8 },
         { left: '77%', top: '22%', scale: 1.32, offset: 0.55 },
-        { left: '93%', top: '43%', scale: 0.62, opacity: 0 },
+        { left: '93%', top: '34%', scale: 0.62, opacity: 0 },
       ],
       { duration: 1050, easing: 'ease-in-out' },
     )
@@ -94,7 +94,7 @@ export function friendBook(row, awards, game, audio) {
           { left: (fromX + x) / 2 + 'px', top: Math.max(27, (fromY + y) / 2 - 48) + 'px', scale: 1.25 },
           { left: x + 'px', top: y + 'px', scale: 0.4 },
         ],
-        { duration: 660, easing: 'ease-in-out' },
+        { duration: 660, easing: 'ease-in-out', delay: 180 },
       )
       flight.onfinish = () => prize.remove()
     }
@@ -158,7 +158,9 @@ export function friendBook(row, awards, game, audio) {
   }
   function answer(action, to) {
     flight(
-      '<path d="M35 61Q-10 31 9 13Q22 2 35 20Q48 2 61 13Q80 31 35 61" fill="#ff4077" stroke="white" stroke-width="5"/>',
+      action === 'bell'
+        ? '<g transform="scale(.875)">' + document.querySelector('#bell svg').innerHTML + '</g>'
+        : '<path d="M35 61Q-10 31 9 13Q22 2 35 20Q48 2 61 13Q80 31 35 61" fill="#ff4077" stroke="white" stroke-width="5"/>',
       middle(action === 'jump' ? 'hop' : action),
       to,
     )

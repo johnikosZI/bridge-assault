@@ -179,6 +179,12 @@ export function sound(muted = false) {
   function pop() {
     tone(528, 1565, 0.152, 0.21)
   }
+  function whistle() {
+    for (const start of [0, 0.29]) {
+      tone(386, 460, 0.27, 0.096, 'triangle', start, 4)
+      tone(491, 552, 0.27, 0.09, 'sine', start, 4)
+    }
+  }
   function prize(index, crystal = false, delay = 0) {
     const f = [523, 659, 784, 1047, 1319][index]
     chime(f, 0.17, delay, crystal ? 1.2 : 0.5)
@@ -214,6 +220,7 @@ export function sound(muted = false) {
     say,
     stop,
     bell,
+    whistle,
     jump,
     chirp,
     twinkle,

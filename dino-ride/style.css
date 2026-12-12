@@ -652,3 +652,34 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley #workshop.built #activity button{visibility:hidden}
 #valley:is([data-cue=hello],[data-cue=call]) #workshop :is(.badge,.helper){display:none}
 #valley #activity[data-kind=crystals] button:disabled svg{opacity:.45}
+#valley #orbits{display:none}
+#valley[data-outing=valley] #workshop{visibility:hidden}
+#valley[data-mode=ride][data-outing=valley] #orbits{
+  display:flex;position:absolute;top:22%;left:50%;transform:translate(-50%,-50%);
+  gap:3cqmin;pointer-events:none;align-items:center;z-index:1
+}
+#valley #orbits button{
+  width:clamp(49px,22cqmin,160px);position:relative;pointer-events:auto;
+  border:.8cqmin solid #fff;box-shadow:inset -.75cqmin -1cqmin 1.6cqmin #dc65f2,inset .8cqmin 1.1cqmin 2cqmin #5cffff,0 .6cqmin 1.8cqmin #92f6ff88;
+  background:radial-gradient(circle at 50% 60%,#cef2ff88,#a4e9ff55 50%,#80ffffee)
+}
+#valley #orbits button:nth-child(2){top:-3cqmin}
+@container (aspect-ratio < .61) {
+  #valley[data-outing=valley] #delivery{right:2%;top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 1cqmin);width:10cqmin}
+}
+#valley #orbits button:disabled{opacity:0;pointer-events:none}
+#valley #orbits button svg{width:100%}
+#valley[data-mode=ride]:not([data-outing=""]) #workshop :is(.helper,.badge){display:none}
+#valley[data-mode=ride]:not([data-outing=""]) #activity button{animation:none}
+#valley[data-mode=ride]:not([data-outing=""]) #workshop:not(.built) #puppet{opacity:0}
+@container (.81 <= aspect-ratio < 1.46) {
+  #valley[data-mode=ride]:not([data-outing=""]) #workshop{left:19%;width:31cqw;top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 10cqw)}
+}
+@container (aspect-ratio >= .61) {
+  #valley[data-mode=ride][data-outing=valley] #orbits{top:29%;left:29%;gap:1.9cqmin}
+  #valley #orbits button{width:clamp(44px,14cqmin,125px)}
+}
+@container (aspect-ratio >= 1.46) {
+  #valley[data-mode=ride][data-outing=valley] #orbits{left:17%;top:40%;gap:1.2cqmin}
+  #valley #orbits button{width:clamp(44px,14.8cqmin,125px)}
+}

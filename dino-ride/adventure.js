@@ -18,7 +18,7 @@ const scenes = {
 }
 const stripes = ['#ff3b77', '#ff9a23', '#ffed42', '#62e849', '#12dbf7', '#9168fa']
 const gems = ['#24eace', '#ff5ab0', '#9e71ff']
-export function adventure(canvas, puppet, game, audio, fx, reduce) {
+export function adventure(canvas, puppet, game, audio, fx, reduce, outing) {
   const ctx = canvas.getContext('2d')
   const { state } = game
   const toys = []
@@ -432,6 +432,11 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
     toys.length = 0
     ctx.save()
     ctx.scale(canvas.width / w, canvas.height / h)
+    if (outing.visible()) {
+      outing.draw(w, h, road)
+      ctx.restore()
+      return
+    }
     if (state.pedal > 0 && !reduce.matches) {
       for (let i = 0; i < 13; i++) {
         const px = w * (1 - ((t * 1.6 + i * 0.317) % 1))

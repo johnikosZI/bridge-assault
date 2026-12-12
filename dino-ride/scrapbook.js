@@ -88,6 +88,7 @@ export function scrapbook(state, audio) {
     }
   }
   function openGame(stop) {
+    guide = null
     prizes($('mini-prizes'), stop)
     stage.open(state.level, stop)
   }
@@ -104,11 +105,25 @@ export function scrapbook(state, audio) {
     }
     return next
   }
+  let guide, guideAge
+  function suggest(dt) {
+    if (!guide || reduced.matches || document.querySelector('dialog[open]')) return
+    const before = guideAge
+    guideAge += dt
+    if (before < 3.3 && guideAge >= 3.3) {
+      send(guide.querySelector('svg').outerHTML, middle(guide), $('prize-book'), $('valley'))
+    }
+    if (guideAge > 1.55 && guideAge < 5.6) return middle(guide)
+    if (guideAge >= 5.6) guide = null
+  }
   function finish() {
     prizes($('keepsakes'))
+    guide = null
     if (reduced.matches) return
     const next = $('keepsakes').querySelector('button:not(.found)')
     if (next) {
+      guide = next
+      guideAge = 0
       next
         .querySelector('svg')
         .animate(
@@ -331,5 +346,5 @@ export function scrapbook(state, audio) {
         audio.unlock()
         audio.twinkle(5)
       }
-  return { earn, stamps, finish }
+  return { earn, stamps, finish, suggest }
 }

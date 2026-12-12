@@ -1,0 +1,423 @@
+import { clamp, smooth, sin, cos, TAU } from './toys.js'
+import { drawings, sprite } from './pictures.js'
+import { challenge } from './levels.js'
+import { departure } from './ride.js'
+
+// At the first stop the whole landscape becomes a shared toy. Keep it
+// behind the moving riders, with the same tap targets as the approach.
+const skies = {
+  valley: ['#141464', '#5838b3', '#0ea8e6'],
+  bay: ['#40f7fa', '#078ed4', '#0b2875'],
+  hills: ['#35beee', '#ffffb5', '#3ab747'],
+  peaks: ['#112261', '#8868e9', '#76f6ec'],
+  candy: ['#d54fbd', '#ffb893', '#e93982'],
+  canyon: ['#392455', '#7a4257', '#53274a'],
+  pond: ['#120d48', '#343a9f', '#05637d'],
+  sky: ['#4675ff', '#ffafce', '#ffd698'],
+  cave: ['#1c0c4a', '#2b237f', '#008dbd'],
+  castle: ['#291473', '#994dbc', '#ef86ac'],
+}
+const paint = ['#ff497a', '#ff9a23', '#ffed45', '#62e849', '#12dbf7', '#9168fa']
+const $ = (id) => document.getElementById(id)
+export function outings(canvas, game, audio, fx, reduce) {
+  const ctx = canvas.getContext('2d')
+  const { state } = game
+  const orbits = $('orbits')
+  let age, time, taps, zone, last, pressed
+  const active = () => state.mode === 'ride' && state.index === 0 && state.phase === 'hello'
+  const visible = () =>
+    zone === state.level.id &&
+    state.mode === 'ride' &&
+    state.index === 0 &&
+    ['hello', 'leave'].includes(state.phase)
+  function start() {
+    zone = state.level.id
+    taps = []
+    age = time = 0
+    last = -1
+    pressed = undefined
+    orbits.replaceChildren()
+    if (zone !== 'valley') return
+    for (const [i, kind] of ['planet', 'star', 'rocket'].entries()) {
+      const b = document.createElement('button')
+      b.setAttribute('aria-label', 'Pop the ' + kind + ' bubble')
+      b.innerHTML =
+        '<svg viewBox="0 0 100 100" aria-hidden="true"><g transform="translate(21 21) scale(.58)">' +
+        drawings[kind](i, 3, i) +
+        '</g><path d="M15 37Q20 17 41 12" stroke="white" fill="none" stroke-width="7" stroke-linecap="round"/></svg>'
+      b.onclick = (e) => {
+        if (!e.detail) play(b)
+      }
+      orbits.append(b)
+    }
+  }
+  function play(button) {
+    const r = button.getBoundingClientRect()
+    tap(r.left + r.width / 2, r.top + r.height / 2, button)
+  }
+  function tap(x, y, orb, workshop = false) {
+    if (!active()) return false
+    if (orb?.disabled) return true
+    // Keep individual bubbles and notes playable, even if the child taps
+    // beside them. Big gestures take one turn on the current toy.
+    const u = clamp(x / innerWidth),
+      v = clamp(y / innerHeight)
+    const key = Math.min(5, Math.floor(u * 6))
+    if (zone === 'valley') {
+      const target =
+        orb ?? [...orbits.children].filter((b) => !b.disabled).sort((a, b) => distance(a) - distance(b))[0]
+      function distance(b) {
+        const r = b.getBoundingClientRect()
+        return Math.hypot(r.x + r.width / 2 - x, r.y + r.height / 2 - y)
+      }
+      if (target) {
+        target.disabled = true
+        const rect = target.getBoundingClientRect()
+        fx.burst(rect.x + rect.width / 2, rect.y + rect.height / 2, 'star', 6)
+      }
+    }
+    game.stay()
+    if (!workshop && game.canCollect()) game.playToy(challenge(state.level, 0).kind)
+    if (age - last < 0.11) return true
+    last = age
+    taps.push({ u, v, key, born: age })
+    if (taps.length > 8) taps.shift()
+    if (zone === 'canyon') audio.whistle()
+    else if (zone === 'valley' || zone === 'bay') audio.pop()
+    else if (zone === 'pond') audio.chirp(236 + key * 54)
+    else if (zone === 'cave') {
+      audio.twinkle(key)
+      audio.prize(key % 5, true, 0.31)
+    } else audio.twinkle(key + 1)
+    return true
+  }
+  // Listen before the ordinary target. The press that starts the greeting
+  // cannot pop something that hasn't appeared yet.
+  $('valley').addEventListener(
+    'pointerdown',
+    (e) => {
+      if (pressed === e.pointerId) pressed = undefined
+      if (!active()) return
+      const orb = e.target.closest('#orbits button')
+      const toy = e.target.closest('#workshop')
+      if (!toy && !orb && !e.target.closest('#friend, #actors')) return
+      if (orb) orbits.setPointerCapture(e.pointerId)
+      tap(e.clientX, e.clientY, orb, !!toy)
+      // The workshop has its own swept target detection.
+      if (!toy) pressed = e.pointerId
+    },
+    true,
+  )
+  $('valley').addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.pointerId !== pressed || !active() || !e.buttons || age - last < 0.11) return
+      const p = taps.at(-1)
+      if (!p || Math.hypot(p.u - e.clientX / innerWidth, p.v - e.clientY / innerHeight) <= 0.105) return
+      if (e.target === orbits) {
+        const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('#orbits button')
+        if (hit) tap(e.clientX, e.clientY, hit)
+      } else tap(e.clientX, e.clientY)
+    },
+    true,
+  )
+  function step(dt) {
+    if (!visible()) return 0
+    age += dt
+    time = reduce.matches ? 0 : age
+    if (reduce.matches) return 0
+    const k = smooth(age / 0.44) * (active() ? 1 : 1 - smooth(state.age / departure))
+    const bounce = Math.max(0, sin(Math.min(1, (age - last) / 0.84) * Math.PI))
+    if (zone === 'candy') return k * (0.73 * Math.abs(sin(time * 4)) + 0.55 * bounce)
+    if (zone === 'pond') return k * (0.82 * Math.max(0, sin(time * 4)) + 0.65 * bounce)
+    if (zone === 'canyon') return k * 0.13 * Math.abs(sin(time * 10))
+    if (zone === 'sky' || zone === 'valley' || zone === 'bay')
+      return k * (0.63 + 0.23 * sin(time * 3) + 0.52 * bounce)
+    return k * (0.19 + 0.77 * bounce)
+  }
+  function draw(w, h, road) {
+    const u = Math.min(w, h),
+      t = time
+    const opacity = reduce.matches
+      ? 1
+      : smooth(age / 0.49) * (active() ? 1 : 1 - smooth(state.age / departure))
+    ctx.save()
+    ctx.globalAlpha = opacity
+    const sky = ctx.createLinearGradient(0, 0, 0, h)
+    skies[zone].forEach((color, i) => sky.addColorStop(i / 2, color))
+    const block = (x, y, width, height, color, r = 0) => {
+      ctx.fillStyle = color
+      if (!r) ctx.fillRect(x, y, width, height)
+      else {
+        ctx.beginPath()
+        ctx.roundRect(x, y, width, height, r)
+        ctx.fill()
+      }
+    }
+    block(0, 0, w, h, sky)
+    function oval(x, y, rx, ry, color, rotation = 0) {
+      ctx.beginPath()
+      ctx.ellipse(x, y, rx, ry, rotation, 0, TAU)
+      ctx.fillStyle = color
+      ctx.fill()
+    }
+    function picture(kind, x, y, d, i = 0, angle = 0) {
+      const image = sprite(kind, i % 3)
+      if (!image.naturalWidth) return
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.rotate(angle)
+      ctx.drawImage(image, -d / 2, -d / 2, d, d)
+      ctx.restore()
+    }
+    const scroll = (n, i, speed) => w * ((i / n - ((t * speed) % 1) + 1) % 1)
+    const base = road + u * 0.07
+    const tap = taps.at(-1)
+    if (['valley', 'pond', 'peaks', 'castle', 'sky'].includes(zone)) {
+      for (let i = 0; i < 50; i++) {
+        const x = scroll(50, i, 0.027),
+          y = h * ((i * 0.618) % 1)
+        const r = u * (0.002 + 0.0016 * (i % 3) + 0.0009 * cos(t * 5 + i))
+        oval(x, y, r * 1.6, r * 0.68, '#fff9c4')
+        oval(x, y, r * 0.68, r * 1.6, '#fff9c4')
+      }
+    }
+    switch (zone) {
+      case 'valley':
+        oval(w * 0.61, h * 1.48, w * 1.6, h * 0.76, '#bcffff')
+        oval(w * 0.61, h * 1.5, w * 1.6, h * 0.76, '#19b8fc')
+        for (let i = 0; i < 7; i++) {
+          const x = scroll(7, i, 0.08)
+          oval(x, h * 0.82 + u * 0.087 * sin(8 * i), u * 0.19, u * 0.047, '#74df92')
+        }
+        for (let i = 0; i < 3; i++)
+          picture('star', scroll(3, i, 0.15), h * (0.45 + 0.13 * sin(i * 12 + t * 2)), u * 0.1, i, t)
+        break
+      case 'bay': {
+        const light = ctx.createLinearGradient(0, 0, 0, road)
+        light.addColorStop(0, '#bcfffa73')
+        light.addColorStop(1, '#bcfffa00')
+        for (let i = 0; i < 6; i++) {
+          const x = w * (i / 5 + 0.04 * cos(t + i))
+          ctx.beginPath()
+          ctx.moveTo(x, 0)
+          ctx.lineTo(x - u * 0.6, road)
+          ctx.lineTo(x - u * 0.19, road)
+          ctx.lineTo(x + u * 0.06, 0)
+          ctx.fillStyle = light
+          ctx.fill()
+        }
+        oval(w * 0.26, h * 1.08, w * 1.36, h * 0.31, '#e6b175')
+        for (let i = 0; i < 19; i++) {
+          const x = scroll(19, i, 0.06)
+          oval(
+            x,
+            h * 0.92,
+            u * 0.025,
+            u * (0.14 + 0.09 * sin(i * 6.71)),
+            i % 2 ? '#11d1a1' : '#019f9c',
+            0.24 * cos(i + t * 3),
+          )
+          oval(x, h * (1 - ((0.13 * t + i * 0.631) % 1)), u * 0.013, u * 0.013, '#c5ffff99')
+        }
+        for (let i = 0; i < 6; i++)
+          picture(
+            'fish',
+            scroll(6, i, -0.15),
+            h * (0.4 + 0.23 * sin(i * 2 + t * 1.6)),
+            u * 0.16,
+            i,
+            0.33 * cos(t * 2 + i),
+          )
+        break
+      }
+      case 'hills':
+        oval(w * 0.8, h * 0.21, u * 0.14, u * 0.14, '#fff375')
+        for (let i = 0; i < 9; i++) {
+          const x = scroll(9, i, 0.064),
+            y = base - u * (0.24 + 0.17 * sin(i * 4.6 + t))
+          block(x - u * 0.012, y, u * 0.024, h, '#16a453')
+          oval(x - u * 0.05, y + u * 0.14, u * 0.08, u * 0.03, '#05b469', 0.59)
+          picture('flower', x, y, u * 0.23, i, 0.18 * sin(t * 3 + i))
+        }
+        for (let i = 0; i < 3; i++)
+          picture('bee', scroll(3, i, -0.1), h * 0.38 + u * 0.079 * cos(t * 5 + i), u * 0.14, i)
+        break
+      case 'peaks':
+        for (let i = 0; i < 39; i++) {
+          const x = (w * i) / 38,
+            y = h * (0.24 + 0.102 * sin(t * 1.3 + i * 0.19))
+          const light = ctx.createLinearGradient(0, y - u * 0.32, 0, y + u * 0.08)
+          light.addColorStop(0, '#00ffef00')
+          light.addColorStop(0.82, '#27fff776')
+          light.addColorStop(1, '#84ffc600')
+          block(x, y - u * 0.32, w / 38, u * 0.4, light)
+        }
+        oval(w * 0.5, h * 1.42, w * 1.24, h * 0.77, '#f6feff')
+        for (let i = 0; i < 6; i++)
+          picture(
+            'snowman',
+            scroll(6, i, 0.14),
+            road - u * (0.11 + 0.072 * sin(i * 4)),
+            u * (i % 2 ? 0.22 : 0.31),
+            i,
+            0.05 * sin(t * 6 + i),
+          )
+        break
+      case 'candy':
+        block(0, base, w, h, '#fff6ce')
+        for (let i = 0; i < 8; i++) {
+          const x = scroll(8, i, 0.11),
+            height = u * (0.13 + 0.103 * Math.abs(sin(t * 4 - i)))
+          block(x - w * 0.08, base - height, w * 0.16, h, paint[i % 6], u * 0.057)
+          oval(x - w * 0.03, base - height + u * 0.032, u * 0.032, u * 0.013, '#ffffffaa', -0.32)
+          picture('candy', x, h * (0.35 + 0.15 * sin(i + t * 4)), u * 0.11, i, t + i)
+        }
+        break
+      case 'canyon':
+        for (let i = 0; i < 5; i++) {
+          const x = scroll(5, i, 0.24)
+          block(x - w * 0.085, h * 0.23, w * 0.17, h * 0.35, '#ffbc6b', w * 0.07)
+          block(x - w * 0.076, h * 0.25, w * 0.152, h * 0.31, '#7bdaef', w * 0.065)
+          oval(x, h * 0.52, w * 0.076, h * 0.05, '#dd7052')
+          oval(x, h * 0.17, u * 0.017, u * 0.025, '#ffe888')
+        }
+        block(0, road, w, h, '#655072')
+        for (let i = 0; i < 14; i++) block(scroll(14, i, 0.48), road, w * 0.043, u * 0.156, '#e3804e', 3)
+        for (const offset of [0.018, 0.11]) block(0, road + u * offset, w, u * 0.022, '#e4dcea')
+        break
+      case 'pond':
+        oval(w * 0.78, h * 0.2, u * 0.132, u * 0.132, '#ffffcf')
+        block(0, road, w, h, '#007782')
+        for (let i = 0; i < 6; i++) {
+          const x = scroll(6, i, 0.098)
+          oval(x, base, u * 0.12, u * 0.036, '#81e348')
+          picture('frog', x, base - u * (0.079 + 0.22 * Math.max(0, sin(i + t * 4))), u * 0.16)
+        }
+        for (let i = 0; i < 16; i++) {
+          const x = scroll(16, i, 0.034),
+            y = h * (0.44 + 0.23 * sin(41 * i + t))
+          oval(x, y, u * 0.038, u * 0.038, '#fff98538')
+          oval(x, y, u * 0.012, u * 0.012, '#fcfb81')
+        }
+        break
+      case 'sky':
+        oval(w * 0.79, h * 0.29, u * 0.23, u * 0.23, '#fff3ae')
+        for (let i = 0; i < 6; i++)
+          picture(
+            'balloon',
+            scroll(6, i, 0.05),
+            h * ((i * 0.473 + t * 0.17) % 1),
+            u * 0.24,
+            i,
+            0.14 * cos(t * 2 + i),
+          )
+        for (let i = 0; i < 13; i++) {
+          const x = scroll(13, i, 0.118)
+          oval(x, h * 0.89, u * 0.24, u * (0.2 + 0.09 * sin(i * 4)), '#fff7f9')
+          oval(x, h * 0.99, u * 0.23, u * (0.26 + 0.1 * sin(i * 4)), '#ffe6eb')
+        }
+        break
+      case 'cave':
+        for (let i = 0; i < 6; i++) {
+          const x = ((i + 0.5) * w) / 6,
+            selected = (tap?.key ?? Math.floor(t * 4) % 6) === i
+          block(x - w * 0.079, road, w * 0.158, h * 0.25, selected ? '#fff' : paint[i], u * 0.02)
+          const d = u * (selected ? 0.35 : 0.2)
+          oval(x, road - d * 0.63, d * 0.46, d, paint[i] + '44')
+          picture('crystals', x, road - d * 0.51, d, i)
+        }
+        break
+      case 'castle':
+        for (let i = 0; i < 12; i++) {
+          const x = scroll(12, i, 0.047),
+            y = h * (0.39 + 0.11 * sin(i * 7))
+          block(x - w * 0.051, y, w * 0.102, h, i % 2 ? '#601880' : '#7a2098')
+          oval(x, y, u * 0.04, u * 0.09, '#72108c')
+          block(x - u * 0.014, y + u * 0.061, u * 0.028, u * 0.06, '#ffdc71', u * 0.014)
+        }
+        for (let i = 0; i < 6; i++) {
+          ctx.beginPath()
+          ctx.ellipse(w * 0.5, h + 0.1 * u, w * 0.75, h - road + u * (0.15 - 0.031 * i), 0, Math.PI, TAU)
+          ctx.lineWidth = u * 0.034
+          ctx.strokeStyle = paint[i]
+          ctx.stroke()
+        }
+        break
+    }
+    for (const p of taps) {
+      const life = age - p.born
+      if (life > 1.85) continue
+      const a = reduce.matches ? 0.6 : clamp(life / 1.7)
+      const x = p.u * w,
+        y = p.v * h,
+        r = u * 0.17 * smooth((1.85 - life) / 0.35)
+      ctx.globalAlpha = opacity * smooth((1.85 - life) / 0.35)
+      switch (zone) {
+        case 'valley':
+          picture('rocket', x + a * u * 0.34, y - a * h, r * 1.45)
+          break
+        case 'bay':
+          picture('fish', x + a * u * 0.21, y - u * 0.38 * sin(a * Math.PI), r * 1.31, p.key, a - 0.52)
+          break
+        case 'hills': {
+          const top = base - (base - Math.min(y, road - u * 0.14)) * smooth(a * 3)
+          block(x - 0.012 * u, top, 0.024 * u, h, '#178c49')
+          picture('flower', x, top, r * 1.66, 0, a * 2)
+          break
+        }
+        case 'peaks': {
+          const radius = 0.74 * r * (0.59 + a)
+          const px = x + (w - x + radius) * a
+          oval(px, base - radius, radius, radius, '#fff')
+          picture('flakes', px, base - radius, radius * 1.46, p.key, a * TAU)
+          break
+        }
+        case 'candy':
+          picture(
+            'iceCream',
+            x,
+            base - u * 0.12 - r * 1.9 * Math.abs(sin(a * 9)),
+            r * 1.18,
+            p.key,
+            0.24 * cos(a * 9),
+          )
+          break
+        case 'canyon':
+          for (let i = 0; i < 4; i++)
+            oval(
+              x - a * u * 0.24 + u * 0.042 * i,
+              y - a * u * 0.42 - i * u * 0.049,
+              r * (0.29 + a * 0.28),
+              r * 0.29,
+              '#fff9ecba',
+            )
+          break
+        case 'pond':
+          picture('fireflies', x + u * 0.08 * sin(9 * a), y - a * u * 0.36, r, p.key)
+          break
+        case 'sky':
+          picture('balloon', x + u * 0.05 * sin(9 * a), y - a * h * 0.59, r * 1.38, p.key)
+          break
+        case 'cave':
+          picture('notes', x, y - a * u * 0.36, r, p.key, 0.26 * sin(a * 7))
+          break
+        case 'castle':
+          for (let i = 0; i < 6; i++) {
+            ctx.beginPath()
+            ctx.arc(x, y, u * (0.24 - 0.022 * i) * smooth(0.1 + a * 2), Math.PI, TAU)
+            ctx.lineWidth = u * 0.024
+            ctx.strokeStyle = paint[i]
+            ctx.stroke()
+          }
+          for (let i = 0; i < 18; i++) {
+            const d = u * 0.24 * smooth(a * 2.3),
+              b = (i * TAU) / 18
+            oval(x + d * sin(b), y + d * cos(b) + u * 0.1 * a * a, r * 0.071, r * 0.12, paint[i % 6], -b)
+          }
+      }
+    }
+    ctx.restore()
+  }
+  return { start, active, visible, step, draw }
+}
