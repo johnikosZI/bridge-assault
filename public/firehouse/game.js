@@ -1,3 +1,7 @@
+import {makeDinoGame} from './dino.js';
+import {makeBook} from './dino-book.js';
+import {dinosaur,egg} from './dino-art.js';
+import {openBookProgress} from './dino-words.js';
 import { makeStation, stationLayout } from './station.js';
 import { countNames, drawCoach, drawCount, newLesson } from './lessons.js';
 import { LINES } from './lines.js';
@@ -6,7 +10,7 @@ import { makeOutdoors, sunPosition } from './outdoors.js';
 import { makeArt } from './art.js';
 import { makeTownArt } from './town-art.js';
 import { makeNeighborhoodArt, NEIGHBORHOOD_TARGETS, NEIGHBORHOOD_FIRES } from './neighborhood-art.js';
-import { PLACES, NAMES, openAlbum, mapPlots, roadHalf, makeShiftArt } from './shift.js';
+import { PLACES, MAP_PLACES, NAMES, openAlbum, mapPlots, roadHalf, makeShiftArt } from './shift.js';
 import { FRIENDS, drawFriends, moveFriend, dockPositions } from './friends.js';
 import { toyPiece } from './toys.js';
 import { makeTruckPaint } from './truck-paint.js';
@@ -28,7 +32,7 @@ const jobDialog=document.getElementById('job-select'),currentJob=document.getEle
 const showJobs=makeJobPicker(jobDialog,(place,chosen)=>{
   sounds.wake();sounds.quiet();
   const atStation=phase==='home',onRoad=phase==='road';
-  if(atStation || chosen!==call || phase==='reward' || phase==='friends'){
+  if(atStation || chosen!==call || phase==='reward' || phase==='friends' || (phase==='dino' && dino.done)){
     const ride=trip;
     startRound(place,chosen);
     if(onRoad)trip=ride;
@@ -38,13 +42,21 @@ const showJobs=makeJobPicker(jobDialog,(place,chosen)=>{
 });
 function chooseJob(place){
   putHoseAway();sounds.drive(null);
-  showJobs(place,album.pages[place]);
-  sounds.say(place);
+  if(place==='dino'){
+    bookProgress.sync();
+    showJobs(place,bookProgress.stickers);sounds.speakDino('dino');
+  }else{
+    showJobs(place,album.pages[place]);sounds.say(place);
+  }
 }
 currentJob.addEventListener('click',()=>chooseJob(location));
 const parentsButton=document.getElementById('parents'),family=document.getElementById('family');
 const resetCode=document.getElementById('reset-code'),resetButton=document.getElementById('reset-album');
-function showCount(){document.getElementById('album-count').textContent=album.count()+' of 15 stickers collected.';}
+function showCount(){
+  bookProgress.sync();
+  document.getElementById('album-count').textContent=album.count()+' of 15 stickers collected.';
+  document.getElementById('word-count').textContent='Dino Valley · '+bookProgress.known.size+' of 30 words collected.';
+}
 parentsButton.addEventListener('click',()=>{
   putHoseAway();sounds.quiet();showCount();family.querySelector('details').open=false;resetCode.value='';resetButton.disabled=true;
   document.getElementById('reset-error').hidden=true;
@@ -70,6 +82,10 @@ for(const [id,key,value] of [['music','music',sounds.musicOn],['pip-voice','pip'
 }
 const station=makeStation(ctx,art,shiftArt,miniature);
 const paintBox=makeTruckPaint(ctx);
+const bookProgress=openBookProgress(album),bookDialog=document.getElementById('dino-book');
+const openBook=makeBook(bookDialog,sounds,bookProgress,reduceMotion);
+document.getElementById('open-book').addEventListener('click',()=>openBook());
+const dino=makeDinoGame(ctx,art,shiftArt,paintBox,sounds,bookProgress,announcement,openBook,reduceMotion);
 const organ=makeWaterOrgan(ctx,art,sounds,paintBox);
 const outdoors=makeOutdoors(ctx,art,sounds,reduceMotion);
 sounds.mute(muted);
@@ -81,7 +97,9 @@ soundButton.addEventListener('click', () => {
   try { localStorage.setItem('splash-ding-muted', muted ? 'yes' : 'no'); } catch {}
   if (!muted) {
     sounds.wake();
-    sounds.bell();sounds.say(phase==='home'?'hi':promptForScene());
+    sounds.bell();
+    if(phase==='dino')dino.repeat();
+    else sounds.say(phase==='home'?'hi':promptForScene());
   }
 });
 
@@ -258,6 +276,9 @@ function jobStep(step){
 }
 function arrive(){
   putHoseAway();phase='play';phaseTime=0;trip=null;
+  if(location==='dino'){
+    phase='dino';sounds.drive(null);dino.start(call);return;
+  }
   if(isNewPlace() && call===0)startHelp();
   else{
     if(call>0 || location==='bakery')jobStep('Spray the fire first');
@@ -391,6 +412,8 @@ function beginReturn(finishCounting=false){
 function restartAtStation(){
   putHoseAway();sounds.quiet();sounds.drive(null);soaking.clear();friends=null;trip=null;
   returnCelebrate=false;guideTarget=null;organ.reset();park();
+  bookProgress.sync();
+  if(bookDialog.open)bookDialog.close();
   if(jobDialog.open)jobDialog.close();
   if(family.open){showCount();resetCode.value='';resetButton.disabled=true;}
 }
@@ -409,6 +432,12 @@ function down(e){
   if(e.pointerType==='touch' && Math.min(e.width,e.height)>68)return;
   e.preventDefault();sounds.wake();
   if(owningPointer!==null)return;
+  if(phase==='dino'){
+    owningPointer=e.pointerId;canvas.setPointerCapture(e.pointerId);
+    dino.press(p,w,h);
+    if(bookDialog.open)stopInput();
+    return;
+  }
   if(phase==='home'){
     const {titleY,titleScale}=stationLayout(w,h);
     if(near(p,w/2-169*titleScale,titleY,64*titleScale,61*titleScale)){
@@ -431,6 +460,7 @@ canvas.addEventListener('touchend', sounds.wake, { passive: true });
 canvas.addEventListener('pointermove',e=>{
   if(e.pointerId!==owningPointer)return;
   const p=coords(e);
+  if(phase==='dino'){dino.press(p,w,h,true);return;}
   if(phase==='home' && stationTouch && Math.hypot(p.x-stationTouch.x,p.y-stationTouch.y)*scale>23){
     stationReady=true;pressedPlace=null;
   }
@@ -448,6 +478,7 @@ canvas.addEventListener('pointerup',e=>{
   sounds.wake();
   if(e.pointerId!==owningPointer)return;
   const end=coords(e);
+  if(phase==='dino'){stopInput();return;}
   pullAcross(point,end);
   if(hoseOrigin)aim(end);
   if(phase==='home' && stationReady){
@@ -468,7 +499,13 @@ for(const event of ['pointercancel','lostpointercapture']){
 }
 canvas.addEventListener('keydown',e=>{
   if(phase==='return')return;
-  if(phase==='home' && /^[1-5]$/.test(e.key)){sounds.wake();chooseJob(PLACES[Number(e.key)-1]);return;}
+  if(phase==='dino'){
+    if(!e.repeat && [' ','Enter','1','2','3','b','B'].includes(e.key)){
+      e.preventDefault();sounds.wake();dino.key(e.key);
+    }
+    return;
+  }
+  if(phase==='home' && /^[1-6]$/.test(e.key)){sounds.wake();chooseJob(MAP_PLACES[Number(e.key)-1]);return;}
   if(!['Enter',' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
   e.preventDefault();sounds.wake();
   if(phase==='reward' && (e.key==='Enter'||e.key===' ')){startFriends();return;}
@@ -539,6 +576,7 @@ function rinseMud(from,to,amount){
 function update(dt) {
   clock+=dt;phaseTime+=dt;bloom=Math.max(.12,bloom-dt*.055);burst=Math.max(0,burst-dt);
   const active=!!point && (owningPointer!==null || burst>0);
+  if(phase==='dino'){sounds.musicTick(dino.done,false);dino.update(dt);return;}
   hintAge+=dt;
   if(!hinted && hintAge>6 && !active && !sounds.talking() && sounds.playing()){
     hinted=true;
@@ -550,7 +588,7 @@ function update(dt) {
   sounds.musicTick(phase==='home' && parade,active);
   const hoseActive=active && canSpray() && !(phase==='home' && organ.keyAt(point,w,h)>=0);
   if(hoseActive!==spraying){sounds.spray(hoseActive);spraying=hoseActive;}
-  const target=firePos();
+  const target=phase==='play'?firePos():null;
   const outside=['home','play','help','reward','cleared','baked'].includes(phase);
   let ground=false;
   if(outside && active && point.y>layout.by+15){
@@ -681,7 +719,7 @@ function hose(truck){
   for(let i=0;i<4;i++){const a=-2.65+i*.65;const d=15+Math.sin(clock*18+i)*3;
     art.ellipse(point.x+Math.cos(a)*d,point.y+Math.sin(a)*d,3,5,'#e0faf2');}
 }
-// The five little landmarks are picture buttons. Paint each picture once per discovery.
+// The little landmarks are picture buttons. Paint each picture once per discovery.
 const postcards=new Map();
 function miniature(place,x,y,scale){
   const discovered=album.pages[place]!==0;
@@ -694,6 +732,9 @@ function miniature(place,x,y,scale){
     if(place==='farm'){
       const farm=makeArt(brush);
       farm.barn(0,0,false);farm.duck(-110,-10,-1,0,1,0);
+    }else if(place==='dino'){
+      dinosaur(brush,'triceratops',-8,-6,.96);
+      egg(brush,-127,-57,.91);
     }else if(place==='bakery')makeTownArt(brush).bakery(0,0,1,0,1);
     else makeNeighborhoodArt(brush,true)(place,0,0,discovered?allHelped:unhelped,0);
     card={image,discovered};postcards.set(place,card);
@@ -715,9 +756,9 @@ function paint(){
   const {bx,by,flowerX}=layout;
   const t=reduceMotion?0:clock;
   const home=phase==='home' || phase==='return';
-  art.scene(w,h,t,home,!home && call===2);
+  if(phase!=='dino')art.scene(w,h,t,home,!home && call===2);
   paintCoach(t);
-  if(phase!=='home' && phase!=='return')shiftArt.sky(w,h,call,t);
+  if(!home && phase!=='dino')shiftArt.sky(w,h,call,t);
   currentJob.hidden=phase==='home' || phase==='return';
   bonusButton.hidden=phase!=='reward';
   caption.hidden=phase!=='friends';
@@ -732,6 +773,9 @@ function paint(){
   garageButton.classList.toggle('next-place',['reward','friends'].includes(phase));
   const label=phase==='home'?'Ring the parade bell':'Choose a place on the map';
   if(garageButton.getAttribute('aria-label')!==label)garageButton.setAttribute('aria-label',label);
+  if(phase==='dino'){
+    dino.draw(w,h,t);art.finish(w,h);return;
+  }
   if(phase==='road'){
     shiftArt.road(w,h,trip,(x,y,s)=>miniature(location,x,y,s),paintBox,t);
     art.finish(w,h);return;
@@ -750,7 +794,7 @@ function paint(){
     }
     if(phase==='home'){
       if(parade)shiftArt.bunting(w,h,t);
-      station.places(w,h,plots,album.pages,pressedPlace,t,sounds.talking());
+      station.places(w,h,plots,{...album.pages,dino:bookProgress.stickers},pressedPlace,t,sounds.talking());
     }
   }else if(isNewPlace()){
     district(location,bx,by,call>0?allHelped:helps,t);
@@ -797,13 +841,13 @@ function paint(){
   for(const {dx,dy,number,start} of counts)drawCount(ctx,bx+dx,by+dy,number,clock-start,reduceMotion);
   art.finish(w,h);
 }
-function loop(now){const dt=last?Math.min(.06,(now-last)/1000):0;last=now;if(!jobDialog.open && !family.open)update(dt);paint();frame=requestAnimationFrame(loop);}
+function loop(now){const dt=last?Math.min(.06,(now-last)/1000):0;last=now;if(!jobDialog.open && !bookDialog.open && !family.open)update(dt);paint();frame=requestAnimationFrame(loop);}
 new ResizeObserver(size).observe(canvas);
 size();
 park();
 if(window.location.pathname.endsWith('/levels.html')){
   const place=new URLSearchParams(window.location.search).get('place');
-  if(PLACES.includes(place))chooseJob(place);
+  if(MAP_PLACES.includes(place))chooseJob(place);
 }
 frame=requestAnimationFrame(loop);
 document.addEventListener('visibilitychange',()=>{

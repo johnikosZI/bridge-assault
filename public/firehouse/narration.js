@@ -1,20 +1,26 @@
+import {DINO_LINES} from './dino-lines.js';
 import {LINES} from './lines.js';
 
 // Keep a single line of speech in flight. Changing scenes cancels even a line
 // that's still decoding, so a late download can't speak over the new task.
 export function narrator(ctx, master, duck) {
-  let buffer, active, waiting, enabled=true;
-  async function load(){
+  const tracks={pip:LINES,dino:DINO_LINES},buffers={},loading=new Set();
+  let active, waiting, enabled=true;
+  async function load(name){
+    if(loading.has(name))return;
+    loading.add(name);
     try{
-      const response=await fetch('./audio/pip-v1.mp3');
+      const response=await fetch('./audio/'+name+'-v1.mp3');
       if(!response.ok)return;
-      buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+      buffers[name]=await ctx.decodeAudioData(await response.arrayBuffer());
+      if(waiting?.name!==name)return;
       const pending=waiting;
       waiting=null;
-      if(pending && pending.until>ctx.currentTime)say(...pending.words);
+      if(pending.until>ctx.currentTime)play(name,pending.words);
     }catch{ /* The matching pictures and water cues work without sound. */ }
+    finally{loading.delete(name);}
   }
-  void load();
+  void load('pip');
   function stop(){
     waiting=null;
     if(!active)return;
@@ -24,7 +30,7 @@ export function narrator(ctx, master, duck) {
     active=null;
     duck(false);
   }
-  function say(...words){
+  function play(name,words){
     // A sweep can reach three objects in one frame. Count each once, in
     // order, but let a new scene or a new instruction interrupt immediately.
     const inFlight=active?.words || waiting?.words;
@@ -35,10 +41,15 @@ export function narrator(ctx, master, duck) {
     }
     stop();
     if(!enabled || !words.length || document.hidden)return;
-    if(!buffer){waiting={words,until:ctx.currentTime+2.5};return;}
+    const buffer=buffers[name];
+    if(!buffer){
+      waiting={name,words,until:ctx.currentTime+3.5};
+      void load(name);
+      return;
+    }
     duck(true);
     function next(i){
-      const [offset,length]=LINES[words[i]];
+      const [offset,length]=tracks[name][words[i]];
       const source=ctx.createBufferSource(),volume=ctx.createGain();
       source.buffer=buffer;
       volume.gain.value=1.65;
@@ -55,5 +66,5 @@ export function narrator(ctx, master, duck) {
     }
     next(0);
   }
-  return {say,stop,talking:()=>!!active,setEnabled(value){enabled=value;if(!value)stop();}};
+  return {say:(...words)=>play('pip',words),dino:(...words)=>play('dino',words),stop,talking:()=>!!active,setEnabled(value){enabled=value;if(!value)stop();}};
 }

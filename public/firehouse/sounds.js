@@ -210,6 +210,26 @@ export function makeSounds() {
     wake, playing, drive, hiss, musicTick, preference,
     get musicOn(){return musicOn;},get voiceOn(){return voiceOn;},
     say(...words){if(!muted)voice?.say(...words);},
+    speakDino(...words){if(!muted)voice?.dino(...words);},
+    dinoEffect(word){
+      if(word==='roar'){
+        for(const [factor,level] of [[1,.49],[1.025,.26],[2,.18],[3,.13]]){
+          tone(139*factor,245*factor,.29,0,level,'triangle');
+          tone(237*factor,114*factor,.74,.18,level,'triangle');
+        }
+      }else if(word==='stomp'||word==='drum'){
+        for(const delay of [0,.49,.86]){
+          tone(164,59,.31,delay,.76);
+          tone(235,142,.1,delay,.28,'triangle');
+        }
+      }else if(word==='jump'||word==='egg'||word==='ball'){
+        tone(282,751,.36,0,.42);tone(752,371,.36,.34,.32);
+      }else if(word==='sleep'||word==='nest'||word==='blanket'){
+        tone(588,575,.53,0,.21);tone(440,432,.85,.36,.26);
+      }else if(word==='splash'||word==='water')this.puddle(1);
+      else if(word==='blink'||word==='leaf'||word==='berry')this.pop(0);
+      else {tone(435,605,.26,0,.23);tone(669,873,.25,.17,.2);}
+    },
     quiet(){voice?.stop();},
     talking(){return !!voice?.talking();},
     success(index){

@@ -2,7 +2,8 @@ import {foam, lantern} from './lessons.js';
 import {stationLayout} from './station.js';
 // Each landmark has three illustrated calls. The three bits are its earned stickers.
 export const PLACES = ['farm','bakery','harbor','garden','rail'];
-export const NAMES = { farm:'Clover Farm', bakery:'the bakery', harbor:'the harbor', garden:'the greenhouse', rail:'the railway' };
+export const MAP_PLACES = [...PLACES,'dino'];
+export const NAMES = { dino:'Dino Valley', farm:'Clover Farm', bakery:'the bakery', harbor:'the harbor', garden:'the greenhouse', rail:'the railway' };
 const key='splash-ding-neighborhood-v1';
 
 export function openAlbum(onReset){
@@ -51,8 +52,8 @@ export function openAlbum(onReset){
 // Keep the station compact, with extra finger room on tall phone screens.
 export function mapPlots(w,h){
   const {columns,stride,top,rowHeight}=stationLayout(w,h);
-  return PLACES.map((place,i)=>{
-    const row=Math.floor(i/columns),count=Math.min(columns,5-row*columns);
+  return MAP_PLACES.map((place,i)=>{
+    const row=Math.floor(i/columns),count=Math.min(columns,MAP_PLACES.length-row*columns);
     const bottom=top+(row+1)*rowHeight;
     const half=stride*.46;
     const y=bottom-Math.min(42,half*.47+6);

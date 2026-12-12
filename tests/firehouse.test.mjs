@@ -53,7 +53,7 @@ test('map targets fit above the wash bay and do not overlap',()=>{
   for(const [width,height] of [[320,568],[390,844],[844,390],[768,1024],[1024,768],[1024,1024]]){
     const s=Math.min(width/550,height/690),w=width/s,h=height/s;
     const plots=mapPlots(w,h);
-    assert.equal(plots.length,5);
+    assert.equal(plots.length,6);
     for(const a of plots){
       assert.ok(a.x-a.half>=0 && a.x+a.half<=w);
       assert.ok(a.top>0 && a.bottom<h*.76-290);

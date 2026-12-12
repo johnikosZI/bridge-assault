@@ -1,9 +1,12 @@
+import {dinosaur,egg} from './dino-art.js';
+import {JOBS} from './dino-words.js';
 import {makeArt} from './art.js';
 import {makeShiftArt, NAMES} from './shift.js';
 import {toyPiece} from './toys.js';
 
 const sunnyJobs={farm:'Put out the fires',bakery:'Bake the buns',harbor:'Float the boat',garden:'Water the flowers',rail:'Wash the train'};
 export function jobName(place,call){
+  if(place==='dino')return JOBS[call];
   return [sunnyJobs[place],'Wash the bubbles','Clean the lanterns'][call];
 }
 
@@ -25,7 +28,10 @@ export function makeJobPicker(dialog,onPick){
     const art=makeArt(c),shift=makeShiftArt(c,art);
     return {button,label,draw(){
       c.clearRect(0,0,120,78);
-      if(call===1){for(let i=0;i<3;i++)shift.foam(25+i*34,i===1?29:51,.24,0,i);}
+      if(place==='dino'){
+        if(call===1)egg(c,60,39,.51,.55);
+        else dinosaur(c,call===2?'rex':'triceratops',56,70,.238,1,call===2?'wave':'',.42);
+      }else if(call===1){for(let i=0;i<3;i++)shift.foam(25+i*34,i===1?29:51,.24,0,i);}
       else if(call===2){
         c.save();c.scale(.53,.53);
         for(let i=0;i<3;i++)shift.lantern(40+i*73,i===1?49:88,1,0,i);
@@ -42,6 +48,7 @@ export function makeJobPicker(dialog,onPick){
   });
   return function show(destination,stickers){
     place=destination;
+    dialog.querySelector('#open-book').hidden=place!=='dino';
     title.textContent=NAMES[place].replace(/^the /,'').replace(/^./,ch=>ch.toUpperCase());
     cards.forEach(({button,label,draw},i)=>{
       label.textContent=jobName(place,i);

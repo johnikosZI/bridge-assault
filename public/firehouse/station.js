@@ -1,9 +1,9 @@
 import {wordmark} from './pip.js';
 
-const labels={farm:'Farm',bakery:'Bakery',harbor:'Harbor',garden:'Garden',rail:'Train'};
+const labels={dino:'Dinos',farm:'Farm',bakery:'Bakery',harbor:'Harbor',garden:'Garden',rail:'Train'};
 export function stationLayout(w,h){
   const twoRows=h>=885 && w<=600;
-  const columns=twoRows?3:5;
+  const columns=twoRows?3:6;
   const stride=Math.min((w-12)/columns,211);
   const bottom=h*.76-296;
   const heading=twoRows?Math.max(195,h*.156):h*.156;
