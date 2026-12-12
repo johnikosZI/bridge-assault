@@ -199,6 +199,11 @@ export class Score {
         this.note(987, 987, 0.13, 0.196);
         this.note(1480, 1480, 0.35, 0.112, 'sine', 0.06);
         break;
+      case 'march':
+        this.sample('metal_1', 0.27, 0.65);
+        this.note(140, 55, 0.18, 0.13, 'triangle');
+        this.note(117, 49, 0.21, 0.12, 'triangle', 0.13);
+        break;
       case 'step':
         this.foot = !this.foot;
         this.sample(this.foot ? 'step_1' : 'step_2', 0.18);
@@ -261,6 +266,10 @@ export class Score {
         this.sample('ice_chip', 0.161, 1.2 + Math.random() * 0.38);
         this.note(201, 78, 0.11, 0.086, 'triangle');
         break;
+      case 'scatter':
+        this.sample('ice_chip', 0.11, 0.72 + Math.random() * 0.23);
+        this.note(205, 48, 0.13, 0.094, 'triangle');
+        break;
       case 'chime':
         this.note(1260, 640, 0.149, 0.066);
         this.note(2000, 462, 0.12, 0.118, 'noise');
@@ -306,11 +315,11 @@ export class Score {
         break;
     }
   }
-  music(boss: boolean, realm: number) {
+  music(boss: boolean, realm: number, expedition: boolean) {
     const t = this.ctx?.currentTime;
     if (!this.enabled || t == null || t < this.next) return;
     const pace = [1, 1.06, 0.94, 1.09, 0.86, 1.12, 1.04, 0.91][realm];
-    this.next = t + (boss ? 0.232 : 0.309) * pace;
+    this.next = t + (boss ? 0.232 : expedition ? 0.265 : 0.309) * pace;
     const i = this.beat++ % 32;
     const key = [1, 1.125, 0.75, 1.333, 1.25, 0.889, 1.5, 0.667][realm];
     const base =
@@ -333,6 +342,6 @@ export class Score {
       this.note(f, f, 0.85, 0.067, 'triangle');
       this.note(f * 2, f * 2, 0.42, 0.026);
     }
-    if (!(i % 4) || (boss && i % 4 === 2)) this.note(109, 51, 0.223, 0.131);
+    if (!(i % 4) || ((boss || expedition) && i % 4 === 2)) this.note(109, 51, 0.223, 0.131);
   }
 }

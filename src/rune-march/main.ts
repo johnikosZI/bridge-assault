@@ -519,7 +519,7 @@ function frame(now: number) {
   if (left || right) b.aim = b.x + (Number(right) - Number(left)) * dt * 10 * b.move;
   const steps = Math.ceil(dt * 60);
   for (let i = 0; i < steps; i++) b.step(dt / steps);
-  score.music(!!b.boss, b.realm);
+  score.music(!!b.boss, b.realm, !!b.journey);
   world.render(b, dt);
   drawHud(b);
   b.effects.length = 0;

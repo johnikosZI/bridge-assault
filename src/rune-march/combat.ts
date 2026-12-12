@@ -15,6 +15,7 @@ const object = (u: Unit) =>
   u.role === 'anchor' ||
   u.role === 'web' ||
   u.role === 'egg';
+export const hostile = (u: Unit) => alive(u) && !object(u);
 const inReach = (a: Sight, v: Unit, w: number, d: number) => Math.abs(a.x - v.x) < w && Math.abs(a.d - v.d) < d;
 
 export class Arts {
@@ -97,7 +98,7 @@ export class Arts {
     const power = this.power(b);
     if (slot === 0) {
       const interrupted = b.journey?.interrupt(b, foe);
-      if (interrupted && this.legendary.has('hands')) this.cool = this.cool.map((n) => Math.max(0, n - 2));
+      if (interrupted && this.legendary.has('hands')) this.recover(2);
       this.spark(foe, 0xffce73, { x: b.x, d: 0 });
       if (b.hero === 'mage') {
         const ice = foe.chill > 0;
@@ -141,6 +142,10 @@ export class Arts {
       b.cue('shield', b.x, 0);
     }
     return true;
+  }
+
+  recover(seconds: number) {
+    for (let i = 0; i < this.cool.length; i++) this.cool[i] = Math.max(0, this.cool[i] - seconds);
   }
 
   rewind(b: Battle) {
@@ -245,7 +250,7 @@ export class Arts {
         }
       }
     }
-    for (let i = 0; i < 2; i++) this.cool[i] = Math.max(0, this.cool[i] - dt);
+    this.recover(dt);
     if (this.legendary.has('neck') && !this.rewound) {
       const last = this.history.at(-1);
       if (!last || last.time + 0.1 <= b.time)
@@ -279,7 +284,7 @@ export class Arts {
       this.spirits = this.spirits.filter((s) => (s.life -= dt) > 0);
       if (this.lastSpirit <= b.time) {
         this.lastSpirit = b.time + 0.78;
-        const targets = b.units.filter((u) => alive(u) && !object(u));
+        const targets = b.units.filter(hostile);
         if (targets.length)
           this.spirits.forEach((s, i) => {
             const target = targets[i % targets.length];

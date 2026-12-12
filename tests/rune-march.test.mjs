@@ -9,6 +9,8 @@ const server = await createServer({
 });
 after(() => server.close());
 const { Battle, edge, formation } = await server.ssrLoadModule('/src/rune-march/battle.ts');
+const { hostile } = await server.ssrLoadModule('/src/rune-march/combat.ts');
+const { isRaider, advanceRaider, leapTime } = await server.ssrLoadModule('/src/rune-march/raids.ts');
 const { buy, chapters, maxRank, price, readSave, saveKey, unlocked, upgrades } = await server.ssrLoadModule(
   '/src/rune-march/campaign.ts',
 );
@@ -118,6 +120,99 @@ test('only the selected perk is announced at the crossing, including the recruit
   capped.reward({ kind: 'mages', amount: 5 });
   assert.equal(capped.gold, 25);
   assert.equal(capped.effects[0].text, '25g');
+});
+
+test('every campaign opens with five raiders in front of the first gate and immediate fire', () => {
+  for (const hero of classes) {
+    const save = readSave(null, hero);
+    for (const stage of routes[hero].keys()) {
+      const b = new Battle(stage, save);
+      b.step(0);
+      for (let frame = 0; frame < 20; frame++) b.step(1 / 60);
+      assert.equal(b.units.length, 5, hero + ' ' + stage);
+      assert.ok(b.units.every((u) => isRaider(u.kind) && u.d < b.rows[0].d));
+      assert.ok(b.bolts.some((bolt) => bolt.target.origin === 0));
+    }
+  }
+});
+
+test('raid clears pay once, shorten both techniques and leave star protection earned separately', () => {
+  const b = new Battle(0, readSave(null, 'ranger'));
+  play(b, (b) => b.units.length > 0);
+  b.art.cool = [3, 0.5];
+  const squad = b.units.slice();
+  const last = squad.pop();
+  for (const u of squad) b.hit(u, u.hp);
+  assert.equal(b.xp, 4);
+  assert.equal(b.gold, 0);
+  assert.deepEqual(b.art.cool, [3, 0.5]);
+  b.hit(last, last.hp);
+  b.hit(last, 100);
+  assert.equal(b.kills, 5);
+  assert.equal(b.xp, 5);
+  assert.equal(b.gold, 5);
+  assert.equal(b.charge, 0);
+  assert.deepEqual(b.art.cool, [2.25, 0]);
+  assert.deepEqual(
+    b.effects.filter((e) => e.gain).map((e) => e.text),
+    ['5g'],
+  );
+});
+
+test('reinforcements respect an existing horde, a fragile party and protected encounters', () => {
+  const b = new Battle(3, readSave(null));
+  b.time = 10;
+  b.party = 16;
+  const j = b.journey;
+  const step = () => j.raids.step(b, 1 / 60);
+  b.swarm(12, 20, 1);
+  step();
+  assert.equal(b.units.length, 12);
+  b.units.length = 1;
+  b.party = 4;
+  step();
+  assert.equal(b.units.length, 1);
+  b.units = [];
+  b.walls.push({ d: 5, x: 2.64 });
+  step();
+  assert.equal(b.units.length, 0);
+  b.walls = [];
+  for (const segment of ['spider', 'boss']) {
+    j.enter(segment);
+    step();
+    assert.equal(b.units.length, 0);
+  }
+  j.enter('gauntlet');
+  j.fork();
+  step();
+  assert.equal(b.units.length, 0);
+  assert.equal(new Battle(-1, readSave(null)).journey, undefined);
+  assert.equal(rematch().journey, undefined);
+});
+
+test('Skimmers cross once, Redcaps land on their lane and a trapped Ironback cannot sprint', () => {
+  const b = new Battle(0, readSave(null));
+  const skimmer = b.spawn('skimmer', 3, 20);
+  const redcap = b.spawn('redcap', -1.5, 18);
+  redcap.flank = -1;
+  advanceRaider(redcap, 0);
+  assert.ok(redcap.x < -3.35);
+  redcap.age = leapTime;
+  advanceRaider(redcap, leapTime);
+  assert.equal(redcap.x, redcap.origin);
+  skimmer.age = 0.9;
+  advanceRaider(skimmer, 0.9);
+  assert.ok(Math.abs(skimmer.x) < 0.001);
+  skimmer.age = 3;
+  advanceRaider(skimmer, 2.1);
+  assert.equal(skimmer.x, -3);
+  const heavy = b.spawn('ironback', 2, 8);
+  heavy.stun = 0.3;
+  b.step(0.2);
+  assert.equal(heavy.d, 8);
+  heavy.stun = 0;
+  b.step(0.05);
+  assert.ok(heavy.d < 8 - 0.05 * b.speed);
 });
 
 test('only the last enemy in a pack pays and floats the 5g bonus', () => {
@@ -909,13 +1004,24 @@ test('each campaign has 32 distinct maps and can finish with earned gold and fou
       uniqueStages.add(b.chapter.name);
       uniqueWaves.add(b.chapter.waves);
       assert.equal(b.chapter, routes[key][n]);
-      let time = 0;
+      let time = 0,
+        samples = 0,
+        threatened = 0,
+        gap = 0,
+        longest = 0;
       play(
         b,
         (b) => b.status !== 'playing',
         (b) => {
           if (b.time < time) return;
           time = b.time + 0.19;
+          if (!b.boss) {
+            samples++;
+            if (b.units.some(hostile)) {
+              threatened++;
+              gap = 0;
+            } else longest = Math.max(longest, ++gap);
+          }
           const row = b.rows[0],
             wall = b.walls[0],
             objective =
@@ -939,6 +1045,10 @@ test('each campaign has 32 distinct maps and can finish with earned gold and fou
         },
       );
       assert.equal(b.status, 'won', b.chapter.name);
+      // Sampled every 12 simulation frames. Gates and pickup trails alone
+      // must not pass as combat, even on a perfect clear.
+      assert.ok(threatened / samples >= 0.6, b.chapter.name + ' has too few enemies');
+      assert.ok(longest / 5 <= 5, b.chapter.name + ' has a long enemy gap');
       b.bank(s);
       assert.equal(s.rotation, n + 1);
       assert.equal(s.bag.length, n + 1);

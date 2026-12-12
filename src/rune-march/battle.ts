@@ -1,3 +1,4 @@
+import { advanceRaider, isRaider, type Raider } from './raids.ts';
 import { Adventure } from './adventure.ts';
 import { Arts, alive } from './combat.ts';
 import { awakenings, techniques, type Role } from './expedition.ts';
@@ -13,6 +14,7 @@ import type { Save, Skill } from './campaign.ts';
 export const edge = 3.35;
 export const reach = 30;
 export type Foe =
+  | Raider
   | 'imp'
   | 'brute'
   | 'bat'
@@ -89,6 +91,8 @@ export type Cue =
   | 'menu'
   | 'shop'
   | 'step'
+  | 'march'
+  | 'scatter'
   | 'flap'
   | 'volley'
   | 'shield'
@@ -442,7 +446,9 @@ export class Battle {
     const scale = 1 + tier * 0.2 + tier ** 2 * 0.034;
     const hp = boss
       ? (810 + tier * 295 + tier ** 2 * 43) * (this.trial ? 1.05 : isFinale(tier) ? 1.36 : 1)
-      : { chest: 14, imp: 6, brute: 25, bat: 5, thief: 11, native: 7, totem: 18 }[kind] * scale;
+      : isRaider(kind)
+        ? (kind === 'ironback' ? 9 : 4) * scale * (1 + Math.min(16, tier) * 0.18)
+        : { chest: 14, imp: 6, brute: 25, bat: 5, thief: 11, native: 7, totem: 18 }[kind] * scale;
     const speed =
       kind === 'native'
         ? 2.63
@@ -799,28 +805,34 @@ export class Battle {
       if (this.awardsXP) this.xp += xp;
     }
     if (u.kind === 'thief' && this.talents.has('vow') && this.party < maxMages) this.party++;
-    this.gold += u.role ? 0 : u.boss ? 20 : u.kind === 'chest' ? 25 : u.kind === 'brute' ? 5 : 1;
+    // Raiders give kill XP and trigger kill-based skills. Their squad pays
+    // gold and refunds technique time once instead of charging every kill.
+    const raider = isRaider(u.kind);
+    this.gold += u.role || raider ? 0 : u.boss ? 20 : u.kind === 'chest' ? 25 : u.kind === 'brute' ? 5 : 1;
     if (u.boss) {
       this.status = 'won';
       this.cue('win', u.x, u.d);
       return;
     }
     if (!this.starTime) {
-      const points = u.small
-        ? 1
-        : u.kind === 'native'
-          ? 4
-          : u.kind === 'brute' || u.kind === 'thief'
-            ? 22
-            : this.stage >= 12
-              ? 7
-              : 9;
+      const points = raider
+        ? 0
+        : u.small
+          ? 1
+          : u.kind === 'native'
+            ? 4
+            : u.kind === 'brute' || u.kind === 'thief'
+              ? 22
+              : this.stage >= 12
+                ? 7
+                : 9;
       this.addCharge(points + (xp && this.talents.has('spark') ? 1 : 0));
     }
     if (u.kind === 'chest') {
       this.imbue(8);
       this.cue('chest', u.x, u.d, this.tutorial ? 'Chest opened!' : '+25 gold · Frost');
     } else if (u.pack && --u.pack.remaining === 0) {
+      if (raider) this.art.recover(0.75);
       if (this.talents.has('coldSnap')) this.frost = Math.max(this.frost, 3);
       if (this.talents.has('kindle')) this.addCharge(8);
       if (this.art.legendary.has('armor') && this.guard < this.baseGuard + 2) this.guard++;
@@ -828,7 +840,7 @@ export class Battle {
       const bonus = 5;
       this.gold += bonus;
       this.cue('chime', u.x, u.d, bonus + 'g', 'gold');
-    } else this.cue('chime', u.x, u.d);
+    } else this.cue(raider ? 'scatter' : 'chime', u.x, u.d);
   }
 
   inLane(u: Unit) {
@@ -1083,6 +1095,7 @@ export class Battle {
       this.wave(plan[this.beat], d, this.beat);
       this.beat++;
     }
+    this.journey?.raids.step(this, dt);
     if (!this.boss && this.travel >= this.length && (!this.journey || this.journey.segment === 'boss')) {
       this.boss = this.spawn(this.chapter.form, 0, 24);
       if (this.journey) {
@@ -1137,6 +1150,7 @@ export class Battle {
       u.hit = Math.max(0, u.hit - dt);
       if (u.role) this.journey?.updateRole(this, u, motion);
       u.d -= (stunned ? 0 : scroll) + (u.kind === 'native' ? 0 : motion * u.speed);
+      if (isRaider(u.kind)) advanceRaider(u, motion);
       if (u.kind === 'native') advanceNative(u, this.realm, motion, this.x);
       if (!this.tutorial && u.kind === 'totem' && u.age >= 3.36) {
         if (this.realm === 3 && this.boss)
@@ -1170,7 +1184,7 @@ export class Battle {
           u.kind !== 'chest' &&
           Math.abs(u.x - this.x) < (u.kind === 'brute' ? 1.85 : 1.16)
         )
-          this.hurt(u.kind === 'brute' ? 4 : u.kind === 'native' && !u.small ? 3 : 2);
+          this.hurt(isRaider(u.kind) ? 1 : u.kind === 'brute' ? 4 : u.kind === 'native' && !u.small ? 3 : 2);
         u.hp = 0;
       }
     }

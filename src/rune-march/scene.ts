@@ -1,3 +1,4 @@
+import { isRaider, leapTime } from './raids.ts';
 import { roleTint, trailModel, spiritModel, landmark, type Landmark } from './trailModels.ts';
 import type { Role } from './expedition.ts';
 import { weather, setWeather, weatherMaterial } from './weather.ts';
@@ -18,6 +19,9 @@ const white = 0xffffff,
   ice = 0x56caff,
   gold = 0xffbf3f;
 const size: Record<Foe, number> = {
+  redcap: 0.9,
+  skimmer: 0.72,
+  ironback: 1.09,
   native: 0.81,
   sovereign: 2.02,
   totem: 1.06,
@@ -526,7 +530,7 @@ export class Battlefield {
     const t = u.age,
       native = u.kind === 'native',
       guardian = u.kind === 'sovereign';
-    const flying = u.kind === 'bat' || u.kind === 'drake';
+    const flying = u.kind === 'bat' || u.kind === 'drake' || u.kind === 'skimmer';
     const floating =
       flying ||
       u.kind === 'seer' ||
@@ -535,17 +539,22 @@ export class Battlefield {
     const n = size[kind] * (u.small ? 0.55 : 1),
       x = u.x,
       z = -u.d;
-    const stride = t * 9 + u.id;
+    const raider = isRaider(kind);
+    const leap =
+      raider && u.flank && !this.reduceMotion && t < leapTime ? 4 * (t / leapTime) * (1 - t / leapTime) : 0;
+    const stride = t * (raider ? 14 : 9) + u.id;
     const jump = native && this.realm === 2;
-    const y = floating
-      ? 0.72 + 0.21 * Math.sin(t * 4 + u.id)
-      : jump
-        ? 0.54 * Math.abs(Math.sin(t * 4.4 + u.id))
-        : u.speed
-          ? 0.073 * Math.abs(Math.sin(stride))
-          : 0;
+    const y = leap
+      ? 1.87 * leap
+      : floating
+        ? 0.72 + 0.21 * Math.sin(t * 4 + u.id)
+        : jump
+          ? 0.54 * Math.abs(Math.sin(t * 4.4 + u.id))
+          : u.speed
+            ? 0.073 * Math.abs(Math.sin(stride))
+            : 0;
     const hit = u.hit * 10;
-    const turn = u.boss ? Math.atan2(b.x - x, u.d) * 0.55 : 0;
+    const turn = u.boss ? Math.atan2(b.x - x, u.d) * 0.55 : -(u.flank ?? 0) * leap * 0.85;
     const color = u.chill || (b.stopped && u.kind !== 'chest') ? 0x7ae5ff : hit > 0.67 ? 0xff9775 : white;
     if (u.poison) this.orb.put(x, y + n, z, n * 2.17, n * 2.17, 1, 0x8beb26, -this.angle);
     if (u.boss && b.journey?.sealed) this.seal.put(x, y + n, z, 5.7, 5.7, 1, gold, -this.angle, 0, -b.time);
@@ -568,6 +577,10 @@ export class Battlefield {
     }
     this.shade.put(x, 0.042, z, n * 2.34, n * 1.65, 1, 0x090921, ground);
     let tilt = -0.098 * hit;
+    if (kind === 'ironback' && u.d < 9 && !u.stun) {
+      tilt += 0.25;
+      this.trace.put(x, 0.18, z - 1.4, 1.25, 3.3, 1, 0xffb335, ground);
+    }
     if (u.boss && b.strikes.length) tilt += 0.25 * Math.cos(b.strikes[0].time * 3.65);
     const pulse = jump || ((guardian || native) && this.realm === 5) ? 0.085 * Math.sin(t * 5.4 + u.id) : 0;
     model.put(x, y, z, n * (1 - pulse), n * (1 + pulse), n, color, tilt, turn, 0.034 * Math.sin(stride));
@@ -628,7 +641,13 @@ export class Battlefield {
         }
       }
     }
-    if (u.kind === 'brute' || u.kind === 'chest' || u.kind === 'thief' || u.kind === 'totem') {
+    if (
+      u.kind === 'brute' ||
+      (u.kind === 'ironback' && u.hp < u.max) ||
+      u.kind === 'chest' ||
+      u.kind === 'thief' ||
+      u.kind === 'totem'
+    ) {
       const ratio = u.hp / u.max;
       this.bar.put(x, y + (u.kind === 'thief' ? 2.7 : 2) * n, z, 1.56, 0.117, 0.106, 0x190b20);
       this.bar.put(
@@ -651,6 +670,7 @@ export class Battlefield {
     if (
       [
         'swarm',
+        'march',
         'cast',
         'hammer',
         'bow',
@@ -671,8 +691,11 @@ export class Battlefield {
         ? ice
         : sound === 'star' || sound === 'chime' || sound === 'win'
           ? gold
-          : blue;
-    const count = sound === 'hit' ? 2 : sound === 'chill' ? 7 : sound === 'chime' ? 9 : 35;
+          : sound === 'scatter'
+            ? 0xff924f
+            : blue;
+    const count =
+      sound === 'hit' ? 2 : sound === 'chill' ? 7 : sound === 'scatter' ? 6 : sound === 'chime' ? 9 : 35;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2,
         v = Math.random() * (count > 10 ? 7 : 3);
@@ -933,7 +956,9 @@ export class Battlefield {
     for (const unit of b.units) this.drawEnemy(unit, b);
     for (const bolt of b.bolts) {
       const y =
-        1 + (bolt.d / bolt.target.d) * (size[bolt.target.kind] - 1 + (bolt.target.kind === 'bat' ? 0.8 : 0));
+        1 +
+        (bolt.d / bolt.target.d) *
+          (size[bolt.target.kind] - 1 + (bolt.target.kind === 'bat' || bolt.target.kind === 'skimmer' ? 0.8 : 0));
       const color = bolt.burst
         ? 0xff8224
         : bolt.echo

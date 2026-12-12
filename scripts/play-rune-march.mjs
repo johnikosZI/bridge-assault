@@ -3,6 +3,7 @@
 // Pass --no-camp or --no-trials to skip the separate control runs.
 // node scripts/play-rune-march.mjs --profile slower --hero ranger --seed 3 --seeds 1 --json
 import { parseArgs } from 'node:util';
+import { hostile } from '../src/rune-march/combat.ts';
 import { Battle, edge, reach } from '../src/rune-march/battle.ts';
 import {
   buy,
@@ -170,6 +171,13 @@ function play(b, player, rand, repeat) {
   const choices = [],
     picks = [];
   let used = 0;
+  // Count real enemies separately from gates, walls, chests and other objectives.
+  // A long coin trail can feel empty even when the stage has no idle frames.
+  let combat = 0,
+    firstShot,
+    longestBreak = 0,
+    breakFrames = 0;
+  const segments = {};
   for (let i = 0; i < limit * 60 && b.status === 'playing'; i++) {
     if (b.journey?.prompt) {
       const { kind, options } = b.journey.prompt;
@@ -210,6 +218,19 @@ function play(b, player, rand, repeat) {
     if (b.boss) boss++;
     else {
       const target = b.units.some((u) => u.d < reach && !u.hidden && u.hp > 0);
+      const segment = b.journey?.segment ?? 'training';
+      const metrics = (segments[segment] ??= { frames: 0, combat: 0, crowded: 0, enemies: 0, protected: 0 });
+      let count = 0;
+      for (const u of b.units) if (hostile(u)) count++;
+      metrics.frames++;
+      metrics.enemies += count;
+      if (count >= 3) metrics.crowded++;
+      if (b.starTime) metrics.protected++;
+      if (count) {
+        metrics.combat++;
+        combat++;
+        breakFrames = 0;
+      } else longestBreak = Math.max(longestBreak, ++breakFrames);
       noTarget = target ? 0 : noTarget + 1;
       longest = Math.max(longest, noTarget);
       // Empty lanes still demand input when a gate, collectible or strike is present.
@@ -238,6 +259,7 @@ function play(b, player, rand, repeat) {
       hits[cause] = (hits[cause] ?? 0) + b.losses - losses;
     }
     for (const e of b.effects) {
+      if (e.sound === 'cast' || e.sound === 'bow' || e.sound === 'hammer') firstShot ??= b.time;
       if (e.sound === 'block') blocks++;
       if (e.sound === 'relic') relics++;
     }
@@ -265,6 +287,10 @@ function play(b, player, rand, repeat) {
     boss: round(boss * dt),
     idle: round(idle * dt),
     noTarget: round(longest * dt),
+    firstShot: firstShot == null ? null : round(firstShot),
+    enemyGap: round(longestBreak * dt),
+    combatPct: round((100 * combat * dt) / Math.max(dt, b.time - boss * dt)),
+    segments,
   };
 }
 
@@ -375,6 +401,8 @@ else {
           failed: group.filter((r) => r.status !== 'won').length,
           losses: avg('losses'),
           idle: avg('idle'),
+          enemyGap: avg('enemyGap'),
+          combatPct: avg('combatPct'),
           boss: avg('boss'),
           seconds: avg('seconds'),
         };
@@ -398,10 +426,10 @@ else {
         '/',
         first.length,
       );
-    for (const k of ['failed', 'losses', 'idle', 'boss', 'seconds']) {
+    for (const k of ['failed', 'losses', 'idle', 'enemyGap', 'combatPct', 'boss', 'seconds']) {
       const worst = rows
         .filter((r) => r[k] > 0)
-        .sort((a, b) => b[k] - a[k])
+        .sort((a, b) => (k === 'combatPct' ? a[k] - b[k] : b[k] - a[k]))
         .slice(0, 3);
       console.log(' ', k, worst.map((r) => r.level + ' (' + r[k] + ')').join(', ') || 'none');
     }

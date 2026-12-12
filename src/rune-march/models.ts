@@ -333,16 +333,28 @@ export function monster(kind: Foe) {
     chest(m);
     return m.finish();
   }
-  const drake = kind === 'drake' || kind === 'bat';
-  const big = kind === 'titan' || kind === 'brute';
+  const drake = kind === 'drake' || kind === 'bat' || kind === 'skimmer';
+  const big = kind === 'titan' || kind === 'brute' || kind === 'ironback';
   const seer = kind === 'seer' || kind === 'thief';
   if (kind === 'thief') {
     m.cone(0x35104f, 0, 1.823, -0.04, 0.815, 0.25, 0.645, 0, -0.2);
     m.gem(0xfb63ff, 0, 2.272, -0.095, 0.473, 0.64, 0.477);
     m.cone(gold, 0, 1.811, -0.04, 0.553, 0.514, 0.074);
   }
-  const skin = drake ? 0xb33e66 : big ? 0xb96142 : seer ? 0xa45bcd : 0x89ad36;
-  const armor = big ? 0x4a4159 : 0x512350;
+  const skin = kind === 'skimmer' ? 0x319ac4 : drake ? 0xb33e66 : big ? 0xb96142 : seer ? 0xa45bcd : 0x89ad36;
+  if (kind === 'ironback') {
+    m.cone(0xa96627, 0, 1.45, 0.13, 1.09, 0.84, 0.46);
+    m.cone(0xffd863, 0, 1.48, 0.13, 1.115, 1.1, 0.095);
+    for (let i = 0; i < 4; i++) m.cone(ink, 0, 1.78, 0.385 - i * 0.23, 0.24, 0, 0.51, 0, -0.3);
+  }
+  if (kind === 'redcap') {
+    m.cone(0xcb1926, 0, 1.726, 0.1, 1.06, 0.38, 0.59, -0.09, -0.19);
+    m.cone(0xff492d, 0.13, 2.02, -0.063, 0.48, 0.055, 0.55, -0.76, -0.63);
+    m.cone(brass, 0, 1.48, 0.132, 1.074, 1.039, 0.109);
+    m.gem(gold, 0.31, 2.173, -0.17, 0.25, 0.28, 0.25);
+    m.cone(0xe23128, 0, 0.926, 0.034, 0.945, 0.84, 0.22);
+  }
+  const armor = kind === 'ironback' ? 0x24425a : kind === 'redcap' ? 0x94202c : big ? 0x4a4159 : 0x512350;
   m.rock(armor, 0, 0.62, 0, 0.86, 0.79, 0.64);
   m.rock(skin, 0, 0.89, 0.055, 0.68, 0.44, 0.53);
   if (seer) {

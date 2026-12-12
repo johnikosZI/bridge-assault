@@ -79,7 +79,7 @@ const basics = [
   [
     'coin',
     'Pack bonus',
-    'Defeat every member of a pack for 5 extra gold where the last enemy fell. Split spores count too.',
+    'Defeat every member of a pack for 5 extra gold. Split spores count too. Clearing a raid of Redcaps, Skimmers or Ironbacks also takes 0.75 seconds off both technique cooldowns.',
   ],
   [
     'bag',
@@ -106,6 +106,21 @@ const basics = [
 ];
 
 const foes = [
+  [
+    'redcap',
+    'Redcaps',
+    'Watch both rails. These raiders leap onto the bridge in ranks, wedges and diagonal lines. Sweep across their landing spots. Clear a raid for 5 gold and 0.75s off both technique cooldowns.',
+  ],
+  [
+    'skimmer',
+    'Skimmers',
+    'Blue fliers cross the bridge, then hold their lane. Catch them together as they pass the center.',
+  ],
+  [
+    'ironback',
+    'Ironbacks',
+    'Bronze helmets mark the heavy raiders. They rush the last stretch in a straight line. Break their ranks early or sidestep their charge.',
+  ],
   ['imp', 'Imps', 'A spread of small targets. Sweep your aim across the front row.'],
   ['bat', 'Bats', 'Fast fliers. Start on one side and follow the closest bat.'],
   [

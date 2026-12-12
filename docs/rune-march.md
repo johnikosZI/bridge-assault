@@ -16,6 +16,8 @@ Each stage awards a star for clearing it, a star for keeping at least ten allies
 
 ## Expeditions
 
+Raiders attack from the first gate. Redcaps vault over the rails, blue Skimmers cross the center and bronze-helmed Ironbacks sprint the last stretch. Sweep through a diagonal, pierce a column or catch the fliers together. Clearing a raid earns 5 gold and takes 0.75 seconds off both technique cooldowns. Each raider grants 1 XP and counts toward kill-based skills. New squads arrive sooner when the bridge clears. If you have fewer than ten allies and no guard, the next raid waits for the enemies in range to fall or pass.
+
 Plan on about two to three minutes for a regular stage and four to five for the last stage of a world. Choice screens freeze the fight. Pause opens your current abilities, perks and the searchable Guide. Training and Crown Trials have their own formats.
 
 1. **Approach** — Play the original chapter, then choose a path and a temporary rune. Free villagers by targeting cages to gain allies and guard at the boss. Alternatively, enter the vault and hunt a treasure goblin. Catching it opens the hidden lair.
@@ -37,7 +39,7 @@ Enemy kills fill the violet bar beneath the gold counter. Open Pause for exact a
 
 | Enemy | XP |
 | --- | --- |
-| Tiny spore | 1 |
+| Redcap, Skimmer, Ironback or tiny spore | 1 |
 | Imp, bat or local creature | 3 |
 | Brute, soul thief or expedition elite | 8 |
 | Titan, drake or seer | 30 |
@@ -92,7 +94,7 @@ Legendary items (level 12+) carry a power based on the slot, including previousl
 
 Run `npm run dev` and open `/rune-march/`. Run `npm test` for the simulation and `npm run build` for production. The build compiles the game as an independent Vite entry before generating a scoped service worker in `dist/rune-march/`. No sibling game assets or remote services are needed during play.
 
-Run `node scripts/play-rune-march.mjs --seeds 20` on Node 22.18+ to simulate both reaction profiles on all three routes. Each bot starts with training, steers from visible threats and spends earned gold and invests earned points in different paths across seeds. The harness also runs stationary controls and tries the Crown Trials on copies of the save at unlock and after the last stage. Add `--json` for the individual results. Add `--compare` to replay each first attempt with the same starting save and choice indices but use Q whenever possible. Use `--no-techniques` to withhold both new techniques outside training. To repeat one campaign, use `--hero ranger --profile slower --seed 3 --seeds 1`.
+Run `node scripts/play-rune-march.mjs --seeds 20` on Node 22.18+ to simulate both reaction profiles on all three routes. Each bot starts with training, steers from visible threats and spends earned gold and invests earned points in different paths across seeds. The harness also runs stationary controls and tries the Crown Trials on copies of the save at unlock and after the last stage. Add `--json` for the individual results and time spent facing enemies in each segment. The bot reports the first shot, the longest gap without an enemy and the percentage of pre-boss time with an enemy in range. Collectibles, gates and obstacles do not count. Add `--compare` to replay each first attempt with the same starting save and choice indices but use Q whenever possible. Use `--no-techniques` to withhold both new techniques outside training. To repeat one campaign, use `--hero ranger --profile slower --seed 3 --seeds 1`.
 
 ## Artwork
 

@@ -1,3 +1,4 @@
+import { Raids } from './raids.ts';
 import { guardianTurn } from './encounters.ts';
 import type { Battle, Unit } from './battle.ts';
 import { Itinerary, squads, type Role, type Segment } from './expedition.ts';
@@ -5,6 +6,7 @@ import { Itinerary, squads, type Role, type Segment } from './expedition.ts';
 // One clock and one encounter director for every hero. All timelines use
 // simulation time. A choice, guide or pause never spends a second of combat.
 export class Adventure extends Itinerary {
+  readonly raids = new Raids();
   private beat = 0;
   private next = 0;
   phase = 1;
@@ -177,7 +179,7 @@ export class Adventure extends Itinerary {
           this.formation(b, side, false, role);
           this.chase(b, k, side);
         }
-        return 3.72;
+        return 3.35;
       case 'ambush':
         this.formation(b, side, false, k === 0 ? 'summoner' : role);
         if (k % 2 === 1) b.mark(b.x, 1.47, 1.64, 'hex');
@@ -192,7 +194,7 @@ export class Adventure extends Itinerary {
             flanker.flank = side;
           }
         }
-        return 3.9;
+        return 3.32;
       case 'hunt':
         this.spawn(b, 'rare', side * 2.55, 23);
         if (k % 2) this.formation(b, -side, true, 'shield');
@@ -224,12 +226,16 @@ export class Adventure extends Itinerary {
         }
         this.chase(b, k, side);
         if (k % 3 === 0) b.swarm(4 + Math.floor(this.stage / 10), 25, -side);
-        else if (k % 3 === 1) this.spawn(b, role, side * 2.3, 26);
-        else {
+        else if (k % 3 === 1) {
+          // A commander would mark the gap just as the next sweep arrives.
+          this.spawn(b, role === 'commander' ? 'shield' : role, side * 2.3, 26);
+          b.spawn('imp', -side * 2.3, 23);
+          b.spawn('imp', 0, 25);
+        } else {
           const x = this.realm === 1 ? [0, 2.8, 0, -2.8][k % 4] : side * 2.6;
           b.relics.push({ x, d: 16 });
         }
-        return this.segment === 'chase' ? 3.35 : 3.05;
+        return this.segment === 'chase' ? 2.95 : 2.85;
       default:
         return 1;
     }
@@ -239,6 +245,10 @@ export class Adventure extends Itinerary {
     if (this.segment === 'road') {
       // Resolve the last road wave before displaying the first choice.
       if (b.strikes.length) return 0;
+      // A late reinforcement cannot carry a nearly resolved hit through the fork.
+      b.units = [];
+      b.bolts = [];
+      b.art.fields = [];
       this.fork();
       return 0;
     }
@@ -265,7 +275,7 @@ export class Adventure extends Itinerary {
       b.mark(b.x, 1.6, 1.52, 'realm');
       if (!moving) b.swarm(4, 8, 1);
     }
-    const roadSpeed = b.speed * (this.segment === 'chase' || this.segment === 'gauntlet' ? 1.36 : 1.08);
+    const roadSpeed = b.speed * (this.segment === 'chase' || this.segment === 'gauntlet' ? 1.5 : 1.18);
     const scroll = moving ? dt * roadSpeed : 0;
     this.distance += scroll;
     if (this.elapsed >= this.duration || (this.segment === 'spider' && !this.target)) {
