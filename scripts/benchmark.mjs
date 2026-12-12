@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { strict as assert } from 'node:assert';
 
 // BROWSER=webkit runs the 440 × 956, 3× iPhone 16 Pro Max layout in desktop WebKit.
+// UNCAPPED=1 measures Chromium throughput with vsync off. WebKit stays display-paced.
+const uncapped = process.env.UNCAPPED === '1';
 const useWebKit = process.env.BROWSER === 'webkit';
 const { chromium, webkit } = await import(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const server = await createServer({
@@ -15,14 +17,14 @@ const server = await createServer({
       name: 'benchmark-game',
       enforce: 'pre',
       transform(code, id) {
-        if (id.endsWith('/src/main.ts')) return code + '\nwindow.game = engine;';
+        if (id.endsWith('/src/main.ts')) return code + '\nwindow.game = engine; window.audio = sound;';
       },
     },
   ],
 });
 const browser = useWebKit ? await webkit.launch() : await chromium.launch({
   ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }),
-  args: ['--enable-gpu'],
+  args: ['--enable-gpu', ...(uncapped ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])],
 });
 const errors = [];
 try {
@@ -59,6 +61,8 @@ try {
     }
     assert.equal(await page.locator('#world-tabs [role=tab]').count(), 5);
     assert.equal(await page.locator('#armory-grid .upgrade-card').count(), 3);
+    await page.waitForFunction(() => window.audio.ctx?.state === 'running' &&
+      window.audio.buffers.has('minigun') && window.audio.buffers.has('rotor'));
     const gpu = await page.evaluate(() => {
       const gl = window.game.glContext();
       const info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -76,6 +80,8 @@ try {
           // Fill the visible squad, then place a durable mid-boss and three
           // additional packs in the active scene alongside campaign enemies.
           g.squadCount = 210;
+          g.chopperTime = g.rifleTime = g.rifleMaxTime = 18;
+          g.riflePickup = 'minigun';
           g.spawnKnightEntity({ z: 14, lane: 'center', hp: 1e7, isBoss: true, isMidBoss: true, scale: 1.6 }, 0);
           boss = g.knights.at(-1);
           for (const lane of ['left', 'center', 'right']) {
@@ -105,6 +111,9 @@ try {
           calls = Math.max(calls, stats.calls);
           triangles = Math.max(triangles, stats.triangles);
           if (g.phase !== 'playing' || g.perkDraft) throw new Error('Sample left gameplay');
+        }
+        if (boss && !(window.audio.loops.rotor.source && window.audio.loops.minigun.source && window.audio.musicGain)) {
+          throw new Error('Missing stress-test audio');
         }
         times.sort((a, b) => a - b);
         return {
@@ -188,6 +197,19 @@ try {
       if (keep.survivors !== 210 || keep.crowns !== 3) throw new Error('Keep records lost on replay');
     });
     if (mobile) {
+      const idle = await page.evaluate(async () => {
+        const g = window.game;
+        g.loadStage(4, true);
+        g.setPaused(true);
+        await new Promise(requestAnimationFrame);
+        const before = g.renderer.info.render.frame;
+        for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+        const skipped = g.renderer.info.render.frame === before;
+        g.setPaused(false);
+        await new Promise(requestAnimationFrame);
+        return skipped && g.renderer.info.render.frame > before;
+      });
+      assert.ok(idle, 'Paused scene should rest and resume');
       const ratios = await page.evaluate(() => {
         const g = window.game;
         g.loadStage(4, true);
@@ -196,7 +218,7 @@ try {
         g.renderer.setPixelRatio(1);
         g.perfFrames = g.perfTime = g.perfSlowWindows = 0;
         return [48, 48, 60, 48, 48, 48].map((fps) => {
-          for (let i = 0; i < 90; i++) g.updateResolutionGovernor(1 / fps);
+          for (let i = 0; i < 45; i++) g.updateResolutionGovernor(1 / fps);
           return g.renderer.getPixelRatio();
         });
       });

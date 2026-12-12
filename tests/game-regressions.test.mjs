@@ -363,3 +363,89 @@ test('keeps remember independent bests and only send veterans to the next campai
   assert.deepEqual(save.keeps[4], { survivors: 210, crowns: 3 });
   for (const id of [0, 1, 4, 6, 36, 99, 101, 201]) assert.equal(veteranGuard(save, id), 0);
 });
+
+test('body transforms match the full animation in close combat, retreat and Titan mode', async () => {
+  const { InstancedMesh, Matrix4, Object3D } = await import('three');
+  const { poseBody } = await server.ssrLoadModule('/src/game/soldiers.ts');
+  const bodies = new InstancedMesh(undefined, undefined, 3);
+  const joint = new Object3D();
+  const actual = new Matrix4();
+  for (const scale of [1, 1.06, 1.6]) {
+    for (const [tilt, turn, roll] of [[-.14, .06, 0], [.09, -.06, 0], [.15, -.086, .04], [0, 0, 0]]) {
+      poseBody(bodies, 1, 1.2, .65, -2.7, tilt, turn, roll, scale);
+      joint.position.set(1.2, .65, -2.7);
+      joint.rotation.set(tilt, turn, roll);
+      joint.scale.setScalar(scale);
+      joint.updateMatrix();
+      bodies.getMatrixAt(1, actual);
+      assert.ok(actual.elements.every((v, i) => Math.abs(v - joint.matrix.elements[i]) < 1e-6));
+    }
+  }
+  bodies.getMatrixAt(2, actual);
+  assert.ok(actual.equals(new Matrix4()));
+});
+
+test('pooled actors skip hidden transforms and rejoin at the correct world position', async () => {
+  const { Group } = await import('three');
+  const { BattleScene } = await server.ssrLoadModule('/src/game/perf.ts');
+  const scene = new BattleScene();
+  const parent = new Group(), actor = new Group(), hand = new Group();
+  scene.add(parent.add(actor.add(hand)));
+  parent.position.x = 10;
+  actor.position.x = 3;
+  hand.position.x = 2;
+  actor.visible = false;
+  scene.updateMatrixWorld();
+  assert.equal(hand.matrixWorld.elements[12], 0);
+  actor.visible = true;
+  scene.updateMatrixWorld();
+  assert.equal(hand.matrixWorld.elements[12], 15);
+});
+
+test('diagnostics include every frame of long runs and isolate five-second slowdowns', async () => {
+  const { FrameStats } = await server.ssrLoadModule('/src/game/frameStats.ts');
+  const stats = new FrameStats();
+  for (let i = 0; i < 30000; i++) stats.add(1000 / 60);
+  assert.equal(stats.summary().fpsAvg, 60);
+  assert.equal(stats.summary().frames, 30000);
+  stats.reset();
+  assert.equal(stats.summary(), null);
+  for (const ms of [10, 40, 20]) for (let i = 0; i < 5000 / ms; i++) stats.add(ms);
+  stats.add(2000);
+  const summary = stats.summary();
+  assert.equal(summary.fpsFirst5, 100);
+  assert.equal(summary.fpsWorst5, 25);
+  assert.equal(summary.fpsLast5, 50);
+  assert.equal(summary.msP95, 40);
+});
+
+test('shared digits keep independent health and squad values without canvas uploads', async (t) => {
+  const { createHpBarSprite, createBarrelHpSprite, createSquadCounterSprite } =
+    await server.ssrLoadModule('/src/game/textures.ts');
+  const ctx = { strokeText() {}, fillText() {} };
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  t.after(() => { delete globalThis.document; });
+  const enemy = createHpBarSprite(37, 100);
+  const barrel = createBarrelHpSprite(132);
+  const squad = createSquadCounterSprite();
+  const map = enemy.sprite.material.map;
+  const version = map.version;
+  const uniforms = counter => {
+    assert.equal(counter.sprite.material.map, map);
+    const shader = { uniforms: {}, fragmentShader: '#include <map_fragment>' };
+    counter.sprite.material.onBeforeCompile(shader);
+    return shader.uniforms;
+  };
+  const digits = u => Array.from(u.digits.value.slice(0, u.digitCount.value)).join('');
+  const a = uniforms(enemy), b = uniforms(barrel), c = uniforms(squad);
+  assert.equal(a.fillRatio.value, .37);
+  enemy.update(9.2);
+  assert.equal(digits(a), '10');
+  enemy.reset(10, 10);
+  assert.equal(a.fillRatio.value, 1);
+  for (let i = 1000; i > 0; i--) squad.update(i + 20);
+  assert.equal(digits(a), '10');
+  assert.equal(digits(b), '132');
+  assert.equal(digits(c), '21');
+  assert.equal(map.version, version);
+});

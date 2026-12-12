@@ -2569,7 +2569,7 @@ export function disposeObject3D(obj: THREE.Object3D): void {
       for (const m of mats) {
         if (m.userData.shared) continue;
         const map = (m as { map?: THREE.Texture | null }).map;
-        // Mystery-gate reel frames are shared between gates (freed by disposeMysteryFrameTextures)
+        // Mystery-gate reel frames are shared between gates (freed by disposeGateTextures)
         if (map && !map.userData.shared) map.dispose();
         m.dispose();
       }

@@ -35,6 +35,28 @@ export function poseLegs(legs: THREE.InstancedMesh, slot: number, x: number, y: 
   }
 }
 
+/** Same XYZ rotation as Object3D, written directly to the instance buffer
+ * without the intermediate quaternion and matrix copy for every marcher. */
+export function poseBody(mesh: THREE.InstancedMesh, slot: number, x: number, y: number, z: number,
+  tilt: number, turn: number, roll: number, size: number): void {
+  const m = mesh.instanceMatrix.array, i = slot * 16;
+  const a = Math.cos(tilt) * size, b = Math.sin(tilt) * size;
+  const c = Math.cos(turn), d = Math.sin(turn);
+  const e = Math.cos(roll), f = Math.sin(roll);
+  m[i] = c * e * size;
+  m[i + 1] = a * f + b * e * d;
+  m[i + 2] = b * f - a * e * d;
+  m[i + 4] = -c * f * size;
+  m[i + 5] = a * e - b * f * d;
+  m[i + 6] = b * e + a * f * d;
+  m[i + 8] = d * size;
+  m[i + 9] = -b * c;
+  m[i + 10] = a * c;
+  m[i + 12] = x;
+  m[i + 13] = y;
+  m[i + 14] = z;
+}
+
 export interface FormationSlot {
   ox: number;
   oz: number;
@@ -521,6 +543,31 @@ export function getDistantRaider(): THREE.BufferGeometry {
     .box(.08, .6, .09, .21, .69, -.11, R_CHAR, -.24)
     .box(.05, .21, .21, .21, .98, -.24, R_HOT)
     .build({faceCamera:true, directional:true});
+}
+
+// Between the static silhouette and the detailed close-up, keep the march
+// animated but omit subpixel rivets, plate seams and individual fingers.
+let marchingRaider: RaiderGeometry | undefined;
+export function getMarchingRaider(): RaiderGeometry {
+  if (marchingRaider) return marchingRaider;
+  const body = new PartBuilder()
+    .box(.36, .36, .24, 0, .2, 0, R_PLATE)
+    .box(.56, .11, .23, 0, .38, 0, R_CHAR)
+    .box(.26, .21, .24, 0, .51, 0, R_CHAR)
+    .box(.2, .045, .025, 0, .52, -.13, 0xffc233)
+    .cone(.06, .18, 0, .70, 0, R_HOT)
+    .cone(.04, .2, .175, .61, 0, R_BONE, 0, -.75)
+    .cone(.04, .2, -.175, .61, 0, R_BONE, 0, .75)
+    .box(.25, .33, .06, -.175, .21, -.2, R_CRIMSON)
+    .box(.08, .08, .03, -.175, .21, -.245, R_BONE)
+    .box(.08, .6, .09, .21, .69, -.11, R_CHAR, -.24)
+    .box(.05, .21, .21, .21, .98, -.24, R_HOT)
+    .build({ faceCamera: true, directional: true });
+  const leg = new PartBuilder()
+    .box(.14, .36, .16, 0, -.18, 0, R_DARK)
+    .box(.15, .065, .22, 0, -.39, -.03, R_CRIMSON)
+    .build({ faceCamera: true });
+  return marchingRaider = { body, leg };
 }
 
 let raiderCache: RaiderGeometry | null = null;

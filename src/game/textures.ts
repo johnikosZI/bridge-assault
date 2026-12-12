@@ -2,7 +2,6 @@ import { regimentRank } from './art/regiment';
 import { AMMO_COLORS, isAmmo } from './mastery';
 import * as THREE from 'three';
 import { GAME_ASSET_BASE } from './assetBase';
-import { QUALITY } from './perf';
 import type { BiomeId, GateOp, CacheReward } from './types';
 
 const FONT_STACK = '"Inter", "Segoe UI", system-ui, sans-serif';
@@ -977,6 +976,9 @@ export function drawMysteryCanvas(canvas: HTMLCanvasElement, frame: number, movi
  * Frames 1–6 are prizes. Adding MYSTERY_LOCKED_FRAME selects the guaranteed variant.
  */
 const mysteryFrameCache = new Map<string, Map<number, THREE.CanvasTexture>>();
+// Chargeable gates repaint their own card. Ordinary repeated gates share an
+// immutable texture for the stage. Bound the pool even in an endless run.
+const gateCards = new Map<string, THREE.CanvasTexture>();
 
 export function getMysteryFrameTexture(w: number, h: number, moving: boolean, frame: number, jackpotGold?: number): THREE.CanvasTexture {
   const key = `${w}x${h}${moving ? 'm' : ''}`;
@@ -993,7 +995,7 @@ export function getMysteryFrameTexture(w: number, h: number, moving: boolean, fr
     drawMysteryCanvas(canvas, slot, moving, jackpotGold);
     texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    // Shared between gates: disposeObject3D must leave it alone (freed by disposeMysteryFrameTextures)
+    // Shared between gates: disposeObject3D must leave it alone (freed by disposeGateTextures)
     texture.userData.shared = true;
     texture.userData.jackpotGold = jackpotGold;
     frames.set(slot, texture);
@@ -1006,12 +1008,14 @@ export function getMysteryFrameTexture(w: number, h: number, moving: boolean, fr
   return texture;
 }
 
-/** Frees the cached reel frames (called between stages, once no gate references them any more). */
-export function disposeMysteryFrameTextures(): void {
+/** Frees the cached cards and reel frames (called between stages, once no gate references them any more). */
+export function disposeGateTextures(): void {
   for (const frames of mysteryFrameCache.values()) {
     for (const texture of frames.values()) texture.dispose();
   }
   mysteryFrameCache.clear();
+  for (const texture of gateCards.values()) texture.dispose();
+  gateCards.clear();
 }
 
 /** Canvas size for a gate card: the aspect matches the 3D card so text is never stretched or squeezed. */
@@ -1031,10 +1035,17 @@ export function createGateTexture(
     const shared = getMysteryFrameTexture(w, h, Boolean(opts.moving), value);
     return { canvas: shared.image as HTMLCanvasElement, texture: shared };
   }
+  const key = opts.shootable ? null : [w, h, op, value, !!opts.compact, !!opts.moving, !!opts.isMaxed].join('/');
+  const cached = key && gateCards.get(key);
+  if (cached) return { canvas: cached.image as HTMLCanvasElement, texture: cached };
   const [canvas] = makeCanvas(w, h);
   drawGateCanvas(canvas, op, value, opts);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  if (key && gateCards.size < 24) {
+    texture.userData.shared = true;
+    gateCards.set(key, texture);
+  }
   return { canvas, texture };
 }
 
@@ -1042,227 +1053,114 @@ export function createGateTexture(
 // Sprites
 // ---------------------------------------------------------------------------
 
-/**
- * Deferred HP-number redraws.
- *
- * Every bullet used to repaint its target's HP canvas (gradient + fitted, stroked text) and flag the
- * texture for re-upload, i.e. up to ~90 canvas repaints and a texture upload EVERY frame per target
- * under fire. Canvas -> WebGL texture uploads are one of the slowest things mobile Safari does, so HP
- * sprites now only record the latest value; the engine calls flushSpriteRedraws() once per frame and
- * each sprite repaints at most once per SPRITE_REDRAW_MS (still reads as a live counter).
- */
-const SPRITE_REDRAW_MS = 85;
+// One immutable digit strip for every target. Keep the standard Sprite vertex
+// shader (billboarding, scaling and sorting), changing only how it reads the map.
+// A hit updates a few numbers instead of repainting and uploading a canvas.
+let digitStrip: THREE.CanvasTexture | undefined;
 
-interface RedrawJob {
-  notBefore: number;
-  run: (nowMs: number) => void;
-}
-
-const pendingRedraws = new Set<RedrawJob>();
-
-/** Repaints the HP sprites whose value changed, once per frame at most (call right before rendering). */
-export function flushSpriteRedraws(nowMs: number): void {
-  if (pendingRedraws.size === 0) return;
-  // Frame budget: with a dozen targets under fire the repaints used to bunch up into the same frame
-  // (each one is a canvas repaint + texture upload + mipmap rebuild). Whoever misses out simply goes
-  // first next frame, since the Set iterates in the order jobs were queued.
-  let budget = QUALITY.spriteRedrawsPerFrame;
-  for (const job of pendingRedraws) {
-    if (nowMs < job.notBefore) continue;
-    pendingRedraws.delete(job);
-    job.run(nowMs);
-    if (--budget <= 0) break;
+function getDigitStrip(): THREE.CanvasTexture {
+  if (digitStrip) return digitStrip;
+  const [canvas, ctx] = makeCanvas(640, 96);
+  ctx.font = `900 58px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 11;
+  ctx.strokeStyle = '#100808';
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < 10; i++) {
+    ctx.strokeText(String(i), 32 + i * 64, 48);
+    ctx.fillText(String(i), 32 + i * 64, 48);
   }
+  digitStrip = new THREE.CanvasTexture(canvas);
+  digitStrip.colorSpace = THREE.SRGBColorSpace;
+  digitStrip.userData.shared = true;
+  return digitStrip;
 }
 
-/** Wraps an immediate `draw(value)` so repeated calls coalesce into throttled, per-frame repaints. */
-function deferredDraw(draw: (value: number) => void, initial: number): (value: number) => void {
-  let pending = initial;
-  let lastDrawAt = Number.NEGATIVE_INFINITY;
-  const job: RedrawJob = {
-    notBefore: 0,
-    run: (nowMs) => {
-      lastDrawAt = nowMs;
-      draw(pending);
-    },
-  };
-  return (value: number) => {
-    pending = value;
-    job.notBefore = lastDrawAt + SPRITE_REDRAW_MS;
-    pendingRedraws.add(job);
-  };
-}
+const counterSample = /* glsl */ `
+  // Local coordinates in the original artwork.
+  bool bar = fillRatio >= 0.0;
+  bool squad = fillRatio < -1.5;
+  vec2 p = (vMapUv - 0.5) * (squad ? vec2(200., 74.) : bar ? vec2(256., 76.) : vec2(220., 96.));
+  float stepX = squad ? min(26., 124./digitCount) : min(bar ? 32. : 42., (bar ? 220. : 196.) / digitCount);
+  vec2 cell = vec2(p.x, p.y - (bar ? 8. : -2.)) / stepX;
+  float slot = cell.x + 0.5 * digitCount;
+  float index = clamp(floor(slot), 0., digitCount - 1.);
+  vec2 local = (cell - vec2(index + 0.5 - digitCount * 0.5, 0.)) * vec2(42./64., 42./96.);
+  vec2 uv = vec2(digits[int(index)] * 0.1, 0.) + (local + 0.5) * vec2(0.1, 1.);
+  // Use continuous derivatives across digit boundaries for mip selection.
+  vec2 scale = vec2(42./640., 42./96.);
+  vec4 ink = textureGrad(map, uv, dFdx(cell) * scale, dFdy(cell) * scale);
+  if (max(abs(local.x), abs(local.y)) >= 0.5) ink = vec4(0.);
+  vec4 base = vec4(0.);
+  if (squad) {
+    float radius = length(vec2(max(abs(p.x)-53., 0.), p.y));
+    base = mix(vec4(.003,.009,.042,.88), vec4(rankColor, 1.), smoothstep(22., 24., radius));
+    base.a *= 1. - smoothstep(26., 28., radius);
+  } else if (bar && abs(p.x) <= 115.5 && abs(p.y + 5.) <= 16.5) {
+    base = vec4(0.012, 0.0015, 0.0015, 1.);
+    if (abs(p.x) < 112. && abs(p.y + 5.) < 13.) {
+      vec3 red = mix(vec3(.58,.006,.006), vec3(1.,.033,.02), (p.y+18.)/26.);
+      base = p.x + 112. < 224. * fillRatio ? vec4(red, 1.) : vec4(.023,.002,.002,.9);
+    }
+  }
+  diffuseColor *= vec4(mix(base.rgb, ink.rgb, ink.a), ink.a + base.a * (1. - ink.a));
+`;
 
 export interface HpBarSprite {
   sprite: THREE.Sprite;
   update: (hp: number) => void;
-  /** Re-arms a pooled bar for a brand new owner (repaints immediately). */
   reset: (hp: number, maxHp: number) => void;
 }
 
+const rankColors = [0x47c1ff, 0xa6efff, 0x45ffe7, 0xffb04c, 0xffef75];
+
+function targetCounter(initial: number, maximum: number | null, squad = false): HpBarSprite {
+  const bar = maximum !== null;
+  const digits = new Float32Array(12);
+  const digitCount = { value: 1 };
+  const fillRatio = { value: squad ? -2 : -1 };
+  const rankColor = { value: new THREE.Color() };
+  const material = new THREE.SpriteMaterial({
+    map: getDigitStrip(), depthTest: false, toneMapped: false, fog: false,
+  });
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { digits: { value: digits }, digitCount, fillRatio, rankColor });
+    shader.fragmentShader = `uniform vec3 rankColor; uniform float digits[12], digitCount, fillRatio;\n` +
+      shader.fragmentShader.replace('#include <map_fragment>', counterSample);
+  };
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(bar ? 3.4 : 2.3, 1, 1);
+  sprite.renderOrder = bar ? 20 : 22;
+
+  let last = -1;
+  const update = (hp: number) => {
+    if (maximum !== null) fillRatio.value = THREE.MathUtils.clamp(hp / Math.max(1, maximum), 0, 1);
+    const rounded = Math.min(999_999_999_999, Math.max(0, squad ? Math.floor(hp) : Math.ceil(hp)));
+    if (rounded === last) return;
+    last = rounded;
+    if (squad) rankColor.value.setHex(rankColors[regimentRank(rounded)]);
+    const text = String(rounded);
+    digitCount.value = text.length;
+    for (let i = 0; i < text.length; i++) digits[i] = text.charCodeAt(i) - 48;
+  };
+  update(initial);
+  return { sprite, update, reset(hp, maxHp) { maximum = maxHp; update(hp); } };
+}
+
 export function createHpBarSprite(initialHp: number, initialMaxHp: number): HpBarSprite {
-  let maxHp = initialMaxHp;
-  const [canvas, ctx] = makeCanvas(256, 76);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-
-  let lastText = '';
-  let lastFill = -1;
-
-  const draw = (hp: number) => {
-    const ratio = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
-    const text = String(Math.max(0, Math.ceil(hp)));
-    const fillPx = Math.round(224 * ratio);
-    if (text === lastText && fillPx === lastFill) return;
-    lastText = text;
-    lastFill = fillPx;
-
-    ctx.clearRect(0, 0, 256, 76);
-
-    // Screenshot-style dark crimson background bar
-    const bx = 14;
-    const by = 28;
-    const bw = 228;
-    const bh = 30;
-    ctx.fillStyle = 'rgba(42, 8, 8, 0.9)';
-    ctx.fillRect(bx, by, bw, bh);
-
-    // Bright red active fill
-    const fillGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
-    fillGrad.addColorStop(0, '#ff3326');
-    fillGrad.addColorStop(1, '#c91212');
-    ctx.fillStyle = fillGrad;
-    ctx.fillRect(bx + 2, by + 2, fillPx, bh - 4);
-
-    // Crisp dark border
-    ctx.strokeStyle = '#1d0505';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(bx, by, bw, bh);
-
-    // Big bold white number straddling the bar (auto-fit so 5-digit boss HP never clips)
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    fitFont(ctx, text, 226, 44, 24);
-    ctx.lineWidth = 9;
-    ctx.strokeStyle = '#140808';
-    ctx.lineJoin = 'round';
-    ctx.strokeText(text, 128, 30);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(text, 128, 30);
-
-    texture.needsUpdate = true;
-  };
-
-  draw(initialHp);
-
-  const mat = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: false,
-    toneMapped: false,
-    fog: false,
-  });
-  const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(3.4, 1.0, 1);
-  sprite.renderOrder = 20;
-
-  const update = deferredDraw(draw, initialHp);
-  const reset = (hp: number, nextMaxHp: number) => {
-    maxHp = nextMaxHp;
-    lastText = '';
-    draw(hp);
-    // Overwrite any value still queued by the previous owner so it can never repaint over this one
-    update(hp);
-  };
-
-  return { sprite, update, reset };
+  return targetCounter(initialHp, initialMaxHp);
 }
 
-export function createBarrelHpSprite(initialHp: number): {
-  sprite: THREE.Sprite;
-  update: (hp: number) => void;
-} {
-  const [canvas, ctx] = makeCanvas(220, 96);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-
-  let lastText = '';
-  const draw = (hp: number) => {
-    const text = String(Math.max(0, Math.ceil(hp)));
-    if (text === lastText) return;
-    lastText = text;
-    ctx.clearRect(0, 0, 220, 96);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    fitFont(ctx, text, 196, 58, 28);
-    ctx.lineWidth = 12;
-    ctx.strokeStyle = 'rgba(0,0,0,0.92)';
-    ctx.lineJoin = 'round';
-    ctx.strokeText(text, 110, 50);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(text, 110, 50);
-    texture.needsUpdate = true;
-  };
-
-  draw(initialHp);
-
-  const mat = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: false,
-  });
-  const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(2.3, 1.0, 1);
-  sprite.renderOrder = 22;
-
-  return { sprite, update: deferredDraw(draw, initialHp) };
+export function createBarrelHpSprite(initialHp: number) {
+  return targetCounter(initialHp, null);
 }
 
-export function createSquadCounterSprite(): {
-  sprite: THREE.Sprite;
-  update: (count: number) => void;
-} {
-  const [canvas, ctx] = makeCanvas(200, 74);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-
-  let lastCount = -1;
-  const update = (count: number) => {
-    const rounded = Math.max(0, Math.floor(count));
-    if (rounded === lastCount) return;
-    lastCount = rounded;
-
-    ctx.clearRect(0, 0, 200, 74);
-
-    // Pill backdrop
-    ctx.fillStyle = 'rgba(9, 25, 58, 0.88)';
-    ctx.beginPath();
-    ctx.roundRect(22, 12, 156, 50, 25);
-    ctx.fill();
-    ctx.strokeStyle = ['#47c1ff', '#a6efff', '#45ffe7', '#ffb04c', '#ffef75'][regimentRank(rounded)];
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    fitFont(ctx, String(rounded), 124, 36, 20);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(String(rounded), 100, 38);
-
-    texture.needsUpdate = true;
-  };
-
-  update(1);
-
-  const mat = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: false,
-  });
-  const sprite = new THREE.Sprite(mat);
+export function createSquadCounterSprite() {
+  const { sprite, update } = targetCounter(1, null, true);
   sprite.scale.set(2.1, 0.78, 1);
   sprite.renderOrder = 25;
-
   return { sprite, update };
 }
 
