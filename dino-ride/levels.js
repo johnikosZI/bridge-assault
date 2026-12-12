@@ -13,32 +13,149 @@ export const levels = [
   { id: 'castle', name: 'Rainbow Castle', activity: 'crown', stops: [0, 2, 1], cruise: [8, 7, 9] },
 ]
 
-// A single large target can have several stages. Groups can be tapped in any order.
-const games = {
-  star: { action: 'tap' },
-  bubbles: { action: 'tap', targets: 3 },
-  bee: { action: 'bell' },
-  snowman: { action: 'tap', steps: 3 },
-  candy: { action: 'prank' },
-  flower: { action: 'jump' },
-  fireflies: { action: 'tap', targets: 3 },
-  balloon: { action: 'tap', steps: 3 },
-  crystals: { action: 'tap', targets: 3 },
-  crown: { action: ['bell', 'jump', 'prank'] },
+// A first encounter teaches the signature action. Each following stop adds
+// a new toy or gesture. All gestures also work as unhurried individual taps.
+const trio = (kind) => ({ kind, targets: 3 })
+const grow = (kind) => ({ kind, steps: 3 })
+const routes = {
+  star: [{ kind: 'planet', action: 'jump' }, trio('star'), grow('rocket')],
+  bubbles: [trio('bubbles'), trio('fish'), grow('bubbles')],
+  bee: [{ kind: 'bee', action: 'bell' }, trio('flower'), trio('bee')],
+  snowman: [grow('snowman'), trio('flakes'), grow('snowman')],
+  candy: [{ kind: 'candy', action: 'prank' }, trio('iceCream'), grow('candy')],
+  flower: [{ kind: 'flower', action: 'jump' }, grow('cactus'), trio('flower')],
+  fireflies: [trio('fireflies'), { kind: 'frog', action: 'jump' }, trio('frog')],
+  balloon: [grow('balloon'), trio('kite'), grow('rocket')],
+  crystals: [trio('crystals'), grow('notes'), trio('crystals')],
+  crown: [
+    { kind: 'flag', action: 'bell' },
+    { kind: 'crown', action: 'jump' },
+    { kind: 'rainbow', action: 'prank' },
+  ],
 }
 
+// Other ways to build with Dad. Touching an illustrated piece always works.
+const helpers = {
+  star: [null, 'bell', 'jump'],
+  bubbles: ['bell', 'jump', 'bell'],
+  bee: [null, null, 'bell'],
+  snowman: ['bell', 'jump', 'prank'],
+  candy: [null, 'prank', 'bell'],
+  flower: [null, 'bell', 'jump'],
+  fireflies: ['bell', null, 'jump'],
+  balloon: ['jump', 'bell', 'jump'],
+  crystals: ['bell', 'prank', 'bell'],
+}
 export function challenge(level, index) {
-  const { action, targets = 1, steps = targets } = games[level.activity]
-  return { action: Array.isArray(action) ? action[index] : action, targets, steps }
+  const { kind, action = 'tap', targets = 1, steps = targets } = routes[level.activity][index]
+  return { kind, action, targets, steps, helper: helpers[level.activity]?.[index] }
 }
 
 const saveKey = 'dino-ride:levels:v1'
+export function checkpointFor({
+  level,
+  order,
+  index,
+  made,
+  hits,
+  phase,
+  queued,
+  unfinished,
+  path,
+  peek,
+  revealed,
+}) {
+  return {
+    level: level.id,
+    order: order.slice(),
+    index,
+    made: made.slice(),
+    unfinished: unfinished?.map((row) => row.slice()),
+    hits: hits.slice(),
+    phase,
+    queued,
+    path,
+    peek,
+    revealed: revealed?.slice(),
+  }
+}
+// Resume at the last interaction. Never trust a saved route to index into
+// the character list, or replay a transient gesture, prank or voice line.
+export function readRide(level, ride) {
+  if (!ride || ride.level !== level.id) return null
+  const { order, index, made = ride.stars, hits, phase, queued } = ride
+  if (!Number.isInteger(index) || index < 0 || index >= level.stops.length) return null
+  if (!Array.isArray(order) || order.length !== 3 || !level.stops.every((id) => order.includes(id)))
+    return null
+  if (
+    !Array.isArray(made) ||
+    made.length !== 3 ||
+    made.some((v, i) => typeof v !== 'boolean' || (i > index && v))
+  )
+    return null
+  const { targets, steps } = challenge(level, index)
+  if (
+    !Array.isArray(hits) ||
+    hits.length > steps ||
+    hits.some((i) => !Number.isInteger(i) || i < 0 || i >= targets)
+  )
+    return null
+  if ((targets > 1 && new Set(hits).size !== hits.length) || made[index] !== (hits.length === steps))
+    return null
+  if (!['cruise', 'arrive', 'waiting', 'hello', 'leave'].includes(phase)) return null
+  const unfinished = made.map((done, j) => {
+    if (done || j > index) return []
+    if (j === index) return hits.slice()
+    const row = ride.unfinished?.[j]
+    const goal = challenge(level, j)
+    if (
+      !Array.isArray(row) ||
+      row.length >= goal.steps ||
+      row.some((i) => !Number.isInteger(i) || i < 0 || i >= goal.targets)
+    )
+      return []
+    if (goal.targets > 1 && new Set(row).size !== row.length) return []
+    return row.slice()
+  })
+  const path =
+    (index === 2 || (index === 1 && (phase === 'hello' || phase === 'leave'))) &&
+    (ride.path === 0 || ride.path === 1)
+      ? ride.path
+      : null
+  if (phase === 'leave')
+    return index < 2 ? { order, made, unfinished, index: index + 1, hugs: index + 1, path } : null
+  return {
+    path,
+    peek: ride.peek === true,
+    revealed: Array.isArray(ride.revealed) ? [0, 1, 2].filter((i) => ride.revealed.includes(i)) : [],
+    order,
+    made,
+    unfinished,
+    index,
+    phase: phase === 'waiting' ? 'arrive' : phase,
+    hits,
+    queued: queued === true && index < 2,
+    hugs: index + Number(phase === 'hello'),
+  }
+}
 export function progress() {
   let current = levels[0]
+  const rides = new Map()
+  const resume = (level) => readRide(level, rides.get(level.id))
   const scores = new Map()
+  const preferences = { muted: false, trailer: true, outfit: null }
   try {
     const saved = JSON.parse(localStorage.getItem(saveKey))
     current = levels.find((level) => level.id === saved?.current) ?? current
+    // Keep the original current-ride key for players upgrading mid-ride.
+    for (const level of levels) {
+      const entry = level === current ? saved?.checkpoint : saved?.parked?.[level.id]
+      if (readRide(level, entry)) rides.set(level.id, entry)
+    }
+    preferences.outfit = levels.find((level) => level.id === saved?.preferences?.outfit)?.id ?? null
+    for (const key of ['muted', 'trailer']) {
+      if (typeof saved?.preferences?.[key] === 'boolean') preferences[key] = saved.preferences[key]
+    }
     for (const { id, stops } of levels) {
       const score = saved?.scores?.[id]
       if (Number.isInteger(score) && score >= 0 && score <= stops.length) scores.set(id, score)
@@ -49,10 +166,24 @@ export function progress() {
 
   function remember(level, stars) {
     current = level
-    // Even a ride with zero bonus stars earns a check mark.
-    if (stars !== undefined) scores.set(level.id, Math.max(stars, scores.get(level.id) ?? 0))
+    if (stars !== undefined) {
+      rides.delete(level.id)
+      scores.set(level.id, Math.max(stars, scores.get(level.id) ?? 0))
+    }
+    save()
+  }
+  function save() {
     try {
-      localStorage.setItem(saveKey, JSON.stringify({ current: level.id, scores: Object.fromEntries(scores) }))
+      localStorage.setItem(
+        saveKey,
+        JSON.stringify({
+          current: current.id,
+          scores: Object.fromEntries(scores),
+          preferences,
+          checkpoint: rides.get(current.id) ?? null,
+          parked: Object.fromEntries([...rides].filter(([id]) => id !== current.id)),
+        }),
+      )
     } catch {
       // Keep this session's stickers when the device cannot store them.
     }
@@ -62,6 +193,22 @@ export function progress() {
       return current
     },
     scores,
+    resume,
+    get checkpoint() {
+      return resume(current)
+    },
+    saveRide(state) {
+      rides.set(state.level.id, checkpointFor(state))
+      save()
+    },
     remember,
+    preferences,
+    setPreference(key, value) {
+      if (key === 'outfit') {
+        if (value !== null && !levels.some((level) => level.id === value)) return
+      } else if (!['trailer', 'muted'].includes(key) || typeof value !== 'boolean') return
+      preferences[key] = value
+      save()
+    },
   }
 }

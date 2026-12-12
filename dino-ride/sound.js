@@ -17,7 +17,7 @@ const tunes = {
   castle: [0.224, '02120122'],
 }
 
-export function sound() {
+export function sound(muted = false) {
   const playback = mobilePlayback(quiet)
   const bank = loadVoice()
     .then((data) => (data ? unpack(data) : null))
@@ -25,7 +25,6 @@ export function sound() {
   let ctx,
     master,
     reader,
-    muted = false,
     beat = 0,
     nextBeat = 0
   function unlock(force = false) {
@@ -60,10 +59,10 @@ export function sound() {
     if (!pause || reader?.speaking()) reader?.clear()
     if (ctx) ctx.suspend().catch(() => {})
   }
-  function toggle() {
+  function toggle(paused = false) {
     muted = !muted
     if (muted) stop()
-    else {
+    else if (!paused) {
       unlock(true)
       bell()
     }
@@ -180,9 +179,19 @@ export function sound() {
   function pop() {
     tone(528, 1565, 0.152, 0.21)
   }
-  function prize(index, crystal = false) {
+  function whistle() {
+    for (const start of [0, 0.29]) {
+      tone(386, 460, 0.27, 0.096, 'triangle', start, 4)
+      tone(491, 552, 0.27, 0.09, 'sine', start, 4)
+    }
+  }
+  function drum(high) {
+    tone(high ? 460 : 240, high ? 154 : 78, 0.24, 0.23, 'sine')
+    tone(870, 226, 0.046, 0.052, 'triangle')
+  }
+  function prize(index, crystal = false, delay = 0) {
     const f = [523, 659, 784, 1047, 1319][index]
-    chime(f, 0.17, 0, crystal ? 1.2 : 0.5)
+    chime(f, 0.17, delay, crystal ? 1.2 : 0.5)
     if (!crystal) chime(f * 1.5, 0.14, 0.09)
   }
   function hooray() {
@@ -215,6 +224,8 @@ export function sound() {
     say,
     stop,
     bell,
+    whistle,
+    drum,
     jump,
     chirp,
     twinkle,

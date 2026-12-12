@@ -115,7 +115,7 @@ export function effects(canvas) {
     }
     ctx.restore()
   }
-  function paint(dt, region, time, trail) {
+  function paint(dt, region, time, trail, faces = []) {
     ctx.clearRect(0, 0, width, height)
     atmosphere(region, time)
     trail?.paint(ctx, dt, unit)
@@ -129,7 +129,9 @@ export function effects(canvas) {
       p.y += dt * unit * p.vy
       ctx.save()
       ctx.translate(p.x, p.y)
-      ctx.globalAlpha = clamp((1 - k) * 5)
+      // Keep sparks and notes out of the riders' eyes, even on rapid taps.
+      const nearFace = faces.some(([x, y]) => Math.hypot(p.x - x, p.y - y) < unit * 0.86)
+      ctx.globalAlpha = clamp((1 - k) * 5) * (nearFace ? 0.075 : 1)
       ctx.fillStyle = p.color
       const r = p.size * unit * clamp(p.age * 11)
       if (p.kind === 'bubble') bubble(ctx, r)
@@ -178,46 +180,4 @@ export function effects(canvas) {
     parts = parts.filter((p) => p.age < p.life)
   }
   return { resize, burst, clear, pop, paint }
-}
-
-export function stickers(element, { level, hugs, stars }, animate = false) {
-  element.setAttribute('aria-label', hugs + ' friends found, ' + stars.filter(Boolean).length + ' stars')
-  element.innerHTML = level.stops
-    .map((id, i) => {
-      const color = ['#66ce3d', '#b889ff', '#ff8b28'][id]
-      const found = i < hugs
-      return (
-        '<svg role="img" aria-label="' +
-        (found ? ['T. rex', 'Longneck', 'Triceratops'][id] : 'Dinosaur egg') +
-        '" class="' +
-        (animate && hugs === i + 1 ? 'got' : '') +
-        '" viewBox="0 0 70 70">' +
-        (found
-          ? '<circle cx="35" cy="35" r="31" fill="' +
-            color +
-            '" stroke="#fffbea" stroke-width="5"/>' +
-            '<ellipse cx="35" cy="47" rx="22" ry="15" fill="#ffffcd"/><path d="M28 51 Q35 57 42 51" stroke="#482546" stroke-width="3" fill="none" stroke-linecap="round"/>' +
-            [20, 50]
-              .map(
-                (x) =>
-                  '<ellipse cx="' +
-                  x +
-                  '" cy="29" rx="5.5" ry="7" fill="#29193c"/><circle cx="' +
-                  (x - 2) +
-                  '" cy="26" r="2" fill="white"/>',
-              )
-              .join('') +
-            (id === 2
-              ? '<path d="M29 38 L35 22 L41 38" fill="#fffbea"/>'
-              : '<circle cx="30" cy="42" r="2.4" fill="#86513f"/><circle cx="40" cy="42" r="2.4" fill="#86513f"/>')
-          : '<path d="M35 5 C53 5 73 64 35 64 C-3 64 17 5 35 5" fill="#fff8db" stroke="#fff" stroke-width="4"/><g fill="' +
-            color +
-            '"><circle cx="33" cy="22" r="6"/><circle cx="24" cy="43" r="6"/><circle cx="45" cy="39" r="5"/><circle cx="38" cy="54" r="4"/></g>') +
-        (stars[i]
-          ? '<path d="M57 39L62 49 73 51 65 59 67 70 57 65 47 70 49 59 41 51 52 49Z" fill="#ffe725" stroke="#b15a11" stroke-width="3" stroke-linejoin="round"/>'
-          : '') +
-        '</svg>'
-      )
-    })
-    .join('')
 }

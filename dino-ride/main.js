@@ -1,16 +1,27 @@
-import { ride, prankDuration } from './ride.js'
+import { isolateDialogs } from './dialogs.js'
+import { scrapbook } from './scrapbook.js'
+import { ride, prankDuration, arrival, departure, inReach } from './ride.js'
 import { progress } from './levels.js'
 import { closet } from './closet.js'
 import { rainbow } from './rainbow.js'
 import { nursery } from './nursery.js'
 import { rideMap } from './map.js'
 import { activities } from './activities.js'
-import { effects, stickers } from './effects.js'
+import { tricks } from './tricks.js'
+import { rideAlong } from './ridealong.js'
+import { outings } from './outings.js'
+import { routes } from './paths.js'
+import { adventure } from './adventure.js'
+import { together as familyGames } from './together.js'
+import { playmates } from './playmates.js'
+import { friendBook, names } from './friends.js'
+import { effects } from './effects.js'
 import { dialogue } from './dialogue.js'
 import { sound } from './sound.js'
 import { setupFamilyVoice } from './voice.js'
 import { gameUpdates } from './updates.js'
 import * as T from 'three'
+import { copyDad } from './silliness.js'
 import { rider } from './riders.js'
 import { trailer } from './trailer.js'
 import { dinosaur, flyer } from './dinos.js'
@@ -20,6 +31,7 @@ import { group, V, sin, cos, smooth, clamp } from './toys.js'
 
 const $ = (id) => document.getElementById(id)
 const view = $('valley')
+isolateDialogs()
 let renderer
 try {
   renderer = new T.WebGLRenderer({
@@ -47,23 +59,29 @@ const cast = group(scene)
 const dad = rider(cast, true),
   kid = rider(cast, false)
 const buggy = trailer(dad)
-let towing = true
+const book = progress()
+let towing = book.preferences.trailer
 const buddy = flyer(cast)
 const pals = [0, 1, 2].map((id) => dinosaur(cast, id))
 const dress = wardrobe()
+const copy = copyDad()
 
 const fx = effects($('fx'))
-const audio = sound()
+const audio = sound(book.preferences.muted)
 const dadLines = dialogue(audio.say)
-const book = progress()
-const game = ride(event, book.current)
-const map = rideMap(game, book)
+const game = ride(event, book.current, book.checkpoint, book.scores)
+if (book.checkpoint) {
+  $('play').setAttribute('aria-label', 'Continue the ride')
+  $('play').classList.add('continue')
+}
 const activity = activities($('activity'), game, fx, audio)
 const state = game.state
+const album = scrapbook(state, audio)
+const map = rideMap(game, book, album)
 const trail = rainbow($('actors'), game, audio, fx)
-const nest = nursery(scene, state, audio, fx, pitch)
+const nest = nursery(scene, state, audio, fx, pitch, game.reply)
 $('nursery').addEventListener('close', () => draw(0))
-const outfits = closet(state, (id) => {
+const outfits = closet(state, book, (id) => {
   wear(id)
   draw(0)
 })
@@ -75,17 +93,55 @@ function wear(id) {
 const friend = $('friend')
 const spot = V()
 let W, H, unit, width, height, base, compact, ratio, region
+let paintedShow = false
 let last = 0,
   time = 0,
   distance = 0,
   run = 0,
   joy = 0,
   bellAge = 9
-let skySpot = [0, 0],
+let oliverFace = [0, 0],
+  skySpot = [0, 0],
   greetSpot = [0, 0],
   kidSpot = [0, 0],
   dadSpot = [0, 0]
-const names = ['T. rex', 'Longneck', 'Triceratops']
+const faces = friendBook($('stickers'), $('awards'), game, audio)
+const hint = $('hint')
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const escort = rideAlong(reduceMotion)
+const acts = tricks(pals, audio, reduceMotion)
+const outing = outings($('scenery'), game, audio, fx, reduceMotion)
+const path = routes($('scenery'), game, audio, reduceMotion)
+const show = adventure($('scenery'), $('puppet'), game, audio, fx, reduceMotion, outing)
+const family = familyGames($('fx'), game, audio, fx, reduceMotion)
+const together = playmates($('fx'), state, fx, audio, reduceMotion)
+let guest, invitation, demonstrated
+// The bell and prank share thumb positions with replay and next. If the
+// child is still drumming there at the finish, wait for the taps to stop.
+let lastPlayTap = -Infinity,
+  quiet
+function protectFinish() {
+  const controls = [$('play'), $('next')]
+  for (const b of controls) b.disabled = true
+  clearTimeout(quiet)
+  quiet = setTimeout(() => {
+    for (const b of controls) b.disabled = false
+  }, 520)
+}
+view.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (state.mode === 'ride') lastPlayTap = performance.now()
+    if (state.mode === 'win' && $('next').disabled && event.clientY > height * 0.67) protectFinish()
+  },
+  true,
+)
+function suggest(x, y) {
+  if (reduceMotion.matches) return
+  hint.hidden = false
+  hint.style.left = x + 'px'
+  hint.style.top = y + 'px'
+}
 function resize() {
   width = view.clientWidth
   height = view.clientHeight
@@ -95,6 +151,7 @@ function resize() {
   H = Math.max(8.64, 7.12 / aspect)
   W = H * aspect
   base = 0.749 - compact * 0.048
+  $('keys').style.top = base * 100 + '%'
   unit = height / H
   Object.assign(camera, { left: -W / 2, right: W / 2, top: base * H, bottom: -(1 - base) * H })
   camera.updateProjectionMatrix()
@@ -106,19 +163,46 @@ function resize() {
   wear(outfits.current())
   scape.resize(Math.round(width * pixels), Math.round(height * pixels), unit * pixels, base, region)
   scape.paint(distance)
+  show.resize(width, height, base)
   fx.resize(width, height, unit, ratio)
   draw(0)
 }
 function event(type, i, fresh) {
+  if (
+    ['hit', 'join', 'call', 'hello', 'cruise', 'arrive', 'leave', 'switch', 'reveal'].includes(type) ||
+    (type === 'mode' && i === 'paused')
+  )
+    book.saveRide(state)
+  if (
+    state.mode === 'ride' &&
+    (state.phase === 'waiting' || state.phase === 'hello') &&
+    ['bell', 'prank', 'jump'].includes(type)
+  )
+    acts.start(game.friend(), type)
   switch (type) {
     case 'mode':
+      clearTimeout(quiet)
+      $('play').disabled = $('next').disabled = false
+      $('play').classList.remove('continue')
       trail.clear()
+      activity.release()
+      show.release()
+      escort.release()
+      hint.hidden = true
+      $('stickers').inert = i !== 'ride' && i !== 'win'
       view.dataset.mode = i
       $('play').setAttribute(
         'aria-label',
         { home: 'Start the ride', paused: 'Resume', win: 'Ride again' }[i] || 'Ride',
       )
       if (i === 'home' || (i === 'ride' && fresh)) {
+        path.restart()
+        acts.clear()
+        together.clear()
+        if (i === 'home' && game.continuing) {
+          $('play').classList.add('continue')
+          $('play').setAttribute('aria-label', 'Continue the ride')
+        }
         book.remember(state.level)
         map.label()
         nest.label()
@@ -128,7 +212,10 @@ function event(type, i, fresh) {
           resize()
         }
       }
-      if (i === 'paused' || i === 'home') audio.stop(i === 'paused')
+      if (i === 'paused' || i === 'home') {
+        family.release()
+        audio.stop(i === 'paused')
+      }
       if (i === 'home') {
         updates.onHome()
         fx.clear()
@@ -139,32 +226,89 @@ function event(type, i, fresh) {
         if (fresh) {
           fx.clear()
           joy = 0
-          stickers($('stickers'), state)
+          faces.reset()
+          show.reset()
           audio.bell()
           dadLines.start()
         }
       }
       if (i === 'win') {
-        book.remember(state.level, state.stars.filter(Boolean).length)
+        if (performance.now() - lastPlayTap < 600) protectFinish()
+        guest = game.friend()
+        acts.clear()
+        activity.clear()
+        show.build()
+        together.clear()
+        book.remember(state.level, state.hugs)
+        map.finish()
+        faces.finish()
         audio.hooray()
-        dadLines.finish()
-        fx.burst(width * 0.5, height * 0.448, 'confetti', 110)
+        dadLines.finish(album.finish())
+        fx.burst(width * 0.5, height * 0.448, 'confetti', 65)
       }
       break
     case 'cruise':
+      friend.querySelector('.keepsake')?.remove()
+      demonstrated = false
       activity.start()
+      view.dataset.helper = activity.helper === 'jump' ? 'hop' : activity.helper
+      show.update()
+      faces.update()
       break
     case 'bell':
+      path.react()
+      if (bellAge > 0.5) show.trigger()
       ringBell()
       break
-    case 'hit':
-      activity.hit(i)
+    case 'answer':
+      if (fresh === 'companion') acts.start(i, 'companion')
+      joy = 1.35
+      faces.answer(fresh, aboveFriend())
+      faces.bounce(i)
+      audio.chirp([330, 440, 523][i])
+      fx.burst(...greetSpot, 'heart', 4)
+      break
+    case 'hit': {
+      path.react()
+      const key = outing.active() && state.level.id === 'cave' && !state.peek
+      activity.hit(i, key ? $('keys').children[outing.note] : null)
+      show.trigger(i)
+      show.update()
+      if (
+        !outing.active() &&
+        $('fork').hidden &&
+        (state.phase === 'waiting' || state.phase === 'hello') &&
+        state.level.id !== 'cave'
+      )
+        together.start(i)
+      break
+    }
+    case 'join':
+      activity.join()
+      audio.prize(i)
+      show.trigger(i)
+      if (!outing.active() && state.index !== 1) together.start(i)
+      break
+    case 'waiting':
+      showKeepsake()
       break
     case 'collect':
-      stickers($('stickers'), state)
-      fx.burst(width * 0.5, height * 0.12, 'star', 9)
+      show.build()
+      showKeepsake()
+      album.earn(state.level, i, activity.origin)
+      break
+    case 'switch':
+      together.clear()
+      show.trigger(i)
+      break
+    case 'call':
+      faces.update()
+      faces.bounce(i)
+      audio.chirp([392, 523, 659][i])
       break
     case 'jump':
+      path.react()
+      show.trigger()
       nest.jump()
       audio.jump()
       dadLines.jump()
@@ -175,44 +319,123 @@ function event(type, i, fresh) {
       fx.burst(...point(dad.face, -0.313, 1.64), 'bubble', 12)
       break
     case 'prank':
+      path.react()
+      if (state.phase === 'waiting' || state.phase === 'hello') joy = 1.58
       audio.prank(i)
       dadLines.prank(i)
       fx.burst(...dadSpot, 'star', 15)
       $('prank').animate([{ rotate: '-13deg' }, { rotate: '13deg' }, { rotate: '0deg' }], { duration: 322 })
       break
     case 'arrive':
-      dadLines.prompt(i)
+      acts.clear()
+      friend.classList.remove('ready')
+      friend.hidden = true
+      invitation = together.invite(i)
+      faces.arrive(i)
+      dadLines.prompt(
+        i,
+        path.question() ?? (state.index === 2 && game.canCollect() ? 'Tap the picture for a sticker!' : null),
+      )
       break
     case 'leave':
+      trail.clear()
+      acts.clear()
+      together.clear()
       activity.clear()
       dadLines.leave()
       break
     case 'hello':
-      stickers($('stickers'), state, true)
-      dadLines.greet(i)
-      celebrate(i)
+      friend.classList.remove('ready')
+      invitation = together.invite(i)
+      show.build()
+      faces.collect(state.index, aboveFriend())
+      if (outing.active()) {
+        outing.start()
+        family.start()
+      } else if (!game.awaitingChoice() && !state.made[state.index] && $('fork').hidden)
+        faces.help(i, aboveFriend())
+      if (game.awaitingChoice()) {
+        acts.clear()
+        audio.hello(i)
+        dadLines.prompt(i, path.question())
+      } else {
+        dadLines.greet(i, state.level.id, outing.active(), state.peek)
+        celebrate(i)
+      }
       break
     case 'again':
+      if (game.awaitingChoice()) {
+        audio.chirp(311)
+        path.invite(greetSpot)
+        break
+      }
       dadLines.tickle(i)
+      if (joy < 1.62) celebrate(i, 'tap')
+      break
+    case 'encore':
+      audio.unlock()
+      guest = i
+      show.trigger(i)
+      faces.select(i)
+      faces.bounce(i)
+      together.invite(i)
       celebrate(i)
       break
   }
 }
-function celebrate(i) {
+// The earned picture stays beside the greeting arrow until the child
+// taps the friend. It travels with the dinosaur even after a resize.
+function showKeepsake() {
+  if (state.phase !== 'waiting' || state.index === 1 || !state.made[state.index]) return
+  const tip = friend.querySelector('.tip')
+  const token = document.createElement('span')
+  token.className = 'keepsake'
+  token.innerHTML = album.stamps(state.level)[state.index].svg
+  tip.append(token)
+  if (!reduceMotion.matches) {
+    const source = $('workshop').getBoundingClientRect()
+    const x = source.x + source.width / 2 - greetSpot[0] + unit * 1.35
+    const y = source.y + source.height / 2 - greetSpot[1] + unit * 2
+    token.animate(
+      [
+        { translate: x + 'px ' + y + 'px', scale: 0.55 },
+        { translate: x * 0.4 + 'px ' + (y * 0.5 - unit * 0.72) + 'px', scale: 1.42, offset: 0.54 },
+        { translate: '0 0', scale: 1 },
+      ],
+      { duration: 830, easing: 'ease-in-out' },
+    )
+  }
+}
+function aboveFriend() {
+  return [greetSpot[0], Math.max(unit * 0.86, greetSpot[1] - unit * 1.73)]
+}
+function celebrate(i, action) {
+  acts.start(i, action)
+  show.trigger(i)
   joy = 2.141
   audio.hello(i)
-  fx.burst(...greetSpot, ['bubble', 'music', 'confetti'][i], i === 2 ? 71 : 14)
+  if (!outing.active()) fx.burst(...greetSpot, 'heart', 3)
 }
-$('sound').onclick = () => {
-  const muted = audio.toggle()
+function labelSound(muted) {
   $('sound').setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute')
   $('sound').setAttribute('aria-pressed', String(muted))
 }
-function chooseRide(withTrailer) {
-  towing = withTrailer
+labelSound(book.preferences.muted)
+$('sound').onclick = () => {
+  const muted = audio.toggle(state.mode === 'paused')
+  book.setPreference('muted', muted)
+  labelSound(muted)
+}
+function labelVehicle() {
   $('trailer').setAttribute('aria-pressed', String(towing))
   $('bike').setAttribute('aria-pressed', String(!towing))
   view.dataset.vehicle = towing ? 'trailer' : 'bike'
+}
+labelVehicle()
+function chooseRide(withTrailer) {
+  towing = withTrailer
+  book.setPreference('trailer', towing)
+  labelVehicle()
   draw(0)
 }
 $('trailer').onclick = () => chooseRide(true)
@@ -220,23 +443,55 @@ $('bike').onclick = () => chooseRide(false)
 $('play').onclick = () => game.play()
 $('pause').onclick = game.pause
 $('home').onclick = () => game.home()
+$('restart').onclick = game.restart
 $('prank').onclick = game.prank
 $('bell').onclick = game.bell
+$('hop').onclick = () => game.jump()
 function ringBell() {
   audio.bell()
   dadLines.bell()
+  const repeat = bellAge < 0.56
   bellAge = 0
+  if (repeat) return
   if (buddy.root.visible) fx.burst(...skySpot, 'star', 9)
   if (state.phase === 'waiting') joy = 1.124
-  fx.burst(kidSpot[0] + unit * 0.41, kidSpot[1] - 0.31 * unit, 'music', 5)
+  if (state.level.id !== 'cave') fx.burst(kidSpot[0] + unit * 0.6, kidSpot[1] - 1.13 * unit, 'music', 3)
   $('bell').animate([{ rotate: '21deg' }, { rotate: '-21deg' }, { rotate: '0deg' }], { duration: 317 })
 }
 friend.onclick = (e) => {
+  if (!e.detail) game.greet()
+}
+friend.onpointermove = escort.steer
+friend.onpointercancel = friend.onpointerup = friend.onlostpointercapture = escort.release
+friend.onpointerdown = (e) => {
   const rect = view.getBoundingClientRect()
-  if (state.phase === 'hello' && fx.pop(e.clientX - rect.left, e.clientY - rect.top)) audio.pop()
+  const x = e.clientX - rect.left,
+    y = e.clientY - rect.top
+  if (tapOliver(x, y)) return
+  escort.start(e)
+  if (touchTrick(x, y)) return
+  if (state.phase === 'hello' && fx.pop(x, y)) audio.pop()
   else game.greet()
 }
+function touchTrick(x, y) {
+  if (state.phase !== 'hello' || !acts.touch(x, y, unit, point)) return false
+  fx.burst(x, y, 'star', 5)
+  joy = 1.28
+  game.stay()
+  return true
+}
+function tapOliver(x, y) {
+  if (Math.hypot(x - oliverFace[0], y - oliverFace[1]) > unit * (towing ? 0.62 : 0.72)) return false
+  game.jump(true)
+  audio.chirp(410)
+  fx.burst(oliverFace[0] + unit * 0.41, oliverFace[1] - unit * 0.7, 'heart', 3)
+  return true
+}
 $('actors').addEventListener('pointerdown', (e) => {
+  if (state.mode === 'win') {
+    game.call(guest)
+    return
+  }
   if (state.mode === 'home') {
     game.play()
     return
@@ -245,13 +500,20 @@ $('actors').addEventListener('pointerdown', (e) => {
   const rect = view.getBoundingClientRect()
   const x = e.clientX - rect.left,
     y = e.clientY - rect.top
+  if (tapOliver(x, y) || touchTrick(x, y) || show.catchToy(x, y)) return
+  if (outing.active()) return
   if (fx.pop(x, y)) audio.pop()
   else if (buddy.root.visible && Math.hypot(x - skySpot[0], y - skySpot[1]) < Math.max(47, unit * 1.21)) {
     bellAge = 0
     dadLines.fly()
     audio.hello(1)
     fx.burst(...skySpot, 'star', 14)
-  } else game.jump()
+  } else {
+    const near = [kidSpot, dadSpot].some(([px, py]) => Math.hypot(x - px, y - py) < 1.61 * unit)
+    const hop = $('hop').getBoundingClientRect()
+    const arrow = hop.width && Math.hypot(x - hop.x - hop.width / 2, y - hop.y - hop.height / 2) < hop.width
+    game.jump(!near && !arrow)
+  }
 })
 // Touch activation can arrive on release. Retry there if iOS interrupted audio.
 function wakeAudio() {
@@ -276,7 +538,9 @@ function point(obj, y, z = 0) {
   return [width * 0.5 + spot.x * unit, base * height + unit * (spot.z * sin(pitch) - spot.y * cos(pitch))]
 }
 function draw(dt) {
-  const { mode, index, phase, age, prank, prankAge, jumpAge } = state
+  const { mode, phase, age, prank, prankAge, jumpAge } = state
+  path.step(dt, greetSpot)
+  faces.wave()
   const home = mode === 'home',
     win = mode === 'win'
   const approaching = phase === 'arrive',
@@ -285,25 +549,64 @@ function draw(dt) {
     home || win
       ? 1
       : approaching
-        ? smooth(age / 2.25)
+        ? smooth(age / arrival)
         : leaving
-          ? 1 - smooth(age / 2.31)
+          ? 1 - smooth(age / departure)
           : phase === 'cruise'
             ? 0
             : 1
   cast.visible = !nest.open
-  nest.draw({ dt, time, width, height, unit, base, moving: pose < 0.98 })
+  nest.draw({
+    dt,
+    time,
+    width,
+    height,
+    unit,
+    base,
+    moving: pose < 0.98,
+    piano: outing.visible() && region === 'cave' && !state.peek,
+  })
   if (nest.open) {
+    if (dt === 0 || paintedShow) scape.paint(distance)
+    paintedShow = false
     renderer.render(scene, camera)
     fx.paint(dt, region, time)
     return
   }
+  // Leave the little front wheel above the sticker shelf on short phones.
+  const shelf = win && width / height < 0.81 ? smooth((width / height - 0.44) / 0.18) : 0
+  const portraitWin = win && width / height < 0.81
+  const side = win && !portraitWin ? smooth((1.96 - width / height) / 0.85) : 0
+  cast.scale.setScalar(portraitWin ? 0.94 - 0.19 * shelf : 1 - side * 0.22)
+  cast.position.x = W * 0.105 * side
+  cast.position.y = portraitWin ? 0.092 * H : 0
   const costume = outfits.current()
-  const speed = home ? 0.48 : 2.15 * (1 - pose)
+  const speed = home
+    ? 0.48
+    : outing.visible() && !reduceMotion.matches
+      ? 2.86
+      : (2.15 + 2.91 * smooth(state.pedal)) * (1 - pose)
   distance += dt * speed
   run += dt * (home ? 0.61 : speed)
   const inSky = (mode === 'ride' || mode === 'paused') && phase === 'cruise'
-  const entrance = inSky ? smooth(age / 1.57) * smooth((state.level.cruise[index] - age) / 1.427) : 0
+  const aiming = inSky && game.canCollect()
+  const offerToy =
+    mode === 'ride' && phase === 'waiting' && state.index > 0 && game.canCollect() && age % 8 < 4.25
+  const opening = aiming && state.index === 0 && state.hits.length === 0
+  const cue = opening
+    ? 'start'
+    : offerToy
+      ? 'sticker'
+      : (phase === 'hello' && !game.awaitingChoice() && age > (outing.active() ? 3.93 : 1.89)) || leaving
+        ? 'call'
+        : aiming
+          ? 'build'
+          : phase
+  const outingId = outing.active() ? (state.peek ? 'peek' : region) : ''
+  if (view.dataset.outing !== outingId) view.dataset.outing = outingId
+  if (view.dataset.cue !== cue) view.dataset.cue = cue
+  $('hop').hidden = !$('fork').hidden || outing.visible() || (aiming && view.dataset.helper !== 'hop')
+  const entrance = inSky && state.index > 0 ? smooth(age / 1.57) * smooth((state.travel - age) / 1.427) : 0
   buddy.root.visible = entrance > 0
   if (buddy.root.visible) {
     const k = 0.664 + 0.127 * compact
@@ -318,7 +621,28 @@ function draw(dt) {
     skySpot = point(buddy.root, 0.118)
   }
   const free = 1 - pose
-  const jump = 4 * clamp(jumpAge / 0.784) * (1 - clamp(jumpAge / 0.784))
+  const stomp = acts.step(dt)
+  const action = together.step(dt)
+  const sharedLift = Math.max(
+    outing.step(dt, dadSpot),
+    family.step(dt, unit, oliverFace, point(dad.face, 0), greetSpot),
+  )
+  // Follow the finger down through the shoal or up through the clouds.
+  cast.position.y += outing.flight() * (0.79 + 1.11 * compact)
+  // Leave the top of short portrait screens clear for the pictures.
+  const tuck =
+    compact * smooth((width / height - 0.44) / 0.16) * (outing.visible() || !$('fork').hidden ? 1 : 0)
+  cast.position.y -= 0.11 * tuck
+  const lift =
+    Math.max(
+      mode === 'ride' || win ? show.step(dt, time) * (1 - (win ? 0.32 : 0.61) * pose) : 0,
+      sharedLift,
+      action.dad,
+      stomp,
+    ) *
+    (1 - 0.64 * (1 - compact)) *
+    (1 - 0.5 * tuck)
+  const jump = Math.max(lift, 4 * clamp(jumpAge / 0.784) * (1 - clamp(jumpAge / 0.784)))
   const boost = prank === -1 ? 0 : smooth(prankAge / 0.218) * smooth((prankDuration(prank) - prankAge) / 0.51)
   const expression = audio.expression()
   const options = {
@@ -330,7 +654,8 @@ function draw(dt) {
     amount: boost,
     talk: audio.speaking(),
     expression,
-    lookBack: towing && prank === 0 ? boost : 0,
+    lookBack: towing && prank === 0 ? boost : action.dad,
+    bow: action.bow,
   }
   const wave = sin(time * 1.26)
   // The two-bike layout puts Dad and the dinosaur behind Oliver. Leave room
@@ -359,12 +684,12 @@ function draw(dt) {
       0,
       -0.724 - H * (compact * 0.213 - inset * 0.09),
     )
-    dad.update({ ...options, jump: 0, yaw: -0.489 + free * 0.224 })
+    dad.update({ ...options, jump: lift, yaw: -0.489 + free * 0.224 })
     kid.root.scale.setScalar(kid.start * (1 + free * (0.181 - 0.031 * compact)))
     kid.root.position.set(
       -0.24 + compact * 0.186 + free * (1.194 + wave * 0.106),
       0,
-      0.46 + compact * H * 0.215,
+      0.46 + compact * H * (win ? 0.145 : 0.215),
     )
     kid.update({
       ...options,
@@ -377,40 +702,123 @@ function draw(dt) {
     })
     kidSpot = point(kid.root, 1.532 + jump * 1.327)
   }
+  oliverFace = towing ? point(buggy.car, 2.083) : point(kid.face, 0)
   dadSpot = point(dad.rig, 1.72)
-  const canTap = mode === 'ride' && (phase === 'waiting' || phase === 'hello' || (approaching && age > 1.11))
+  const canTap =
+    mode === 'ride' && (phase === 'waiting' || phase === 'hello' || (approaching && age >= inReach))
   friend.hidden = !canTap
+  hint.hidden = true
+  if (win) {
+    const target = album.suggest(dt)
+    if (target) suggest(...target)
+  } else if (outing.active()) {
+    if (!state.queued && age >= 6.5 && age - dt < 6.5 && !outing.waiting() && !family.waiting())
+      dadLines.rideOn(state.order[1])
+    const invitation = family.hint()
+    if (invitation)
+      suggest(invitation.left + invitation.width * 0.5, invitation.top + invitation.height * 0.6)
+    else if (outing.inviteKey >= 0 && (age < 5 || outing.waiting())) {
+      const key = $('keys').children[outing.inviteKey].getBoundingClientRect()
+      suggest(key.left + key.width * 0.5, key.top + key.height * 0.4)
+    } else if (!$('wave').hidden && (!outing.waiting() || (age > 7 && age % 6 >= 4)) && !escort.held) {
+      const box = $('wave').getBoundingClientRect()
+      suggest(box.left + box.width * 0.55, box.top + box.height * 0.65)
+    } else if ((region !== 'cave' || state.peek) && age > 1.22 && age % 6 < 3.6 && !escort.held) {
+      const box = $(region === 'valley' || state.peek ? 'orbits' : 'activity')
+        .querySelector('button:enabled')
+        ?.getBoundingClientRect()
+      if (box) suggest(box.left + box.width * 0.55, box.top + box.height * 0.58)
+    }
+  } else if (offerToy || (mode === 'ride' && inSky && age > 0.55 && game.canCollect())) {
+    if (offerToy && !demonstrated && age > 0.5) {
+      album.demonstrate()
+      demonstrated = true
+    }
+    const box = $('activity').querySelector('button:enabled')?.getBoundingClientRect()
+    if (box) suggest(box.left + box.width * 0.58, box.top + box.height * 0.62)
+  } else if (
+    mode === 'ride' &&
+    phase === 'hello' &&
+    $('fork').hidden &&
+    !state.made[state.index] &&
+    age > 1.03 &&
+    age < 1.82
+  ) {
+    const box = ($('activity').querySelector('button:enabled') ?? $('puppet')).getBoundingClientRect()
+    suggest(box.left + box.width * 0.59, box.top + box.height * 0.57)
+  }
   for (let id = 0; id < pals.length; id++) {
     const pal = pals[id]
-    pal.root.visible = home ? id === 0 : id === game.friend() && phase !== 'cruise'
+    pal.root.visible = home ? id === 0 : win ? id === guest : id === game.friend() && phase !== 'cruise'
     if (!pal.root.visible) continue
     dress(pal, costume)
+    copy(pal.head, mode === 'ride' && (phase === 'waiting' || phase === 'hello') ? prank : -1, time, prankAge)
     const slide = approaching ? (1 - pose) * (W * 0.5 + 1.7) : leaving ? (1 - pose) * (W * 0.5 + 1.7) : 0
     const scale =
       (id === 1 ? 0.929 : id === 2 ? 0.943 : 1) * (towing ? 1 - 0.12 * compact : 1 - 0.086 * inset)
     pal.root.scale.setScalar(scale * (costume === 'valley' ? 1 : 0.943))
     pal.root.position.set(
       2.659 - compact * (towing ? 0.54 : 1.124) + slide,
-      0,
+      mode === 'ride' && (phase === 'waiting' || phase === 'hello') ? jump * 0.78 : 0,
       -0.629 - H * (compact * 0.281 - inset * 0.09),
     )
     pal.root.rotation.y = -0.884
-    pal.update(time, win ? 0.383 : clamp(joy), pose, home ? 0.561 : free)
+    pal.update(time, win ? Math.max(0.31, clamp(joy)) : clamp(joy), pose, home ? 0.561 : free)
+    pal.body.rotation.z = 0
+    const riding = win || (!home && (phase === 'hello' || leaving || state.made[state.index]))
+    escort.step(pal, riding ? region : null, dt)
+    pal.root.position.y += sharedLift * 0.29 - 0.64 * tuck
+    pal.body.position.y += action.friend * (riding ? 0.35 : 0.81)
+    pal.head.rotation.x += action.bow * 0.49
+    acts.pose(id)
     greetSpot = point(pal.head, -0.115, 1.099)
     if (canTap) {
+      path.guide(pal, greetSpot, suggest)
       // A forgiving hit area includes the snout, head and belly.
       const [x, y] = point(pal.root, id === 1 ? 2.128 : 1.754, 0.326)
       friend.style.left = x + 'px'
-      friend.style.top = y + 'px'
-      friend.style.width = unit * (compact ? 2.985 : 3.413) + 'px'
-      friend.style.height = unit * (id === 1 ? 4.381 : 3.688) + 'px'
+      // Keep the full bounce INSIDE the actual button. Mobile WebKit can
+      // route taps on overflowing decorations straight through to the road.
+      const h = unit * (id === 1 ? 4.381 : 3.688)
+      friend.style.top = y - h * 0.71 - 10 + 'px'
+      friend.style.width = unit * (compact ? 3.3 : 3.59) + 'px'
+      friend.style.height = h * 1.21 + 16 + 'px'
+      if (
+        phase === 'waiting' &&
+        !offerToy &&
+        $('fork').hidden &&
+        ((state.made[state.index] && age > 0.94) || (age > 2.5 && age % 5 > 2))
+      ) {
+        suggest(greetSpot[0], greetSpot[1])
+        if (age > 8 && !reduceMotion.matches) {
+          pal.head.rotation.z += 0.13 * sin(age * 7)
+          pal.body.position.y += 0.16 * Math.abs(sin(age * 5))
+        }
+      }
       friend.classList.toggle('ready', phase === 'waiting')
+      friend.classList.toggle('copying', phase === 'waiting' && prank >= 0 && prankAge < 1.05)
       friend.setAttribute('aria-label', 'Say hello to ' + names[id])
+      friend.setAttribute('aria-description', invitation)
     }
   }
-  if (speed || dt === 0) scape.paint(distance)
+  if (speed || dt === 0 || paintedShow) scape.paint(distance)
+  paintedShow =
+    (mode === 'ride' || mode === 'paused' || win) &&
+    (show.active ||
+      state.pedal > 0 ||
+      outing.visible() ||
+      path.active ||
+      (state.hits.length > 0 && game.canCollect()))
+  if (paintedShow && $('fork').hidden) show.paint(kidSpot, dadSpot)
+  if (paintedShow) path.paint(width, height, base * height)
   renderer.render(scene, camera)
-  fx.paint(dt, region, time, trail)
+  fx.paint(dt, region, time, outing.steering ? null : trail, [
+    oliverFace,
+    point(dad.face, 0),
+    ...(canTap || win ? [greetSpot] : []),
+  ])
+  family.paint(width, height, unit)
+  if (mode === 'ride' || win) together.paint(unit, oliverFace, point(dad.face, 0), greetSpot)
 }
 function frame(now) {
   requestAnimationFrame(frame)
@@ -422,9 +830,10 @@ function frame(now) {
   if (!nest.open) {
     joy = Math.max(0, joy - dt)
     bellAge += dt
-    game.step(dt)
+    activity.step(dt)
+    game.step(dt, escort.held, outing.waiting() || family.waiting())
   }
-  if (state.mode === 'ride') audio.music(region)
+  if (state.mode === 'ride' && !(outing.active() && region === 'cave')) audio.music(region)
   draw(dt)
 }
 new ResizeObserver(resize).observe(view)

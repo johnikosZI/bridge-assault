@@ -37,12 +37,14 @@ function recordedLine(ctx, samples) {
 export function narrator(ctx, output, bank, speech) {
   const decoded = new Map()
   let current = null,
+    followUp = null,
     pending = [],
     generation = 0,
     loading = false,
     sequence = ''
 
   function clear() {
+    followUp = null
     generation++
     pending = []
     loading = false
@@ -92,7 +94,11 @@ export function narrator(ctx, output, bank, speech) {
       line.volume = 0.86
       current = { utterance: line }
       line.onend = line.onerror = () => {
-        if (current?.utterance === line) current = null
+        if (current?.utterance !== line) return
+        current = null
+        const next = followUp
+        followUp = null
+        if (next) fallback(next)
       }
       speech.speak(line)
     } catch {
@@ -113,6 +119,12 @@ export function narrator(ctx, output, bank, speech) {
     }
     const follow = mode === 'follow' || (mode === 'prank' && sequence === 'prank')
     sequence = mode
+    // Device voices can't be faded like the recorded clips. Finish the
+    // current line, keeping just the newest reaction during a flurry of taps.
+    if (current?.utterance) {
+      followUp = text && text !== current.utterance.text ? text : null
+      return
+    }
     if (follow && current?.node) {
       pending = ids.slice()
       return

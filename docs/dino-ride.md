@@ -2,28 +2,55 @@
 
 [Dino Ride](https://johnikoszi.github.io/bridge-assault/dino-ride/) launches separately from the other games, like Firehouse. It has its own Home Screen icon, install scope and offline cache. Open it online once to cache the game.
 
-Tap the map on the title screen to pick any of the ten rides. Pick the yellow trailer or the small black bike, then press Play. Tap the path to jump, ring the bell for a flip and press the pink face for a prank. The ride waits for a tap at each dinosaur. Pause to change vehicles or go home.
+Tap the map to pick a ride. Choose the yellow trailer or the small black bike and press Play. Tap the road to jump, slide a finger across the sky to paint a musical rainbow, ring the bell for a flip or press the pink face for a prank. Pause to switch vehicles, visit the nursery, change clothes or go home.
 
-At the finish, the green arrow starts the next ride. The round orange arrow repeats the current ride. The map opens the picker, and the green arrow returns to it after Rainbow Castle. The game remembers your most recent choice and each ride’s best star count on this device.
+## Choosing friends
 
-Oliver, Dad and the three dinosaur friends change clothes automatically with the destination. Oliver keeps his outfit when switching between the trailer and his bike. Look for bee wings in Honey Hills, frog helmets at Lily Pond and royal capes at Rainbow Castle.
+Tap a dinosaur portrait at the top during travel to call that friend over. Tap the dinosaur, the bouncing orange arrow or its portrait to say hello. The game waits as long as the child needs. When the next portrait waves, tap it to bring that friend over immediately. Tapping a different portrait while a friend waits brings the chosen dinosaur over. Oliver can still meet the first friend later. Every ride visits all three friends. When a dinosaur is waiting, it answers the bell, jumps, pranks and taps on the baby. Three exchanges also count as a greeting. A dinosaur copies Dad’s jokes. Tap with a pause between jokes to let it reply. The three egg taps only hatch the baby.
 
-## Bonus stars
+At the finish, the three friends appear together and a separate row shows the three stars earned for meeting them. Tap the orange replay button to try again or the green postcard to visit the next destination. After Rainbow Castle the green arrow opens the map. If Oliver is still tapping at the finish, the replay and next buttons wait for a short break. The map remembers completed rides and the best star count on this device.
 
-There’s one optional star at each stop. Tap the picture on the left or use the matching control. The picture stays while the dinosaur waits. You can always greet the dinosaur and finish the ride without earning any stars.
+Tap the friend or arrow, or drag from the project to a friend. Keep a finger on the dinosaur to steer alongside Dad. Slide left, right or up to move, then release to keep riding. Each friend rides something local, like a surfboard in Bubble Bay or a sled in Snowy Peaks. A tap on Oliver gives him a hop and a cheer. Try feeding a dinosaur in Candy Lane, playing leapfrog at Lily Pond and conducting a musical echo in Crystal Cave. At the finish, tap any portrait to play together again and choose who leads the replay. Otherwise, a different friend leads each replay. The matching souvenir appears on that ride’s map tile.
 
-| Ride | How to earn a star |
-| --- | --- |
-| 1. Dino Valley | Tap the floating star. |
-| 2. Bubble Bay | Pop all three bubbles. |
-| 3. Honey Hills | Ring the bell to send the bee flying. |
-| 4. Snowy Peaks | Tap three times to build a snowman. |
-| 5. Candy Lane | Prank Dad to make candy rain down. |
-| 6. Cactus Canyon | Jump for a flower. |
-| 7. Lily Pond | Light all three fireflies. |
-| 8. Balloon Park | Inflate the balloon with three taps. |
-| 9. Crystal Cave | Play all three crystal chimes in any order. |
-| 10. Rainbow Castle | Ring the bell at the first stop, jump at the second and prank Dad at the third. |
+Ringing the bell or jumping gives the bikes a burst of speed. After an interruption, press Play to continue from the last stop with the same friends and activity progress. Pause → Home saves your spot. Each destination keeps its own unfinished ride, even if you switch destinations. Look for the green play symbol on the map. Use the circular arrow on pause to restart just this ride.
+
+## Playtime
+
+T. rex stomps and bounces stars off the ground. Longneck sways and sings. Triceratops tosses a striped beach ball with its horn. Ring the bell for a quicker beat or jump to toss the toys higher. Tap the floating stars, notes or ball to play along. If Oliver keeps playing, a big waving friend appears to offer a shortcut to the next stop.
+
+At the first greeting, the whole scene turns into a game. Try popping the space bubbles, diving with the fish, growing a garden, rolling snowballs, bouncing on jelly, tooting the train, lighting up the pond, flying above the clouds, playing the six keys across the whole crystal road and painting the night sky. Pop all three space bubbles to launch a rocket, then drag to fly it with a rainbow trailing behind. Slide up and down in Bubble Bay or Balloon Park to steer. In Crystal Cave, the keyboard waits for a first note even when Oliver has collected all the crystals. Watch Dad play two notes. Follow the stars on the keys to play the tune back. Play up to four notes of your own and pause to hear Dad copy them. Tap right on a picture to collect it. Tapping farther away plays with the scenery instead. Unfinished opening games wait for Oliver. After the last piece, the ride continues when he stops playing. Tap the large waving dinosaur or the next portrait to move on at any time. The waving dinosaur stays in one spot even after a bubble pops.
+
+When you return to a completed destination, choose its original game or play peekaboo. Look for three pairs of eyes hiding in the scenery. Tap to uncover all three friends. If you stop in the middle, the game remembers which ones you found.
+
+In the other eight opening scenes, finish the first toy and tap or sweep the pictures to play with Dad. Build a school of fish, send the bee to a flower, play catch with a snowball, share ice cream, collect passengers on a train, make the frogs sing with Dad, lift the bikes with balloons or paint a rainbow. Hold the snowball or a frog to keep playing.
+
+At the second stop, the toy stays available until Oliver finishes it or greets his friend. Then the dinosaur offers two pictures. Choose sunshine or moonlight, fish or bubbles, bees or flowers, snow or sunshine, candy or ice cream, a train or cacti, frogs or fireflies, kites or balloons, drums or chimes, or a pink or blue rainbow. Choosing a picture also earns the second sticker. Greeting a friend leaves both routes open. The dinosaur points up to show which pictures to tap. Choose by tapping a picture, or call the next friend from the top row to continue without picking a route. The two pictures stay for a few seconds, with a check on the selected route. Tap either picture to change your mind. The last choice lasts through the celebration. Completing the last toy also says hello to the last dinosaur and starts the celebration.
+
+- Tap the speckled egg three times to meet a baby. The nursery opens on the baby riding along. The egg with a plus sign finds another egg, starting with the local one. The arrows cycle through ten babies. Feed a banana, blow and pop bubbles or tap the moon for a lullaby. The last hatched or selected baby comes along on the next ride.
+- Build a toy with Dad. Each stop adds a piece, and the dinosaurs help finish any steps Oliver skips. Tap or slide a finger on the toy even after the celebration begins. Try steering the sailboat over a wave, lifting the balloon and playing a tune across the xylophone.
+- Oliver, Dad and the dinosaurs dress for each destination by default. Choose a favorite outfit with the shirt button. The map button in the closet restores **Match the ride**.
+- Mute, vehicle and outfit choices stay on this device when storage is available. The voice key is stored separately.
+
+## Stickers
+
+Each greeting earns one gold star. At the final stop, a sticker flies from the toy to the book to show how it works. At the finish, collected stickers fly from the friends to the three spaces beside the pink book. Outlines show which ones are still available. During the first and final greetings you can finish a toy even after saying hello. Partial progress carries into the matching sticker game. Completing a project step adds a sticker to Oliver’s book and brings the next friend closer. Use the matching bike control, sweep across groups or tap them individually. For pictures with three dots, hold or tap three times. A friend will help finish the project if Oliver skips a step.
+
+Open the pink book at the finish or on the map. A plus puts the sticker on the picture. Tap a sticker with a check mark to return it to the tray. Drag them wherever you like. The blue arrows change the picture. Gold arrows browse the sticker tray when it gets too full for the screen. The three friends are always available, and each ride adds up to three collectible stickers.
+
+At the finish a friend offers a big picture of a missing sticker, starting with an activity Oliver has already tried. Tap the gift to play for it. During the ride, earned stickers appear beside the greeting arrow at the first and last stops. At the finish, the sticker flies from its space beside the book to the gift. A hand points to the gift and a preview shows it flying into the book. Once inside, use the three pictures by the pink book to play for a missing sticker or revisit a favorite. If all three have been earned, tap the completed toy at the finish to open the games again. Try flying the rocket between stars, popping bubbles to free fish, taking the bee from flower to flower, rolling a snowman, decorating a cake, boarding the dinosaur train, conducting the frogs, inflating a balloon, making a crystal tune or painting the rainbow. Each of the 30 pictures has its own activity. At Rainbow Castle, raise the flags, crown three friends and paint the rainbow. Tap or sweep across the toys. Hold to keep growing the snowman, balloon or rainbow. Actions from the ride count toward the three touches for each sticker. Once the set is complete, the three stickers fly into the book and the finished scene stays open. Tap the orange replay arrow to play again. In the Crystal Cave piano game, tap any three keys to earn a sticker. Listen to the tune, then play along with the stars on the keys. Each successful echo earns another tune. You can leave with the red X at any time.
+
+| Ride | First stop | Second stop | Third stop |
+| --- | --- | --- | --- |
+| Dino Valley | Jump to the planet | Catch three stars | Launch a rocket |
+| Bubble Bay | Pop bubbles | Free the fish | Grow a giant bubble |
+| Honey Hills | Ring the bell for a bee | Pick flowers | Tap three bees or ring for them |
+| Snowy Peaks | Build a snowman | Catch snowflakes | Build a second snowman |
+| Candy Lane | Prank Dad | Choose ice cream cones | Grow a giant candy |
+| Cactus Canyon | Jump for a flower | Make a cactus bloom | Pick three flowers |
+| Lily Pond | Light fireflies | Jump with a frog | Make three frogs leap |
+| Balloon Park | Inflate a balloon | Fly three kites | Launch a rocket |
+| Crystal Cave | Play three chimes | Grow a song | Play three higher chimes |
+| Rainbow Castle | Ring for the flag | Jump for a crown | Prank Dad for a rainbow |
 
 ## Development
 
@@ -31,7 +58,7 @@ The game source lives in `dino-ride/`. Use `npm run dev` and open `/dino-ride/`.
 
 The public game uses device speech for core directions. A family link carries an optional key in the URL fragment for 29 recordings. Anyone with that full link can hear the recordings. Keep the link, original photos and unencrypted audio out of source control. The browser can remember the key locally for later launches.
 
-The first four pranks each get their own line. Subsequent pranks mix in different reactions. Tapping the T. rex again after greeting it triggers a roar. At the finish, wait for the high five and both closing lines before replaying.
+Each ride starts with a themed prank and cycles through all eight. The banana, glasses, rainbow and duck have specific recordings. The other pranks use varied reactions. Tapping the T. rex again after greeting it triggers a roar. At the finish, wait for the high five and both closing lines before replaying.
 
 The encrypted asset consists of a fresh 12-byte IV, AES-GCM ciphertext and a 16-byte authentication tag. The decrypted bank starts with a little-endian 16-bit header length and a padded JSON map of IDs to sample counts. The clips follow in order as signed, mono 24 kHz little-endian PCM16. The narrator creates each Web Audio buffer and mouth animation on first use.
 

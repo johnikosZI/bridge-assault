@@ -4,12 +4,14 @@ import { sin, cos, smooth } from './toys.js'
 
 const $ = (id) => document.getElementById(id)
 
-export function nursery(scene, state, audio, fx, pitch) {
+export function nursery(scene, state, audio, fx, pitch, reply) {
   const collection = hatchery()
   const dialog = $('nursery')
   const road = $('companion')
   const toys = new Map()
   const localEgg = () => pets.find((pet) => pet.id === state.level.id)
+  const unhatched = (pet) => collection.taps(pet) < 3
+  const nextEgg = () => (unhatched(localEgg()) ? localEgg() : pets.find(unhatched))
   const color = (pet) => '#' + pet.skin.toString(16).padStart(6, '0')
   const current = () => (dialog.open ? choice : (collection.friend ?? localEgg()))
   let choice,
@@ -21,6 +23,7 @@ export function nursery(scene, state, audio, fx, pitch) {
     food = 9,
     sleep = 0
   let sleeping = false
+  let reveal = 0
 
   function label() {
     const pet = current()
@@ -33,6 +36,9 @@ export function nursery(scene, state, audio, fx, pitch) {
     $('pet-name').textContent = hatched ? pet.name : 'Tap the egg!'
     $('pet-stage').setAttribute('aria-label', hatched ? 'Tickle ' + pet.name : 'Hatch the egg')
     $('care').hidden = !hatched
+    const egg = nextEgg()
+    $('find-egg').hidden = !hatched || !egg
+    if (egg) $('shell-dots').setAttribute('fill', color(egg))
     $('cracks').hidden = hatched
     for (const [i, dot] of [...$('cracks').children].entries())
       dot.classList.toggle('filled', i < collection.taps(pet))
@@ -50,6 +56,7 @@ export function nursery(scene, state, audio, fx, pitch) {
     $('nap').setAttribute('aria-pressed', String(on))
   }
   function turn(pet) {
+    reveal = 0
     choice = pet
     collection.select(pet)
     sleep = 0
@@ -62,8 +69,13 @@ export function nursery(scene, state, audio, fx, pitch) {
     audio.stop()
     $('valley').classList.add('visiting')
     dialog.showModal()
-    const egg = localEgg()
-    turn(collection.taps(egg) === 3 ? (collection.friend ?? egg) : egg)
+    turn(collection.friend ?? localEgg())
+  }
+  $('find-egg').onclick = () => {
+    const egg = nextEgg()
+    if (egg) turn(egg)
+    audio.unlock()
+    audio.pop()
   }
   dialog.onclose = () => {
     night(false)
@@ -83,6 +95,7 @@ export function nursery(scene, state, audio, fx, pitch) {
   $('next-pet').onclick = () => another(1)
   function tickle() {
     const pet = current()
+    if (reveal > 0) return
     audio.unlock()
     if (sleeping) night(false)
     age = 0
@@ -91,18 +104,24 @@ export function nursery(scene, state, audio, fx, pitch) {
       collection.tap(pet)
       label()
       if (n === 2) {
+        reveal = 1.25
         audio.hooray()
-        fx.burst(...spot, 'confetti', 54)
+        fx.burst(...spot, 'confetti', 34)
       } else {
         audio.prize(n)
         fx.burst(...spot, 'star', 6)
       }
     } else {
+      reveal = 0.32
       audio.chirp(pet.note)
-      fx.burst(...spot, 'heart', 7)
+      fx.burst(spot[0] + size * 0.32, spot[1] - size * 0.32, 'heart', 4)
     }
   }
-  road.onclick = tickle
+  road.onclick = () => {
+    const playing = !unhatched(current()) && reveal <= 0
+    tickle()
+    if (playing) reply()
+  }
   $('pet-stage').onclick = (event) => {
     if (fx.pop(event.clientX, event.clientY)) {
       audio.unlock()
@@ -130,11 +149,11 @@ export function nursery(scene, state, audio, fx, pitch) {
     if (!sleeping) audio.chirp(choice.note)
   }
 
-  function draw({ dt, time, width, height, unit, base, moving }) {
+  function draw({ dt, time, width, height, unit, base, moving, piano }) {
     const visiting = dialog.open
     if (toy) toy.root.visible = false
     if (bed) bed.root.visible = false
-    if (!visiting && state.mode !== 'ride') return
+    if (!visiting && (state.mode !== 'ride' || piano)) return
     const pet = current()
     if (!toys.has(pet)) toys.set(pet, makePet(scene, pet))
     toy = toys.get(pet)
@@ -151,6 +170,7 @@ export function nursery(scene, state, audio, fx, pitch) {
     root.scale.setScalar(scale)
     spot = [x, y - size * 0.5]
     age += dt
+    reveal = Math.max(0, reveal - dt)
     let chew = 0
     if (visiting) {
       bed ??= cushion(scene)
@@ -175,6 +195,9 @@ export function nursery(scene, state, audio, fx, pitch) {
     label,
     jump() {
       if (collection.friend) age = 0
+    },
+    get egg() {
+      return !collection.friend
     },
     get open() {
       return dialog.open

@@ -25,6 +25,10 @@ test('Dino Ride waits for each friend, pauses safely and resets the first prank 
     advance(4.5)
     loop.jump()
     loop.prank()
+    if (n === 1) {
+      assert.equal(loop.state.path, null)
+      loop.choose(0)
+    }
     advance(19.5)
     assert.equal(loop.state.prank, -1)
     assert.ok(loop.state.jumpAge >= 1)

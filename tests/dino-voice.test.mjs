@@ -116,3 +116,52 @@ test('The public greeting introduces the ride with Dad', () => {
   dialogue((ids, line) => { greeting = line }).start()
   assert.match(greeting, /bike ride with Dad/)
 })
+
+test('Device speech finishes the current line and drops stale prompts during rapid play', async (t) => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'SpeechSynthesisUtterance')
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', old)
+    else delete globalThis.SpeechSynthesisUtterance
+  })
+  globalThis.SpeechSynthesisUtterance = class {
+    constructor(text) { this.text = text }
+  }
+  const spoken = []
+  let stopped = 0
+  const speech = {
+    getVoices: () => [],
+    speak: line => spoken.push(line),
+    cancel: () => stopped++,
+  }
+  const voice = narrator({}, {}, Promise.resolve(null), speech)
+  const dad = dialogue(voice.say)
+  dad.start()
+  await Promise.resolve()
+  dad.prompt(1)
+  dad.greet(1)
+  dad.prank(0)
+  dad.prank(1)
+  assert.equal(spoken.length, 1)
+  assert.equal(stopped, 0)
+  spoken[0].onend()
+  assert.equal(spoken.length, 2)
+  assert.match(spoken[1].text, /nose/)
+  dad.greet(2)
+  voice.clear()
+  spoken[1].onend()
+  assert.equal(stopped, 1)
+  assert.equal(spoken.length, 2)
+  assert.equal(voice.busy(), false)
+})
+
+test('The first stop invites the local game and the bubble request only plays with space bubbles', () => {
+  const lines = []
+  const dad = dialogue((ids, text) => lines.push([ids[0], text]))
+  for (const place of ['valley', 'bay', 'hills', 'peaks', 'candy', 'canyon', 'pond', 'sky', 'cave', 'castle']) {
+    dad.greet(0, place, true)
+  }
+  assert.equal(new Set(lines.map(([, text]) => text)).size, 10)
+  assert.deepEqual(lines[0], ['bubbles', 'Pop the space bubbles!'])
+  dad.greet(0, 'bay', false)
+  assert.ok(lines.slice(1).every(([clip, text]) => clip !== 'bubbles' && !/bubble/i.test(text)))
+})
