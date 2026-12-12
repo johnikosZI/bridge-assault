@@ -425,6 +425,22 @@ test('the bow preview shows signed changes between totals and equipping has no p
   assert.equal(s.weapon, 2);
 });
 
+test('bag pickers start closed and keep the equipped slot selectable with no spares', () => {
+  const s = readSave(null, 'ranger');
+  receive(s, { slot: 'weapon', level: 12, style: 0 });
+  equip(s, 0);
+  const view = { ...allGear, filter: 'weapon', sort: 'level' };
+  const screen = inventory(s, bagPage(s, view));
+  assert.doesNotMatch(screen, /<select|<details[^>]*\bopen\b/);
+  assert.match(screen, /<summary id="bag-filter"[^>]*>Weapon \(0\)<\/summary>/);
+  assert.match(screen, /<summary id="bag-sort"[^>]*>Level<\/summary>/);
+  for (const key of ['all', ...slots, 'newest', 'level', 'slot']) {
+    const active = key === view.filter || key === view.sort;
+    assert.ok(screen.includes(`<button value="${key}" aria-pressed="${active}">`), key);
+  }
+  assert.match(screen, /data-do="unequip-weapon"/);
+});
+
 test('every slot can be filtered and inspected with percentage and flat changes', () => {
   const s = readSave(null);
   slots.forEach((slot, i) => {

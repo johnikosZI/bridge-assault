@@ -505,17 +505,36 @@ compactBag.addEventListener('change', () => {
 panel.addEventListener('input', (e) => {
   if ((e.target as HTMLElement).id === 'guide-search') filterGuide(panel);
 });
-panel.addEventListener('change', (e) => {
-  const control = e.target;
-  if (page !== 'bag' || !(control instanceof HTMLSelectElement)) return;
-  const value = control.value;
-  if (control.id === 'bag-filter') {
-    const filter = slots.find((k) => k === value) ?? 'all';
-    showBag({ ...bag, filter, page: 0, selected: undefined });
-  } else if (control.id === 'bag-sort' && Object.hasOwn(bagSorts, value)) {
-    showBag({ ...bag, sort: value as BagSort, page: 0 });
+
+// Keep the picker inside the dialog. Replacing a focused native select can reopen it on iOS.
+function activeBagPicker() {
+  return page === 'bag' ? panel.querySelector<HTMLDetailsElement>('.bag-tools details[open]') : null;
+}
+panel.addEventListener('focusin', (e) => {
+  const picker = activeBagPicker();
+  const target = e.target as Element;
+  if (picker && !picker.contains(target) && target.matches(':focus-visible')) picker.open = false;
+});
+panel.addEventListener('click', (e) => {
+  const picker = activeBagPicker();
+  const target = e.target as Element;
+  if (!picker || target.closest('summary')) return;
+  picker.open = false;
+  const button = target.closest('button');
+  if (button?.dataset.do === 'close') return;
+  // A tap away dismisses the picker without activating gear actions underneath it.
+  e.stopPropagation();
+  const id = picker.querySelector('summary')!.id;
+  if (button && picker.contains(button)) {
+    const value = button.value;
+    if (id === 'bag-filter' && value !== bag.filter) {
+      const filter = slots.find((k) => k === value) ?? 'all';
+      showBag({ ...bag, filter, page: 0, selected: undefined });
+    } else if (id === 'bag-sort' && value !== bag.sort && Object.hasOwn(bagSorts, value)) {
+      showBag({ ...bag, sort: value as BagSort, page: 0 });
+    }
   }
-  el(control.id).focus({ preventScroll: true });
+  el(id).focus({ preventScroll: true });
 });
 
 document.addEventListener('click', (e) => {
@@ -699,7 +718,11 @@ document.addEventListener('click', (e) => {
 });
 panel.addEventListener('cancel', (e) => {
   e.preventDefault();
-  if (page === 'pause') resume();
+  const picker = activeBagPicker();
+  if (picker) {
+    picker.open = false;
+    picker.querySelector('summary')!.focus({ preventScroll: true });
+  } else if (page === 'pause') resume();
   else back();
 });
 game.addEventListener('pointerdown', (e) => {

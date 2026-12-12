@@ -245,14 +245,17 @@ function bagDetail(s: Save, bag: BagPage) {
 }
 
 export function inventory(s: Save, bag: BagPage, notice = '') {
+  const filterLabels = { all: 'All slots', ...labels };
+  const filterLabel = `${filterLabels[bag.filter]} (${bag.counts[bag.filter]})`;
   const filterOptions = (['all', ...slots] as const)
     .map(
       (k) =>
-        `<option value="${k}" ${bag.filter === k ? 'selected' : ''}>${k === 'all' ? 'All slots' : labels[k]} (${bag.counts[k]})</option>`,
+        `<button value="${k}" aria-pressed="${bag.filter === k}">
+          ${k === 'all' ? icon('bag') : relic(s.hero, k)}${filterLabels[k]} <span>${bag.counts[k]}</span></button>`,
     )
     .join('');
   const sortOptions = Object.entries(bagSorts)
-    .map(([key, label]) => `<option value="${key}" ${bag.sort === key ? 'selected' : ''}>${label}</option>`)
+    .map(([key, label]) => `<button value="${key}" aria-pressed="${bag.sort === key}">${label}</button>`)
     .join('');
   const cells = bag.items.map((i) => bagTile(s, i, i === bag.selected)).join('');
   const empty = '<i class="bag-empty" aria-hidden="true"></i>'.repeat(bag.capacity - bag.items.length);
@@ -264,8 +267,10 @@ export function inventory(s: Save, bag: BagPage, notice = '') {
     <span>Page ${bag.page + 1} of ${bag.pages}</span>
     <button class="flat" aria-label="Next bag page" data-do="next" ${bag.page === bag.pages - 1 ? 'disabled' : ''}>›</button></div>`;
   return `<div class="bag-tools">
-      <select id="bag-filter" aria-label="Filter by slot">${filterOptions}</select>
-      <select id="bag-sort" aria-label="Sort bag by">${sortOptions}</select>${coins(s.gold)}</div>
+      <details name="bag-picker"><summary id="bag-filter" aria-label="Filter by slot, ${filterLabel}">${filterLabel}</summary>
+        <div class="bag-options slot-options">${filterOptions}</div></details>
+      <details name="bag-picker"><summary id="bag-sort" aria-label="Sort bag by ${bagSorts[bag.sort]}">${bagSorts[bag.sort]}</summary>
+        <div class="bag-options">${sortOptions}</div></details>${coins(s.gold)}</div>
     <div class="bag-grid" role="group" aria-label="Items in your bag">${cells}${empty}</div>${pager}
     <div class="bag-detail" aria-live="polite">${notice ? '<p class="bag-notice">' + notice + '</p>' : ''}${bagDetail(s, bag)}</div>`;
 }
