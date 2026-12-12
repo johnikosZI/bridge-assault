@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { preloadModels } from '../game/characterModels';
+import { upgradeIcons } from '../ui/upgradeBar';
+import { foundryRails } from './scenery';
 import { FxSprites } from '../game/fxSprites';
 import {
   buildBridgeEnvironment,
@@ -91,7 +93,7 @@ const WAVES: Wave[] = [
     raiders: [{ t: 0, count: 42, hp: 1, offset: -1 }, { t: 0, count: 21, hp: 2, offset: 10 }],
     juggernauts: [{ t: 0, hp: 165, cost: 8, offset: 6 }],
     barrels: [
-      { t: 0, hp: 42, reward: 'smg', offset: -11, gold: true },
+      { t: 0, hp: 34, reward: 'smg', offset: -11, gold: true },
       { t: 0, hp: 96, reward: 'power', offset: -1 },
       { t: 0, hp: 170, reward: 'rocket', offset: 10, gold: true },
     ],
@@ -305,7 +307,7 @@ class RampGame implements Game {
   private gateTick = 0;
 
   constructor(private stage: Stage) {
-    const trooper = getEquippedTrooperGeometry(stage.settings);
+    const trooper = getEquippedTrooperGeometry(stage.settings, QUALITY.mobile);
     const trooperMat = createTrooperMaterial();
     this.bodies = instanced(trooper.body, trooperMat, VISIBLE_CAP, true);
     this.rifles = instanced(trooper.rifle, createRifleMaterial(), VISIBLE_CAP, false);
@@ -348,6 +350,8 @@ class RampGame implements Game {
     scene.add(alongRamp(0.34, 0.5, 0, 0.18, trim));
     scene.add(alongRamp(0.4, 0.8, LANE_HALF + 0.1, 0.3, trim));
 
+    scene.add(foundryRails(LANE_HALF, RAMP_START, DECK_FAR, T.rampSlope));
+
     const line = buildDefenseLine();
     line.root.position.z = -0.75;
     scene.add(line.root);
@@ -373,6 +377,10 @@ class RampGame implements Game {
     this.power = 0;
     this.clock = 0;
     this.wave = 0;
+    this.stage.setCount(this.squad);
+    this.stage.setProgress(0);
+    this.stage.setLoadout([]);
+    this.stage.setStatus('Wave 1 / 3 · <b>SMG barrel →</b>');
     this.nextEvent = 0;
 
     this.events = [];
@@ -527,6 +535,10 @@ class RampGame implements Game {
     this.stage.shake(0.12);
   }
 
+  private waveStatus() {
+    this.stage.setStatus(`Wave ${this.wave + 1} / ${WAVES.length} · <b>${WAVES[this.wave].name}</b>`);
+  }
+
   private crackBarrel(b: Barrel): void {
     const { stage } = this;
     const info = REWARD_INFO[b.reward];
@@ -534,6 +546,15 @@ class RampGame implements Game {
     else if (b.reward === 'rocket') this.rocket = true;
     else if (b.reward === 'rifle') this.rifle = true;
     else this.power++;
+    const items = [];
+    if (this.smg) items.push({ icon: upgradeIcons.minigun, value: '2×', label: REWARD_INFO.smg.text });
+    if (this.rocket) items.push({ icon: upgradeIcons.airstrike, value: '1/4', label: REWARD_INFO.rocket.text });
+    if (this.rifle) items.push({ icon: upgradeIcons.sniper, value: 'Pierce', label: REWARD_INFO.rifle.text });
+    if (this.power) {
+      const value = '+' + Math.round(T.powerBonus * this.power * 100) + '%';
+      items.push({ icon: upgradeIcons.damage, value, label: value + ' damage' });
+    }
+    stage.setLoadout(items);
 
     // The blast reaches across the curb into the left lane
     let killed = 0;
@@ -575,6 +596,7 @@ class RampGame implements Game {
       const event = this.events[this.nextEvent++];
       if (event.wave !== this.wave) {
         this.wave = event.wave;
+        this.waveStatus();
         stage.popup(0, 3, -8, `WAVE ${this.wave + 1}`, '#ffffff');
       }
       event.run();
@@ -625,6 +647,7 @@ class RampGame implements Game {
       }
       this.discard(g.visual.root);
       this.gates.splice(i, 1);
+      if (!this.wave) this.waveStatus();
     }
 
     for (let i = this.raiders - 1; i >= 0; i--) {
@@ -671,6 +694,9 @@ class RampGame implements Game {
     // Right lane: barrels roll down the ramp
     for (let i = this.barrels.length - 1; i >= 0; i--) {
       const b = this.barrels[i];
+      if (b.reward === 'smg' && (b.hp <= 0 || b.z + T.barrelSpeed * dt >= -0.9)) {
+        stage.setStatus('Wave 1 / 3 · <b>← Catch the gate</b>');
+      }
       if (b.hp <= 0) {
         this.crackBarrel(b);
         this.barrels.splice(i, 1);
@@ -699,8 +725,9 @@ class RampGame implements Game {
     }
 
     stage.setCount(this.squad);
-    const guns = [this.smg && 'SMG', this.rocket && 'ROCKET', this.rifle && 'RIFLE', this.power > 0 && `POWER×${this.power}`].filter(Boolean);
-    stage.setStatus(`Wave ${this.wave + 1}/${WAVES.length} · ${WAVES[this.wave].name} · <b>${guns.length ? guns.join(' + ') : 'CARBINE'}</b>`);
+    const end = WAVES[this.wave + 1]?.at ?? this.events[this.events.length - 1].time + T.spawnDistance / T.hordeSpeed;
+    const waveRatio = (this.clock - WAVES[this.wave].at) / (end - WAVES[this.wave].at);
+    stage.setProgress(stage.isEnded && this.squad > 0 ? 1 : (this.wave + Math.min(0.95, waveRatio)) / WAVES.length);
   }
 
   private stepBullets(dt: number): void {
@@ -855,7 +882,7 @@ class RampGame implements Game {
     flush(this.legs, visible, 2);
     this.squadLabel.sprite.visible = this.squad > 0;
     this.squadLabel.update(this.squad);
-    this.squadLabel.sprite.position.set(this.squadX, 2.1, SQUAD_Z + 0.9);
+    this.squadLabel.sprite.position.set(this.squadX, 2.1, SQUAD_Z + 2.05);
 
     // Raiders
     d.scale.setScalar(1);
@@ -918,6 +945,8 @@ class RampGame implements Game {
 async function boot(): Promise<void> {
   const stage = new Stage({
     title: 'Split-Lane Barrel Ramp',
+    mission: 'Barrel ramp',
+    objective: 'Break the first barrel on the right for double fire rate. Slide left to charge and catch the blue gate. Hold all three waves.',
     biome: 'toxic',
     horizontalFov: 34,
     sunIntensity: 1.75,

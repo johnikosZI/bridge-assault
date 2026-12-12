@@ -63,15 +63,13 @@
           <div class="buff-row">
             <div id="buff-row" role="group" aria-label="Upgrades this run"></div>
           </div>
+          <div id="coach-card" class="coach-card hidden" role="status" aria-live="polite">
+            <span id="coach-step" class="coach-step"></span>
+            <strong id="coach-title" class="coach-title"></strong>
+            <span id="coach-text" class="coach-text"></span>
+          </div>
           <div id="event-banner" class="event-banner hidden"></div>
         </header>
-
-        <!-- Boot Camp coaching pill: docked at the very bottom below the defense line so it never blocks enemies or slam rings -->
-        <div id="coach-card" class="coach-card hidden" role="status" aria-live="polite">
-          <span id="coach-step" class="coach-step">1 / 9</span>
-          <span id="coach-title" class="coach-title">Drag to steer</span>
-          <span id="coach-text" class="coach-text">Collect blue +1 gates to grow your squad.</span>
-        </div>
 
         <!-- Combo / FEVER Meter -->
         <div id="combo-hud" class="combo-hud hidden">
@@ -298,12 +296,12 @@
         </dialog>
 
         <dialog id="prototype-levels" class="mode-picker" aria-labelledby="prototype-title">
-          <header><h2 id="prototype-title">Prototype Levels</h2>
-            <form method="dialog"><button class="look-close" aria-label="Close Prototype Levels">×</button></form>
+          <header><h2 id="prototype-title">Extra levels</h2>
+            <form method="dialog"><button class="look-close" aria-label="Close Extra levels">×</button></form>
           </header>
-          <button class="mode-option" id="btn-linked-gates" type="button"><strong>Linked Gates Trial</strong></button>
-          <a class="mode-option" href="./proto/forest.html"><strong>Forest Swarm Clash</strong></a>
-          <a class="mode-option" href="./proto/ramp.html"><strong>Split-Lane Barrel Ramp</strong></a>
+          <button class="mode-option" id="btn-linked-gates" type="button"><strong>Linked Gates Trial</strong><small>Seal the lock or defeat 640 raiders</small></button>
+          <a class="mode-option" href="./proto/forest.html"><strong>Forest Swarm Clash</strong><small>Outflank the guards and breach the keep</small></a>
+          <a class="mode-option" href="./proto/ramp.html"><strong>Split-Lane Barrel Ramp</strong><small>Collect upgrades and hold three waves</small></a>
         </dialog>
 
         <!-- Settings Modal -->
@@ -336,7 +334,7 @@
               <div class="setting-group links">
                 <button id="btn-settings-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">Run guide</button>
                 <button id="btn-settings-tutorial" class="btn-secondary">Boot Camp tutorial</button>
-                <button id="btn-prototype-levels" class="btn-secondary" type="button" aria-haspopup="dialog" aria-controls="prototype-levels">Prototype levels</button>
+                <button id="btn-prototype-levels" class="btn-secondary" type="button" aria-haspopup="dialog" aria-controls="prototype-levels">Extra levels</button>
                 <button id="btn-settings-install" class="btn-secondary">Add to Home Screen</button>
                 <button id="btn-save-slots" class="btn-secondary">Save slots <span id="active-slot-label">SLOT 1</span></button>
                 <a class="btn-secondary" href="./sfx/recordings.txt" target="_blank" rel="noopener">Sound effect credits</a>

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { sound } from '../game/audio';
-import { createGameRenderer, QUALITY } from '../game/perf';
+import { BattleScene, createGameRenderer, QUALITY, ResolutionGovernor } from '../game/perf';
 import { loadSave } from '../game/storage';
 import { BIOME_THEMES } from '../game/textures';
 import type { BiomeId } from '../game/types';
 import { SVG } from '../ui/icons';
 import '../styles.css';
+import '../ui/shell.css';
+import './stage.css';
 
 /**
  * Shared portrait stage, fixed-step loop, drag controls and HUD for the standalone prototypes.
@@ -16,49 +18,6 @@ const MAX_FRAME = 0.1;
 const HINT_SECONDS = 3;
 /** The end overlay ignores taps for this long so a drag in progress cannot skip it. */
 const RESTART_ARM_MS = 250;
-
-const CSS = `
-.pk-shell{touch-action:none}
-.pk-shell canvas{display:block;width:100%;height:100%}
-.pk-top{position:absolute;left:0;right:0;top:0;z-index:1;
-  padding:calc(12px + env(safe-area-inset-top)) 12px 8px;pointer-events:none}
-.pk-top .icon-btn{pointer-events:auto}
-.pk-top .stage-progress-label{margin:0;min-height:27px;font-size:12px}
-.pk-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pk-count{color:#63d8ff;font-size:18px;font-variant-numeric:tabular-nums}
-.pk-count.pop{animation:pk-pop .22s ease-out}
-.pk-count.hurt{animation:pk-hurt .22s ease-out}
-@keyframes pk-pop{0%{transform:scale(1.45)}100%{transform:scale(1)}}
-@keyframes pk-hurt{0%{transform:scale(.8);color:var(--red)}100%{transform:scale(1)}}
-.pk-status{position:absolute;left:0;right:0;top:calc(60px + env(safe-area-inset-top));text-align:center;
-  font-weight:600;font-size:13px;pointer-events:none;text-shadow:0 1px 3px #000,0 0 8px #000}
-.pk-status b{color:#ffd84d}
-.pk-pops{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.pk-popup{position:absolute;font-weight:800;font-size:22px;white-space:nowrap;
-  text-shadow:0 2px 0 #000,0 0 6px #000;animation:pk-float .8s ease-out forwards}
-@keyframes pk-float{0%{transform:translate(-50%,-50%) scale(.6);opacity:0}15%{transform:translate(-50%,-70%) scale(1.2);opacity:1}
-  100%{transform:translate(-50%,-190%) scale(1);opacity:0}}
-.pk-hint{position:absolute;left:50%;bottom:16%;width:64px;height:64px;margin-left:-32px;pointer-events:none;
-  font-size:52px;line-height:64px;text-align:center;opacity:.9;filter:drop-shadow(0 3px 6px #000);
-  animation:pk-hand 1.5s ease-in-out infinite;transition:opacity .3s}
-.pk-hint::after{content:'drag to steer';position:absolute;left:50%;top:66px;transform:translateX(-50%);
-  font:600 12px/1 system-ui,sans-serif;white-space:nowrap;letter-spacing:.06em;text-transform:uppercase}
-@keyframes pk-hand{0%,100%{transform:translateX(-70px)}50%{transform:translateX(70px)}}
-.pk-end{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
-  gap:10px;background:#060912b8;cursor:pointer;text-align:center;padding:24px}
-.pk-end.show{display:flex;animation:pk-fade .18s ease-out}
-@keyframes pk-fade{from{opacity:0}to{opacity:1}}
-.pk-debug{position:fixed;right:8px;top:8px;width:250px;max-height:calc(100dvh - 16px);overflow:auto;z-index:5;
-  background:#0d1220ee;border:1px solid #33405f;border-radius:10px;padding:10px;font-size:11px;
-  -webkit-user-select:text;user-select:text}
-.pk-debug h3{margin:0 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#9fd2ff;cursor:pointer}
-.pk-debug.closed{width:auto}.pk-debug.closed>:not(h3){display:none}.pk-debug.closed h3{margin:0}
-.pk-debug label{display:grid;grid-template-columns:1fr 52px;gap:2px 6px;margin-bottom:5px;align-items:center}
-.pk-debug input[type=range]{grid-column:1/3;width:100%;margin:0}
-.pk-debug output{text-align:right;font-variant-numeric:tabular-nums;color:#ffd84d}
-.pk-debug button{width:100%;margin-top:4px;padding:6px;border-radius:6px;border:1px solid #33405f;
-  background:#1a2238;color:#fff;font:600 11px inherit;cursor:pointer}
-`;
 
 // ---------------------------------------------------------------------------
 // World-space text label
@@ -119,6 +78,8 @@ export function makeLabel(text: string, color = '#ffffff', height = 1): Label {
 
 export interface StageOptions {
   title: string;
+  objective: string;
+  mission: string;
   biome: BiomeId;
   background?: number;
   /** Horizontal field of view in degrees; the vertical one follows the shell's aspect. */
@@ -139,7 +100,7 @@ export interface Game {
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
-  readonly scene = new THREE.Scene();
+  readonly scene = new BattleScene();
   readonly camera: THREE.PerspectiveCamera;
   readonly hemi: THREE.HemisphereLight;
   readonly sun: THREE.DirectionalLight;
@@ -155,7 +116,16 @@ export class Stage {
 
   private shell: HTMLDivElement;
   private countEl: HTMLDivElement;
-  private statusEl: HTMLDivElement;
+  private statusEl = el('div', 'pk-status');
+  private loadout = el('div', 'pk-loadout');
+  private progress = el('div', 'progress-fill');
+  private counter = el('div', 'fps-label');
+  private pauseButton = document.createElement('button');
+  private resolution = new ResolutionGovernor();
+  private active = false;
+  private dirty = true;
+  private lastStatus = '';
+  private lastProgress = -1;
   private popsEl: HTMLDivElement;
   private hintEl: HTMLDivElement;
   private endEl: HTMLDivElement;
@@ -180,12 +150,8 @@ export class Stage {
   private fpsFrames = 0;
   private fpsTime = 0;
 
-  constructor(options: StageOptions) {
-    document.title = `${options.title} · Bridge Assault prototype`;
-    const style = document.createElement('style');
-    style.textContent = CSS;
-    document.head.appendChild(style);
-
+  constructor(private options: StageOptions) {
+    document.title = `${options.title} · Bridge Assault`;
     const app = el('div', '');
     app.id = 'app';
     this.shell = el('div', 'pk-shell');
@@ -220,19 +186,22 @@ export class Stage {
     this.scene.add(rim);
 
     // HUD
-    const top = el('div', 'pk-top hud-row');
+    const top = el('div', 'pk-top');
+    const bar = el('div', 'hud-row');
     const back = document.createElement('a');
     back.className = 'icon-btn';
     back.href = '../?prototypes=1';
-    back.setAttribute('aria-label', 'Prototype Levels');
+    back.setAttribute('aria-label', 'Back to extra levels');
     back.innerHTML = SVG.chevronLeft;
     const hud = el('div', 'stage-progress-wrap');
     const hudRow = el('div', 'stage-progress-label');
     const title = el('div', 'pk-title');
-    title.textContent = options.title;
+    title.textContent = options.mission;
     this.countEl = el('div', 'pk-count');
     hudRow.append(title, this.countEl);
-    hud.appendChild(hudRow);
+    const track = el('div', 'progress-track');
+    track.appendChild(this.progress);
+    hud.append(hudRow, track);
     const mute = document.createElement('button');
     mute.className = 'icon-btn';
     mute.type = 'button';
@@ -246,13 +215,23 @@ export class Stage {
       sound.setMuted(!sound.isMuted());
       refreshMute();
     });
-    top.append(back, hud, mute);
-    this.statusEl = el('div', 'pk-status');
+    this.pauseButton.className = 'icon-btn';
+    this.pauseButton.innerHTML = SVG.pause;
+    this.pauseButton.setAttribute('aria-label', 'Pause');
+    this.pauseButton.onclick = () => this.pause();
+    const actions = el('div', 'hud-actions');
+    actions.append(mute, this.pauseButton);
+    bar.append(back, hud, actions);
+    const info = el('div', 'pk-info');
+    info.append(this.statusEl, this.counter);
+    top.append(bar, info, this.loadout);
     this.popsEl = el('div', 'pk-pops');
     this.hintEl = el('div', 'pk-hint');
-    this.hintEl.textContent = '👆';
+    this.hintEl.innerHTML = SVG.chevronLeft + 'Drag to steer' + SVG.chevronRight;
     this.endEl = el('div', 'pk-end');
-    this.shell.append(this.popsEl, top, this.statusEl, this.hintEl, this.endEl);
+    this.endEl.setAttribute('role', 'dialog');
+    this.endEl.setAttribute('aria-labelledby', 'mission-title');
+    this.shell.append(this.popsEl, top, this.hintEl, this.endEl);
 
     this.bindInput();
     new ResizeObserver(() => this.resize()).observe(this.shell);
@@ -269,6 +248,7 @@ export class Stage {
         if (performance.now() - this.endShownAt >= RESTART_ARM_MS) this.restart();
         return;
       }
+      if (!this.active) return;
       this.pointerId = e.pointerId;
       this.lastX = e.clientX;
       target.setPointerCapture(e.pointerId);
@@ -288,6 +268,12 @@ export class Stage {
 
     window.addEventListener('keydown', (e) => {
       const key = e.key.toLowerCase();
+      if (key === 'escape') {
+        if (this.active) this.pause();
+        else if (this.shell.dataset.state === 'paused') this.resume();
+        return;
+      }
+      if (key === 'r' && this.shell.dataset.state === 'brief') return;
       if (key === 'r' || ((key === ' ' || key === 'enter') && this.ended)) {
         if (!this.ended || performance.now() - this.endShownAt >= RESTART_ARM_MS) this.restart();
         return;
@@ -304,6 +290,7 @@ export class Stage {
       this.keyAxis = 0;
     });
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.pause();
       // Coming back from a hidden tab must not replay the time spent away
       this.lastTime = 0;
       this.acc = 0;
@@ -327,6 +314,7 @@ export class Stage {
   // -- layout ---------------------------------------------------------------
 
   private resize(): void {
+    this.dirty = true;
     const w = this.shell.clientWidth || 393;
     const h = this.shell.clientHeight || 852;
     this.renderer.setSize(w, h, false);
@@ -338,41 +326,71 @@ export class Stage {
 
   // -- loop -----------------------------------------------------------------
 
+  private sheet(state: 'brief' | 'paused' | 'won' | 'lost', title: string, detail: string, action: string) {
+    this.active = false;
+    this.pointerId = null;
+    this.drag = 0;
+    this.pauseButton.disabled = true;
+    this.shell.dataset.state = state;
+    this.counter.hidden = true;
+    const card = el('div', 'modal-card');
+    const tag = state === 'brief' ? 'Bonus mission' : this.options.title;
+    card.innerHTML = `<small>${tag}</small><h2 id="mission-title">${title}</h2><p>${detail}</p>`;
+    const button = document.createElement('button');
+    button.className = 'btn-primary';
+    button.textContent = action;
+    card.appendChild(button);
+    if (state === 'paused') {
+      const retry = document.createElement('button');
+      retry.className = 'btn-secondary';
+      retry.textContent = 'Restart';
+      retry.onclick = () => this.restart();
+      card.appendChild(retry);
+    }
+    this.endEl.replaceChildren(card);
+    this.endEl.className = 'pk-end show';
+    return button;
+  }
+
+  private pause() {
+    if (!this.active) return;
+    sound.setMusicMode('off');
+    const effects = Array.from(this.loadout.children, item => item.getAttribute('aria-label'));
+    const detail = [this.options.objective, ...effects].join('<br>');
+    this.sheet('paused', 'Paused', detail, 'Resume').onclick = () => this.resume();
+  }
+
+  private resume() {
+    this.active = true;
+    this.endEl.className = 'pk-end';
+    this.pauseButton.disabled = false;
+    this.shell.dataset.state = 'playing';
+    this.lastTime = this.acc = 0;
+    this.counter.hidden = !this.settings.showFps;
+    sound.setMusicMode('march');
+  }
+
   start(game: Game): void {
     this.game = game;
-    let playing = false;
-    const launch = el('div', 'pk-end show');
-    const card = el('div', 'modal-card');
-    const play = document.createElement('button');
-    play.className = 'btn-primary';
-    play.type = 'button';
-    play.textContent = 'Play';
-    play.addEventListener('click', async () => {
-      const audioReady = sound.prepareRun();
-      if (audioReady) {
-        play.disabled = true;
-        play.textContent = 'Loading sound…';
-        await audioReady;
-      }
-      sound.setMusicMode('march');
-      playing = true;
-      this.lastTime = 0;
-      launch.remove();
-    }, { once: true });
-    card.appendChild(play);
-    launch.appendChild(card);
-    this.shell.appendChild(launch);
+    const play = this.sheet('brief', this.options.title, this.options.objective, 'Play');
+    play.onclick = async () => {
+      play.disabled = true;
+      await sound.prepareRun();
+      this.resume();
+    };
 
     const tick = (now: number) => {
       requestAnimationFrame(tick);
-      if (document.hidden) return;
-      const real = this.lastTime ? Math.min(MAX_FRAME, (now - this.lastTime) / 1000) : STEP;
+      if (document.hidden || (!this.active && !this.dirty)) return;
+      this.dirty = false;
+      const elapsed = this.lastTime ? (now - this.lastTime) / 1000 : STEP;
+      const real = Math.min(MAX_FRAME, elapsed);
       this.lastTime = now;
 
       if (this.hitstopLeft > 0) this.hitstopLeft -= real;
-      else if (playing) {
+      else if (this.active) {
         this.acc += real * this.timeScale;
-        while (this.acc >= STEP) {
+        while (this.active && this.acc >= STEP) {
           this.acc -= STEP;
           this.time += STEP;
           game.update(STEP);
@@ -380,7 +398,7 @@ export class Stage {
       }
       game.frame(real);
 
-      if (playing && this.hintLeft > 0) {
+      if (this.active && this.hintLeft > 0) {
         this.hintLeft -= real;
         if (this.hintLeft <= 0) this.hintEl.style.opacity = '0';
       }
@@ -394,7 +412,8 @@ export class Stage {
       this.camera.lookAt(this.camLook);
       this.renderer.render(this.scene, this.camera);
 
-      if (this.fpsEl) {
+      if (this.active) this.resolution.sample(elapsed, this.renderer, this.counter.hidden ? null : this.counter);
+      if (this.fpsEl && this.active) {
         this.fpsFrames++;
         this.fpsTime += real;
         if (this.fpsTime >= 0.5) {
@@ -409,7 +428,8 @@ export class Stage {
 
   private restart(): void {
     this.ended = false;
-    this.endEl.className = 'pk-end';
+    this.resolution.reset();
+    this.counter.textContent = '';
     this.timeScale = 1;
     this.hitstopLeft = 0;
     this.shakeAmp = 0;
@@ -418,8 +438,8 @@ export class Stage {
     this.drag = 0;
     this.lastCount = -1;
     this.popsEl.textContent = '';
-    sound.setMusicMode('march');
     this.game?.reset();
+    this.resume();
   }
 
   // -- camera & juice -------------------------------------------------------
@@ -443,21 +463,33 @@ export class Stage {
 
   // -- HUD ------------------------------------------------------------------
 
-  /** The big squad counter; it pops when the number grows and flinches when it shrinks. */
   setCount(count: number): void {
     if (count === this.lastCount) return;
-    const grew = count > this.lastCount;
-    const first = this.lastCount < 0;
     this.lastCount = count;
-    this.countEl.textContent = String(count);
-    if (first) return;
-    this.countEl.classList.remove('pop', 'hurt');
-    void this.countEl.offsetWidth;
-    this.countEl.classList.add(grew ? 'pop' : 'hurt');
+    this.countEl.textContent = count + ' troops';
+  }
+
+  setProgress(ratio: number): void {
+    const percent = Math.min(100, Math.round(100 * ratio));
+    if (percent === this.lastProgress) return;
+    this.lastProgress = percent;
+    this.progress.style.width = percent + '%';
+  }
+
+  setLoadout(items: { icon: string; value: string; label: string }[]) {
+    this.loadout.replaceChildren(...items.map(({ icon, value, label }) => {
+      const badge = el('div', 'pk-badge');
+      badge.innerHTML = icon + value;
+      badge.setAttribute('aria-label', label);
+      badge.title = label;
+      return badge;
+    }));
   }
 
   setStatus(html: string): void {
-    if (this.statusEl.innerHTML !== html) this.statusEl.innerHTML = html;
+    if (this.lastStatus === html) return;
+    this.lastStatus = html;
+    this.statusEl.innerHTML = html;
   }
 
   /** Floating text at a world position (DOM, so it stays crisp). */
@@ -483,8 +515,10 @@ export class Stage {
     this.ended = true;
     this.endShownAt = performance.now();
     this.timeScale = 1;
-    this.endEl.className = 'pk-end show';
-    this.endEl.innerHTML = `<div class="modal-card ${win ? 'victory' : 'defeat'}"><h2>${title}</h2><p class="modal-sub">${detail}</p><small>Tap to play again</small></div>`;
+    const play = this.sheet(win ? 'won' : 'lost', title, detail, 'Play again');
+    play.onclick = () => {
+      if (performance.now() - this.endShownAt >= RESTART_ARM_MS) this.restart();
+    };
     sound.setMusicMode('off');
     if (win) sound.playVictory();
     else sound.playDefeat();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createGateTexture } from './textures';
-import { infantryGeometry } from './infantry';
+import { fortressBasin, shutter } from './art/sluice';
+import { getDistantRaider, getMarchingRaider, getRaiderMaterials, poseBody, poseLegs, SOLDIER_HIP_Y } from './soldiers';
 import type { StageDefinition } from './types';
 
 export const LINKED_GATE_TRIAL: StageDefinition = {
@@ -22,47 +23,26 @@ function flare(depth: number) {
   return HALF_MOUTH + 7.6 * t * t * (3 - 2 * t);
 }
 
-function bar(parent: THREE.Object3D, color: number, w: number, h: number, d: number, x: number, y: number, z: number) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({color}));
-  mesh.position.set(x, y, z);
-  parent.add(mesh);
-  return mesh;
-}
-
-// The reservoir and side channels follow the same curved walls used by the crowd.
-function channel(root: THREE.Group, from: (d: number) => number, to: (d: number) => number, color: number, y: number) {
-  const points: number[] = [], indices: number[] = [];
-  for (let d = 0; d <= 26; d++) {
-    points.push(from(d), y, MOUTH_Z - d, to(d), y, MOUTH_Z - d);
-    if (d) { const i = d * 2; indices.push(i-2, i-1, i, i-1, i+1, i); }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  root.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({color, side: THREE.DoubleSide})));
-}
-
 class FinalGate {
   amount = 0;
   private lastLabel = '';
   private readonly label: { canvas: HTMLCanvasElement; map: THREE.CanvasTexture };
-  private readonly panel = new THREE.Group();
+  private readonly panel = shutter(HALF_MOUTH);
 
   constructor(root: THREE.Group, readonly strength: number) {
     root.add(this.panel);
     this.panel.position.z = MOUTH_Z;
-    bar(this.panel, 0x294556, HALF_MOUTH, 1.04, 0.34, 0, 0.68, 0);
-    for (const y of [0.28, 0.99]) bar(this.panel, 0xecaf49, HALF_MOUTH, 0.13, 0.39, 0, y, 0);
     const canvas = document.createElement('canvas');
-    canvas.width = 320;
-    canvas.height = 192;
+    canvas.width = 192;
+    canvas.height = 116;
     const map = new THREE.CanvasTexture(canvas);
+    map.generateMipmaps = false;
+    map.minFilter = THREE.LinearFilter;
     map.colorSpace = THREE.SRGBColorSpace;
     this.label = { canvas, map };
     const sign = new THREE.Sprite(new THREE.SpriteMaterial({map}));
     sign.scale.set(2.55, 1.53, 1);
-    sign.position.set(3.18, 2.05, MOUTH_Z + 0.2);
+    sign.position.set(3.18, 2.48, MOUTH_Z + 0.2);
     root.add(sign);
     this.draw();
   }
@@ -73,15 +53,26 @@ class FinalGate {
     // The shutter parks beside the right post, then covers the whole red channel.
     this.panel.position.x = this.sealed ? 0 : 1.5 * HALF_MOUTH;
     this.panel.scale.x = this.sealed ? 2 : 1;
-    const count = this.sealed ? 'SHUT' : String(Math.ceil(this.strength * (1 - this.amount)));
+    const count = this.sealed ? '✓' : String(Math.ceil(this.strength * (1 - this.amount)));
     if (count === this.lastLabel) return;
     this.lastLabel = count;
     const c = this.label.canvas.getContext('2d')!;
-    c.fillStyle = '#0b2c43'; c.fillRect(0, 0, 320, 192);
-    c.fillStyle = this.sealed ? '#63f7cc' : this.amount >= 0.9 ? '#ffc564' : '#6bd9ff'; c.fillRect(0, 0, 320, 10);
-    c.font = 'bold 90px system-ui'; c.textAlign = 'center'; c.fillText(count, 160, 100, 305);
-    c.fillStyle = '#fff'; c.font = 'bold 42px system-ui';
-    c.fillText('FINAL GATE', 160, 159, 300);
+    const tint = this.sealed ? '#67ffd1' : '#ffdd73';
+    c.clearRect(0,0,192,116);
+    c.fillStyle = '#151b2a';
+    c.beginPath();
+    c.roundRect(2,2,188,112,18);
+    c.fill();
+    c.strokeStyle = tint;
+    c.lineWidth = 4;
+    c.stroke();
+    c.fillStyle = '#fff';
+    c.font = '900 61px Inter, system-ui';
+    c.textAlign = 'center';
+    c.fillText(count,96,64,176);
+    c.fillStyle = tint;
+    c.font = '800 26px Inter, system-ui';
+    c.fillText(this.sealed ? 'SEALED' : 'LOCK',96,98);
     this.label.map.needsUpdate = true;
   }
 }
@@ -95,13 +86,15 @@ export class GateDefense {
   readonly enemies: Raider[] = [];
   private readonly depths: number[] = [];
   private readonly pickups: RecruitGate[] = [];
-  private readonly red = new THREE.InstancedMesh(infantryGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), ARMY);
+  private readonly ranks = new THREE.InstancedMesh(getDistantRaider(), getRaiderMaterials().body, ARMY);
+  private readonly front = new THREE.InstancedMesh(getMarchingRaider().body, getRaiderMaterials().body, ARMY);
+  private readonly legs = new THREE.InstancedMesh(getMarchingRaider().leg, getRaiderMaterials().body, ARMY * 2);
   private readonly pickupMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(PICKUP_WIDTH, 0.9, 0.13),
     new THREE.MeshBasicMaterial({ map: createGateTexture('add', 1, { compact: true, aspect: PICKUP_WIDTH / 0.9 }).texture }),
     MAX_PICKUPS + QUEUED_GATES,
   );
-  private readonly raiderMatrix = new THREE.Matrix4().makeScale(1.22, 1.22, 1.22);
+  private readonly raiderMatrix = new THREE.Matrix4().makeScale(.82, .82, .82);
   private readonly pickupMatrix = new THREE.Matrix4();
   private readonly liveTint = new THREE.Color(0xffffff);
   private readonly missedTint = new THREE.Color(0x556579);
@@ -122,13 +115,8 @@ export class GateDefense {
     // Price breaches from the opening army so catching a recruit always helps.
     this.breachCost = Math.max(2 / 3, startingSquad / 48);
     this.finalGate = new FinalGate(this.root, Math.ceil(dps * 10));
-    channel(this.root, d => -flare(d), flare, 0x6b6052, 0.30);
-    for (const side of [-1, 1]) {
-      channel(this.root, d => side * flare(d), d => side * (flare(d) + HALF_MOUTH), side < 0 ? 0x235274 : 0x564935, 0.31);
-      channel(this.root, d => side * flare(d), d => side * (flare(d) + 0.12), 0xbfa973, 0.39);
-      channel(this.root, d => side * (flare(d) + 2.04), d => side * (flare(d) + 2.16), 0x82a2ac, 0.4);
-    }
-    for (const mesh of [this.red, this.pickupMesh]) {
+    this.root.add(fortressBasin(MOUTH_Z, flare));
+    for (const mesh of [this.ranks, this.front, this.legs, this.pickupMesh]) {
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.root.add(mesh);
@@ -147,6 +135,14 @@ export class GateDefense {
       }
     }
     this.draw();
+  }
+
+  // Put the existing parapets outside the horde instead of crossing its supply lanes.
+  frameBasin(spans: THREE.Group[], length: number, bridgeWidth: number) {
+    for (const [i, span] of spans.entries()) {
+      span.position.z = MOUTH_Z + (1 - i) * length;
+      if (i === 1) span.scale.x = (flare(length) + 2.2) / (bridgeWidth / 2);
+    }
   }
 
   step(dt: number, rearZ: number, touches: (x: number, fromZ: number, toZ: number, halfWidth: number) => boolean) {
@@ -251,15 +247,21 @@ export class GateDefense {
   }
 
   private draw() {
-    let n = 0;
+    let rank = 0, front = 0;
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
-      const ground = e.z <= MOUTH_Z ? 0.31 : 0;
-      const stride = 0.038 * Math.abs(Math.sin(this.elapsed * 10 + e.file * 12));
-      this.red.setMatrixAt(n++, this.raiderMatrix.setPosition(e.x, ground + stride, e.z));
+      if (!e.loose) {
+        this.ranks.setMatrixAt(rank++, this.raiderMatrix.setPosition(e.x, .31 + SOLDIER_HIP_Y * .82, e.z));
+        continue;
+      }
+      const stride = .73 * Math.sin(this.elapsed * 10 + e.file * 12);
+      const y = SOLDIER_HIP_Y + .05 * Math.abs(stride);
+      poseBody(this.front, front, e.x, y, e.z, .12, stride * .14, 0, 1);
+      poseLegs(this.legs, front++, e.x, y, e.z, stride, 1);
     }
-    this.red.count = n;
-    this.red.instanceMatrix.needsUpdate = true;
+    this.upload(this.ranks, rank);
+    this.upload(this.front, front);
+    this.upload(this.legs, front * 2);
     let cards = 0;
     for (const pickup of this.pickups) {
       this.placePickup(cards++, pickup.x, pickup.z, 0.52, pickup.missed);
@@ -271,6 +273,14 @@ export class GateDefense {
     this.pickupMesh.count = cards;
     this.pickupMesh.instanceMatrix.needsUpdate = true;
     this.pickupMesh.instanceColor!.needsUpdate = true;
+  }
+
+  private upload(mesh: THREE.InstancedMesh, count: number) {
+    mesh.count = count;
+    if (!count) return;
+    mesh.instanceMatrix.clearUpdateRanges();
+    mesh.instanceMatrix.addUpdateRange(0, count * 16);
+    mesh.instanceMatrix.needsUpdate = true;
   }
 
   private placePickup(index: number, x: number, z: number, height: number, missed = false) {

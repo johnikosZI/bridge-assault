@@ -1,0 +1,232 @@
+.pk-pops {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.pk-popup {
+  position: absolute;
+  font-weight: 800;
+  font-size: 22px;
+  white-space: nowrap;
+  text-shadow:
+    0 2px 0 #000,
+    0 0 6px #000;
+  animation: pk-float 0.8s ease-out forwards;
+}
+@keyframes pk-float {
+  0% {
+    transform: translate(-50%, -50%) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    transform: translate(-50%, -70%) scale(1.2);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -190%) scale(1);
+    opacity: 0;
+  }
+}
+.pk-debug {
+  position: fixed;
+  right: 8px;
+  top: 8px;
+  width: 250px;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  z-index: 5;
+  background: #0d1220ee;
+  border: 1px solid #33405f;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 11px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.pk-debug h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #9fd2ff;
+  cursor: pointer;
+}
+.pk-debug.closed {
+  width: auto;
+}
+.pk-debug.closed > :not(h3) {
+  display: none;
+}
+.pk-debug.closed h3 {
+  margin: 0;
+}
+.pk-debug label {
+  display: grid;
+  grid-template-columns: 1fr 52px;
+  gap: 2px 6px;
+  margin-bottom: 5px;
+  align-items: center;
+}
+.pk-debug input[type='range'] {
+  grid-column: 1/3;
+  width: 100%;
+  margin: 0;
+}
+.pk-debug output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #ffd84d;
+}
+.pk-debug button {
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid #33405f;
+  background: #1a2238;
+  color: #fff;
+  font: 600 11px inherit;
+  cursor: pointer;
+}
+
+.pk-shell {
+  touch-action: none;
+}
+.pk-shell canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pk-top {
+  position: absolute;
+  inset: calc(12px + env(safe-area-inset-top)) 12px auto;
+  z-index: 2;
+  pointer-events: none;
+}
+.pk-top .hud-row {
+  padding-inline: 2px;
+  gap: 4px;
+}
+.pk-top .icon-btn {
+  pointer-events: auto;
+}
+.pk-count {
+  color: var(--accent);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pk-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+}
+.pk-info {
+  display: flex;
+  align-items: start;
+  gap: 4px;
+  margin-top: 6px;
+}
+.pk-info .fps-label {
+  flex-shrink: 0;
+}
+.pk-status,
+.pk-hint {
+  background: #0b121fee;
+  color: #f4f7fd;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 11px;
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.pk-status b {
+  color: var(--gold);
+}
+.pk-hint {
+  position: absolute;
+  bottom: calc(6% + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  transition: opacity 0.25s;
+}
+.pk-hint svg {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+.pk-shell:not([data-state='playing']) :is(.pk-info, .pk-hint, .pk-pops, [aria-label='Pause']) {
+  display: none;
+}
+.pk-end {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: end;
+  justify-content: center;
+  background: linear-gradient(#06091205 25%, #06091244 61%, #060912ee);
+  padding: calc(68px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));
+}
+.pk-end.show {
+  display: flex;
+}
+.pk-end .modal-card {
+  text-align: left;
+  padding: 20px;
+  background: #0e1725f7;
+}
+.pk-end small {
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 750;
+  font-size: 11px;
+}
+.pk-end h2 {
+  font-size: clamp(22px, 6.3cqw, 30px);
+  margin: 6px 0 0;
+  text-transform: none;
+}
+.pk-end p {
+  font-size: 14px;
+  color: #d4dfea;
+  line-height: 1.45;
+  margin: 8px 0 16px;
+}
+.pk-end button {
+  width: 100%;
+}
+.pk-end button + button {
+  margin-top: 8px;
+}
+.pk-loadout {
+  display: flex;
+  gap: 4px;
+  margin-top: 5px;
+}
+.pk-shell:not([data-state='playing']) .pk-loadout {
+  display: none;
+}
+.pk-badge {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 44px;
+  border-radius: 11px;
+  padding: 5px;
+  background: #0b121ff2;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pk-badge svg {
+  width: 18px;
+  height: 18px;
+  color: var(--gold);
+}
