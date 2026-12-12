@@ -106,7 +106,7 @@ function itemDetails(s: Save, item: Item, state: string) {
   const rank = rarity(item);
   const effect = legend(item);
   return `${relic(s.hero, item.slot, item)}
-    <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${qualities[rank]}${item.enchanted ? ' · ✦ Starforged' : ''}${item.marks ? ' · ◆ ' + item.marks * 3 + '% power included' : ''}</small>
+    <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${qualities[rank]}${item.crowned ? ' · ♛ Crowned' : ''}${item.enchanted ? ' · ✦ Starforged' : ''}${item.marks ? ' · ◆ ' + item.marks * 3 + '% power included' : ''}</small>
     <b>${itemName(s.hero, item)}</b>
     <div class="numbers">${description(item)}</div>${effect ? '<small class="legend-effect">' + effect.text + '</small>' : ''}</div>`;
 }

@@ -170,7 +170,7 @@ export class Battlefield {
     new T.MeshBasicMaterial({ transparent: true, opacity: 0.34, depthWrite: false }),
     2,
   );
-  private army = this.batch(heroModel(false), paint, 40);
+  private army = this.batch(heroModel(false), paint, 44);
   private fire = flameMaterial();
   private flames = this.batch(plane, this.fire, 4);
   private leaderBoots = this.batch(leg(), paint, 2);
@@ -246,7 +246,7 @@ export class Battlefield {
     this.camera.aspect = aspect;
     this.camera.fov = T.MathUtils.radToDeg(2 * Math.atan(5.36 / (aspect * depth)));
     this.camera.updateProjectionMatrix();
-    this.camera.projectionMatrix.elements[9] = 0.503;
+    this.camera.projectionMatrix.elements[9] = 0.503 - T.MathUtils.clamp((800 - h) / 1300, 0, 0.12);
     this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
   }
 
@@ -323,6 +323,17 @@ export class Battlefield {
           const color = place === 'village' ? 0xff9447 : place === 'vault' ? 0x976aff : 0xe768cd;
           this.orb.put(side * 4.91, 2.21, z, 3.21, 3.62, 1, color, -this.angle);
         }
+    }
+    this.deck.visible = !b.journey?.riding;
+    if (b.journey?.riding) {
+      // A free flight has one target. Keep the deck and its slalom buoys
+      // for the regatta, with the fleet passing far below the rider.
+      for (let i = 0; i < 46; i++) {
+        const z = ((i * 7.31 + (this.reduceMotion ? 0 : b.distance) * (2 + (i % 4) * 0.42)) % 38) - 33;
+        const x = (i % 2 ? 1 : -1) * (4 + Math.cos(i * 99) * 1.62);
+        this.spark.put(x, -0.4 - (i % 3), z, 0.022, 0.022, 1.22 + (i % 3) * 0.43, i % 2 ? 0xfff3ad : 0xc9ffff);
+      }
+      return;
     }
     this.deck.material.map!.offset.y = (b.distance % 9.36) / 9.36;
     if (place) {
@@ -547,6 +558,20 @@ export class Battlefield {
     if (sky.ring) {
       const { x, d } = sky.ring;
       const bright = Math.abs(b.x - x) < 1.23 ? 0x93ffec : gold;
+      if (b.journey?.riding) {
+        // A stream of shooting stars points into the ring, with a clear
+        // opening so the player can still see their aim lines.
+        for (let i = 0; i < 23; i++) {
+          const a = (Math.PI * 2 * i) / 23;
+          const trail = (i * 3.24 + (this.reduceMotion ? 0 : t * 5)) % 10;
+          const r = 1.5 + trail * 0.17;
+          const u = x + r * Math.cos(a);
+          const h = 1.85 + r * Math.sin(a);
+          const z = -d - trail;
+          this.spark.put(u, h, z, 0.066, 0.066, 0.32 + trail * 0.083, i % 3 ? bright : 0xfffaf1);
+          this.orb.put(u, h, z, 0.46, 0.46, 1, bright, -this.angle);
+        }
+      }
       this.halo.put(x, 1.73, -d, 1.36, 1.55, 1, bright, -0.3);
       for (let i = 0; i < 10; i++) {
         const a = t + (Math.PI * i) / 5;
@@ -586,7 +611,7 @@ export class Battlefield {
         this.spark.put(b.x + Math.sin(i * 5) * 1.2, 0.4 + 0.8 * q, q * 4, 0.08, 0.12, 2 - q, 0xf5a7ff);
       }
     }
-    for (let i = b.party - 1; i >= 0; i--) {
+    for (let i = b.journey?.riding ? 0 : b.party - 1; i >= 0; i--) {
       const wing = split && i >= b.party - 4;
       const pos = formation(wing ? 0 : i, split ? b.party - 4 : b.party, b.x);
       const x = wing ? -b.x + (i % 2 ? 0.47 : -0.47) : b.x + pos.x,
@@ -685,7 +710,7 @@ export class Battlefield {
         }
       }
       if (b.hero === 'ranger')
-        for (let i = 0; i < 16; i++) {
+        for (let i = 0; i < 6; i++) {
           this.spark.put(
             b.x + Math.sin(i * 6.78),
             0.76,
@@ -696,7 +721,7 @@ export class Battlefield {
             style.color,
           );
         }
-      this.orb.put(b.x, 0.77, 0, 5.5, 5.5, 1, style.color, -this.angle);
+      this.orb.put(b.x, 0.77, 0, 3.5, 3.5, 1, style.color, -this.angle);
       for (let i = 0; i < 13; i++) {
         const a = t * 2 + i * 2.4;
         this.gem.put(b.x + 2 * Math.cos(a), 1 + Math.sin(a * 3) * 0.6, 2 * Math.sin(a), 0.125, 0.44, 0.125, gold);
@@ -1274,6 +1299,30 @@ export class Battlefield {
         x = f.x,
         h = 2.34 + 0.25 * Math.sin(t * 4),
         z = -6.8;
+      if (f.away) {
+        const u = f.target(b);
+        const ink = f.aimed(b) || f.waiting ? 0x66ffde : 0xffbd44;
+        this.arc.put(u, 0.18, -3.42, 2.5, 2.5, 1, ink, ground, 0, t);
+        this.sigil.put(u, 0.16, -3.42, 2.14, 2.14, 1, ink, ground, 0, -t);
+        for (let k = 0; k < 9; k++) {
+          const a = k / 9;
+          this.orb.put(u + (x - u) * a, 0.55 + 1.6 * a, -3.42 - 3.38 * a, 0.32, 0.32, 1, ink, -this.angle);
+        }
+        for (const side of [-1, 1]) {
+          this.army.put(u + side * 0.81, 0.34, -3.44, 0.67, 0.67, 0.67, ink, 0, -0.45 * side);
+          for (const foot of [-1, 1])
+            this.boots.put(
+              u + side * 0.81 + foot * 0.08,
+              0.53,
+              -3.44,
+              0.67,
+              0.67,
+              0.67,
+              ink,
+              foot * 0.53 * Math.cos(t * 10),
+            );
+        }
+      }
       const color = f.late ? white : f.aimed(b) ? 0x53ffcf : gold;
       this.seal.put(x, h, z - 0.3, 3.34, 3.34, 1, color, -this.angle, 0, t);
       this.orb.put(x, h, z, 2.44, 2.44, 1, gold, -this.angle);
@@ -1350,6 +1399,26 @@ export class Battlefield {
         for (const s of [-1, 1]) this.bar.put(x, 1.4 + 0.66 * s, -d, 1, 0.22, 1, 0x983931, 0, t);
       }
     }
+    const v = j.vanguard;
+    if (v.line) {
+      const x = Math.max(-2.9, Math.min(2.9, v.x));
+      for (let i = 0; i < 6; i++) {
+        const dx = x + (i - 2.5) * 0.39;
+        this.army.put(dx, 0.01, -2.5, 0.58, 0.58, 0.58, 0x6dfbff);
+        this.gem.put(dx, 0.96, -2.87, 0.44, 1.55, 0.31, 0x68d9ff, 0, t);
+      }
+      this.seal.put(x, 1.12, -2.56, 3.4, 3.4, 1, 0x94faff, -this.angle, 0, t);
+      this.bar.put(x, 1.88, -2.65, 2.76, 0.16, 0.16, 0xffdf82);
+    }
+    const pin = j.heroStar.pinned;
+    if (pin) {
+      this.sigil.put(pin.x, 0.13, -pin.d, 5.9, 5.9, 1, 0x66fcca, ground, 0, t);
+      for (const side of [-1, 1]) {
+        this.bar.put(pin.x + side * 1.42, 1.4, -pin.d, 0.16, 3.75, 0.14, 0x7effcf, -0.45, 0, side * 0.55);
+        this.gem.put(pin.x + side * 2.24, 0.36, -pin.d + 0.86, 0.37, 0.87, 0.32, 0xffed8f, -0.45, 0, side * 0.55);
+      }
+    }
+    if (j.heroStar.armed) this.orb.put(b.x, 3.27, -0.3, 2.72, 2.72, 1, 0x90ccff, -this.angle);
     const r = j.reversal;
     if (r.active) {
       const col = r.held ? (r.late ? gold : 0x63ffe6) : j.rite.spec.color;
@@ -1532,6 +1601,13 @@ export class Battlefield {
     this.camera.position.x = this.shake * Math.sin(b.time * 98);
     this.shake = Math.max(0, this.shake - dt * 0.96);
     this.bridge(b);
+    if (!b.journey?.riding) this.drawRoad(b);
+    this.drawParty(b);
+    if (!b.journey?.riding) this.drawCombat(b);
+    else for (const bat of b.units) if (bat.hp > 0) this.drawEnemy(bat, b);
+    this.finishFrame(dt);
+  }
+  private drawRoad(b: Battle) {
     for (const row of b.rows) {
       if (b.journey?.sky.gate === row) {
         for (const side of [-1, 1])
@@ -1656,11 +1732,15 @@ export class Battlefield {
         } else this.bar.put(x, y, -d, 0.597, 0.744, 0.59, 0x8c3c34, b.time * 6, i);
       }
     }
-    this.drawParty(b);
+  }
+  private drawCombat(b: Battle) {
     this.drawObjectives(b);
     this.drawArts(b);
     for (const unit of b.units) this.drawEnemy(unit, b);
     const underFire = !!b.danger;
+    // Repeated additive trails are much brighter than a single shaft.
+    // Draw the arrows themselves and budget glows per depth band.
+    let glowBands = 0;
     for (const bolt of b.bolts) {
       const y =
         1 +
@@ -1684,12 +1764,23 @@ export class Battlefield {
       if (bolt.counter) this.sigil.put(bolt.x, y, -bolt.d, 1.86, 1.86, 1, gold, -this.angle);
       if (b.hero === 'paladin') {
         this.bar.put(bolt.x, y, -bolt.d, 0.27, 0.223, 0.269, color, b.time * 18);
-      } else this.gem.put(bolt.x, y, -bolt.d, 0.136, 0.167, b.hero === 'ranger' ? 1.59 : 0.85, 0xf1ffff);
+      } else
+        this.gem.put(
+          bolt.x,
+          y,
+          -bolt.d,
+          0.136,
+          0.167,
+          b.hero === 'ranger' ? 1.19 : 0.82,
+          b.hero === 'ranger' ? color : 0xf1ffff,
+        );
       if (bolt.frost) {
         for (const side of [-1, 1])
           this.gem.put(bolt.x + side * 0.105, y, -bolt.d + 0.21, 0.115, 0.16, 0.59, 0xb1f5ff, 0, side * 0.48);
       }
-      if (underFire) continue;
+      const band = 1 << Math.max(0, Math.min(30, Math.floor(bolt.d)));
+      if (underFire || glowBands & band) continue;
+      glowBands |= band;
       const glow = bolt.frost ? 1.36 : 0.96;
       this.orb.put(bolt.x, y, -bolt.d, glow, glow, 1, color, -this.angle);
       this.trace.put(
@@ -1703,6 +1794,8 @@ export class Battlefield {
         ground,
       );
     }
+  }
+  private finishFrame(dt: number) {
     for (const p of this.particles) {
       p.x += p.dx * dt;
       p.y += p.dy * dt;

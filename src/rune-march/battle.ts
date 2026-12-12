@@ -236,7 +236,7 @@ export class Battle {
     return this.status === 'playing' && !!this.journey?.pick(this, i);
   }
   use(slot: 0 | 1) {
-    if (this.journey?.lesson.active) return false;
+    if (this.journey?.lesson.active || this.journey?.riding) return false;
     if (slot === 0 && this.journey?.reversal.active) return this.journey.reversal.throw(this);
     const squad = this.journey?.company;
     if (squad?.fighting && slot === squad.button(this)) return squad.use(this);
@@ -266,6 +266,7 @@ export class Battle {
     return Math.max(1, Math.round(10 * this.time));
   }
   crownBonus = 0;
+  shortcutXP = 0;
   lives = crownLives;
   guard: number;
   lesson = 0;
@@ -412,7 +413,12 @@ export class Battle {
 
   bank(save: Save) {
     if (this.drill || this.resolved || this.status === 'playing') return;
+    this.journey?.vanguard.settle(this);
     this.resolved = true;
+    if (this.stars && this.journey) {
+      this.shortcutXP = this.journey.pursued ? 200 : this.journey.rift.outcome === 'opened' ? 120 : 0;
+      this.xp += this.shortcutXP;
+    }
     save.xp = Math.min(Number.MAX_SAFE_INTEGER, save.xp + this.xp);
     if (this.trial) {
       const best = save.trials[this.realm];
@@ -438,6 +444,7 @@ export class Battle {
         item = {
           ...(marks ? { marks } : {}),
           slot: dropSlot(this.stage),
+          ...(this.stars === 3 && save.stars[this.stage] < 3 ? { crowned: true } : {}),
           ...(this.journey?.company.won ? { enchanted: true } : {}),
           level: Math.min(routes[this.hero].length + 2, this.stage + 2 + marks),
           style: (this.rotation + this.stage + 2) % 3,
@@ -468,6 +475,7 @@ export class Battle {
     if (
       this.status !== 'playing' ||
       this.journey?.lesson.active ||
+      this.journey?.riding ||
       this.charge < 100 ||
       this.starTime > 0 ||
       this.journey?.prompt ||
@@ -483,6 +491,7 @@ export class Battle {
       this.ability + '!',
     );
     if (this.awakened) this.art.awaken(this);
+    this.journey?.heroStar.cast(this);
     if (this.hero === 'paladin') {
       const restore = this.talents.has('aegis') ? 5 : 3;
       this.guard += clamp(this.baseGuard + restore - this.guard, 0, restore);
@@ -1185,7 +1194,13 @@ export class Battle {
       return undefined;
     let first: Strike | undefined;
     for (const s of this.strikes) {
-      if ((s.delay ?? 0) > 0 || s.time > 1.15 || Math.abs(this.x - s.x) >= s.width) continue;
+      if (
+        s === this.journey?.vanguard.line ||
+        (s.delay ?? 0) > 0 ||
+        s.time > 1.15 ||
+        Math.abs(this.x - s.x) >= s.width
+      )
+        continue;
       if (!first || s.time < first.time) first = s;
     }
     return first;
@@ -1203,6 +1218,17 @@ export class Battle {
       this.time = trialLimit;
       this.status = 'lost';
       this.cue('lose', this.x, 0);
+      return;
+    }
+    if (this.journey?.riding) {
+      const j = this.journey;
+      this.steer(dt);
+      j.distance += dt * this.speed;
+      j.sky.step(j, this, dt);
+      if (!j.riding) {
+        this.ward = Math.max(this.ward, 1.8);
+        j.announce(this, 'Next gate ×2', 1.3);
+      }
       return;
     }
     this.ward = Math.max(0, this.ward - dt);
@@ -1319,6 +1345,8 @@ export class Battle {
       strike.time -= dt;
       if (strike.time > 0) continue;
       this.dodged = Math.abs(this.x - strike.x) >= strike.width;
+      if (!this.dodged) j?.heroStar.reflect(this);
+      if (j?.vanguard.settle(this, strike)) continue;
       if (!this.dodged) {
         const severity = (this.boss ? 0.34 : 0.24) + Math.max(0, this.stage - 15) * 0.005;
         this.hurt(Math.ceil(this.party * severity), strike);
@@ -1344,13 +1372,19 @@ export class Battle {
       }
     }
     this.strikes = this.strikes.filter((s) => s.time > 0);
+    j?.vanguard.settle(this);
+    j?.heroStar.step(this);
+    if (this.status !== 'playing') return;
     for (const u of this.units) {
       // Chill slows personal movement, including flight and lateral motion.
       // The bridge and incoming attack timers still run in real time.
       if (u.hp <= 0) continue;
       const stunned = !!u.stun;
       if (u.stun) u.stun = Math.max(0, u.stun - dt);
-      const motion = this.stopped || stunned ? 0 : dt - Math.min(u.chill, dt) * (u.boss ? 0.35 : 0.65);
+      const motion =
+        this.stopped || stunned || j?.heroStar.pinned === u
+          ? 0
+          : dt - Math.min(u.chill, dt) * (u.boss ? 0.35 : 0.65);
       u.chill = Math.max(0, u.chill - dt);
       u.age += motion;
       u.hit = Math.max(0, u.hit - dt);
@@ -1417,10 +1451,15 @@ export class Battle {
 
 export function formation(i: number, count: number, leader: number) {
   if (!i) return { x: 0, d: 0 };
-  const row = Math.floor((i - 1) / 6);
-  const n = Math.min(6, count - 1 - row * 6);
+  const columns = count > 24 ? 8 : 6;
+  const row = Math.floor((i - 1) / columns);
+  const n = Math.min(columns, count - 1 - row * columns);
   // Let the captain hug the rail without sending outer recruits through the parapet.
-  const half = ((n - 1) * 0.57) / 2;
+  const step = columns === 8 ? 0.49 : 0.57;
+  const half = ((n - 1) * step) / 2;
   const center = clamp(leader, -3.94 + half, 3.94 - half);
-  return { x: center - leader + ((i - 1) % 6) * 0.57 - half, d: -0.8 - row * 0.53 };
+  return {
+    x: center - leader + ((i - 1) % columns) * step - half,
+    d: -0.8 - row * (count > 24 ? 0.32 : count > 18 ? 0.42 : 0.53),
+  };
 }

@@ -116,6 +116,7 @@ export function finesseReport(b: Battle) {
     ['sky rings', Number(j.sky.rings === 2)],
     ['wing strike', Number(j.sky.breaks === 2)],
     ['moth', Number(j.moth.perfect)],
+    ['Flank', Number(j.vanguard.saves > 0)],
     ['ambush', Number(j.ambush.outcome === 'repelled')],
     ['Reversal', Number(j.reversal.perfect)],
     ['squad', Number(j.company.won)],

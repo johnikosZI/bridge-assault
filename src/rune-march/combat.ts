@@ -302,8 +302,9 @@ export class Arts {
     if (slot === 0 && !foe) return false;
     this.cool[slot] = spec.seconds;
     this.trained[slot] = true;
+    let portal: number | undefined;
     if (slot === 1) {
-      b.journey?.moth.catch(b);
+      portal = b.journey?.moth.catch(b);
       b.journey?.bond.onSecond(b);
     }
     const power = this.power(b);
@@ -341,7 +342,7 @@ export class Arts {
       );
       safe.sort((x, y) => Math.abs(x - b.x) - Math.abs(y - b.x));
       this.spark({ x: b.x, d: 0 }, 0x9f8dff);
-      b.x = b.aim = safe[0] ?? (b.x > 0 ? -2.7 : 2.7);
+      b.x = b.aim = portal ?? safe[0] ?? (b.x > 0 ? -2.7 : 2.7);
       b.ward = Math.max(1.3, b.ward);
       this.spark({ x: b.x, d: 0 }, 0xbb88ff);
       b.cue('blink', b.x, 0);

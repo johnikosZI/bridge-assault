@@ -35,8 +35,10 @@ const { values: args } = parseArgs({
     dodge: { type: 'boolean', default: true },
     late: { type: 'boolean', default: false },
     pursue: { type: 'boolean', default: false },
+    block: { type: 'boolean', default: false },
     rift: { type: 'boolean', default: false },
     squad: { type: 'boolean', default: false },
+    bounty: { type: 'boolean', default: false },
     moon: { type: 'boolean', default: false },
     camp: { type: 'boolean', default: true },
     trials: { type: 'boolean', default: true },
@@ -170,9 +172,17 @@ function decide(b, player, rand) {
     };
   }
   const moth = b.journey?.moth;
+  if (moth?.away && !moth.time && args.techniques) {
+    const move = b.journey.echo;
+    if (move === 'blast') aim = 0;
+    if (move === 'storm') aim = b.art.rail > 0 ? -2.98 : 2.98;
+    if (move === 'bounce') aim = b.x < 0 ? -2.92 : 2.92;
+    if (move === 'venom') aim = b.x;
+    return { aim, first: !!target?.channel, cast: false, second: false };
+  }
   if (moth?.time && args.techniques) {
     return {
-      aim: moth.x + (rand() * 2 - 1) * player.spread,
+      aim: moth.target(b) + (rand() * 2 - 1) * player.spread,
       cast: false,
       first: !!target?.channel,
       second: moth.aimed(b) && (!args.late || moth.late) && rand() >= player.miss,
@@ -212,7 +222,13 @@ function decide(b, player, rand) {
         : b.hero === 'mage'
           ? marks.length && risky(b.x)
           : foes.some((u) => u.d < 11 && !u.boss));
-  return { aim: aim + (rand() * 2 - 1) * player.spread, cast, first, second };
+  return {
+    aim: aim + (rand() * 2 - 1) * player.spread,
+    cast,
+    first,
+    second,
+    block: args.block && !!b.journey?.vanguard.getTarget(b) && rand() > player.miss,
+  };
 }
 
 const dt = 1 / 60;
@@ -258,6 +274,7 @@ function play(b, player, rand, repeat) {
     }
     if (b.journey?.prompt) {
       const { kind, options } = b.journey.prompt;
+      if (args.bounty && b.journey.moth.offer(b)) b.journey.moth.bounty = 'ready';
       if (args.moon && !b.journey.prologue && kind === 'camp') b.journey.moon.active = true;
       const pick =
         kind === 'fork'
@@ -288,6 +305,7 @@ function play(b, player, rand, repeat) {
     if (queue[0]?.at === i) {
       const command = queue.shift();
       b.aim = command.aim;
+      if (command.block) b.journey?.vanguard.post(b);
       if ((repeat || command.first) && b.use(0)) used++;
       if (command.second && b.use(1)) used++;
       if (command.cast && !b.starTime) {
@@ -367,6 +385,8 @@ function play(b, player, rand, repeat) {
     mended: b.journey?.mended,
     restored: b.journey?.restored,
     gates: b.journey?.gates.picks,
+    flanks: b.journey?.vanguard.saves,
+    sacrifices: b.journey?.vanguard.spent,
     throw: b.journey?.reversal.held,
     riposte: b.journey?.reversal.perfect,
     pursued: b.journey?.pursued,
@@ -382,6 +402,7 @@ function play(b, player, rand, repeat) {
     sideGoal: b.journey?.raidBonus,
     sweep: b.journey?.sweep,
     squad: b.journey?.company.state,
+    bounty: b.journey?.moth.bounty,
     moth: b.journey?.moth.caught,
     golden: b.journey?.moth.perfect,
     ambush: b.journey?.ambush.outcome,
