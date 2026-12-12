@@ -580,3 +580,38 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   #valley[data-mode=win] #play{width:clamp(48px,10cqh,92px)}
   #valley #treasures{bottom:calc(max(5.5cqh,env(safe-area-inset-bottom)) + clamp(48px,10cqh,92px) + 2.3cqh)}
 }
+
+/* The toy, the dinosaur and the next portrait take turns giving a cue. */
+#valley[data-cue=waiting] #workshop:not(.built) #activity button{animation:none}
+#valley[data-cue=waiting] #workshop :is(.helper,.badge),#valley[data-cue=waiting] #hop{visibility:hidden}
+#valley[data-cue=waiting] #workshop{opacity:.85}
+#valley #friend.copying .tip{opacity:.22}
+#valley[data-cue=build][data-helper=bell] #bell,
+#valley[data-cue=build][data-helper=hop] #hop,
+#valley[data-cue=build][data-helper=prank] #prank{
+  animation:answerMe 1.65s ease-in-out infinite
+}
+@keyframes answerMe{0%,54%,100%{scale:1}20%{scale:1.09;filter:drop-shadow(0 0 2.2cqmin #fff758)}}
+#valley[data-cue=call] #stickers .beckon{
+  z-index:1;box-shadow:0 0 0 .9cqmin #ffde21,0 0 0 1.5cqmin white;background:#ffdc3d;animation:beckon .88s ease-in-out infinite
+}
+@keyframes beckon{0%,100%{translate:0 0;scale:1}45%{translate:0 3.1cqmin;scale:1.27;rotate:8deg}}
+#valley[data-mode=win] #keepsakes button:not(.found):first-child,
+#valley[data-mode=win] #keepsakes button.found + button:not(.found){background:white;border-color:#0a9eea}
+#valley[data-mode=win] #keepsakes button:not(.found) svg{filter:saturate(.8);opacity:.94}
+@container (1.46 <= aspect-ratio < 2) {
+  #valley[data-mode=ride] #workshop{left:13%;width:max(137px,23cqw);top:40%}
+  #valley[data-mode=win] #workshop{left:12%;width:22cqw;top:50%}
+}
+@container (aspect-ratio >= 2) {
+  #valley[data-mode=ride] #workshop{left:15%;width:26cqw}
+}
+#field button.reveal,#field button.glowing{opacity:1}
+#field button.glowing{filter:drop-shadow(0 0 2cqmin white) drop-shadow(0 0 6cqmin gold)}
+#field button.home-bee{opacity:.86;width:11cqmin}
+#field #scene .tower{aspect-ratio:2/3}
+#field #scene .topper{z-index:2;pointer-events:none}
+#playground[data-action=hop] #scene{z-index:1;pointer-events:none}
+#playground[data-action=hats] #pieces button svg{filter:hue-rotate(50deg)}
+#playground[data-action=catch] #pieces button:enabled{animation:point 2s ease-in-out infinite}
+#playground[data-action=paint] #pieces button,#playground[data-action=hive] #pieces button{aspect-ratio:1.6}

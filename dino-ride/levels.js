@@ -22,12 +22,16 @@ const routes = {
   bubbles: [trio('bubbles'), trio('fish'), grow('bubbles')],
   bee: [{ kind: 'bee', action: 'bell' }, trio('flower'), trio('bee')],
   snowman: [grow('snowman'), trio('flakes'), grow('snowman')],
-  candy: [{ kind: 'candy', action: 'prank' }, trio('candy'), grow('candy')],
+  candy: [{ kind: 'candy', action: 'prank' }, trio('iceCream'), grow('candy')],
   flower: [{ kind: 'flower', action: 'jump' }, grow('cactus'), trio('flower')],
   fireflies: [trio('fireflies'), { kind: 'frog', action: 'jump' }, trio('frog')],
-  balloon: [grow('balloon'), trio('balloon'), grow('rocket')],
-  crystals: [trio('crystals'), grow('crystals'), trio('crystals')],
-  crown: ['bell', 'jump', 'prank'].map((action) => ({ kind: 'crown', action })),
+  balloon: [grow('balloon'), trio('kite'), grow('rocket')],
+  crystals: [trio('crystals'), grow('notes'), trio('crystals')],
+  crown: [
+    { kind: 'flag', action: 'bell' },
+    { kind: 'crown', action: 'jump' },
+    { kind: 'rainbow', action: 'prank' },
+  ],
 }
 
 // Other ways to build with Dad. Touching an illustrated piece always works.

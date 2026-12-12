@@ -6,7 +6,7 @@ Tap the map to pick a ride. Choose the yellow trailer or the small black bike an
 
 ## Choosing friends
 
-Tap a dinosaur portrait at the top during travel to call that friend over. Tap the dinosaur, the bouncing orange arrow or its portrait to say hello. The game waits as long as the child needs. Tap a different portrait during the celebration to choose the next friend and get moving sooner. Every ride visits all three friends. When a dinosaur is waiting, it answers the bell, jumps, pranks and taps on the baby. Three exchanges also count as a greeting.
+Tap a dinosaur portrait at the top during travel to call that friend over. Tap the dinosaur, the bouncing orange arrow or its portrait to say hello. The game waits as long as the child needs. When the next portrait waves, tap it to bring that friend over immediately. Tapping another friend lets Oliver choose the order. Every ride visits all three friends. When a dinosaur is waiting, it answers the bell, jumps, pranks and taps on the baby. Three exchanges also count as a greeting. A dinosaur copies Dad’s jokes. Tap with a pause between jokes to let it reply. The three egg taps only hatch the baby.
 
 At the finish, the three friends appear together and a separate row shows the three stars earned for meeting them. Tap the orange replay button to try again or the green postcard to visit the next destination. After Rainbow Castle the green arrow opens the map. If Oliver is still tapping at the finish, the replay and next buttons wait for a short break. The map remembers completed rides and the best star count on this device.
 
@@ -27,7 +27,7 @@ Each greeting earns one gold star. If the dinosaur helps with a step, tap the to
 
 Open the pink book at the finish or on the map. Tap the stickers in the tray to put them on the picture or take them off. Drag them wherever you like. The blue arrows change the picture. Gold arrows browse the sticker tray when it gets too full for the screen. The three friends are always available, and each ride adds up to three collectible stickers.
 
-At the finish, tap any of the three little pictures by the pink book to play for a missing sticker or revisit a favorite. Try flying the rocket between stars, popping bubbles to free fish, taking the bee from flower to flower, rolling a snowman, decorating a cake, boarding the dinosaur train, conducting the frogs, inflating a balloon, making a crystal tune or painting the rainbow. Tap or sweep across the toys. Hold to keep growing the snowman, balloon or rainbow. Three actions put the sticker in the book and start another turn. You can leave with the red X at any time.
+At the finish, tap any of the three little pictures by the pink book to play for a missing sticker or revisit a favorite. Try flying the rocket between stars, popping bubbles to free fish, taking the bee from flower to flower, rolling a snowman, decorating a cake, boarding the dinosaur train, conducting the frogs, inflating a balloon, making a crystal tune or painting the rainbow. Each of the 30 pictures has its own activity. At Rainbow Castle, raise the flags, crown three friends and paint the rainbow. Tap or sweep across the toys. Hold to keep growing the snowman, balloon or rainbow. Three actions put the sticker in the book and start another turn. You can leave with the red X at any time.
 
 | Ride | First stop | Second stop | Third stop |
 | --- | --- | --- | --- |
@@ -35,12 +35,12 @@ At the finish, tap any of the three little pictures by the pink book to play for
 | Bubble Bay | Pop bubbles | Free the fish | Grow a giant bubble |
 | Honey Hills | Ring the bell for a bee | Pick flowers | Tap three bees or ring for them |
 | Snowy Peaks | Build a snowman | Catch snowflakes | Build a second snowman |
-| Candy Lane | Prank Dad | Unwrap three candies | Grow a giant candy |
+| Candy Lane | Prank Dad | Choose ice cream cones | Grow a giant candy |
 | Cactus Canyon | Jump for a flower | Make a cactus bloom | Pick three flowers |
 | Lily Pond | Light fireflies | Jump with a frog | Make three frogs leap |
-| Balloon Park | Inflate a balloon | Release three balloons | Launch a rocket |
-| Crystal Cave | Play three chimes | Grow a crystal | Play three higher chimes |
-| Rainbow Castle | Ring the bell | Jump | Prank Dad |
+| Balloon Park | Inflate a balloon | Fly three kites | Launch a rocket |
+| Crystal Cave | Play three chimes | Grow a song | Play three higher chimes |
+| Rainbow Castle | Ring for the flag | Jump for a crown | Prank Dad for a rainbow |
 
 ## Development
 

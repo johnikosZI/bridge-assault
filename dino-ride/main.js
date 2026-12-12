@@ -15,6 +15,7 @@ import { sound } from './sound.js'
 import { setupFamilyVoice } from './voice.js'
 import { gameUpdates } from './updates.js'
 import * as T from 'three'
+import { copyDad } from './silliness.js'
 import { rider } from './riders.js'
 import { trailer } from './trailer.js'
 import { dinosaur, flyer } from './dinos.js'
@@ -56,6 +57,7 @@ let towing = book.preferences.trailer
 const buddy = flyer(cast)
 const pals = [0, 1, 2].map((id) => dinosaur(cast, id))
 const dress = wardrobe()
+const copy = copyDad()
 
 const fx = effects($('fx'))
 const audio = sound(book.preferences.muted)
@@ -221,6 +223,7 @@ function event(type, i, fresh) {
       break
     case 'cruise':
       activity.start()
+      view.dataset.helper = activity.helper === 'jump' ? 'hop' : activity.helper
       show.update()
       faces.update()
       break
@@ -436,12 +439,18 @@ function draw(dt) {
     fx.paint(dt, region, time)
     return
   }
+  // Leave the little front wheel above the sticker shelf on short phones.
+  const shelf = win && width / height < 0.81 ? smooth((width / height - 0.44) / 0.18) : 0
+  cast.position.y = shelf * 0.48
   const costume = outfits.current()
   const speed = home ? 0.48 : (2.15 + 2.91 * smooth(state.pedal)) * (1 - pose)
   distance += dt * speed
   run += dt * (home ? 0.61 : speed)
   const inSky = (mode === 'ride' || mode === 'paused') && phase === 'cruise'
-  $('hop').hidden = state.index === 0 && !state.made[0] && state.phase === 'cruise'
+  const aiming = inSky && game.canCollect()
+  const cue = (phase === 'hello' && age > 1.2) || leaving ? 'call' : aiming ? 'build' : phase
+  if (view.dataset.cue !== cue) view.dataset.cue = cue
+  $('hop').hidden = aiming && view.dataset.helper !== 'hop'
   const entrance = inSky && state.index > 0 ? smooth(age / 1.57) * smooth((state.travel - age) / 1.427) : 0
   buddy.root.visible = entrance > 0
   if (buddy.root.visible) {
@@ -532,7 +541,7 @@ function draw(dt) {
   if (mode === 'ride' && inSky && age > 0.55 && game.canCollect()) {
     const box = $('activity').querySelector('button:enabled')?.getBoundingClientRect()
     if (box) suggest(box.left + box.width * 0.58, box.top + box.height * 0.62)
-  } else if (mode === 'ride' && phase === 'hello' && !state.made[state.index] && age > 0.92) {
+  } else if (mode === 'ride' && phase === 'hello' && !state.made[state.index] && age > 0.64 && age < 1.28) {
     const box = $('puppet').getBoundingClientRect()
     suggest(box.left + box.width * 0.59, box.top + box.height * 0.57)
   }
@@ -541,6 +550,7 @@ function draw(dt) {
     pal.root.visible = home ? id === 0 : win ? id === guest : id === game.friend() && phase !== 'cruise'
     if (!pal.root.visible) continue
     dress(pal, costume)
+    copy(pal.head, mode === 'ride' && (phase === 'waiting' || phase === 'hello') ? prank : -1, time, prankAge)
     const slide = approaching ? (1 - pose) * (W * 0.5 + 1.7) : leaving ? (1 - pose) * (W * 0.5 + 1.7) : 0
     const scale =
       (id === 1 ? 0.929 : id === 2 ? 0.943 : 1) * (towing ? 1 - 0.12 * compact : 1 - 0.086 * inset)
@@ -565,7 +575,7 @@ function draw(dt) {
       friend.style.top = y - h * 0.71 - 10 + 'px'
       friend.style.width = unit * (compact ? 3.3 : 3.59) + 'px'
       friend.style.height = h * 1.21 + 16 + 'px'
-      if (phase === 'waiting' && age > 3 && age % 5 > 2) {
+      if (phase === 'waiting' && age > 2.5 && age % 5 > 2) {
         suggest(greetSpot[0], greetSpot[1])
         if (age > 8 && !reduceMotion.matches) {
           pal.head.rotation.z += 0.13 * sin(age * 7)
@@ -573,6 +583,7 @@ function draw(dt) {
         }
       }
       friend.classList.toggle('ready', phase === 'waiting')
+      friend.classList.toggle('copying', phase === 'waiting' && prank >= 0 && prankAge < 1.05)
       friend.setAttribute('aria-label', 'Say hello to ' + names[id])
       friend.setAttribute('aria-description', invitation)
     }

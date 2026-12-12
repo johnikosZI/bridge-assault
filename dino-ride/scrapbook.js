@@ -3,7 +3,7 @@ import { levels, challenge } from './levels.js'
 import { drawings } from './pictures.js'
 import { project } from './projects.js'
 import { valley } from './valley.js'
-import { playground } from './playground.js'
+import { playground, games } from './playground.js'
 
 const storage = 'dino-ride:album:v1'
 const $ = (id) => document.getElementById(id)
@@ -68,7 +68,10 @@ export function scrapbook(state, audio) {
       const b = row.children[stop] ?? document.createElement('button')
       b.innerHTML = svg
       b.classList.toggle('found', found)
-      b.setAttribute('aria-label', (found ? 'Play again with ' : 'Play for ') + label(id))
+      b.setAttribute(
+        'aria-label',
+        games[state.level.id][stop][1] + (found ? ', play again' : ', play for ' + label(id)),
+      )
       b.setAttribute('aria-haspopup', 'dialog')
       if (active !== undefined) b.setAttribute('aria-pressed', String(active === stop))
       b.onclick = () => openGame(stop)
@@ -89,6 +92,19 @@ export function scrapbook(state, audio) {
   function finish() {
     prizes($('keepsakes'))
     if (reduced.matches) return
+    const next = $('keepsakes').querySelector('button:not(.found)')
+    if (next) {
+      next.animate(
+        [
+          { scale: 1 },
+          { scale: 1.23, rotate: '-10deg', offset: 0.24 },
+          { scale: 1.09, rotate: '10deg', offset: 0.43 },
+          { scale: 1, rotate: '0deg', offset: 0.68 },
+          { scale: 1 },
+        ],
+        { duration: 1700, iterations: 3, delay: 1000 },
+      )
+    }
     for (const [i, b] of [...$('keepsakes').children].entries()) {
       if (state.made[i]) send(b.innerHTML, middle(b), $('prize-book'), $('valley'), 330 + i * 270)
     }

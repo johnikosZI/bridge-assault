@@ -1,7 +1,33 @@
 const smile = `<g fill="#322252"><circle cx="39" cy="48" r="4"/><circle cx="61" cy="48" r="4"/>
   <path d="M43 57Q50 66 57 57" fill="none" stroke="#322252" stroke-width="4" stroke-linecap="round"/></g>`
 const shine = '<path d="M22 2L26 14 38 18 26 22 22 34 18 22 6 18 18 14Z" fill="#fffedb"/>'
+const paint = ['#ff4079', '#ff9c0e', '#ffe330', '#76e344', '#16d5fd', '#9369f9']
 export const drawings = {
+  flag: (i) => `<path d="M21 94V9" stroke="#7338a1" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="21" cy="10" r="9" fill="#ffde17" stroke="#f98c1e" stroke-width="3"/>
+    <path d="M25 19Q42 9 58 18T93 16V57Q76 68 58 60T25 62Z" fill="${paint[i * 2]}" stroke="#95385f" stroke-width="4"/>
+    <path d="M56 24L62 34 75 36 65 45 67 57 56 51 45 57 47 45 37 36 50 34Z" fill="#fffa9a"/>`,
+  rainbow: () =>
+    paint
+      .map(
+        (c, i) =>
+          `<path d="M${5 + i * 6} 70A${45 - i * 6} ${45 - i * 6} 0 0 1 ${95 - i * 6} 70" stroke="${c}" stroke-width="7" fill="none"/>`,
+      )
+      .join('') +
+    '<ellipse cx="21" cy="72" rx="21" ry="13" fill="white" stroke="#9fe5ff" stroke-width="3"/><ellipse cx="79" cy="72" rx="21" ry="13" fill="white" stroke="#9fe5ff" stroke-width="3"/>',
+  kite: (i) => `<path d="M50 74Q77 99 90 79" stroke="#67264e" stroke-width="4" fill="none"/>
+   <path d="M50 3L92 31 50 82 8 31Z" fill="${paint[i * 2]}" stroke="#642659" stroke-width="4"/>
+   <path d="M50 4V78M9 31H90" stroke="#fff9c0" stroke-width="4"/>
+   <g transform="translate(15 3) scale(.7)">${smile}</g>
+   <path d="M69 79L86 96 87 78 67 95Z" fill="#ff4c98"/>`,
+  notes: () => `<path d="M27 73V26L81 11V63" fill="none" stroke="#6737b8" stroke-width="9"/>
+    <path d="M24 26L85 10V29L24 44Z" fill="#8b42ec"/>
+    <ellipse cx="22" cy="76" rx="19" ry="16" fill="${paint[0]}" stroke="#6e35b3" stroke-width="4"/>
+    <ellipse cx="74" cy="65" rx="19" ry="16" fill="${paint[4]}" stroke="#6e35b3" stroke-width="4"/>`,
+  iceCream: (i) => `<path d="M23 46L50 98 79 46Z" fill="#fcb548" stroke="#ab531d" stroke-width="4"/>
+    <path d="M37 72L60 52M46 86L71 61M60 74L39 52" stroke="#dc7926" stroke-width="3"/>
+    <path d="M19 58Q2 57 13 39C14 -2 85 -2 87 39Q100 58 81 58Q72 68 61 58Q51 70 39 58Q30 68 19 58" fill="${['#ff84b7', '#ad7ffc', '#55e3df'][i]}" stroke="#9b3354" stroke-width="4"/>
+    <g transform="translate(0 -12)">${smile}</g><circle cx="50" cy="9" r="8" fill="#ff303a"/>`,
   planet: () => `<circle cx="50" cy="50" r="35" fill="#ffad25" stroke="#e75a27" stroke-width="4"/>
     ${smile}<path d="M16 48C-35 107 119 48 86 29" stroke="#8654eb" stroke-width="8" stroke-linecap="round" fill="none"/>${shine}`,
   fish: (i, n) => `<path d="M35 47L6 22Q0 47 6 76L35 58" fill="#f77330" stroke="#c05425" stroke-width="4"/>

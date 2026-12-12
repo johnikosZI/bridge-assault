@@ -1,4 +1,5 @@
-import { arc, bake, eye, gold, group, milk, oval, rose, sin, cos, smooth, TAU } from './toys.js'
+import { duck, bananaProp } from './riders.js'
+import { arc, bake, eye, gold, group, milk, oval, rose, sin, cos, smooth, TAU, star, rod } from './toys.js'
 import { popTime } from './ride.js'
 
 const rainbow = [0xff3054, 0xff8124, 0xffdd0b, 0x5cde39, 0x16caff, 0x7557eb, 0xfe49aa]
@@ -103,5 +104,42 @@ export function surprises(face) {
     active.root.visible = true
     active.root.scale.setScalar(0.75 + amount * 0.25)
     active.update(t, age)
+  }
+}
+
+// One dress-up prop shared by all three friends. Dad goes first, then the
+// dinosaur copies his joke. Keep the prop attached during jumps and nods.
+export function copyDad() {
+  let rack, play, banana, ducky, specs
+  return (head, prank, time, age) => {
+    if (rack) rack.visible = false
+    if (prank < 0 || age < 0.18) return
+    if (!rack) {
+      rack = group(head)
+      banana = bake(bananaProp(rack))
+      banana.scale.setScalar(0.78)
+      banana.position.set(0, 1.29, 0.31)
+      banana.rotation.y = -0.18
+      ducky = duck(rack, 0, 1.41, 0.24, 1.21)
+      ducky.rotation.y = -0.46
+      specs = group(rack)
+      for (const side of sides) {
+        star(specs, side * 0.53, 0.47, 1.11, 0.47, gold)
+        star(specs, side * 0.53, 0.47, 1.18, 0.33, 0x9636ed)
+        oval(specs, side * 0.53 - 0.1, 0.57, 1.25, 0.067)
+      }
+      rod(specs, rose, [-0.47, 0.51, 1.08], [0.47, 0.51, 1.08], 0.07)
+      bake(specs)
+      play = surprises(group(rack, 0, 0.27, 0.22))
+    }
+    if (rack.parent !== head) head.add(rack)
+    rack.visible = true
+    rack.scale.setScalar(0.88 + 0.12 * smooth((age - 0.18) / 0.22))
+    ducky.visible = prank === 3
+    banana.visible = prank === 0
+    specs.visible = prank === 1
+    ducky.rotation.z = 0.15 * sin(time * 12)
+    banana.rotation.z = 0.19 * sin(time * 7)
+    play(prank === 2 ? 5 : prank, time, age, 1)
   }
 }

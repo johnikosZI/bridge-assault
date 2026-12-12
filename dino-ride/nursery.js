@@ -118,8 +118,9 @@ export function nursery(scene, state, audio, fx, pitch, reply) {
     }
   }
   road.onclick = () => {
+    const playing = !unhatched(current()) && reveal <= 0
     tickle()
-    reply()
+    if (playing) reply()
   }
   $('pet-stage').onclick = (event) => {
     if (fx.pop(event.clientX, event.clientY)) {

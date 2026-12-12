@@ -18,6 +18,9 @@ const labels = {
   fireflies: 'Light a firefly',
   balloon: 'Blow up the balloon',
   crystals: 'Play a crystal',
+  kite: 'Fly a kite',
+  notes: 'Play a note',
+  iceCream: 'Pick a scoop',
 }
 function badge(action) {
   if (action === 'tap') return ''
@@ -35,7 +38,7 @@ export function activities(row, game, fx, audio) {
   function picture(i, n) {
     const { kind, action, steps, targets } = goal
     const grow = steps > 1 && targets === 1
-    const scale = grow && ['bubbles', 'candy', 'crystals'].includes(kind) ? 0.63 + n * 0.125 : 1
+    const scale = grow && ['bubbles', 'candy', 'crystals', 'notes'].includes(kind) ? 0.63 + n * 0.125 : 1
     const part = kind === 'balloon' && targets > 1 ? i : state.index
     const stage = kind === 'balloon' && targets > 1 ? 2 : n
     const picture = drawings[kind](i, stage, part)
@@ -94,7 +97,7 @@ export function activities(row, game, fx, audio) {
     // Pointer capture stays on the row even when a bubble disappears.
     if (targets > 1 || done) button.disabled = true
     button.innerHTML = picture(i, n)
-    if (kind === 'crystals') audio.prize(i + state.index, true)
+    if (kind === 'crystals' || kind === 'notes') audio.prize((i + state.index + n - 1) % 5, true)
     else if (kind === 'bubbles' || kind === 'fish') audio.pop()
     else if (kind === 'frog') audio.chirp(311 + i * 85)
     else if (kind === 'rocket' && done) audio.jump()
@@ -186,6 +189,9 @@ export function activities(row, game, fx, audio) {
     clear,
     step,
     release,
+    get helper() {
+      return goal.helper ?? goal.action
+    },
     get origin() {
       return origin
     },

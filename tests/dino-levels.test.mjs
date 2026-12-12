@@ -474,3 +474,47 @@ test('The bell works on the toy before starting an exchange with a waiting frien
   for (let i = 0; i < 3; i++) game.bell()
   assert.equal(game.state.hugs, 1)
 })
+
+test('Each of the 30 sticker pictures unlocks its own playground', async () => {
+  const { games } = await import('../dino-ride/playground.js')
+  const { drawings } = await import('../dino-ride/pictures.js')
+  const actions = []
+  for (const level of levels) {
+    assert.equal(games[level.id].length, level.stops.length)
+    const icons = [0, 1].map((i) => drawings[challenge(level, i).kind](i, 3, i))
+    assert.notEqual(icons[0], icons[1])
+    for (const [name, title] of games[level.id]) {
+      assert.ok(title)
+      actions.push(name)
+    }
+  }
+  assert.equal(new Set(actions).size, 30)
+})
+test('Friends copy rapid jokes and wait for a reply before awarding a friendship star', () => {
+  const game = ride(() => {})
+  game.play()
+  waitForFriend(game)
+  for (let i = 0; i < 20; i++) {
+    game.prank()
+    game.step(0.38)
+  }
+  assert.equal(game.state.phase, 'waiting')
+  assert.equal(game.state.hugs, 0)
+  game.step(1.1)
+  game.prank()
+  game.step(1.1)
+  game.prank()
+  assert.equal(game.state.hugs, 1)
+})
+test('A beckoning portrait brings the next dinosaur into reach within two seconds', () => {
+  const game = ride(() => {})
+  game.play()
+  waitForFriend(game)
+  game.greet()
+  game.step(1.3)
+  game.call(2)
+  for (let i = 0; i < 120; i++) game.step(1 / 60)
+  game.greet()
+  assert.equal(game.state.hugs, 2)
+  assert.equal(game.friend(), 2)
+})

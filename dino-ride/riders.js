@@ -123,7 +123,7 @@ function makeLeg(p, s, kit, skin) {
     foot.rotation.z = 0.12 * cos(angle) * s
   }
 }
-function duck(p, x, y, z, k) {
+export function duck(p, x, y, z, k) {
   const g = group(p, x, y, z)
   g.scale.setScalar(k)
   oval(g, gold, 0, 0, 0, 0.65, 0.425, 0.49)
@@ -136,7 +136,7 @@ function duck(p, x, y, z, k) {
   }
   return bake(g)
 }
-function jokes(p) {
+export function bananaProp(p) {
   const banana = group(p, 0, 0.918, 0)
   taper(
     banana,
@@ -153,6 +153,10 @@ function jokes(p) {
   )
   rod(banana, 0x8d5323, [1.452, 0.532, 0], [1.549, 0.722, 0], 0.084, 0.058)
   oval(banana, 0x87552b, -1.455, 0.699, 0, 0.071)
+  return banana
+}
+function jokes(p) {
+  const banana = bananaProp(p)
   const ducky = group(p)
   duck(ducky, 0.804, 1.04, 0, 1.29)
   duck(ducky, -0.978, 0.998, 0, 0.67)

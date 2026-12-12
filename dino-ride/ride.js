@@ -3,17 +3,18 @@ import { challenge, levels, checkpointFor, readRide } from './levels.js'
 // Each ride starts with a fitting joke. Repeated taps still find every prank.
 const openingJoke = { bay: 7, hills: 4, peaks: 6, candy: 7, canyon: 1, pond: 3, sky: 5, cave: 1, castle: 2 }
 export const popTime = 2.12
-export const arrival = 1.82
-export const departure = 1.37
-export const inReach = 0.71
-const cruising = (level, index) => Math.min(4.2, level.cruise[index] * 0.57)
+export const arrival = 1.32
+export const departure = 0.77
+export const inReach = 0.44
+const cruising = (level, index) =>
+  index === 0 ? level.cruise[index] * 0.48 : 2.6 + (level.cruise[index] - 6) * 0.055
 
 // Ride time only advances while active. There is no deadline for a greeting.
 // Leave room for the longer rainbow punchline before the bike comes down.
 export const prankDuration = (index) => (index === 2 ? 4.55 : 3.5)
 export function ride(emit, initial = levels[0], saved = null) {
   const state = { mode: 'home' }
-  let nextPrank, replies, leader
+  let nextPrank, replies, leader, lastJoke
   function reset(level) {
     nextPrank = openingJoke[level.id] ?? 0
     Object.assign(state, {
@@ -39,7 +40,10 @@ export function ride(emit, initial = levels[0], saved = null) {
     return state.order[state.index]
   }
   function enter(phase) {
-    if (phase === 'waiting') replies = 0
+    if (phase === 'waiting') {
+      replies = 0
+      lastJoke = -Infinity
+    }
     state.phase = phase
     state.age = 0
     emit(phase, friend())
@@ -121,6 +125,13 @@ export function ride(emit, initial = levels[0], saved = null) {
   // even when a little rider never taps the arrow.
   function reply(action = 'companion') {
     if (state.mode !== 'ride' || state.phase !== 'waiting') return
+    // Let the dinosaur copy Dad and wait for a response. A flurry of
+    // taps can cycle through jokes without waving the dinosaur away.
+    if (action === 'prank') {
+      const pause = state.age - lastJoke
+      lastJoke = state.age
+      if (pause < 0.92) return
+    }
     emit('answer', friend(), action)
     if (++replies >= 3) greet()
   }
@@ -203,6 +214,7 @@ export function ride(emit, initial = levels[0], saved = null) {
       order[index + 1] = id
       state.queued = true
       if (phase === 'waiting') greet()
+      if (state.phase === 'hello') state.age = Math.max(state.age, 1.05)
     }
     emit('call', id)
   }
@@ -227,7 +239,7 @@ export function ride(emit, initial = levels[0], saved = null) {
       case 'waiting':
         break
       case 'hello':
-        if (state.age >= (state.queued ? 1.9 : 3.05)) {
+        if (state.age >= (state.queued ? 1.32 : 2.34)) {
           if (state.hugs === state.level.stops.length) mode('win')
           else enter('leave')
         }
@@ -235,7 +247,7 @@ export function ride(emit, initial = levels[0], saved = null) {
       case 'leave':
         if (state.age >= departure) {
           state.index++
-          state.travel = state.queued ? 1.4 : cruising(state.level, state.index)
+          state.travel = state.queued ? 0.18 : cruising(state.level, state.index)
           state.queued = false
           state.hits = []
           enter('cruise')

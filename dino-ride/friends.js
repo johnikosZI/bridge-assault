@@ -48,6 +48,7 @@ export function friendBook(row, awards, game, audio) {
       const found = index < state.hugs
       b.setAttribute('aria-label', (found ? 'Play with ' : 'Call ') + names[id])
       b.classList.toggle('next-up', index === state.index && !found)
+      b.classList.toggle('beckon', index === state.hugs && state.hugs > state.index)
       b.classList.toggle('chosen', state.queued && index === state.index + 1)
       b.innerHTML = icon(face(id) + (found ? met : '') + (found ? badge : emptyBadge))
     }
@@ -107,6 +108,7 @@ export function friendBook(row, awards, game, audio) {
     awards.setAttribute('aria-label', winners.length + ' friendship stars')
     awards.innerHTML = winners.map(() => icon(gold)).join('')
     select(game.friend())
+    for (const b of portraits) b.classList.remove('beckon')
     for (const [id, b] of portraits.entries()) {
       b.innerHTML = icon(face(id))
       bounce(id)
