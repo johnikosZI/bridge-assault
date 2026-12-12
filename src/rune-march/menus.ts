@@ -102,9 +102,9 @@ function relic(hero: Hero, slot: Slot, item?: Item) {
   return `<i aria-hidden="true" class="tile ${atlas} ${item ? 'dyed' : ''}" style="background-position:${col * 50}% ${(row * 100) / (atlas ? 2 : 3)}%;${dye}"></i>`;
 }
 const qualities = ['Fine', 'Rare', 'Epic', 'Legendary'];
-function itemDetails(s: Save, item: Item, state: string) {
+function itemDetails(s: Save, item: Item, state: string, repeated = false) {
   const rank = rarity(item);
-  const effect = legend(item);
+  const effect = repeated ? undefined : legend(item);
   return `${relic(s.hero, item.slot, item)}
     <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${qualities[rank]}${item.crowned ? ' · ♛ Crowned' : ''}${item.enchanted ? ' · ✦ Starforged' : ''}${item.marks ? ' · ◆ ' + item.marks * 3 + '% power included' : ''}</small>
     <b>${itemName(s.hero, item)}</b>
@@ -144,7 +144,7 @@ export function reward(s: Save, item: Item, tutorial = false) {
     .map(({ delta, label, tone }) => `<strong class="${tone}">${delta} ${label}</strong>`)
     .join('');
   const worn = equipped
-    ? `<div class="reward-worn quality-${rarity(equipped)}">${itemDetails(s, equipped, 'Equipped')}</div>`
+    ? `<div class="reward-worn quality-${rarity(equipped)}">${itemDetails(s, equipped, 'Equipped', legend(item) === legend(equipped))}</div>`
     : '<small class="reward-empty">Nothing equipped in this slot</small>';
   const hint = tutorial ? '<p class="loot-hint">Tap the item to compare, or Equip to wear it now.</p>' : '';
   return `${hint}<div class="gear-card reward">

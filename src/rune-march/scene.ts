@@ -1547,9 +1547,10 @@ export class Battlefield {
     if (j.heroStar.armed) this.orb.put(b.x, 3.27, -0.3, 2.72, 2.72, 1, 0x90ccff, -this.angle);
     const r = j.reversal;
     if (r.active) {
+      const target = r.target(b);
       const col = r.held ? (r.late ? gold : 0x63ffe6) : j.rite.spec.color;
       const x = r.x;
-      const d = r.flight ? 1.4 + (b.boss!.d - 1.4) * (1 - r.flight / 0.42) : r.held ? 1.4 : 8;
+      const d = r.flight ? 1.4 + (target.d - 1.4) * (1 - r.flight / 0.42) : r.held ? 1.4 : 8;
       if (!r.held) {
         this.drawSeal({ x, d, age: t }, b, col);
         this.sigil.put(x, 0.06, -d, 3.2, 3.2, 1, col, ground, 0, -t);
@@ -1561,13 +1562,13 @@ export class Battlefield {
       this.seal.put(x, y, -d + 0.1, 2.35, 2.35, 1, col, -this.angle, 0, t);
       if (r.held && !r.flight)
         this.sigil.put(
-          b.boss!.x,
+          target.x,
           2.45,
-          -b.boss!.d + 1.7,
+          -target.d + 1.7,
           3.4,
           3.4,
           1,
-          b.inLane(b.boss!) ? col : white,
+          b.inLane(target) ? col : white,
           -this.angle,
           0,
           -t,

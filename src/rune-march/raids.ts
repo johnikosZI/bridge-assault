@@ -44,6 +44,7 @@ export class Raids {
       j.previewing ||
       b.boss ||
       j.ambushed ||
+      (j.sky.egg && j.stage >= 6 && j.stage % 4 === 2 && b.rows.some((row) => row.d > 7)) ||
       j.segment === 'boss' ||
       j.segment === 'spider' ||
       j.segment === 'rift' ||

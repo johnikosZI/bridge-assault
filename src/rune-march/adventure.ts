@@ -70,6 +70,7 @@ export class Adventure extends Itinerary {
     return this.echo && this.echo !== pairs.find(([r]) => this.runes.has(r))?.[1] ? this.echo : undefined;
   }
   pursued = false;
+  breachRun = false;
   get pursuit() {
     if (this.stage < 4) return '';
     if (this.finale)
@@ -114,6 +115,7 @@ export class Adventure extends Itinerary {
   get feats() {
     return (
       Number(this.company.won) +
+      Number(this.ambush.charged) +
       Number(this.herald === 'broken') +
       Number(this.raidBonus) +
       Number(this.sweep) +
@@ -136,6 +138,13 @@ export class Adventure extends Itinerary {
     );
   }
   get goal() {
+    if (this.stage === 0)
+      return { name: 'Fly through both rings', met: this.sky.rings === 2 || this.sky.breaks === 2 };
+    if (this.stage === 1 && !this.moon.active) return { name: 'Break both locks', met: this.breakout.cleared };
+    if (this.stage === 2)
+      return this.moon.active
+        ? { name: 'Break 3 chains', met: this.moon.cleared === 3 }
+        : { name: 'Ride 3 tailwinds', met: this.crossing.collected === 3 };
     const vault = this.route === 'vault';
     if (this.stage % 4 === 1 && this.moon.active) return { name: 'Break two chains', met: this.moon.cleared >= 2 };
     switch (this.stage % 4) {
@@ -513,6 +522,19 @@ export class Adventure extends Itinerary {
     this.elapsed += dt;
     if (this.segment === 'chase' && this.elapsed <= dt) b.swarm(6, 24, this.variant % 2 ? 1 : -1);
     if (this.company.deployed) this.company.step(b, dt);
+    // A successful sortie opens the road as soon as its defenders retreat.
+    // A final chapter with both locks broken no longer needs a second siege.
+    if (
+      this.segment === 'chase' &&
+      !this.company.deployed &&
+      !this.exitAt &&
+      (this.company.won || this.elapsed >= 17.5) &&
+      !b.strikes.length
+    ) {
+      this.breachRun = this.finale && this.company.won && this.breakout.cleared;
+      this.exitAt = this.elapsed + 1.3;
+      if (this.breachRun) this.announce(b, 'Gate open · Straight to the duel', 1.2);
+    }
     if (this.crossingFinal) {
       if (
         this.herald === 'ready' &&
@@ -558,7 +580,7 @@ export class Adventure extends Itinerary {
       )
         this.exitAt = this.elapsed + (this.route === 'vault' && !this.eclipse && !this.sailing ? 3.48 : 1.15);
     }
-    if (this.company.deployed || this.previewing) this.meteorAt = 0;
+    if (this.company.deployed || this.previewing || this.shortcut) this.meteorAt = 0;
     if (this.meteorAt && b.time >= this.meteorAt) {
       this.meteorAt = 0;
       b.mark(b.x, 1.35, 1.15, 'realm');
@@ -576,6 +598,8 @@ export class Adventure extends Itinerary {
     }
     if (
       !b.walls.length &&
+      !this.shortcut &&
+      !this.company.deployed &&
       this.duration - this.elapsed <= 2.8 &&
       this.duration - this.elapsed + dt > 2.8 &&
       this.segment !== 'spider' &&
@@ -651,7 +675,7 @@ export class Adventure extends Itinerary {
           }
           break;
         case 'chase':
-          this.enter(this.finale ? this.finaleRoad : 'boss');
+          this.enter(this.finale && !this.breachRun ? this.finaleRoad : 'boss');
           break;
         case 'siege':
         case 'gauntlet':

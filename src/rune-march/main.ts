@@ -155,7 +155,7 @@ function stars(count: number) {
     '</span>'
   );
 }
-function modal(title: string, body: string, closable = true) {
+function modal(title: string, body: string, closable = true, footer = '') {
   const focus =
     panel.open && panel.dataset.page === page ? (document.activeElement as HTMLElement)?.dataset.do : null;
   panel.dataset.page = page;
@@ -163,7 +163,7 @@ function modal(title: string, body: string, closable = true) {
     <header>${icon(page === 'bag' ? 'bag' : 'cross')}<h2 id="heading">${title}</h2>${closable ? round('close', 'Back') : icon('cross')}</header>
     ${body}
     ${volatile ? '<p class="error">Storage unavailable. Progress lasts until you close this page.</p>' : ''}
-  </div>`;
+  </div>${footer ? '<div class="next-actions">' + footer + '</div>' : ''}`;
   if (!panel.open) panel.showModal();
   else if (focus)
     panel.querySelector<HTMLButtonElement>('[data-do="' + focus + '"]')?.focus({ preventScroll: true });
@@ -456,12 +456,13 @@ function results(b: Battle) {
     ${b.tutorial ? '' : final ? '<p>' + hero.ending + '</p>' : won ? '<p class="march-clock">' + b.chapter.boss + ' · <b>' + marchTime(b.clearTime) + '</b>' + (b.record ? ' · New best' : b.previousTime ? ' · Best ' + marchTime(b.previousTime) : '') + '</p>' : ''}
     ${b.journey?.mistakes === b.journey?.limit && b.journey ? '<p>Out of diamonds. ' + (b.journey.lastDiamondFromStrike ? 'Two red hits cost one diamond, even through guard. Dodge or use a shield.' : b.journey.eclipse ? 'Wait for the meteor to lock on gold, then dodge.' : 'Interrupt Ruin and finish each seal challenge.') + '</p>' : ''}
     ${won && !b.tutorial ? starGoals(b) + finesseReport(b) : ''}
+    ${b.journey && won ? '<details class="battle-recap"><summary>March recap</summary>' : ''}
     ${won && b.journey?.prologue ? '<p class="run-recap">Next · ' + (!b.stage ? 'Guardian ambush & crossing' : 'Cloud race, companions & detours') + '</p>' : ''}
-    ${b.found?.crowned ? '<p class="run-recap">♛ First 3 stars · +3% haste and +3 star charge on your drop</p>' : ''}
+    ${b.found?.crowned ? '<p class="run-recap">♛ Crowned · +3% haste &amp; +3 star charge</p>' : ''}
+    ${b.journey?.breachRun ? '<p class="run-recap">Gate breached · Skipped the siege</p>' : ''}
     ${b.shortcutXP ? '<p class="run-recap">Shortcut · +' + b.shortcutXP + ' XP included</p>' : ''}
     ${b.journey?.pursued ? '<p class="run-recap">✦ ' + b.journey.pursuit + ' · +80g</p>' : ''}
     ${b.journey?.company.won && won ? '<p class="run-recap">✦ Starforged · +2% haste and move speed</p>' : ''}
-    ${b.journey && won ? '<details class="battle-recap"><summary>March recap</summary>' : ''}
     ${b.journey?.breaks.map((reason) => '<p class="run-recap">−1 ◆ · ' + reason + '</p>').join('') ?? ''}
     ${b.journey && (b.journey.vanguard.saves || b.journey.vanguard.spent) ? '<p class="run-recap">Flanks · ' + b.journey.vanguard.saves + ' won · ' + b.journey.vanguard.spent + ' allies lost</p>' : ''}
     ${b.journey?.restored ? '<p class="run-recap">★ Restored a diamond</p>' : ''}
@@ -484,11 +485,12 @@ function results(b: Battle) {
     ${b.tutorial ? '' : '<span>' + b.party + (b.party === 1 ? ' ally' : ' allies') + ' left · ' + save.gold + ' gold in wallet</span>'}</div>
     </div>${growthLink(save, b)}
 
-    ${unlockedWorld ? `<p class="next-world">Next world · ${unlockedWorld.name}</p>` : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}<div class="next-actions">${button(final ? 'campaign' : won ? 'start' : 'retry', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}${won && !b.tutorial ? button('retry', 'Retry') : ''}</div>
+    ${unlockedWorld ? `<p class="next-world">Next world · ${unlockedWorld.name}</p>` : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}
     ${!b.tutorial && !b.trial && !save.power && !save.mages && !save.haste && save.gold >= price(0) ? '<p class="loot-hint">Spend gold at the Forge for a stronger start.</p>' : ''}
     ${won && isFinale(b.stage) ? `<div class="actions">${button('atlas-' + Math.floor(b.stage / perWorld), icon('star') + ' View Crown Trial')}</div>` : ''}
     <div class="actions result-links">${button('gear', 'Character')}${button('forge', 'Forge')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
     false,
+    `${button(final ? 'campaign' : won ? 'start' : 'retry', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}${won && !b.tutorial ? button('retry', 'Retry') : ''}`,
   );
 }
 
@@ -585,7 +587,7 @@ function drawHud(b: Battle) {
   if ((cache !== undefined || r?.active) && world) {
     const p = r?.active
       ? r.held
-        ? world.screenPosition(b.boss!.x, b.boss!.d - 1)
+        ? world.screenPosition(r.target(b).x, r.target(b).d - 1)
         : world.screenPosition(r.x, 8)
       : world.screenPosition(cache!, 0.72);
     const objective = el('objective');
@@ -609,7 +611,7 @@ function drawHud(b: Battle) {
   el('haste').textContent = '+' + b.haste + '% haste';
   if (b.awakened && ultimate.getAttribute('aria-label') !== 'Cast ' + b.ability) {
     ultimate.setAttribute('aria-label', 'Cast ' + b.ability);
-    ultimate.querySelector('small')!.textContent = heroes[b.hero].ability + '✦';
+    ultimate.querySelector('small')!.textContent = b.ability;
   }
   const ready = !preview && !jrn?.riding && b.charge >= 100 && (!b.tutorial || b.lesson === 8);
   ultimate.disabled = !ready;
@@ -623,7 +625,15 @@ function drawHud(b: Battle) {
   const hint = battleHint(b);
   el('hint').classList.toggle('danger', hint.danger);
   el('hint').textContent = hint.text;
-  const focus = b.journey?.reversal.active;
+  const focus = jrn?.reversal.active || jrn?.company.fighting || (jrn?.breakout.active && !jrn.breakout.settling);
+  hud.classList.toggle('concentrate', !!focus);
+  hud.classList.toggle('squad-action', !!jrn?.company.fighting);
+  if (jrn?.company.fighting && world) {
+    const pos = world.screenPosition(jrn.company.target, 9);
+    const bar = el('omen');
+    bar.style.setProperty('--cue-x', pos.left);
+    bar.style.setProperty('--cue-y', pos.top);
+  }
   drawGains(b.time);
   if (focus) for (const g of gains) g.node.hidden = true;
   for (const event of b.effects) {

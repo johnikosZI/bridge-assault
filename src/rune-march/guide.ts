@@ -56,7 +56,7 @@ const basics = [
   [
     'haste',
     'Guardian ambush',
-    'In the second and fourth chapters the guardian intercepts you. Break its seal and stop its amber cast with your first technique. The order reverses in a finale. Repel both to earn Finesse and a counter for the duel. A missed challenge costs one diamond.',
+    'In the second and fourth chapters the guardian intercepts you. Break its seal and stop its amber cast with your first technique. In a finale, interrupt first, catch its relic, then aim back and tap Throw. Wait for ★ for a full star. Repel both to earn Finesse and a counter for the duel. A missed challenge costs one diamond.',
   ],
   [
     'haste',
@@ -170,7 +170,7 @@ const basics = [
   [
     'wings',
     'Squad missions',
-    'During a chase, tap Send 4 or press F with at least eight allies. Win two rounds in three attempts. Mages steer a mirrored squad to gold and tap Link. Rangers track the falcon and tap Snipe. Paladins guard the gold lane and tap Parry in the final second. Success returns the four allies, earns Finesse and adds 2% haste and 2% movement to the drop. Failure costs the squad.',
+    'During a chase, tap Send 4 or press F with at least eight allies. Win two rounds in three attempts. Mages steer a mirrored squad to gold and tap Link. Rangers track the falcon and tap Snipe. Paladins guard the gold lane and tap Parry in the final second. Success returns the four allies, earns Finesse, shortens the chase and adds 2% haste and 2% movement to the drop. With both locks broken it also skips the final siege. Failure costs the squad.',
   ],
   [
     'wings',
@@ -180,7 +180,7 @@ const basics = [
   [
     'star',
     'Campaign stars',
-    'A perfect dodge or late interrupt mends a crack. With no crack left, a late interrupt or late throw can restore a lost diamond once per march, except on Glass Crown. Your results show where you lost each diamond. Win a star for victory. Earn a second with 10 or more allies or by using two gate surges. For the third, complete your chapter goal and reach the Finesse target in Pause. Your first three-star finish crowns the drop with 3% extra haste and 3 extra starting charge. Replays keep your best score. Collect all 12 in a world for golden wings on its replays and trials.',
+    'A perfect dodge or late interrupt mends a crack. With no crack left, a late interrupt or late throw can restore a lost diamond once per march, except on Glass Crown. Your results show where you lost each diamond. Win a star for victory. Earn a second with 10 or more allies or by using two gate surges. For the third, complete your chapter goal and reach the Finesse target in Pause. In your first world fly through both rings, break both locks, ride all three tailwinds and finish the finale with every diamond. Your first three-star finish crowns the drop with 3% extra haste and 3 extra starting charge. Replays keep your best score. Collect all 12 in a world for golden wings on its replays and trials.',
   ],
   [
     'shield',
