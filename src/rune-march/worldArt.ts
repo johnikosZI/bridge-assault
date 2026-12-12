@@ -16,7 +16,7 @@ const mist = ['', '#214965', '#361025', '#0c273a', '#391938', '#052c4c', '#29154
 // The distant portal sits below the skyline. Bound the image height on
 // very tall or short screens so the horizon stays clear of the HUD.
 export function paintWorld(element: HTMLElement, realm: number) {
-  element.style.filter = realm ? 'none' : '';
+  element.dataset.realm = String(realm);
   element.style.background = realm
     ? `url("${worldArt[realm]}") center top / 100% clamp(52cqh, 106cqw, 67cqh) no-repeat ${mist[realm]}`
     : '';

@@ -1,3 +1,4 @@
+import { weather, setWeather, weatherMaterial } from './weather.ts';
 import { realmCreature, realmTotem } from './bestiary.ts';
 import { worlds } from './worlds.ts';
 import { heroes, type Hero } from './heroes.ts';
@@ -171,6 +172,10 @@ export class Battlefield {
     new T.MeshBasicMaterial({ map: warning, transparent: true, depthWrite: false }),
     4,
   );
+  private motes = weatherMaterial();
+  private scenery = weatherMaterial();
+  private drift = this.batch(plane, this.motes, 128);
+  private flock = this.batch(plane, this.scenery, 16);
   private particles: Spark[] = [];
   private angle = 0;
   private realm = -1;
@@ -231,6 +236,10 @@ export class Battlefield {
     }
     if (this.realm === realm) return;
     this.realm = realm;
+    if (!this.reduceMotion) {
+      setWeather(this.motes, realm, false);
+      setWeather(this.scenery, realm, true);
+    }
     // Reuse the three instanced batches across the atlas.
     for (const kind of ['native', 'sovereign', 'totem'] as const) {
       const batch = this.monsters.get(kind);
@@ -252,27 +261,7 @@ export class Battlefield {
     const p = palettes[this.realm];
     this.deck.material.map!.offset.y = (b.travel % 9.36) / 9.36;
     this.arch.put(0, 0, -34);
-    // Leaves drift in the valley, snow falls in the north and cinders rise in the south.
-    if (!this.reduceMotion) {
-      for (let i = 0; i < 66; i++) {
-        const z = 5 - ((i * 13.7 + 36 - ((b.travel * 0.52) % 36)) % 36);
-        const x = 8 * Math.sin(32 * i) + Math.cos(b.time * 0.73 + i);
-        const y = (i * 5.911 + b.time * (this.realm === 2 ? 1.92 : 1.3)) % 9;
-        const h = this.realm === 1 ? 0.07 : 0.16;
-        this.spark.put(
-          x,
-          this.realm === 2 ? y : 9 - y,
-          z,
-          0.07,
-          h,
-          0.07,
-          this.realm === 1 ? 0x9ecbf6 : p.lamp,
-          0,
-          i,
-          b.time + i,
-        );
-      }
-    }
+    if (!this.reduceMotion) weather(this.realm, b.time, b.travel, this.angle, this.drift, this.flock);
     this.seal.put(0, 2.317, -33.3, 5.45, 5.45, 1, p.lamp, 0, 0, b.time * 0.267);
     this.orb.put(0, 2.317, -33.1, 6.74, 6.74, 1, p.lamp);
     for (let j = 0; j < 6; j++) {

@@ -14,6 +14,7 @@ import {
   unlocked,
   upgrades,
 } from '../src/rune-march/campaign.ts';
+import { available, learn, trees, levelOf } from '../src/rune-march/talents.ts';
 import { cost, equip, purchase, stock } from '../src/rune-march/gear.ts';
 
 const profiles = {
@@ -54,7 +55,12 @@ function generator(seed) {
 function utility({ allies, power, haste, guard, move, charge }) {
   return Math.log(allies + 6) + Math.log(power) + Math.log(haste) + guard * 0.028 + move * 0.002 + charge * 0.0015;
 }
-function shop(save) {
+function shop(save, seed) {
+  // Vary the first path across campaigns, spending only earned points.
+  for (let i = 0; i < 3 && available(save) > 0; i++) {
+    const path = trees[save.hero][(seed + i) % 3];
+    for (const node of path.nodes) learn(save, node.id);
+  }
   for (const [i, item] of save.bag.entries()) {
     if (utility(startingStats(save, item)) > utility(startingStats(save))) equip(save, i);
   }
@@ -84,7 +90,9 @@ function shop(save) {
   const reload = readSave(JSON.stringify(save), save.hero);
   if (
     JSON.stringify(startingStats(reload)) !== JSON.stringify(startingStats(save)) ||
-    reload.bag.length !== save.bag.length
+    reload.bag.length !== save.bag.length ||
+    reload.xp !== save.xp ||
+    reload.talents.join() !== save.talents.join()
   )
     throw Error('Equipment changed on reload for ' + save.hero + ' after stage ' + save.stars.filter(Boolean).length);
   return reload;
@@ -189,6 +197,9 @@ function play(b, player, rand) {
   return {
     status: b.status === 'playing' ? 'timeout' : b.status,
     stars: b.stars,
+    kills: b.kills,
+    xp: b.xp,
+    level: levelOf(b.initialXP + b.xp),
     losses: b.losses,
     party: b.party,
     casts,
@@ -265,6 +276,7 @@ function campaign(profile, hero, seed) {
           realm: b.realm,
           attempt,
           ranks: upgrades.map((skill) => save[skill]),
+          talents: save.talents.slice(),
           gear: Object.keys(b.gear).length,
           gold: save.gold,
           ...run,
@@ -274,7 +286,7 @@ function campaign(profile, hero, seed) {
         return;
       }
       b.bank(save);
-      save = shop(save);
+      save = shop(save, seed);
       if (run.status === 'won') break;
     }
     trial(save, stage, profile, seed, 'unlock');

@@ -1,3 +1,4 @@
+import { legacyXP, readTalents, type Growth } from './talents.ts';
 import { heroes, hunts, oaths, type Hero, type Chapter } from './heroes.ts';
 import { equipped, kit, type Kit, type Item } from './gear.ts';
 import { extendRoute, trialLimit, worlds } from './worlds.ts';
@@ -34,7 +35,9 @@ export const price = (rank: number) => 45 + rank * 18 + rank * rank * 3;
 export const value = (skill: Skill, rank: number) =>
   skill === 'mages' ? 5 + rank : 100 + rank * (skill === 'power' ? 9 : 6);
 export const display = (skill: Skill, rank: number) => value(skill, rank) + (skill === 'mages' ? '' : '%');
-export type Save = Kit & Record<Skill, number> & { gold: number; sound: boolean; stars: number[]; trials: number[] };
+export type Save = Kit &
+  Growth &
+  Record<Skill, number> & { gold: number; sound: boolean; stars: number[]; trials: number[] };
 // Character previews use the same starting stats as the next march.
 export function startingStats(save: Save, preview?: Item) {
   const stats = equipped(save, preview);
@@ -54,15 +57,20 @@ export function readSave(raw: string | null, hero: Hero = 'mage'): Save {
     /* Use defaults for damaged saves. */
   }
   const count = (n = 0, cap = Number.MAX_SAFE_INTEGER) => (Number.isSafeInteger(n) ? clamp(n, 0, cap) : 0);
+  const stars = routes[hero].map((_, i) => count(data?.stars?.[i], 3));
+  const trials = worlds.map((_, i) => {
+    const t = data?.trials?.[i];
+    return typeof t === 'number' && t > 0 && t <= trialLimit ? t : 0;
+  });
+  const xp = data?.xp === undefined ? legacyXP(data?.trained === true, stars, trials) : count(data.xp);
   return {
     ...kit(data, hero),
     gold: count(data?.gold),
     sound: data?.sound !== false,
-    trials: worlds.map((_, i) => {
-      const t = data?.trials?.[i];
-      return typeof t === 'number' && t > 0 && t <= trialLimit ? t : 0;
-    }),
-    stars: routes[hero].map((_, i) => count(data?.stars?.[i], 3)),
+    stars,
+    trials,
+    xp,
+    talents: readTalents(hero, xp, data?.talents),
     mages: count(data?.mages, maxRank),
     power: count(data?.power, maxRank),
     haste: count(data?.haste, maxRank),
