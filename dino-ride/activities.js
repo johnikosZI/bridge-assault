@@ -58,6 +58,7 @@ export function activities(row, game, fx, audio) {
     const { kind, action, targets, helper } = goal
     row.classList.toggle('earned', state.made[state.index])
     row.dataset.kind = kind
+    row.dataset.targets = targets
     row.parentElement.querySelector('.helper')?.remove()
     if (helper) {
       const guide = document.createElement('span')
@@ -112,9 +113,9 @@ export function activities(row, game, fx, audio) {
         bee: 'music',
         crown: 'confetti',
       }[kind] ?? 'star'
-    if (kind === 'bubbles' && done) fx.burst(x, y + 70, 'bubble', 11)
+    if (kind === 'bubbles' && done) fx.burst(x, y + 70, 'bubble', 6)
     if (kind === 'candy') fx.burst(window.innerWidth / 2, y, burst, 36)
-    else fx.burst(x, y, burst, burst === 'confetti' ? 55 : 8)
+    else fx.burst(x, y, burst, burst === 'confetti' ? 26 : burst === 'music' ? 2 : 6)
     if (done) {
       origin = [x, y]
       row.classList.add('earned')
@@ -151,7 +152,7 @@ export function activities(row, game, fx, audio) {
       const cx = box.x + box.width / 2 - x,
         cy = box.y + box.height / 2 - y
       const u = Math.max(0, Math.min(1, (cx * dx + cy * dy) / (dx * dx + dy * dy || 1)))
-      if (Math.hypot(cx - u * dx, cy - u * dy) <= box.width * 0.59) game.touch(i)
+      if (Math.hypot(cx - u * dx, cy - u * dy) <= box.width * 0.76) game.touch(i)
     }
   }
   row.onpointerup =
@@ -176,9 +177,6 @@ export function activities(row, game, fx, audio) {
   }
   return {
     start,
-    helped() {
-      for (const b of row.children) b.disabled = true
-    },
     join() {
       const b = row.getBoundingClientRect()
       origin = [b.x + b.width / 2, b.y + b.height / 2]

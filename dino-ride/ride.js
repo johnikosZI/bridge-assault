@@ -28,6 +28,7 @@ export function ride(emit, initial = levels[0], saved = null) {
       queued: false,
       hugs: 0,
       made: level.stops.map(() => false),
+      unfinished: level.stops.map(() => []),
       hits: [],
       prank: -1,
       prankAge: 0,
@@ -136,7 +137,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     if (++replies >= 3) greet()
   }
   function canCollect() {
-    return state.mode === 'ride' && !['leave', 'hello'].includes(state.phase) && !state.made[state.index]
+    return state.mode === 'ride' && state.phase !== 'leave' && !state.made[state.index]
   }
   function attempt(action, target = 0) {
     if (!canCollect()) return
@@ -148,6 +149,9 @@ export function ride(emit, initial = levels[0], saved = null) {
     if (action !== goal.action || !Number.isInteger(target) || target < 0 || target >= goal.targets) return
     if (goal.targets > 1 && state.hits.includes(target)) return
     state.hits.push(target)
+    // Leave time for another bubble after the dinosaur has said hello.
+    if (state.phase === 'hello' && !state.queued) state.age = Math.min(state.age, 0.86)
+    state.unfinished[state.index] = state.hits.length === goal.steps ? [] : state.hits.slice()
     if (state.hits.length === goal.steps) {
       state.made[state.index] = true
       // Show the completed toy before the friend arrives.
@@ -179,6 +183,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     if (state.mode !== 'ride' || state.phase !== 'hello' || state.made[state.index]) return false
     const { targets, steps } = challenge(state.level, state.index)
     state.made[state.index] = true
+    state.unfinished[state.index] = []
     state.hits = Array.from({ length: steps }, (_, i) => i % targets)
     emit('join', state.index)
     emit('collect', state.index)
@@ -218,7 +223,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     }
     emit('call', id)
   }
-  function step(dt) {
+  function step(dt, steering = false) {
     if (state.mode !== 'ride' && state.mode !== 'win') return
     // Let a last-second jump land and a prank finish during the celebration.
     state.jumpAge += dt
@@ -239,6 +244,7 @@ export function ride(emit, initial = levels[0], saved = null) {
       case 'waiting':
         break
       case 'hello':
+        if (steering && !state.queued) state.age = Math.min(1.3, state.age)
         if (state.age >= (state.queued ? 1.32 : 2.34)) {
           if (state.hugs === state.level.stops.length) mode('win')
           else enter('leave')

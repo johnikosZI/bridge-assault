@@ -613,6 +613,42 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #field #scene .tower{aspect-ratio:2/3}
 #field #scene .topper{z-index:2;pointer-events:none}
 #playground[data-action=hop] #scene{z-index:1;pointer-events:none}
-#playground[data-action=hats] #pieces button svg{filter:hue-rotate(50deg)}
+#playground #repeat-game{width:clamp(44px,11vmin,80px);aspect-ratio:1;background:#ff9524;box-shadow:0 .65vmin #d86b1e;flex:none;border:3px solid white}
+#field #scene .frosty{aspect-ratio:1;width:50cqmin}
+#playground[data-action=hats] #pieces button{background:#fff9e4;border:3px solid white}
+#treasures .partial,#mini-prizes .partial{position:absolute;bottom:-2%;left:0;color:#0856a8;background:white;border-radius:1em;padding:1px 3px;font:bold clamp(9px,2vmin,14px)/1 sans-serif}
 #playground[data-action=catch] #pieces button:enabled{animation:point 2s ease-in-out infinite}
 #playground[data-action=paint] #pieces button,#playground[data-action=hive] #pieces button{aspect-ratio:1.6}
+
+/* Give each toy room to play on its own part of the landscape. */
+#valley #friend{touch-action:none}
+#valley #activity[data-targets="3"]:is([data-kind=bubbles],[data-kind=fish],[data-kind=fireflies],[data-kind=flakes],[data-kind=star],[data-kind=kite],[data-kind=bee],[data-kind=flower],[data-kind=frog]) button{
+  background:none;box-shadow:none;border:none;filter:drop-shadow(0 2px 0 #00457770) drop-shadow(0 0 .47cqmin white)
+}
+#valley #activity[data-targets="3"] button svg{width:100%}
+#valley #activity[data-kind=crystals] button{
+  height:69%;background:linear-gradient(#152570,#332369);border-radius:4cqmin;width:26%;margin-inline:2%;border-color:#8bfbff;animation:none
+}
+#valley #activity[data-kind=crystals] button:nth-child(2){height:91%;border-color:#ff86db}
+#valley #activity[data-kind=crystals] button:last-child{height:57%;border-color:#c29fff}
+#valley #activity[data-kind=crystals] button:disabled{background:#fff08e}
+#valley #activity[data-kind=fireflies] button:enabled svg{filter:drop-shadow(0 .5cqmin 2cqmin #fffe44)}
+#valley #workshop[data-level=pond]:not(.built) #puppet{opacity:.48}
+#valley #activity[data-kind=bubbles][data-targets="3"] button:first-child{scale:.86}
+#valley #activity[data-kind=bubbles][data-targets="3"] button:nth-child(2){scale:1.14}
+#valley #activity[data-kind=bubbles][data-targets="3"] button:last-child{scale:.94}
+@container (aspect-ratio < .81) {
+  #valley #activity[data-targets="3"]{inset:0 -13% 0 -2%;gap:3%}
+  #valley #activity[data-targets="3"] button{width:29%}
+  #valley #activity[data-targets="3"][data-kind=crystals] button{width:25%}
+  #valley #activity:is([data-kind=fish],[data-kind=star],[data-kind=flower],[data-kind=kite]) button:nth-child(2){top:-21%}
+  #valley #activity:is([data-kind=fish],[data-kind=star],[data-kind=flower],[data-kind=kite]) button:not(:nth-child(2)){top:13%}
+  #valley #activity:is([data-kind=bubbles],[data-kind=fireflies],[data-kind=frog],[data-kind=flakes]) button:first-child{top:23%}
+  #valley #activity:is([data-kind=bubbles],[data-kind=fireflies],[data-kind=frog],[data-kind=flakes]) button:last-child{top:-21%}
+  #valley #activity[data-kind=fireflies] button:nth-child(2){top:-18%}
+  #valley #activity[data-kind=fireflies] button:last-child{top:14%}
+  #valley #workshop .helper{right:0;bottom:-2%}
+}
+#valley #workshop.built #activity button{visibility:hidden}
+#valley:is([data-cue=hello],[data-cue=call]) #workshop :is(.badge,.helper){display:none}
+#valley #activity[data-kind=crystals] button:disabled svg{opacity:.45}

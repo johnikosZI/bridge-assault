@@ -115,7 +115,7 @@ export function effects(canvas) {
     }
     ctx.restore()
   }
-  function paint(dt, region, time, trail) {
+  function paint(dt, region, time, trail, faces = []) {
     ctx.clearRect(0, 0, width, height)
     atmosphere(region, time)
     trail?.paint(ctx, dt, unit)
@@ -129,7 +129,9 @@ export function effects(canvas) {
       p.y += dt * unit * p.vy
       ctx.save()
       ctx.translate(p.x, p.y)
-      ctx.globalAlpha = clamp((1 - k) * 5)
+      // Keep sparks and notes out of the riders' eyes, even on rapid taps.
+      const nearFace = faces.some(([x, y]) => Math.hypot(p.x - x, p.y - y) < unit * 0.86)
+      ctx.globalAlpha = clamp((1 - k) * 5) * (nearFace ? 0.075 : 1)
       ctx.fillStyle = p.color
       const r = p.size * unit * clamp(p.age * 11)
       if (p.kind === 'bubble') bubble(ctx, r)

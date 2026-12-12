@@ -65,7 +65,7 @@ const portrait = (i) => '<svg viewBox="0 0 70 70">' + face(i) + '</svg>'
 
 // Each postcard is an untimed playground. One finger can steer, strum or
 // sweep. A sequence of single taps always works too. Stay to play again.
-export function playground(audio, won) {
+export function playground(audio, won, progress) {
   const dialog = $('playground'),
     field = $('field'),
     scene = $('scene'),
@@ -80,8 +80,13 @@ export function playground(audio, won) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) cancel()
   })
+  const replay = $('repeat-game')
+  replay.innerHTML = $('replay').outerHTML.replace('id="replay"', '')
+  replay.onclick = () => open(level, stop)
   function reset() {
     cancel()
+    replay.hidden = true
+    for (const el of dialog.querySelectorAll('.decal')) el.remove()
     clearTimeout(advance)
     field.querySelectorAll('.sparkle').forEach((el) => el.remove())
     pieces.replaceChildren()
@@ -161,7 +166,10 @@ export function playground(audio, won) {
         trio('flakes', 'Catch a snowflake')
         break
       case 'hats':
-        trio('snowman', 'Dress a snowman', 58)
+        pilot = add(icon('snowman', 0, 4), 50, 66, 50)
+        pilot.className = 'frosty'
+        for (const [i, kind] of ['crown', 'flower', 'star'].entries())
+          add(icon(kind), 20 + i * 30, 17, 20, 'Choose the ' + kind + ' hat')
         break
       case 'unwrap':
         trio('candy', 'Unwrap a sweet', 46)
@@ -282,6 +290,9 @@ export function playground(audio, won) {
     background.resize(840, 760, 78, 0.76, place.id)
     background.paint(0)
     draw()
+    for (const i of progress(slot)) {
+      touch(buttons.length === 1 ? 0 : buttons[i].disabled ? buttons.findIndex((b) => !b.disabled) : i)
+    }
     audio.unlock()
     audio.twinkle(slot + 1)
   }
@@ -314,7 +325,7 @@ export function playground(audio, won) {
     const rect = el.getBoundingClientRect()
     const origin = [rect.x + rect.width / 2, rect.y + rect.height / 2]
     const j = (i + stop) % 3
-    const singleUse = buttons.length > 1 && !['piano', 'choir', 'echo'].includes(action)
+    const singleUse = buttons.length > 1 && !['piano', 'choir', 'echo', 'hats'].includes(action)
     if (singleUse) el.disabled = true
     step++
     sparkle(el)
@@ -347,7 +358,7 @@ export function playground(audio, won) {
         audio.pop()
         break
       case 'boat':
-        position(pilot, x, y + 12)
+        position(pilot, Math.max(23, Math.min(77, x)), y + 12)
         animate(pilot, [{ rotate: '-24deg' }, { rotate: '16deg' }, { rotate: '0deg' }], 580)
         el.className = 'free'
         audio.pop()
@@ -367,9 +378,18 @@ export function playground(audio, won) {
         el.className = 'reveal'
         audio.twinkle(3 + j)
         break
-      case 'hats':
+      case 'hats': {
+        const hat = ['crown', 'flower', 'star'][i]
+        pilot.innerHTML = icon('snowman', 0, 4).replace(
+          '</svg>',
+          '<g transform="translate(31 -18) scale(.38)">' + drawings[hat]() + '</g></svg>',
+        )
+        animate(pilot, [{ rotate: '-11deg' }, { rotate: '12deg' }, { rotate: '0deg' }])
+        audio.prize(i)
+        break
+      }
       case 'crown': {
-        const hat = action === 'crown' ? 'crown' : ['kite', 'flower', 'star'][i]
+        const hat = 'crown'
         const prop = add(icon(hat, i), x, y - 17, 22)
         prop.className = 'topper'
         el.className = 'reveal'
@@ -499,15 +519,19 @@ export function playground(audio, won) {
       cancel()
       const next = won(stop, origin)
       if (!played.length) audio.prize(4, true, 0.2)
-      advance = setTimeout(() => {
-        if (!dialog.open) return
-        const footer = $('mini-prizes')
-        for (const [index, b] of [...footer.children].entries())
-          b.setAttribute('aria-pressed', String(index === next))
-        stop = next
-        reset()
-        draw()
-      }, 1180)
+      if (next === undefined) {
+        replay.hidden = false
+        $('game-title').textContent = 'Hooray, Oliver!'
+        audio.hooray()
+      } else {
+        advance = setTimeout(() => {
+          if (!dialog.open) return
+          const footer = $('mini-prizes')
+          for (const [index, b] of [...footer.children].entries())
+            b.setAttribute('aria-pressed', String(index === next))
+          open(level, next)
+        }, 1400)
+      }
     }
   }
   function press(e, first) {

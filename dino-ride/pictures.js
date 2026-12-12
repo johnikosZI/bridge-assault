@@ -86,7 +86,7 @@ export const drawings = {
     <ellipse cx="50" cy="79" rx="30" ry="19"/>
     ${n >= 1 ? '<ellipse cx="50" cy="58" rx="24" ry="18"/><circle cx="50" cy="60" r="3" fill="#164274"/>' : ''}
     ${n >= 2 ? '<circle cx="50" cy="34" r="19"/><circle cx="43" cy="31" r="2.5" fill="#164274"/><circle cx="56" cy="31" r="2.5" fill="#164274"/><path d="M49 35L68 39 49 41Z" stroke="none" fill="#ff7b00"/>' : ''}
-    ${n >= 3 ? '<path d="M23 22H77M35 19V3H65V19" stroke="#352566" stroke-width="7" fill="#352566"/><path d="M31 48Q50 54 70 48L78 70" fill="none" stroke="#fd324f" stroke-width="8"/>' : ''}
+    ${n === 3 ? '<path d="M23 22H77M35 19V3H65V19" stroke="#352566" stroke-width="7" fill="#352566"/><path d="M31 48Q50 54 70 48L78 70" fill="none" stroke="#fd324f" stroke-width="8"/>' : ''}
     </g>${n < 3 ? '<circle cx="78" cy="22" r="16" fill="#188ee6"/><path d="M78 14V30M70 22H86" stroke="white" stroke-width="5" stroke-linecap="round"/>' : ''}`,
   candy:
     () => `<path d="M9 26L40 43V60L9 74 13 50Z M91 26L60 43V60L91 74 87 50Z" fill="#36dbff" stroke="#1d72a6" stroke-width="4"/>

@@ -57,7 +57,9 @@ export function scrapbook(state, audio) {
   const reduced = matchMedia('(prefers-reduced-motion:reduce)')
   const delivery = $('delivery')
   delivery.innerHTML = $('see-stickers').innerHTML = $('prize-book').innerHTML
-  const stage = playground(audio, won)
+  const stage = playground(audio, won, (slot) =>
+    stamps(state.level)[slot].found ? [] : state.unfinished[slot],
+  )
   function stamps(level) {
     const start = (1 + levels.indexOf(level)) * 3
     return [start, start + 1, start + 2].map((id) => ({ id, found: unlocked.has(id), svg: picture(id) }))
@@ -68,6 +70,13 @@ export function scrapbook(state, audio) {
       const b = row.children[stop] ?? document.createElement('button')
       b.innerHTML = svg
       b.classList.toggle('found', found)
+      if (!found && state.unfinished[stop].length) {
+        const marks = document.createElement('span')
+        marks.className = 'partial'
+        marks.textContent =
+          '●'.repeat(state.unfinished[stop].length) + '○'.repeat(3 - state.unfinished[stop].length)
+        b.append(marks)
+      }
       b.setAttribute(
         'aria-label',
         games[state.level.id][stop][1] + (found ? ', play again' : ', play for ' + label(id)),
@@ -87,26 +96,36 @@ export function scrapbook(state, audio) {
     prizes($('keepsakes'))
     prizes($('mini-prizes'), stop)
     const list = stamps(state.level)
-    return [1, 2, 3].map((n) => (n + stop) % 3).find((j) => !list[j].found) ?? (stop + 1) % 3
+    const next = [1, 2].map((n) => (n + stop) % 3).find((j) => !list[j].found)
+    if (next === undefined && !reduced.matches) {
+      for (const [i, b] of [...$('mini-prizes').children].entries()) {
+        send(b.innerHTML, middle(b), $('see-stickers'), $('playground'), 220 + i * 180)
+      }
+    }
+    return next
   }
   function finish() {
     prizes($('keepsakes'))
     if (reduced.matches) return
     const next = $('keepsakes').querySelector('button:not(.found)')
     if (next) {
-      next.querySelector('svg').animate(
-        [
-          { scale: 1 },
-          { scale: 1.23, rotate: '-10deg', offset: 0.24 },
-          { scale: 1.09, rotate: '10deg', offset: 0.43 },
-          { scale: 1, rotate: '0deg', offset: 0.68 },
-          { scale: 1 },
-        ],
-        { duration: 1700, iterations: 3, delay: 1000 },
-      )
+      next
+        .querySelector('svg')
+        .animate(
+          [
+            { scale: 1 },
+            { scale: 1.23, rotate: '-10deg', offset: 0.24 },
+            { scale: 1.09, rotate: '10deg', offset: 0.43 },
+            { scale: 1, rotate: '0deg', offset: 0.68 },
+            { scale: 1 },
+          ],
+          { duration: 1700, iterations: 3, delay: 1000 },
+        )
     }
     for (const [i, b] of [...$('keepsakes').children].entries()) {
       if (state.made[i]) send(b.innerHTML, middle(b), $('prize-book'), $('valley'), 330 + i * 270)
+      else if (state.unfinished[i].length && !b.classList.contains('found'))
+        send(b.querySelector('svg').outerHTML, middle($('puppet')), b, $('valley'), 160 + i * 200)
     }
   }
   function middle(el) {
@@ -137,6 +156,7 @@ export function scrapbook(state, audio) {
         { duration: 1750 },
       )
     }
+    if (bonus && stamps(level).every((s) => s.found)) return
     send(picture(id), origin, bonus ? $('see-stickers') : delivery, bonus ? $('playground') : $('valley'))
   }
   function send(svg, origin, destination, container, delay = 0) {

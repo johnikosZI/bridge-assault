@@ -86,7 +86,7 @@ export function playmates(canvas, state, fx, audio, reduce) {
         sky: 'bubble',
         castle: 'confetti',
       }[level] ?? 'star'
-    fx.burst(x, y, effect, effect === 'confetti' ? 23 : 4)
+    fx.burst(x, y, effect, effect === 'confetti' ? 16 : effect === 'music' ? 1 : 3)
   }
   function paint(unit, kid, dad, friend) {
     if (age > 3.05) return
@@ -175,6 +175,7 @@ export function playmates(canvas, state, fx, audio, reduce) {
         break
       case 'cave':
         for (let i = 0; i < 3; i++) {
+          if (tap < i || tap > i + 1.24) continue
           const [px, py] = route[i]
           const wave = clamp(tap - i)
           ctx.beginPath()

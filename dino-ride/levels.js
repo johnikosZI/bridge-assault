@@ -52,12 +52,13 @@ export function challenge(level, index) {
 }
 
 const saveKey = 'dino-ride:levels:v1'
-export function checkpointFor({ level, order, index, made, hits, phase, queued }) {
+export function checkpointFor({ level, order, index, made, hits, phase, queued, unfinished }) {
   return {
     level: level.id,
     order: order.slice(),
     index,
     made: made.slice(),
+    unfinished: unfinished?.map((row) => row.slice()),
     hits: hits.slice(),
     phase,
     queued,
@@ -87,10 +88,26 @@ export function readRide(level, ride) {
   if ((targets > 1 && new Set(hits).size !== hits.length) || made[index] !== (hits.length === steps))
     return null
   if (!['cruise', 'arrive', 'waiting', 'hello', 'leave'].includes(phase)) return null
-  if (phase === 'leave') return index < 2 ? { order, made, index: index + 1, hugs: index + 1 } : null
+  const unfinished = made.map((done, j) => {
+    if (done || j > index) return []
+    if (j === index) return hits.slice()
+    const row = ride.unfinished?.[j]
+    const goal = challenge(level, j)
+    if (
+      !Array.isArray(row) ||
+      row.length >= goal.steps ||
+      row.some((i) => !Number.isInteger(i) || i < 0 || i >= goal.targets)
+    )
+      return []
+    if (goal.targets > 1 && new Set(row).size !== row.length) return []
+    return row.slice()
+  })
+  if (phase === 'leave')
+    return index < 2 ? { order, made, unfinished, index: index + 1, hugs: index + 1 } : null
   return {
     order,
     made,
+    unfinished,
     index,
     phase: phase === 'waiting' ? 'arrive' : phase,
     hits,

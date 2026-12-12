@@ -39,8 +39,8 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
   }
   const board = puppet.parentElement
   function update() {
-    stage = state.mode === 'win' ? 3 : Math.max(state.hugs, state.index + Number(state.made[state.index]))
-    board.classList.toggle('built', stage > state.index)
+    stage = state.mode === 'win' ? 3 : state.index + Number(state.made[state.index])
+    board.classList.toggle('built', !game.canCollect())
     board.dataset.level = level
     puppet.innerHTML = project(level, stage, choice)
   }
@@ -440,7 +440,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
         ctx.fillRect(px, py, u * (0.09 + (i % 3) * 0.05), u * 0.009)
       }
     }
-    if (active && (stage > state.index || state.mode === 'win')) {
+    if (active && (stage > state.index || state.phase === 'hello' || state.mode === 'win')) {
       ctx.globalAlpha = reduce.matches ? 0.76 : smooth((4.15 - age) / 1.73)
       if (age < 4.15 || reduce.matches) {
         paintScene(kid, dad)
