@@ -1,6 +1,7 @@
 import { Phoenix, GateShards } from './art/phoenix';
 import { Battlefield } from './art/battlefield';
-import { Regiment } from './art/regiment';
+import { crownGold, crownRoute, recordKeep, veteranGuard } from './campaign';
+import { gateCrown, Regiment } from './art/regiment';
 import { Legend } from './art/legend';
 import { Triumph } from './art/triumph';
 import { betterDailyBest, createEndlessRun, getEndlessDifficultyWave, VETERAN_START_REINFORCEMENTS, veteranUnlocked, type EndlessMode } from './endless';
@@ -177,6 +178,7 @@ export type FxKind = 'flash-white' | 'flash-gold' | 'flash-cyan' | 'flash-red';
 const GATE_PICKUP_FLASH = 0.42;
 
 interface GateEntity {
+  crowned: boolean;
   rowZ: number;
   pickupFlash: number;
   z: number;
@@ -678,6 +680,10 @@ export class BridgeGameEngine {
   private camFollow = 0.1;
 
   private regiment!: Regiment;
+  private crownGates = new Set<GateSpec>();
+  private crowns = 0;
+  private crownHintShown = false;
+  private veterans = 0;
   private battlefield = new Battlefield();
   private phoenix = new Phoenix();
   private gateShards = new GateShards();
@@ -736,8 +742,8 @@ export class BridgeGameEngine {
   private warmedBiomes = new Set<BiomeId>();
 
   // Adaptive resolution governor
-  private readonly fpsLabel = new URLSearchParams(location.search).get('fps') === '1'
-    ? document.createElement('span') : null;
+  private readonly fpsLabel = document.createElement('span');
+  private readonly debugFps = new URLSearchParams(location.search).get('fps') === '1';
   private pixelRatio = 1;
   private pixelRatioStep = 0;
   private perfFrames = 0;
@@ -1013,10 +1019,9 @@ export class BridgeGameEngine {
     this.renderer.setSize(container.clientWidth || 393, container.clientHeight || 852);
     this.renderer.getSize(this.viewport);
     container.appendChild(this.renderer.domElement);
-    if (this.fpsLabel) {
-      this.fpsLabel.className = 'fps-label';
-      container.appendChild(this.fpsLabel);
-    }
+    this.fpsLabel.className = 'fps-label';
+    this.fpsLabel.hidden = true;
+    document.querySelector('#hud-top .buff-row')!.appendChild(this.fpsLabel);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x221f1c);
@@ -1496,7 +1501,8 @@ export class BridgeGameEngine {
       this.loadStage(this.isEndless ? 99 : this.stage.id, false);
       return;
     }
-    this.squadCount = this.crossing?.course.start ?? getStartingSquad(save);
+    this.veterans = veteranGuard(save, this.stage.id);
+    this.squadCount = this.crossing?.course.start ?? (getStartingSquad(save) + this.veterans);
     this.updatePlayerSquadVisuals(0);
     this.emitHud();
   }
@@ -1553,7 +1559,13 @@ export class BridgeGameEngine {
     this.idleAnchorX = this.playerX;
     this.idleTimer = 0;
     this.bossReliefTime = 0;
-    this.squadCount = course?.start ?? (this.isTutorial ? 10 : getStartingSquad(this.save));
+    this.crowns = 0;
+    this.crownHintShown = false;
+    this.crownGates = crownRoute(this.stage);
+    this.veterans = veteranGuard(this.save, this.stage.id);
+    this.squadCount = course?.start ?? (this.isTutorial ? 10 : getStartingSquad(this.save) + this.veterans);
+    this.fpsLabel.textContent = '';
+    this.perfTime = this.perfFrames = this.perfSlowWindows = 0;
     if (this.isEndless && this.endlessRun.mode === 'veteran') this.squadCount += VETERAN_START_REINFORCEMENTS;
     this.runCoins = 0;
     this.kills = 0;
@@ -1807,7 +1819,10 @@ export class BridgeGameEngine {
     if (compact) visual.root.scale.y = this.cascadeHeight(z);
     this.stageRoot.add(visual.root);
 
+    const crowned = this.crownGates.has(spec);
+    if (crowned) visual.root.add(gateCrown());
     const gate: GateEntity = {
+      crowned,
       rowZ: spec.z,
       pickupFlash: 0,
       z,
@@ -2647,16 +2662,15 @@ export class BridgeGameEngine {
    */
   private updateResolutionGovernor(rawDt: number): void {
     // Only judge real gameplay frames, and ignore tab switches / lock-screen stalls
-    if (this.fpsLabel && this.fpsLabel.hidden === (this.phase === 'playing')) {
-      this.fpsLabel.hidden = this.phase !== 'playing';
-    }
+    const showFps = (this.save.showFps ?? this.debugFps) && this.phase === 'playing' && !this.perkDraft;
+    if (this.fpsLabel.hidden === showFps) this.fpsLabel.hidden = !showFps;
     if (this.phase !== 'playing' || this.perkDraft || rawDt > 0.25 || rawDt <= 0) return;
     this.perfFrames += 1;
     this.perfTime += rawDt;
     if (this.perfFrames < PERF_WINDOW_FRAMES) return;
 
     const average = this.perfTime / this.perfFrames;
-    if (this.fpsLabel) this.fpsLabel.textContent = (1 / average).toFixed(1) + ' FPS';
+    if (showFps) this.fpsLabel.textContent = (1 / average).toFixed(1) + ' FPS';
     this.perfFrames = 0;
     this.perfTime = 0;
     const steps = QUALITY.pixelRatioSteps;
@@ -3572,6 +3586,10 @@ export class BridgeGameEngine {
       if (gate.op === 'mystery' && !gate.mysteryLocked && gate.z > -76) this.rollableGates.push(gate);
       gate.z += scrollDz;
       gate.visual.root.position.z = gate.z;
+      if (gate.crowned && !this.crownHintShown && gate.z > -46 && gate.z < -20 && !this.bannerText) {
+        this.crownHintShown = true;
+        this.showBanner('TAKE 3 CROWNS · WIN +100 G');
+      }
       this.positionMovingGate(gate);
       if (gate.rollCooldown > 0) gate.rollCooldown -= dt;
       if (gate.rollFlash > 0) {
@@ -3676,6 +3694,11 @@ export class BridgeGameEngine {
           other.visual.root.visible = false;
         }
       }
+    }
+    if (gate.crowned && this.victoryTimer < 0) {
+      this.crowns++;
+      this.showBanner(`CROWN ${this.crowns}/3 · +${crownGold(this.crowns)} G ON VICTORY`);
+      this.spawnBurst(gate.x, 2.95, gate.z, 0xffcc39, 14, 4);
     }
     if (gate.op === 'mystery') {
       this.claimMystery(gate);
@@ -6793,7 +6816,8 @@ export class BridgeGameEngine {
 
     // Only the living troopers are drawn (and only their slice of each instance buffer is uploaded)
     this.commitInstances(this.soldierBodies, visible);
-    this.regiment.update(this.squadCount, this.animTime);
+    this.veterans = Math.min(this.veterans, visible);
+    this.regiment.update(this.squadCount, this.animTime, this.veterans);
     this.soldierRifles.count = visible;
     this.commitInstances(this.soldierLegs, visible * 2);
     this.soldierShadows.count = visible;
@@ -6937,7 +6961,7 @@ export class BridgeGameEngine {
       this.emitHud();
       return;
     }
-    let totalEarned = this.runCoins + this.stage.clearBonusCoins + Math.min(200, Math.round(this.squadCount * 1.2));
+    let totalEarned = this.runCoins + crownGold(this.crowns) + this.stage.clearBonusCoins + Math.min(200, Math.round(this.squadCount * 1.2));
     if (this.contract) {
       this.save.trophies = [...new Set([...(this.save.trophies ?? []), this.contract.trophy])];
       totalEarned = 0;
@@ -6956,6 +6980,7 @@ export class BridgeGameEngine {
       this.earnedStars =
         1 + (this.runBreaches === 0 ? 1 : 0) + (this.squadCount >= STAR_SQUAD_TARGET ? 1 : 0);
       if (!this.save.stageStars) this.save.stageStars = {};
+      recordKeep(this.save, this.stage.id, this.squadCount, this.crowns);
       const alreadyOwned = ownsUniform(this.save, this.stage.biome);
       if (this.earnedStars === 2 && (this.save.stageStars[this.stage.id] ?? 0) <= 2) {
         this.save.twoStarGoal ??= {};
@@ -6988,7 +7013,9 @@ export class BridgeGameEngine {
         extent = Math.max(extent, Math.abs(array[i * 16 + 12]) + .34 * array[i * 16]);
       }
       const { halfWidth, height } = this.regiment.standardBounds();
-      this.triumph = new Triumph(this.finishLineGroup, this.layout.bridgeWidth / 2, Math.max(extent, halfWidth), height);
+      this.triumph = new Triumph(
+        this.finishLineGroup, this.layout.bridgeWidth / 2, Math.max(extent, halfWidth), height, this.crowns === 3,
+      );
       this.container.parentElement?.classList.add('capturing-keep');
       for (const child of this.stageRoot.children) {
         if (child !== this.finishLineGroup && child !== this.trailVisual?.root &&
@@ -7166,6 +7193,7 @@ export class BridgeGameEngine {
           ? { ...this.coachCard, lineY: Math.round(this.projectToScreen(0, 0, DEFENSE_LINE_Z).sy) }
           : this.coachCard,
       graduationBonus: this.graduationBonus,
+      crowns: this.crowns,
       endlessWave: this.endlessCurrentWave,
       distanceMeters: Math.round(this.distance),
       bestEndlessDistance: bestDistance,

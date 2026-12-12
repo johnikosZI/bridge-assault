@@ -1,3 +1,4 @@
+import { recordKeep } from './campaign';
 import { betterDailyBest } from './endless';
 import { COMMANDER_CATALOG, grantCommander } from './progression';
 import type { CommanderId, SaveData, SuperWeaponKind } from './types';
@@ -32,6 +33,8 @@ const DEFAULT_SAVE: SaveData = {
   muted: false,
   musicMuted: false,
   turboMode: false,
+  showFps: undefined,
+  keeps: undefined,
   sfxVolume: 1,
   steeringSensitivity: 1,
   haptics: false,
@@ -164,6 +167,9 @@ export function writeSave(save: SaveData): void {
         }
       }
       save.unlockedStage = Math.max(save.unlockedStage, stored.unlockedStage ?? 1);
+      for (const [stage, keep] of Object.entries(stored.keeps ?? {})) {
+        recordKeep(save, Number(stage), keep.survivors, keep.crowns);
+      }
       save.twoStarGoal = { ...stored.twoStarGoal, ...save.twoStarGoal };
       for (const [stage, stars] of Object.entries(stored.stageStars ?? {})) {
         save.stageStars[Number(stage)] = Math.max(stars, save.stageStars[Number(stage)] ?? 0);

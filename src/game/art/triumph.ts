@@ -24,7 +24,7 @@ function gateLeaf(width: number, s: number) {
 export class Triumph {
   time = 0;
   private doors: ReturnType<typeof gateLeaf>[];
-  private flags = [royalStandard(), royalStandard(), royalStandard()];
+  private flags: ReturnType<typeof royalStandard>[];
   private startZ: number;
   constructor(
     private castle: THREE.Group,
@@ -32,7 +32,9 @@ export class Triumph {
     // Includes the outer standards. Leave space for the open doors and their raised hardware.
     halfWidth = 0,
     height = 0,
+    crowned = false,
   ) {
+    this.flags = [royalStandard(crowned), royalStandard(crowned), royalStandard(crowned)];
     castle.scale.x = Math.max(1, halfWidth / (edge - 1.9));
     castle.scale.y = Math.max(1, height / 4.85);
     this.startZ = Math.max(-41, Math.min(-10, castle.position.z));
