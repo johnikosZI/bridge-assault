@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#46b8ff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Oliver &amp; Daddy’s Dino Ride</title>
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="apple-mobile-web-app-title" content="Dino Ride">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main id="valley" data-mode="home" data-vehicle="trailer">
+  <canvas id="scenery"></canvas>
+  <canvas id="actors" aria-label="Oliver and Daddy's bike ride through Dinosaur Valley"></canvas>
+  <canvas id="fx"></canvas>
+  <div id="logo">
+    <svg viewBox="0 0 680 272" aria-label="Oliver and Daddy’s Dino Ride">
+      <defs>
+        <path id="curve" d="M0 111 Q340 23 680 111"/>
+        <linearGradient id="yellow" x1="0" y1="0" x2="0" y2="1">
+          <stop stop-color="#fff689"/><stop offset=".52" stop-color="#ffdc2c"/><stop offset="1" stop-color="#ff9811"/>
+        </linearGradient>
+        <g id="words" font-weight="700" text-anchor="middle" stroke-linejoin="round">
+          <text font-size="79" letter-spacing="-1"><textPath href="#curve" startOffset="50%">Oliver &amp; Daddy’s</textPath></text>
+          <text x="340" y="215" font-size="139" letter-spacing="-4">Dino Ride</text>
+        </g>
+      </defs>
+      <g transform="translate(0 4) rotate(-3 340 140)">
+        <use href="#words" stroke="#066071" stroke-width="31" y="13"/>
+        <use href="#words" stroke="#fffdf0" stroke-width="30" y="7"/>
+        <use href="#words" stroke="#044267" stroke-width="20" y="7"/>
+        <use href="#words" stroke="#044267" stroke-width="19"/>
+        <use href="#words" fill="#f4770b" y="5"/>
+        <use href="#words" fill="url(#yellow)"/>
+        <text text-anchor="middle" font-size="79" font-weight="700" fill="#fffdea" letter-spacing="-1"><textPath href="#curve" startOffset="50%">Oliver &amp; Daddy’s</textPath></text>
+      </g>
+    </svg>
+  </div>
+  <div class="top">
+    <button id="sound" class="small aqua" aria-label="Mute" aria-pressed="false">
+      <svg viewBox="0 0 64 64" fill="white"><path d="M9 23 H20 L32 12 Q37 8 37 15 V49 Q37 56 32 52 L20 41 H9 Q5 41 5 36 V28 Q5 23 9 23"/>
+        <g fill="none" stroke="white" stroke-width="5" stroke-linecap="round">
+          <path id="on" d="M44 23 Q52 32 44 41 M51 15 Q66 32 51 49"/>
+          <path id="off" d="M44 25 L57 39 M57 25 L44 39"/>
+        </g>
+      </svg>
+    </button>
+    <div id="stickers" aria-label="Friends found"></div>
+    <button id="pause" class="small aqua" aria-label="Pause"><svg viewBox="0 0 64 64"><rect x="14" y="10" width="14" height="44" fill="white" rx="5"/><rect x="36" y="10" width="14" height="44" fill="white" rx="5"/></svg></button>
+  </div>
+  <button id="play" class="melon" aria-label="Start the ride">
+    <svg viewBox="0 0 80 80"><path d="M21 16 Q21 5 32 11 L68 33 Q79 40 68 47 L32 69 Q21 75 21 64Z" fill="#fffdf2"/></svg>
+  </button>
+  <button id="bell" class="aqua toy" aria-label="Ring the bike bell">
+    <svg viewBox="0 0 80 80">
+      <g transform="rotate(-18 40 40)" stroke="#81452b" stroke-linejoin="round" stroke-width="3.2" fill="#ffb00b">
+        <circle cx="40" cy="14" r="7"/><circle cx="40" cy="60" r="10"/>
+        <path d="M12 57 C12 50 19 54 19 37 Q20 15 40 15 Q60 15 61 37 C61 54 68 50 68 57 Q68 63 61 63 H19 Q12 63 12 57Z" fill="#ffd719"/>
+        <path d="M19 54 H60" stroke="#f49400" stroke-width="5" stroke-linecap="round"/>
+        <path d="M28 37 Q28 25 38 24" fill="none" stroke="#fffbbc" stroke-width="6" stroke-linecap="round"/>
+      </g>
+      <path d="M11 14 L16 21 M4 27 L11 30 M52 6 L51 13" stroke="white" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+  </button>
+  <button id="prank" class="melon toy" aria-label="Prank Daddy">
+    <svg viewBox="0 0 80 80">
+      <g transform="rotate(12 40 40)">
+        <circle cx="40" cy="40" r="34" fill="#ffb207" stroke="#83301c" stroke-width="3"/>
+        <circle cx="40" cy="37" r="31.5" fill="#ffdf24"/>
+        <path d="M13 44 Q39 51 67 37 Q65 67 43 67 Q22 67 13 44" fill="#642439"/>
+        <path d="M37 58 Q44 55 60 53 C62 77 41 82 37 58" fill="#ff4e6c" stroke="#9c2938" stroke-width="2.3"/>
+        <ellipse cx="52" cy="29" rx="11" ry="12" fill="white"/><circle cx="49" cy="32" r="6" fill="#351d37"/>
+        <path d="M16 30 Q25 23 32 33 Q25 31 18 36" stroke="#51213a" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </svg>
+  </button>
+  <button id="friend" aria-label="Say hello to the dinosaur"><span class="tip"><svg viewBox="0 0 72 72" aria-hidden="true"><path d="M25 7 Q36 4 47 7 L47 32 L62 32 Q70 32 64 40 L40 64 Q36 68 32 64 L8 40 Q2 32 10 32 L25 32 Z" stroke="#fffbea" stroke-width="5" stroke-linejoin="round" fill="#ffae00"/></svg></span></button>
+  <div id="shade"></div>
+  <button id="home" class="aqua" aria-label="Back to the beginning"><svg viewBox="0 0 80 80"><path fill="#fff" d="M6 37 L36 10 Q40 7 44 10 L74 37 Q78 44 68 44 H64 V65 Q64 69 59 69 H47 V50 H33 V69 H21 Q16 69 16 65 V44 H12 Q2 44 6 37"/></svg></button>
+  <button class="vehicle aqua" id="trailer" aria-label="Ollie rides in the yellow trailer" aria-pressed="true">
+    <svg viewBox="0 0 100 80" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M23 42 L17 11 M69 53 H92" fill="none" stroke="#153046" stroke-width="5"/>
+      <path d="M19 20 L1 15 L16 6 Z" fill="#ff5136" stroke="#b22a25" stroke-width="2"/>
+      <path d="M22 32 Q20 27 29 26 L42 27 Q48 41 75 42 Q84 44 81 59 Q80 64 70 64 L28 64 Q22 62 22 57Z" fill="#ffd116" stroke="#132840" stroke-width="5"/>
+      <path d="M47 53 H76" stroke="#ff8711" stroke-width="6"/>
+      <circle cx="38" cy="60" r="14" fill="white" stroke="#172639" stroke-width="7"/>
+      <circle cx="38" cy="60" r="5" fill="#f48214"/>
+    </svg>
+  </button>
+  <button class="vehicle aqua" id="bike" aria-label="Ollie pedals his black bike" aria-pressed="false">
+    <svg viewBox="0 0 100 80" stroke="#182339" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <circle cx="22" cy="55" r="17" fill="#ffffff99"/><circle cx="78" cy="55" r="17" fill="#ffffff99"/>
+      <path d="M22 55 L38 30 L68 30 L48 55 H22 M48 55 L33 19 M78 55 L61 12 H72"/>
+      <path d="M25 17 H41" stroke-width="8"/><path d="M66 12 H75" stroke="#ffba10" stroke-width="7"/>
+      <circle cx="48" cy="55" r="5" fill="#ffb614" stroke-width="3"/>
+    </svg>
+  </button>
+  <div id="win">Hooray, Oliver!</div>
+  <p id="error" hidden>Open this game in Safari or Chrome with WebGL enabled to ride.</p>
+</main>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

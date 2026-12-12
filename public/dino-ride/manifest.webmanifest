@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Oliver & Daddy’s Dino Ride",
+  "short_name": "Dino Ride",
+  "description": "Ride through Dinosaur Valley, make three friends and play a joke on Daddy.",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#76d9ff",
+  "theme_color": "#46b8ff",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
