@@ -55,6 +55,30 @@ export function outings(canvas, game, audio, fx, reduce) {
     const r = button.getBoundingClientRect()
     tap(r.left + r.width / 2, r.top + r.height / 2, button)
   }
+  function pointTo(button, x, y) {
+    if (reduce.matches || !button) return
+    const box = button.getBoundingClientRect()
+    const dx = box.x + box.width / 2 - x
+    const dy = box.y + box.height / 2 - y
+    if (Math.hypot(dx, dy) < box.width) return
+    const dot = document.createElement('span')
+    dot.className = 'splash'
+    dot.style.left = x + 'px'
+    dot.style.top = y + 'px'
+    $('valley').append(dot)
+    const animation = dot.animate(
+      [
+        { scale: 0.3, opacity: 0.3 },
+        { translate: dx * 0.48 + 'px ' + (dy * 0.5 - 32) + 'px', scale: 1 },
+        { translate: dx + 'px ' + dy + 'px', scale: 0.5 },
+      ],
+      { duration: 390, easing: 'ease-out' },
+    )
+    animation.onfinish = () => {
+      dot.remove()
+      fx.burst(x + dx, y + dy, 'star', 4)
+    }
+  }
   function tap(x, y, orb, workshop = false) {
     if (!active()) return false
     if (orb?.disabled) return true
@@ -71,10 +95,13 @@ export function outings(canvas, game, audio, fx, reduce) {
         return Math.hypot(r.x + r.width / 2 - x, r.y + r.height / 2 - y)
       }
       if (target) {
+        pointTo(target, x, y)
         target.disabled = true
         const rect = target.getBoundingClientRect()
         fx.burst(rect.x + rect.width / 2, rect.y + rect.height / 2, 'star', 6)
       }
+    } else if (!workshop && game.canCollect()) {
+      pointTo($('activity').querySelector('button:enabled'), x, y)
     }
     game.stay()
     if (!workshop && game.canCollect()) game.playToy(challenge(state.level, 0).kind)

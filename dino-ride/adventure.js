@@ -137,6 +137,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce, outing) {
     else audio.twinkle((turns + state.index) % 8)
   }
   board.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('#fork, #present')) return
     if (drag !== undefined) return
     drag = e.pointerId
     held = true
@@ -258,6 +259,87 @@ export function adventure(canvas, puppet, game, audio, fx, reduce, outing) {
     } else if (level === 'peaks') {
       for (let i = 0; i < 24; i++) {
         dot((i * w) / 23, y + width * 0.24, width * (0.47 + sin(t * 3 + i * 0.5) * 0.13), '#f6fdff')
+      }
+    }
+  }
+  // Leave each piece in the world as it is added. The matching full
+  // scene takes over once the last piece is in place.
+  function building(kid) {
+    const { kind } = challenge(state.level, state.index)
+    const r = u * 0.126
+    const hits = state.hits
+    let prior
+    for (const [n, id] of hits.entries()) {
+      const px = w * (0.19 + 0.3 * id)
+      const py = road + u * 0.088
+      const s = reduce.matches ? 1 : smooth(age / 0.36 + n * 0.08)
+      switch (kind) {
+        case 'star': {
+          const y = py - u * (0.04 + 0.084 * (id % 2))
+          if (prior) {
+            ctx.beginPath()
+            ctx.moveTo(...prior)
+            ctx.lineTo(px, y)
+            line('#ffdc44', 0.015 * u)
+          }
+          put('star', px, y, r, 0, id)
+          prior = [px, y]
+          break
+        }
+        case 'fish':
+        case 'bubbles':
+          put(
+            'fish',
+            px + r * 0.6 * sin(t * 4 + id),
+            py - r * 0.85 * Math.abs(sin(t * 3 + id)),
+            r * 1.33,
+            0.34 * cos(t * 3 + id),
+            id,
+          )
+          break
+        case 'flakes':
+          dot(px, py - r * 0.31, r * 0.56, '#fff')
+          put('flakes', px, py - r * 0.31, r * 0.79, t, id)
+          break
+        case 'iceCream':
+          put(kind, kid[0] - u * 0.1 + n * r * 0.74, py - r * 0.62, r * 1.22, 0.13 * sin(t * 4 + id), id)
+          break
+        case 'kite': {
+          const x = px + 0.32 * r * sin(t * 4 + id),
+            y = h * 0.38 - r * 0.34 * cos(t * 2 + id)
+          ctx.beginPath()
+          ctx.moveTo(...kid)
+          ctx.quadraticCurveTo(x, kid[1], x, y)
+          line('#fff', u * 0.009)
+          put(kind, x, y, r * 1.27, -0.25, id)
+          break
+        }
+        case 'bee':
+        case 'flower':
+          put('flower', px, py - r * 0.36, r * 1.18)
+          put('bee', px + 0.32 * r * sin(t * 4), py - r * 1.34, r * 0.86, 0.16 * sin(t * 5))
+          break
+        case 'frog':
+          put(kind, px, py - 0.18 * u * Math.abs(sin(t * 3 + id)), r * 1.12)
+          break
+        case 'balloon':
+        case 'rocket':
+          if (!n)
+            put(
+              kind,
+              w * 0.78,
+              road - u * (0.2 + 0.12 * hits.length * s),
+              r * (1 + hits.length * 0.29),
+              0,
+              hits.length % 3,
+            )
+          break
+        case 'crystals':
+        case 'notes':
+          put('notes', w * (0.24 + 0.25 * n), py - r * (0.3 + 0.5 * sin(t * 4 + n)), r, 0.23 * sin(t * 3))
+          break
+        default:
+          put(kind, w * (0.32 + 0.34 * n), py - r * 0.41, r, 0, id)
       }
     }
   }
@@ -445,7 +527,9 @@ export function adventure(canvas, puppet, game, audio, fx, reduce, outing) {
         ctx.fillRect(px, py, u * (0.09 + (i % 3) * 0.05), u * 0.009)
       }
     }
-    if (active && (stage > state.index || state.phase === 'hello' || state.mode === 'win')) {
+    if (game.canCollect() && state.hits.length) {
+      building(kid)
+    } else if (active && (stage > state.index || state.phase === 'hello' || state.mode === 'win')) {
       ctx.globalAlpha = reduce.matches ? 0.76 : smooth((4.15 - age) / 1.73)
       if (age < 4.15 || reduce.matches) {
         paintScene(kid, dad)

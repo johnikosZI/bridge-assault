@@ -60,9 +60,9 @@ export function dialogue(say, random = Math.random) {
       const id = cue && (first || (prankCount > 5 && random() < 0.4)) ? cue : anotherJoke()
       say([id], text, 'prank', 0.17)
     },
-    prompt(i) {
+    prompt(i, question) {
       const [ids, text] = prompts[i]
-      say(ids, text, 'follow')
+      say(ids, question || text, 'follow')
     },
     greet(i, level, first) {
       const [id, text] = first
@@ -87,10 +87,12 @@ export function dialogue(say, random = Math.random) {
     leave() {
       line('hold')
     },
-    finish() {
+    finish(missing) {
       say(
         ['highFive', 'best', 'love'],
-        'Hooray, Oliver! Three dinosaur friends! Let’s ride again!',
+        missing
+          ? 'Hooray, Oliver! Tap the big picture for a sticker!'
+          : 'Hooray, Oliver! Three dinosaur friends! Let’s ride again!',
         'replace',
         0.3,
       )

@@ -98,6 +98,7 @@ export function scrapbook(state, audio) {
     prizes($('mini-prizes'), stop)
     const list = stamps(state.level)
     const next = [1, 2].map((n) => (n + stop) % 3).find((j) => !list[j].found)
+    offer()
     if (next === undefined && !reduced.matches) {
       for (const [i, b] of [...$('mini-prizes').children].entries()) {
         send(b.innerHTML, middle(b), $('see-stickers'), $('playground'), 220 + i * 180)
@@ -105,27 +106,48 @@ export function scrapbook(state, audio) {
     }
     return next
   }
+  const present = $('present')
+  function offer() {
+    const list = stamps(state.level)
+    // Prefer the activity the player actually started.
+    const next = list.findIndex(({ found }, i) => !found && state.unfinished[i].length)
+    const slot = next === -1 ? list.findIndex((item) => !item.found) : next
+    present.hidden = slot === -1
+    if (present.hidden) return
+    const friend = state.order[slot]
+    const activity = games[state.level.id][slot][1]
+    present.setAttribute('aria-label', names[friend] + ' offers a sticker. Play ' + activity)
+    present.innerHTML =
+      '<span class="giver"><svg viewBox="0 0 70 70">' +
+      face(friend) +
+      '</svg></span><span class="gift">' +
+      list[slot].svg +
+      '</span><span class="go"><svg viewBox="0 0 50 50"><path fill="white" d="M14 7Q14 3 19 6L42 21Q48 25 42 29L19 44Q14 47 14 41Z"/></svg></span>'
+    present.onclick = () => openGame(slot)
+    return $('keepsakes').children[slot]
+  }
   let guide, guideAge
   function suggest(dt) {
     if (!guide || reduced.matches || document.querySelector('dialog[open]')) return
     const before = guideAge
     guideAge += dt
     if (before < 3.3 && guideAge >= 3.3) {
+      guide.querySelector('svg').animate([{ scale: 1 }, { scale: 1.24 }, { scale: 1 }], { duration: 520 })
       send(guide.querySelector('svg').outerHTML, middle(guide), $('prize-book'), $('valley'))
     }
-    if (guideAge > 1.55 && guideAge < 5.6) return middle(guide)
+    if (guideAge > 1.55 && guideAge < 5.6) return middle(present)
     if (guideAge >= 5.6) guide = null
   }
   function finish() {
     prizes($('keepsakes'))
     guide = null
+    const next = offer()
     if (reduced.matches) return
-    const next = $('keepsakes').querySelector('button:not(.found)')
     if (next) {
       guide = next
       guideAge = 0
-      next
-        .querySelector('svg')
+      present
+        .querySelector('.gift')
         .animate(
           [
             { scale: 1 },
@@ -139,8 +161,17 @@ export function scrapbook(state, audio) {
     }
     for (const [i, b] of [...$('keepsakes').children].entries()) {
       if (state.made[i]) send(b.innerHTML, middle(b), $('prize-book'), $('valley'), 330 + i * 270)
-      else if (state.unfinished[i].length && !b.classList.contains('found'))
-        send(b.querySelector('svg').outerHTML, middle($('puppet')), b, $('valley'), 160 + i * 200)
+      else if (b === next) {
+        // Let it appear in the dinosaur's hands without crossing a face.
+        present.querySelector('.giver').animate(
+          [
+            { scale: 0.46, opacity: 0 },
+            { scale: 1.12, opacity: 1 },
+            { scale: 1, opacity: 1 },
+          ],
+          { duration: 580, delay: 400, fill: 'backwards' },
+        )
+      }
     }
   }
   function middle(el) {

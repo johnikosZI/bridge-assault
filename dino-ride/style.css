@@ -634,9 +634,6 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley #activity[data-kind=crystals] button:disabled{background:#fff08e}
 #valley #activity[data-kind=fireflies] button:enabled svg{filter:drop-shadow(0 .5cqmin 2cqmin #fffe44)}
 #valley #workshop[data-level=pond]:not(.built) #puppet{opacity:.48}
-#valley #activity[data-kind=bubbles][data-targets="3"] button:first-child{scale:.86}
-#valley #activity[data-kind=bubbles][data-targets="3"] button:nth-child(2){scale:1.14}
-#valley #activity[data-kind=bubbles][data-targets="3"] button:last-child{scale:.94}
 @container (aspect-ratio < .81) {
   #valley #activity[data-targets="3"]{inset:0 -13% 0 -2%;gap:3%}
   #valley #activity[data-targets="3"] button{width:29%}
@@ -668,6 +665,9 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   #valley[data-outing=valley] #delivery{right:2%;top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 1cqmin);width:10cqmin}
 }
 #valley #orbits button:disabled{opacity:0;pointer-events:none}
+#valley .splash{position:absolute;z-index:2;pointer-events:none;translate:-50% -50%;border-radius:50%;width:clamp(22px,7cqmin,60px);aspect-ratio:1;
+  border:3px solid white;box-shadow:inset -3px -4px 5px #5bf,0 0 7px white;background:#5ff9}
+#valley:not([data-mode=ride]) .splash{display:none}
 #valley #orbits button svg{width:100%}
 #valley[data-mode=ride]:not([data-outing=""]) #workshop :is(.helper,.badge){display:none}
 #valley[data-mode=ride]:not([data-outing=""]) #activity button{animation:none}
@@ -682,4 +682,44 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 @container (aspect-ratio >= 1.46) {
   #valley[data-mode=ride][data-outing=valley] #orbits{left:17%;top:40%;gap:1.2cqmin}
   #valley #orbits button{width:clamp(44px,14.8cqmin,125px)}
+}
+
+/* The three places share the space above the riders. One toy, one route
+   decision or one large sticker invitation can be active at a time. */
+#valley #workshop:has(#fork:not([hidden])) :is(#puppet,#activity,.helper),
+#valley[data-mode=win] #workshop:has(#present:not([hidden])) #puppet{visibility:hidden;pointer-events:none}
+#valley #workshop #present,#valley #workshop #fork{display:none}
+#valley[data-mode=win] #workshop #present:not([hidden]){
+  position:absolute;display:block;inset:0;aspect-ratio:auto;width:100%;height:100%;background:none;
+  border:none;box-shadow:none;pointer-events:auto;filter:drop-shadow(0 .55cqmin .2cqmin #05355c6b)
+}
+#valley #present span{display:grid;place-items:center;position:absolute;aspect-ratio:1;border-radius:50%}
+#valley #present .gift{height:91%;top:2%;left:29%;background:#fffdea;border:.75cqmin solid white;
+  box-shadow:inset 0 0 0 .75cqmin #ffca29,0 .8cqmin #eb7108}
+#valley #present .gift svg{width:84%;filter:none}
+#valley #present .giver{height:60%;left:5%;top:9%;rotate:-20deg}
+#valley #present .go{height:42%;right:7%;bottom:1%;background:#3fca38;border:.8cqmin solid white;box-shadow:0 .54cqmin #178838}
+#valley #present .go svg,#valley #present .giver svg{width:100%;filter:none}
+#valley[data-mode=ride] #workshop #fork:not([hidden]){
+  display:flex;align-items:center;justify-content:center;gap:8%;position:absolute;inset:0
+}
+#valley #fork button{
+  pointer-events:auto;position:relative;width:47%;min-width:57px;background:var(--tile);
+  box-shadow:0 1.1cqmin 0 #0d5685,0 1.6cqmin .5cqmin #04247048;border:.83cqmin solid white;flex:none
+}
+#valley #fork button svg{width:89%;filter:drop-shadow(0 .5cqmin .18cqmin #0004)}
+#valley[data-mode=ride] #workshop:has(#fork:not([hidden])){opacity:1}
+#valley:has(#fork:not([hidden])) #friend.ready .tip{opacity:.47}
+#valley #workshop:not(.built):has(#activity[data-targets="3"]) #puppet{opacity:.13}
+#valley #workshop:has(#activity[data-targets="3"]) .helper{display:none}
+#valley #activity[data-kind=bubbles][data-targets="3"] button:first-child svg{width:89%}
+#valley #activity[data-kind=bubbles][data-targets="3"] button:nth-child(2) svg{width:110%}
+@container (aspect-ratio >= .81) {
+  #valley #activity[data-targets="3"]{gap:max(3px,1cqmin)}
+  #valley #activity[data-targets="3"] button{min-width:clamp(46px,15.6cqmin,57px)}
+  #valley #activity[data-targets="3"][data-kind=crystals] button{margin-inline:0}
+}
+@container (1.46 <= aspect-ratio < 2) {
+  #valley[data-mode=ride] #workshop:has(#activity[data-targets="3"]){left:16%;width:27cqw}
+  #valley[data-mode=ride] #workshop:has(#fork:not([hidden])){left:14%;width:24cqw}
 }

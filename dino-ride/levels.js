@@ -52,7 +52,7 @@ export function challenge(level, index) {
 }
 
 const saveKey = 'dino-ride:levels:v1'
-export function checkpointFor({ level, order, index, made, hits, phase, queued, unfinished }) {
+export function checkpointFor({ level, order, index, made, hits, phase, queued, unfinished, path }) {
   return {
     level: level.id,
     order: order.slice(),
@@ -62,6 +62,7 @@ export function checkpointFor({ level, order, index, made, hits, phase, queued, 
     hits: hits.slice(),
     phase,
     queued,
+    path,
   }
 }
 // Resume at the last interaction. Never trust a saved route to index into
@@ -102,9 +103,15 @@ export function readRide(level, ride) {
     if (goal.targets > 1 && new Set(row).size !== row.length) return []
     return row.slice()
   })
+  const path =
+    (index === 2 || (index === 1 && (phase === 'hello' || phase === 'leave'))) &&
+    (ride.path === 0 || ride.path === 1)
+      ? ride.path
+      : null
   if (phase === 'leave')
-    return index < 2 ? { order, made, unfinished, index: index + 1, hugs: index + 1 } : null
+    return index < 2 ? { order, made, unfinished, index: index + 1, hugs: index + 1, path } : null
   return {
+    path,
     order,
     made,
     unfinished,

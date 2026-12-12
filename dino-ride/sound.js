@@ -185,6 +185,10 @@ export function sound(muted = false) {
       tone(491, 552, 0.27, 0.09, 'sine', start, 4)
     }
   }
+  function drum(high) {
+    tone(high ? 460 : 240, high ? 154 : 78, 0.24, 0.23, 'sine')
+    tone(870, 226, 0.046, 0.052, 'triangle')
+  }
   function prize(index, crystal = false, delay = 0) {
     const f = [523, 659, 784, 1047, 1319][index]
     chime(f, 0.17, delay, crystal ? 1.2 : 0.5)
@@ -221,6 +225,7 @@ export function sound(muted = false) {
     stop,
     bell,
     whistle,
+    drum,
     jump,
     chirp,
     twinkle,

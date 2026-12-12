@@ -9,6 +9,7 @@ export const inReach = 0.44
 // The opening stop is a short ride together. A child can call the next
 // friend immediately, or stay to play until the invitation has finished.
 export const outingTime = 4.6
+const playWindow = 6
 const cruising = (level, index) =>
   index === 0 ? level.cruise[index] * 0.48 : 2.6 + (level.cruise[index] - 6) * 0.055
 
@@ -18,6 +19,7 @@ export const prankDuration = (index) => (index === 2 ? 4.55 : 3.5)
 export function ride(emit, initial = levels[0], saved = null) {
   const state = { mode: 'home' }
   let nextPrank, replies, leader, lastJoke
+  let extraTime = 0
   function reset(level) {
     nextPrank = openingJoke[level.id] ?? 0
     Object.assign(state, {
@@ -29,6 +31,7 @@ export function ride(emit, initial = levels[0], saved = null) {
       travel: cruising(level, 0),
       pedal: 0,
       queued: false,
+      path: null,
       hugs: 0,
       made: level.stops.map(() => false),
       unfinished: level.stops.map(() => []),
@@ -44,6 +47,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     return state.order[state.index]
   }
   function enter(phase) {
+    extraTime = 0
     if (phase === 'waiting') {
       replies = 0
       lastJoke = -Infinity
@@ -157,14 +161,14 @@ export function ride(emit, initial = levels[0], saved = null) {
     if (action !== goal.action || !Number.isInteger(target) || target < 0 || target >= goal.targets) return
     if (goal.targets > 1 && state.hits.includes(target)) return
     state.hits.push(target)
-    // Leave time for another bubble after the dinosaur has said hello.
-    stay()
     state.unfinished[state.index] = state.hits.length === goal.steps ? [] : state.hits.slice()
     if (state.hits.length === goal.steps) {
       state.made[state.index] = true
       // Show the completed toy before the friend arrives.
       if (state.phase === 'cruise') state.travel = Math.min(state.travel, state.age + 1.18)
     }
+    // Stay longer when there are still pieces to play with.
+    stay()
     emit('hit', target)
     if (state.made[state.index]) emit('collect', state.index)
   }
@@ -199,11 +203,19 @@ export function ride(emit, initial = levels[0], saved = null) {
   }
   function stay() {
     if (state.mode !== 'ride' || state.phase !== 'hello' || state.queued) return
-    state.age = Math.min(state.age, state.index === 0 ? outingTime - 1.72 : 0.86)
+    extraTime = state.index === 0 || !state.made[state.index] ? playWindow : 1.72
+  }
+  function choose(path) {
+    if (state.mode !== 'ride' || state.index !== 1 || state.phase !== 'waiting') return
+    if (path !== 0 && path !== 1) return
+    state.path = path
+    greet()
+    join()
   }
   function greet() {
     if (state.mode !== 'ride') return
     if (state.phase === 'waiting' || (state.phase === 'arrive' && state.age >= inReach)) {
+      if (state.index === 1 && state.path === null) state.path = friend() % 2
       state.hugs++
       enter('hello')
     } else if (state.phase === 'hello') emit('again', friend())
@@ -256,8 +268,9 @@ export function ride(emit, initial = levels[0], saved = null) {
       case 'waiting':
         break
       case 'hello':
-        if (steering && !state.queued)
-          state.age = Math.min(state.index === 0 ? outingTime - 1.72 : 1.3, state.age)
+        extraTime = Math.max(0, extraTime - dt)
+        if (steering && !state.queued) extraTime = Math.max(extraTime, 1.72)
+        if (!state.queued && extraTime > 0) break
         if (state.age >= (state.queued ? 1.32 : state.index === 0 ? outingTime : 2.34)) {
           if (state.hugs === state.level.stops.length) mode('win')
           else enter('leave')
@@ -296,6 +309,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     },
     canCollect,
     stay,
+    choose,
     touch,
     playToy,
     reply,

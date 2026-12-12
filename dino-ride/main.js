@@ -8,6 +8,7 @@ import { rideMap } from './map.js'
 import { activities } from './activities.js'
 import { rideAlong } from './ridealong.js'
 import { outings } from './outings.js'
+import { routes } from './paths.js'
 import { adventure } from './adventure.js'
 import { playmates } from './playmates.js'
 import { friendBook, names } from './friends.js'
@@ -105,6 +106,7 @@ const hint = $('hint')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const escort = rideAlong(reduceMotion)
 const outing = outings($('scenery'), game, audio, fx, reduceMotion)
+const path = routes($('scenery'), game, audio, reduceMotion)
 const show = adventure($('scenery'), $('puppet'), game, audio, fx, reduceMotion, outing)
 const together = playmates($('fx'), state, fx, audio, reduceMotion)
 let guest, invitation
@@ -181,6 +183,7 @@ function event(type, i, fresh) {
         { home: 'Start the ride', paused: 'Resume', win: 'Ride again' }[i] || 'Ride',
       )
       if (i === 'home' || (i === 'ride' && fresh)) {
+        path.restart()
         together.clear()
         if (i === 'home' && game.continuing) {
           $('play').classList.add('continue')
@@ -223,7 +226,7 @@ function event(type, i, fresh) {
         faces.finish()
         album.finish()
         audio.hooray()
-        dadLines.finish()
+        dadLines.finish(!$('present').hidden)
         fx.burst(width * 0.5, height * 0.448, 'confetti', 65)
       }
       break
@@ -234,6 +237,7 @@ function event(type, i, fresh) {
       faces.update()
       break
     case 'bell':
+      path.react()
       if (bellAge > 0.5) show.trigger()
       ringBell()
       break
@@ -245,6 +249,7 @@ function event(type, i, fresh) {
       fx.burst(...greetSpot, 'heart', 4)
       break
     case 'hit':
+      path.react()
       activity.hit(i)
       show.trigger(i)
       show.update()
@@ -271,6 +276,7 @@ function event(type, i, fresh) {
       audio.chirp([392, 523, 659][i])
       break
     case 'jump':
+      path.react()
       show.trigger()
       nest.jump()
       audio.jump()
@@ -282,6 +288,7 @@ function event(type, i, fresh) {
       fx.burst(...point(dad.face, -0.313, 1.64), 'bubble', 12)
       break
     case 'prank':
+      path.react()
       if (state.phase === 'waiting' || state.phase === 'hello') joy = 1.58
       audio.prank(i)
       dadLines.prank(i)
@@ -293,7 +300,7 @@ function event(type, i, fresh) {
       friend.hidden = true
       invitation = together.invite(i)
       faces.arrive(i)
-      dadLines.prompt(i)
+      dadLines.prompt(i, path.question())
       break
     case 'leave':
       together.clear()
@@ -301,11 +308,12 @@ function event(type, i, fresh) {
       dadLines.leave()
       break
     case 'hello':
+      friend.classList.remove('ready')
       invitation = together.invite(i)
       show.build()
       faces.collect(state.index, aboveFriend())
       if (outing.active()) outing.start()
-      else if (!state.made[state.index]) faces.help(i, aboveFriend())
+      else if (!state.made[state.index] && $('fork').hidden) faces.help(i, aboveFriend())
       dadLines.greet(i, state.level.id, outing.active())
       celebrate(i)
       break
@@ -450,6 +458,7 @@ function point(obj, y, z = 0) {
 }
 function draw(dt) {
   const { mode, phase, age, prank, prankAge, jumpAge } = state
+  path.step(dt)
   const home = mode === 'home',
     win = mode === 'win'
   const approaching = phase === 'arrive',
@@ -589,8 +598,11 @@ function draw(dt) {
   if (win) {
     const target = album.suggest(dt)
     if (target) suggest(...target)
+  } else if (!$('fork').hidden && age > 0.65) {
+    const option = $('fork').children[Math.floor(age / 2) % 2].getBoundingClientRect()
+    suggest(option.left + option.width * 0.6, option.top + option.height * 0.63)
   } else if (outing.active()) {
-    if (age > 1.22 && age < 3.88 && !escort.held) {
+    if (age > 1.22 && (age < 3.88 || age % 4 < 2) && !escort.held) {
       const box = $(region === 'valley' ? 'orbits' : 'activity')
         .querySelector('button:enabled')
         ?.getBoundingClientRect()
@@ -637,7 +649,7 @@ function draw(dt) {
       friend.style.top = y - h * 0.71 - 10 + 'px'
       friend.style.width = unit * (compact ? 3.3 : 3.59) + 'px'
       friend.style.height = h * 1.21 + 16 + 'px'
-      if (phase === 'waiting' && age > 2.5 && age % 5 > 2) {
+      if (phase === 'waiting' && $('fork').hidden && age > 2.5 && age % 5 > 2) {
         suggest(greetSpot[0], greetSpot[1])
         if (age > 8 && !reduceMotion.matches) {
           pal.head.rotation.z += 0.13 * sin(age * 7)
@@ -651,8 +663,15 @@ function draw(dt) {
     }
   }
   if (speed || dt === 0 || paintedShow) scape.paint(distance)
-  paintedShow = (mode === 'ride' || win) && (show.active || state.pedal > 0 || outing.visible())
+  paintedShow =
+    (mode === 'ride' || win) &&
+    (show.active ||
+      state.pedal > 0 ||
+      outing.visible() ||
+      path.active ||
+      (state.hits.length > 0 && game.canCollect()))
   if (paintedShow) show.paint(kidSpot, dadSpot)
+  if (paintedShow) path.paint(width, height, base * height)
   renderer.render(scene, camera)
   fx.paint(dt, region, time, trail, [oliverFace, point(dad.face, 0), ...(canTap || win ? [greetSpot] : [])])
   if (mode === 'ride' || win) together.paint(unit, oliverFace, point(dad.face, 0), greetSpot)
