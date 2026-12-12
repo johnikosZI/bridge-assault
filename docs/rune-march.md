@@ -153,7 +153,11 @@ Use `--pursue` to take earned shortcuts and `--block` to send a vanguard against
 
 ## Artwork
 
-The seven new world panoramas are original procedural illustrations. The moving creatures, guardian models and world decorations are built in code. The built-in image generation tool created the static illustrations listed below. They were encoded as WebP for the game. The 3D figures, bridge, interface glyphs and music are created in code. The Ranger uses two poses to animate his bow. Kenney’s Particle Pack supplies textures for spinning blades and shot trails. Sound effects mix synthesis with recordings, including archers by copyc4t and fantasy effects by Vehicle. See [visual credits](../public/rune-march/effects/credits.txt) and [sound credits](../public/rune-march/audio/credits.txt).
+The six secondary locations use two original painted atlases. Each third of `crossings.webp` or `depths.webp` fills one portrait view. The bridge uses repeating flagstone and timber textures, with reward values drawn on the inlay. These images were created with the built-in image generation tool.
+
+Treasure, columns, barrels and banners use Kay Lousberg’s [KayKit Dungeon Remastered](https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0) under CC0. The [asset credits](../public/rune-march/models/credits.txt) list the original models. The game instances their vertex-colored meshes and animates the heroes and creatures in 3D.
+
+The original seven additional world panoramas are procedural illustrations. The cover and inventory illustrations below were generated with the built-in image tool and encoded as WebP. Kenney’s Particle Pack supplies textures for spinning blades and shot trails. Sound effects mix synthesis with recordings, including archers by copyc4t and fantasy effects by Vehicle. See [visual credits](../public/rune-march/effects/credits.txt) and [sound credits](../public/rune-march/audio/credits.txt).
 
 ### Cover
 
