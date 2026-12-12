@@ -29,6 +29,8 @@ const {
   refund,
 } = await server.ssrLoadModule('/src/rune-march/gear.ts');
 const { inventory, reward, character, offer } = await server.ssrLoadModule('/src/rune-march/menus.ts');
+const { portrait } = await server.ssrLoadModule('/src/rune-march/portrait.ts');
+const { heroModel, leg } = await server.ssrLoadModule('/src/rune-march/models.ts');
 const { classes } = await server.ssrLoadModule('/src/rune-march/heroes.ts');
 
 function play(battle, until, steer = () => {}) {
@@ -383,6 +385,58 @@ test('all eight slots give real bonuses, swap for free and stay correctly indexe
     assert.equal(s.gold, price);
   }
   assert.deepEqual(new Set(slots.map((_, i) => dropSlot(i, false))), new Set(slots));
+});
+
+test('each hero wears only equipped items in both the portrait and the marching model', () => {
+  for (const hero of classes) {
+    const save = readSave(null, hero);
+    const starter = portrait(save);
+    for (const slot of slots) {
+      const model = (battle) => (slot === 'boots' ? leg(battle.gear) : heroModel(true, hero, battle.gear));
+      const plain = model(new Battle(0, save));
+      const item = { slot, level: 1, style: 0 };
+      receive(save, item);
+      assert.equal(portrait(save), starter);
+      assert.deepEqual(new Battle(0, save).gear, {});
+      equip(save, save.bag.length - 1);
+      const first = new Battle(0, save);
+      const firstLook = portrait(save);
+      assert.deepEqual(Object.keys(first.gear), [slot]);
+      assert.match(firstLook, new RegExp('data-slot="' + slot + '"'));
+      const dressed = model(first);
+      assert.notDeepEqual(dressed.attributes.position.array, plain.attributes.position.array, hero + ' ' + slot);
+      receive(save, { ...item, style: 1 });
+      equip(save, save.bag.length - 1);
+      const next = new Battle(0, save);
+      assert.notEqual(portrait(save), firstLook);
+      assert.notEqual(next.gear[slot].enamel, first.gear[slot].enamel);
+      const swapped = model(next);
+      assert.notDeepEqual(swapped.attributes.color.array, dressed.attributes.color.array);
+      for (const mesh of [plain, dressed, swapped]) mesh.dispose();
+      unequip(save, slot);
+      assert.equal(portrait(save), starter);
+      assert.equal(save.gold, 0);
+    }
+  }
+});
+
+test('the bag preview and the next march retain the saved outfit through sales and reloads', () => {
+  const save = readSave(null, 'ranger');
+  receive(save, { slot: 'weapon', level: 1, style: 0 });
+  slots.forEach((slot, i) => {
+    receive(save, { slot, level: 7 + i, style: i % 3 });
+    equip(save, i + 1);
+  });
+  const look = portrait(save);
+  const before = new Battle(0, save).gear;
+  assert.equal(before.head.tier, 1);
+  assert.equal(before.weapon.tier, 3);
+  assert.equal((look.match(/data-slot=/g) ?? []).length, slots.length);
+  assert.ok(sell(save, 0));
+  const restored = readSave(JSON.stringify(save), save.hero);
+  assert.ok(character(restored).includes(look));
+  assert.ok(inventory(restored, bagPage(restored, { ...allGear, selected: restored.weapon })).includes(look));
+  assert.deepEqual(new Battle(0, restored).gear, before);
 });
 
 test('duplicate drops pay once and never appear as new items', () => {

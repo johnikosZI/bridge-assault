@@ -198,16 +198,18 @@ export class Battlefield {
     this.particles.length = 0;
     this.shake = 0;
     const realm = b.realm;
-    const costume = [b.hero, ...Object.values(b.gear)].join('-');
+    const costume = JSON.stringify([b.hero, b.gear]);
     if (this.costume !== costume) {
-      this.hero = b.hero;
+      if (this.hero !== b.hero) {
+        this.hero = b.hero;
+        this.army.mesh.geometry.dispose();
+        this.army.mesh.geometry = heroModel(false, b.hero);
+      }
       this.costume = costume;
       this.leader.mesh.geometry.dispose();
       this.leader.mesh.geometry = heroModel(true, b.hero, b.gear);
       this.leaderBoots.mesh.geometry.dispose();
       this.leaderBoots.mesh.geometry = leg(b.gear);
-      this.army.mesh.geometry.dispose();
-      this.army.mesh.geometry = heroModel(false, b.hero);
     }
     if (this.realm === realm) return;
     this.realm = realm;
@@ -310,8 +312,9 @@ export class Battlefield {
     for (let i = b.party - 1; i >= 0; i--) {
       const pos = formation(i, b.party, b.x);
       const x = b.x + pos.x,
-        z = -pos.d,
-        n = i ? 0.66 : 1.12;
+        // Leave room to see the captain's stride, without moving the lane target.
+        z = i ? -pos.d + 0.42 : -0.24,
+        n = i ? 0.66 : 1.36;
       const stride = t * 11 + i * 1.92;
       const bob = 0.053 * Math.abs(Math.sin(stride));
       this.shade.put(x, 0.031, z, 1.63 * n, 1.34 * n, 1, 0x080622, ground);
@@ -339,7 +342,25 @@ export class Battlefield {
         -aim,
         -aim * 0.35 + 0.041 * Math.sin(stride),
       );
-      this.orb.put(x + 0.41 * n, 1.6 * n + bob, z - 0.3 * n, 1.025 * n, 1.025 * n, 1, tint, -this.angle);
+      const weapon = i ? undefined : b.gear.weapon;
+      const glow = weapon ? 1.18 + 0.15 * weapon.tier : 0.68;
+      const light = b.starTime ? gold : (weapon?.light ?? tint);
+      this.orb.put(
+        x + 0.7 * n,
+        (weapon ? 1.76 : 1.36) * n + bob,
+        z + (b.hero === 'paladin' ? 0.11 : -0.19) * n,
+        glow * n,
+        glow * n,
+        1,
+        light,
+        -this.angle,
+      );
+      if (!i && b.gear.boots) {
+        for (const side of [-1, 1]) {
+          const step = side * Math.sin(stride);
+          this.orb.put(x + side * 0.28, 0.06, z + 0.52 + step * 0.16, 0.61, 1.31, 1, b.gear.boots.light, ground);
+        }
+      }
     }
     if (b.starTime) {
       this.seal.put(b.x, 0.07, 0.55, 5.3, 5.3, 1, gold, ground, 0, -t * 2);
@@ -575,7 +596,7 @@ export class Battlefield {
     for (const unit of b.units) this.drawEnemy(unit, b);
     for (const bolt of b.bolts) {
       const y = 1 + (bolt.d / bolt.target.d) * (size[bolt.target.kind] - 1 + (bolt.target.kind === 'bat' ? 0.8 : 0));
-      const color = b.starTime ? gold : heroes[b.hero].color;
+      const color = b.starTime ? gold : (b.gear.weapon?.light ?? heroes[b.hero].color);
       if (b.hero === 'paladin') {
         this.bar.put(bolt.x, y, -bolt.d, 0.27, 0.223, 0.269, color, b.time * 18);
       } else this.gem.put(bolt.x, y, -bolt.d, 0.136, 0.167, b.hero === 'ranger' ? 1.59 : 0.85, 0xf1ffff);

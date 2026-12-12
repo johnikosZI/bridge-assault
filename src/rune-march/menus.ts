@@ -17,6 +17,8 @@ import {
   type Item,
   type Slot,
 } from './gear.ts';
+import { traitColor } from './appearance.ts';
+import { portrait } from './portrait.ts';
 import { icon } from './icons.ts';
 import { startingStats, type Save } from './campaign.ts';
 
@@ -58,19 +60,24 @@ function description(item: Item) {
     )
     .join(' · ');
 }
-function relic(hero: Hero, slot: Slot) {
+function relic(hero: Hero, slot: Slot, item?: Item) {
   const col = classes.indexOf(hero);
-  if (slot === 'weapon' || slot === 'armor') return tile(col + (slot === 'weapon' ? 3 : 6));
-  const row = { head: 0, shoulders: 1, hands: 2, legs: 0, boots: 1, neck: 2 }[slot];
-  const atlas = slot === 'legs' || slot === 'boots' || slot === 'neck' ? 'lower' : 'upper';
-  return `<i aria-hidden="true" class="tile ${atlas}" style="background-position:${col * 50}% ${row * 50}%"></i>`;
+  const row = { head: 0, shoulders: 1, hands: 2, legs: 0, boots: 1, neck: 2, weapon: 1, armor: 2 }[slot];
+  const atlas =
+    slot === 'weapon' || slot === 'armor'
+      ? ''
+      : slot === 'legs' || slot === 'boots' || slot === 'neck'
+        ? 'lower'
+        : 'upper';
+  const dye = item ? '--dye:' + traitColor(item) : '';
+  return `<i aria-hidden="true" class="tile ${atlas} ${item ? 'dyed' : ''}" style="background-position:${col * 50}% ${(row * 100) / (atlas ? 2 : 3)}%;${dye}"></i>`;
 }
 const qualities = ['Fine', 'Rare', 'Epic', 'Legendary'];
 function itemCard(s: Save, item: Item, state: string, action?: string) {
   const rank = rarity(item);
   const tag = action ? 'button' : 'div';
-  return `<${tag} class="gear-card quality-${rank} trait-${item.style}" ${action ? 'data-do="' + action + '"' : ''}>
-    ${relic(s.hero, item.slot)}
+  return `<${tag} class="gear-card quality-${rank}" ${action ? 'data-do="' + action + '"' : ''}>
+    ${relic(s.hero, item.slot, item)}
     <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${qualities[rank]}</small>
     <b>${itemName(s.hero, item)}</b>
     <div class="numbers">${description(item)}</div></div>${action ? '<span class="inspect" aria-hidden="true">›</span>' : ''}</${tag}>`;
@@ -139,13 +146,13 @@ export function character(s: Save) {
       const item = s.bag[s[slot]];
       const count = s.bag.filter((g) => g.slot === slot).length - Number(!!item);
       spares += count;
-      return `<button data-do="slot-${slot}" class="slot ${item ? 'quality-' + rarity(item) + ' trait-' + item.style : 'vacant'}">
-      <span>${relic(s.hero, slot)}${count ? '<b aria-label="' + count + ' in bag">' + count + '</b>' : ''}
+      return `<button data-do="slot-${slot}" class="slot ${item ? 'quality-' + rarity(item) : 'vacant'}">
+      <span>${relic(s.hero, slot, item)}${count ? '<b aria-label="' + count + ' in bag">' + count + '</b>' : ''}
       ${item ? '<em>Lv. ' + item.level + '</em>' : '<em>Empty</em>'}</span>${labels[slot]}</button>`;
     })
     .join('');
   return `<div class="sub identity"><b>${h.hero} · ${h.name}</b>${coins(s.gold)}</div>
-    <div class="paperdoll"><div class="figure" style="background-position:${classes.indexOf(s.hero) * 50}% center"></div>${slotButtons}</div>
+    <div class="paperdoll"><button class="figure" data-do="portrait" aria-label="Enlarge ${h.hero}’s portrait">${portrait(s)}${icon('expand')}</button>${slotButtons}</div>
     <p class="slot-hint">Tap a slot to see matching gear in your bag.</p>
     <h3>Starting stats</h3><div class="attributes">${statKeys.map((k) => `<div><strong>${format(k, stats[k])}</strong>${statLabels[k]}</div>`).join('')}</div>
     <div class="actions"><button class="flat bag-link" data-do="bag">${icon('bag')} Bag (${spares})</button>
@@ -156,9 +163,9 @@ function bagTile(s: Save, i: number, selected: boolean) {
   const item = s.bag[i];
   const rank = rarity(item);
   const label = `${itemName(s.hero, item)}, ${labels[item.slot]}, level ${item.level}, ${qualities[rank]}, ${description(item)}`;
-  return `<button class="bag-tile quality-${rank} trait-${item.style}" data-do="inspect-${i}"
+  return `<button class="bag-tile quality-${rank}" data-do="inspect-${i}"
       aria-pressed="${selected}" aria-label="${label}">
-      ${relic(s.hero, item.slot)}<span>Lv ${item.level}</span></button>`;
+      ${relic(s.hero, item.slot, item)}<span>Lv ${item.level}</span></button>`;
 }
 
 function bagDetail(s: Save, bag: BagPage) {
@@ -176,7 +183,7 @@ function bagDetail(s: Save, bag: BagPage) {
     <button class="take-off" data-do="unequip-${slot}">Unequip</button></div>`
     : '<p class="empty-slot">Nothing equipped in this slot.</p>';
   if (!item || item === equipped)
-    return current + (bag.items.length ? '<p>Tap another item to compare.</p>' : '<p>No spare items here.</p>');
+    return `${current}<button class="bag-look" data-do="gear" aria-label="View character">${portrait(s)}<span>Character ›</span></button>`;
   return `${itemCard(s, item, 'In bag')}${current}
     ${compare(s, item)}
     <div class="actions bag-actions"><button class="hero" data-do="equip-${i}">Equip</button>
