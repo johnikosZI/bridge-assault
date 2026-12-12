@@ -1,5 +1,6 @@
 import { heroes, type Hero, type Chapter } from './heroes.ts';
-import { dropSlot, receive, refund, slots, type Item, type Slot } from './gear.ts';
+import { dropSlot, receive, refund, type Item } from './gear.ts';
+import { outfit, type Outfit } from './appearance.ts';
 import { routes, clamp, maxMages, startingStats } from './campaign.ts';
 import type { Save, Skill } from './campaign.ts';
 
@@ -104,7 +105,7 @@ export class Battle {
   readonly hero: Hero;
   readonly chapter: Chapter;
   readonly realm: number;
-  readonly gear: Record<Slot, number>;
+  readonly gear: Outfit;
   readonly move: number;
   private readonly offsets: number[];
   readonly tutorial: boolean;
@@ -163,7 +164,7 @@ export class Battle {
     this.realm = heroes[this.hero].realms[Math.floor(Math.max(0, stage) / 4)];
     this.rotation = save.rotation;
     const stats = startingStats(save);
-    this.gear = Object.fromEntries(slots.map((k) => [k, save.bag[save[k]]?.level ?? 0])) as Record<Slot, number>;
+    this.gear = outfit(save);
     this.move = this.tutorial ? 1 : stats.move / 100;
     this.charge = this.tutorial ? 0 : stats.charge;
     this.guard = stats.guard;

@@ -31,6 +31,7 @@ import {
   unlocked,
   upgrades,
 } from './campaign.ts';
+import { portrait } from './portrait.ts';
 import { icon } from './icons.ts';
 import { Battlefield } from './scene.ts';
 import { Score } from './sound.ts';
@@ -89,7 +90,7 @@ function openBag(filter: BagFilter = 'all', selected?: number) {
 }
 function back() {
   if (page === 'sale') showBag(bag);
-  else if (page === 'bag' && bagOrigin === 'gear') showGear();
+  else if (page === 'portrait' || (page === 'bag' && bagOrigin === 'gear')) showGear();
   else if (page === 'offer' || (page === 'bag' && bagOrigin === 'vendor')) showVendor();
   else if (battle && battle.status !== 'playing') results(battle);
   else titleScreen();
@@ -474,6 +475,13 @@ document.addEventListener('click', (e) => {
       break;
     case 'tutorial':
       start(-1);
+      break;
+    case 'portrait':
+      page = 'portrait';
+      modal(
+        hero.hero,
+        `<button class="full-look" data-do="gear" aria-label="Back to Character">${portrait(save)}</button>`,
+      );
       break;
     case 'gear':
       showGear();
