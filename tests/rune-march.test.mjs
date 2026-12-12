@@ -2493,7 +2493,7 @@ test('an early breach in each realm opens the boss encounter and leaves the real
 
 test('a near miss shows the actual Finesse sources, the dodge cap and the next interrupt to try', async () => {
   const { finesseReport } = await server.ssrLoadModule('/src/rune-march/mastery.ts');
-  const b = new Battle(19, readSave(null));
+  const b = new Battle(11, readSave(null));
   const j = b.journey;
   b.perfects = 5;
   j.moon.active = true;
@@ -3707,11 +3707,11 @@ test('the reserve can rescue, flank or return but cannot pay twice, and never re
       j = b.journey,
       r = j.reserve;
     b.party = 31;
-    assert.ok(!j.deploy(b));
+    assert.ok(!j.reserve.deploy(b));
     b.party = 32;
-    assert.ok(j.deploy(b));
+    assert.ok(j.reserve.deploy(b));
     assert.ok(r.ready && b.party === 24);
-    assert.ok(!j.deploy(b));
+    assert.ok(!j.reserve.deploy(b));
     j.segment = 'boss';
     b.boss = b.spawn('sovereign', 1, 13);
     const hp = b.boss.max;
@@ -3723,10 +3723,10 @@ test('the reserve can rescue, flank or return but cannot pay twice, and never re
       j.fail(b);
       assert.equal(j.mistakes, 1);
     } else if (tactic === 'flank') {
-      assert.ok(j.deploy(b));
+      assert.ok(j.reserve.deploy(b));
       assert.equal(r.state, 'flanked');
       assert.ok(Math.abs(b.boss.hp / hp - 0.84) < 0.001);
-      assert.ok(!j.deploy(b));
+      assert.ok(!j.reserve.deploy(b));
     }
     j.phase = 3;
     b.hit(b.boss, hp * 3);
@@ -3752,7 +3752,7 @@ test('both legendary powers survive a save with one item per slot and the same e
   assert.equal(b.art.legendary.size, 0);
   assert.equal(saved.bag.length, 8);
   b.party = 36;
-  assert.ok(b.journey.deploy(b));
+  assert.ok(b.journey.reserve.deploy(b));
   assert.equal(b.party, 32);
   b.x = 2.6;
   b.art.step(b, 0.1);
@@ -3763,7 +3763,7 @@ test('both legendary powers survive a save with one item per slot and the same e
   assert.equal(b.art.volley(b), 2);
   b.boss = b.spawn('seer', 1, 13);
   b.journey.segment = 'boss';
-  assert.ok(b.journey.deploy(b));
+  assert.ok(b.journey.reserve.deploy(b));
   assert.equal(b.journey.reserve.percent, 23);
   for (const slot of slots) assert.ok(changePower(saved.bag[saved[slot]]));
   assert.equal(new Battle(22, saved).art.legendary.size, 8);
@@ -3785,4 +3785,68 @@ test('an echo from a perfect ambush protects one missed meteor without awarding 
   assert.ok(m.done && m.rescued && !m.perfect);
   assert.equal(m.hits, 1);
   assert.equal(j.mistakes, 1);
+});
+test('every non-clockwork guardian can free both cages or both vault seals with the same learned move', () => {
+  for (const hero of classes)
+    for (const route of ['village', 'vault'])
+      for (let stage = 3; stage < 32; stage += 4) {
+        const b = new Battle(stage, readSave(null, hero)),
+          j = b.journey,
+          m = j.signature;
+        if (!j.special) continue;
+        j.route = route;
+        j.segment = route;
+        j.breakout.begin(j, b);
+        for (let i = 0; i < 800 && j.breakout.active; i++) {
+          b.x = m.escape ? (m.x > 0 ? -2.7 : 2.7) : m.x;
+          if (m.canAct(b)) assert.ok(b.use(0));
+          j.breakout.step(j, b, 1 / 60);
+        }
+        assert.equal(j.breakout.hits, 2, m.name);
+        assert.equal(j.rescued, route === 'village' ? 6 : 0);
+        assert.equal(j.secret, route === 'vault');
+        assert.ok(!m.active && !m.perfect && m.raid);
+        j.segment = 'boss';
+        b.boss = b.spawn('sovereign', 0, 13);
+        assert.ok(j.fury.begin(b) && j.fury.escort);
+        assert.ok(!b.use(0) && !b.use(1));
+        j.fury.step(b, 2);
+        assert.ok(!j.sealed && Math.abs(b.boss.hp / b.boss.max - 0.82) < 0.001);
+        assert.ok(!j.fury.begin(b));
+      }
+});
+test('the Duchess and Owl can be beaten by blinking out, parrying late or laying a trap and escaping', async () => {
+  const { highPoint } = await server.ssrLoadModule('/src/rune-march/mastery.ts');
+  for (const hero of classes)
+    for (const stage of [15, 27]) {
+      const b = new Battle(stage, readSave(null, hero)),
+        j = b.journey,
+        m = j.signature;
+      j.segment = 'boss';
+      j.phase = 3;
+      b.boss = b.spawn('sovereign', 0, 13);
+      b.boss.hp = b.boss.max * 0.34;
+      m.start(b);
+      for (let i = 0; i < 800 && m.active; i++) {
+        b.x = hero === 'ranger' && m.escape ? -m.anchor : m.anchor;
+        if (m.opportunity(b)) {
+          assert.equal(m.escape, hero !== 'ranger');
+          assert.ok(b.use(1));
+          assert.ok(!b.use(1));
+        }
+        m.step(j, b, 1 / 60);
+      }
+      assert.equal(m.turns, 2);
+      assert.equal(b.status, 'won');
+      assert.match(highPoint(b), /34%/);
+    }
+});
+test('Glass crown rejects reserve insurance even with a full army', () => {
+  const s = readSave(null);
+  s.stars[19] = 3;
+  const b = new Battle(19, s, false, 1);
+  b.party = 36;
+  assert.equal(b.journey.reserve.deploy(b), false);
+  b.journey.fail(b);
+  assert.equal(b.status, 'lost');
 });

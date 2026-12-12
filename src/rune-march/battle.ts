@@ -237,8 +237,14 @@ export class Battle {
     return this.status === 'playing' && !!this.journey?.pick(this, i);
   }
   use(slot: 0 | 1) {
-    if (this.journey?.lesson.active || this.journey?.riding) return false;
-    if (this.journey?.signature.active) return slot === 0 && this.journey.signature.use(this);
+    if (
+      (this.journey?.fury.escort && this.journey.fury.active) ||
+      this.journey?.lesson.active ||
+      this.journey?.riding
+    )
+      return false;
+    if (this.journey?.signature.active)
+      return slot === 0 ? this.journey.signature.use(this) : this.journey.signature.counter(this);
     if (slot === 0 && this.journey?.sky.egg) return this.journey.sky.hatch(this);
     if (slot === 0 && this.journey?.fury.active) return this.journey.fury.fire(this);
     if (slot === 0 && this.journey?.breakout.carrying) return this.journey.breakout.launch(this);
@@ -503,6 +509,7 @@ export class Battle {
       this.journey?.lesson.active ||
       this.journey?.riding ||
       this.journey?.signature.active ||
+      (this.journey?.fury.escort && this.journey.fury.active) ||
       this.charge < 100 ||
       this.starTime > 0 ||
       this.journey?.prompt ||

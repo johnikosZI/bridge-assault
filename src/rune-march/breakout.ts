@@ -77,8 +77,25 @@ export class Breakout {
   }
   begin(j: Adventure, b: Battle) {
     this.active = true;
+    if (j.special) {
+      j.signature.start(b, true);
+      this.round = 1;
+      this.lock = j.signature.targetX;
+      return;
+    }
     this.start = j.variant % 2 ? 1 : -1;
     this.next(b);
+  }
+  open(j: Adventure, b: Battle, won: boolean, bonus: boolean) {
+    if (bonus) {
+      this.stars++;
+      b.gold += 35;
+      b.cue('coin', this.lock, 9, '35g', 'gold');
+    }
+    this.result(j, b, won);
+    this.rest = 0;
+    this.active = this.round === 1;
+    this.round = 2;
   }
   private next(b: Battle) {
     this.side = this.start * (this.round ? -1 : 1);
@@ -152,6 +169,11 @@ export class Breakout {
   }
   step(j: Adventure, b: Battle, dt: number) {
     if (!this.active) return;
+    if (j.special) {
+      j.signature.step(j, b, dt);
+      this.lock = j.signature.targetX;
+      return;
+    }
     if (this.rest) {
       this.rest = Math.max(0, this.rest - dt);
       if (!this.rest) {

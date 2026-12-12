@@ -20,6 +20,49 @@ export class Signature {
     this.realm = realm;
   }
   opening = false;
+  raid = false;
+  turns = 0;
+  trapped = false;
+  private riposte = false;
+  get targetX() {
+    return this.realm === 7 ? -this.anchor : this.realm === 0 ? 0 : this.anchor;
+  }
+  get dueling() {
+    return !this.opening && !this.raid;
+  }
+  // The safe solution is always available. Stay in the strike a little
+  // longer to blink through it or parry. A ranger lays a trap before red.
+  get bait() {
+    return this.realm === 3 || this.realm === 6;
+  }
+  opportunity(b: Battle) {
+    if (!this.bait || this.opening || !this.remaining || this.trapped || !this.aligned(b)) return false;
+    if (b.hero === 'ranger') return !this.escape;
+    return this.escape && this.remaining <= (b.hero === 'mage' ? 1.04 : 0.79) && (this.realm !== 6 || this.safe);
+  }
+  counter(b: Battle) {
+    if (b.status !== 'playing' || !this.opportunity(b)) return false;
+    if (b.hero === 'ranger') {
+      this.trapped = true;
+      b.cue('chill', b.x, 1);
+    } else {
+      if (b.hero === 'mage') {
+        b.art.spark({ x: -this.anchor, d: 1 }, 0xbdaaff, { x: b.x, d: 0 });
+        b.x = b.aim = -this.anchor;
+        b.cue('blink', b.x, 0);
+      } else b.cue('shield', b.x, 1);
+      this.riposte = true;
+      this.resolve(b, true);
+    }
+    return true;
+  }
+  get bonus() {
+    return this.riposte;
+  }
+  get damage() {
+    return Math.min(34, (this.perfect ? 22 : this.rescued ? 14 : 8) + 6 * this.turns);
+  }
+
   round = 0;
   hits = 0;
   rescued = false;
@@ -96,6 +139,13 @@ export class Signature {
     return this.realm === 7 && this.safe;
   }
   hint(b: Battle) {
+    if (this.finish && this.won && this.raid)
+      return this.riposte
+        ? '★ Lock broken · +35g'
+        : b.journey?.route === 'village'
+          ? 'Knights freed!'
+          : 'Treasure freed!';
+    if (this.finish && this.riposte) return { mage: 'Blink', paladin: 'Parry', ranger: 'Trap' }[b.hero] + ' · +6%';
     if (this.finish)
       return this.won
         ? '✦ ' + this.name + '!'
@@ -130,21 +180,24 @@ export class Signature {
     }
     return '';
   }
-  start(b: Battle) {
-    this.opening = !b.boss;
+  start(b: Battle, raid = false) {
+    this.raid = raid;
+    this.opening = !b.boss && !raid;
+    this.turns = 0;
     this.hits = this.round = 0;
     this.perfect = this.rescued = this.done = false;
     this.side = b.x >= 0 ? -1 : 1;
     this.reset(b);
   }
   private reset(b: Battle) {
+    this.trapped = this.riposte = false;
     this.remaining = this.duration;
     this.locked = undefined;
     this.filled = this.safe = this.won = false;
     this.focus = this.cut = 0;
     this.last = this.hits;
     this.origin = b.x;
-    if (this.realm === 6) (b.boss ?? b.journey!.ambush.actor!).x = this.anchor;
+    if (this.realm === 6 && !this.raid) (b.boss ?? b.journey!.ambush.actor!).x = this.anchor;
     b.cue('shield', this.x, 7);
   }
   use(b: Battle) {
@@ -156,14 +209,17 @@ export class Signature {
     this.remaining = 0;
     this.finish = 0.72;
     this.won = won;
-    const echo = !won && !this.opening && !this.rescued && b.journey!.ambush.charged;
+    if (won && this.trapped) this.riposte = true;
+    if (this.riposte) this.turns++;
+    const echo = !won && this.dueling && !this.rescued && b.journey!.ambush.charged;
     if (echo) this.rescued = true;
     if (!won && !echo) {
       b.cue('warning', this.x, 2);
       return;
     }
     this.hits++;
-    b.art.spark((b.boss ?? b.journey!.ambush.actor!)!, 0xffdd6b, { x: this.x, d: 2 });
+    const target = this.raid ? { x: this.targetX, d: 9 } : (b.boss ?? b.journey!.ambush.actor)!;
+    b.art.spark(target, 0xffdd6b, { x: this.x, d: 2 });
     b.cue('smash', this.x, 5);
   }
   step(j: Adventure, b: Battle, dt: number) {
@@ -171,12 +227,14 @@ export class Signature {
       this.finish = Math.max(0, this.finish - dt);
       if (this.finish) return;
       this.round++;
+      if (this.raid) j.breakout.open(j, b, this.won, this.riposte);
       if (!this.opening && this.round === 1) {
         this.side *= -1;
         this.reset(b);
         return;
       }
       this.done = true;
+      if (this.raid) return;
       this.perfect = this.hits === this.round && !this.rescued;
       if (this.opening) {
         if (this.perfect) b.charge = 100;
@@ -184,9 +242,9 @@ export class Signature {
       }
       if (this.hits !== 2) j.fail(b, false, this.name);
       if (b.status !== 'playing' || !this.hits) return;
-      const percent = this.perfect ? 22 : this.rescued ? 14 : 8;
+      const percent = this.damage;
       if (this.perfect) j.mend(b, true);
-      b.hit(b.boss!, (b.boss!.max * percent) / 100);
+      b.hit(b.boss!, percent === 34 ? b.boss!.hp : (b.boss!.max * percent) / 100);
       j.announce(b, this.name + ' · ' + percent + '%' + (this.perfect ? ' · +1 Finesse' : ''));
       return;
     }

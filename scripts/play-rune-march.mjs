@@ -170,7 +170,7 @@ function decide(b, player, rand) {
     };
   }
   const breakout = b.journey?.breakout;
-  if (breakout?.active && !breakout.settling) {
+  if (breakout?.active && !b.journey.special && !breakout.settling) {
     return {
       aim: breakout.lane() + (rand() * 2 - 1) * player.spread,
       first:
@@ -198,10 +198,13 @@ function decide(b, player, rand) {
   if (move?.active)
     return {
       aim:
-        (move.escape ? (move.x > 0 ? -2.65 : 2.65) : move.x) +
-        (move.realm === 3 ? 0 : (rand() * 2 - 1) * player.spread),
+        (move.escape && !(args.late && args.techniques && !move.opening && b.hero !== 'ranger')
+          ? move.x > 0
+            ? -2.65
+            : 2.65
+          : move.x) + (move.realm === 3 ? 0 : (rand() * 2 - 1) * player.spread),
       first: args.techniques && move.canAct(b) && rand() > player.miss,
-      second: false,
+      second: args.late && args.techniques && move.opportunity(b) && rand() > player.miss,
       cast: false,
     };
   const reversal = b.journey?.reversal;
@@ -313,7 +316,7 @@ function play(b, player, rand, repeat, cycle = false) {
       b.journey?.reserve.available(b) &&
       (!b.journey.reserve.ready || args.flank)
     )
-      b.journey.deploy(b);
+      b.journey.reserve.deploy(b);
     if (args.squad && b.journey?.pirates.canCrew(b)) b.journey.deploy(b);
     if (args.squad && b.journey?.company.available(b.journey, b) && b.journey.elapsed > 5.1) {
       b.journey.send(b);
@@ -456,6 +459,7 @@ function play(b, player, rand, repeat, cycle = false) {
     throw: b.journey?.reversal.held,
     riposte: b.journey?.reversal.perfect,
     signature: b.journey?.signature.hits,
+    turnabout: b.journey?.signature.turns,
     pursued: b.journey?.pursued,
     moments,
     route: b.journey?.route,

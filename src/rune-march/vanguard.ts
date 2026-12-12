@@ -144,6 +144,7 @@ export class Reserve {
     if (
       !j ||
       b.stage < 3 ||
+      j.glass ||
       b.status !== 'playing' ||
       j.prompt ||
       j.ambushed ||
