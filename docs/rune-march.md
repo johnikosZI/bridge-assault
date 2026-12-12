@@ -4,7 +4,7 @@ The standalone game lives at [/bridge-assault/rune-march/](https://johnikoszi.gi
 
 ## Playing
 
-Use **Switch** on the home screen to choose Aelyra the Battlemage, Kest the Ranger or Borin the Paladin. Each hero has a separate save and 32 stages across eight worlds. Sound is shared. Returning heroes keep their gear, stars, ranks and gold. Finishing the original 12 stages unlocks Gloam Garden at stage 13. New characters can take **First Steps** or choose a stage from **Campaign**. Replay the seven lessons through **Campaign** or **Guide**. First completion earns 60 gold and a class weapon. Defeating the thief and the Keeper earns 38 XP, enough for the first skill point on a fresh hero. Training replays give no additional XP.
+Use **Switch** on the home screen to choose Aelyra the Battlemage, Kest the Ranger or Borin the Paladin. Each hero has a separate save and 32 stages across eight worlds. Sound is shared. Returning heroes keep their gear, stars, ranks and gold. Finishing the original 12 stages unlocks Gloam Garden at stage 13. New characters can take **First Steps** or choose a stage from **Campaign**. Replay the nine lessons through **Campaign** or **Guide**. First completion earns 60 gold and a class weapon. Defeating the thief and the Keeper earns 38 XP, enough for the first skill point on a fresh hero. Training replays give no additional XP.
 
 Drag across the screen or use A/D or the arrow keys. The leader chooses the gate, targets treasure chests and determines whether a red mark hits. A floating gain and a flash on the matching stat confirm the gate choice. Power and haste stack for the current march. Recruits over the 36-member limit are exchanged for five gold each. Shots target enemies in your aim lane. Follow coins through gaps in the barricades, intercept purple soul thieves before they take three allies, and leave the red path before the incoming wave reaches your leader. Use Space or tap the full star to trigger your class ability. Press P or Escape to pause.
 
@@ -14,6 +14,23 @@ When a boss marks your position, dodge clear without an active protection effect
 
 Each stage awards a star for clearing it, a star for keeping at least ten allies and a star for taking no losses. Replay unlocked stages in Campaign. Clearing a full pack earns five bonus gold, shown as a floating **5g** where the last enemy fell. Forge ranks cost gold when you buy them and apply from the next battle.
 
+## Expeditions
+
+Plan on about two to three minutes for a regular stage and four to five for the last stage of a world. Choice screens freeze the fight. Pause opens your current abilities, perks and the searchable Guide. Training and Crown Trials have their own formats.
+
+1. **Approach** — Play the original chapter, then choose a path and a temporary rune. Free villagers by targeting cages to gain allies and guard at the boss. Alternatively, enter the vault and hunt a treasure goblin. Catching it opens the hidden lair.
+2. **Ambush** — Defend the crossroads. Watch for flanking bats. Aim at a caster and tap your first technique or press Q while its amber bar is active. A successful interrupt primes a counter. Your second technique uses E.
+3. **Campfire** — Take a second rune and gain two guard. Try Hoarfrost with Stormcaller, Emberheart with Adder’s Kiss, Needlepoint with Ricochet or Twinsong with Fireworks. Necromancy adds temporary spirits. Your star also changes for the rest of the expedition.
+4. **Detour** — Stay on the road or take the offered side trip. Piprik accepts only gold collected this march. The shrine trades safety for power. Gilded beasts carry gold. In Silkwood Depths, break webs to release captured allies and destroy eggs before they hatch. The Broodmother flees after 32 seconds.
+5. **Chase** — Each world has its own moving hazard pattern. Guardian levels also have a siege and a final gauntlet.
+6. **Duel** — At 68% and 34% health the boss raises two gold seals. Break both before time runs out. Save Q for the amber Ruin cast. A missed pair or a completed Ruin each take one diamond through any protection. The party falls when the last diamond breaks. The first world grants four, later worlds three.
+
+| Hero | Q | E | Star after camp |
+| --- | --- | --- | --- |
+| Battlemage | Chain Lightning | Blink | Meteor Shower |
+| Ranger | Explosive Shot | Freezing Trap | Arrow Storm |
+| Paladin | Shield Bash | Divine Heal | Guardian Angel |
+
 ## Hero levels and skills
 
 Enemy kills fill the violet bar beneath the gold counter. Open Pause for exact amounts. The results screen saves XP from campaign and Crown Trial kills on victory or defeat. Retreating forfeits that attempt’s rewards. Chests, wards and enemies that get past you give no XP. Existing heroes get one-time credit for known kills from training, cleared stages and cleared Crown Trials.
@@ -22,11 +39,11 @@ Enemy kills fill the violet bar beneath the gold counter. Open Pause for exact a
 | --- | --- |
 | Tiny spore | 1 |
 | Imp, bat or local creature | 3 |
-| Brute or soul thief | 8 |
+| Brute, soul thief or expedition elite | 8 |
 | Titan, drake or seer | 30 |
 | World guardian | 50 |
 
-Each hero can spend six skill points, earned at levels 2, 4, 6, 8, 10 and 12. XP continues to accumulate at the level cap. Hero levels, item levels and Forge ranks are separate. Open **Skills** from home, Character or a result. Pick a rune to inspect it, then tap **Learn**. Start at the top of any branch and work down. Refund the last skill in a branch for free. Changes apply to the next march.
+Each hero earns one skill point every two levels through level 16, for eight total. The original level 1–12 thresholds and all learned skills are preserved. XP continues to accumulate at the level cap. Hero levels, item levels and Forge ranks are separate. Open **Skills** from home, Character or a result. Pick a rune to inspect it, then tap **Learn**. Start at the top of any branch and work down. Refund the last skill in a branch for free. Changes apply to the next march.
 
 - Aelyra’s Winter, Stars and Aether paths focus on Frost, splash damage and star charge.
 - Kest’s Tracking, Archery and Frost paths reward dodging, piercing and chilling enemies.
@@ -67,13 +84,15 @@ Headgear starts you with extra allies. Shoulder and chest pieces give guard, whi
 
 Might glows orange, Wind glows turquoise and Balance glows violet. The item border still shows rarity. Epic and Legendary pieces add more elaborate details, including a crescent staff, a carved longbow and a star-studded maul. In combat, watch for the necklace jewel on your cloak, light under your boots and the color of your attacks.
 
+Legendary items (level 12+) carry a power based on the slot, including previously saved items. Weapons summon spectral archers, headgear raises fallen allies as skeletons, boots leave a burning trail and the Hourglass Pendant rewinds position, party and guard once on a lethal hit. It cannot duplicate XP, kills or gold. Chest, shoulders, hands and legs reward pack clears, dodges, interrupts and safe crossings. Legendary powers apply to campaign stages. The Guide and item cards list the effects.
+
 **Vendor** offers three items at a time. A win or defeat rotates the stock, and a 15-gold refresh cycles it early. Each new stage cleared raises the stock level for that hero. Compare an offer before buying. Purchases also go to your bag.
 
 ## Development
 
 Run `npm run dev` and open `/rune-march/`. Run `npm test` for the simulation and `npm run build` for production. The build compiles the game as an independent Vite entry before generating a scoped service worker in `dist/rune-march/`. No sibling game assets or remote services are needed during play.
 
-Run `node scripts/play-rune-march.mjs --seeds 20` on Node 22.18+ to simulate both reaction profiles on all three routes. Each bot starts with training, steers from visible threats and spends earned gold and invests earned points in different paths across seeds. The harness also runs stationary controls and tries the Crown Trials on copies of the save at unlock and after the last stage. Add `--json` for the individual results. To repeat one campaign, use `--hero ranger --profile slower --seed 3 --seeds 1`.
+Run `node scripts/play-rune-march.mjs --seeds 20` on Node 22.18+ to simulate both reaction profiles on all three routes. Each bot starts with training, steers from visible threats and spends earned gold and invests earned points in different paths across seeds. The harness also runs stationary controls and tries the Crown Trials on copies of the save at unlock and after the last stage. Add `--json` for the individual results. Add `--compare` to replay each first attempt with the same starting save and choice indices but use Q whenever possible. Use `--no-techniques` to withhold both new techniques outside training. To repeat one campaign, use `--hero ranger --profile slower --seed 3 --seeds 1`.
 
 ## Artwork
 

@@ -1,3 +1,5 @@
+import { awakenings, chaseTips, detours, routes, runes, tactics, techniques } from './expedition.ts';
+import { legends } from './gear.ts';
 import { classes, heroes, type Hero } from './heroes.ts';
 import { worlds, trialLimit } from './worlds.ts';
 import { worldArt } from './worldArt.ts';
@@ -13,6 +15,21 @@ const basics = [
     'Drag anywhere on the bridge, or use A / D or the arrow keys. Your company attacks automatically between your two aim lines.',
   ],
   [
+    'map',
+    'Expeditions',
+    'Choose a route and its first rune. Defend the crossroads, pick a second rune by the fire, then choose a detour or continue. Guardian stages add a siege and one last crossing.',
+  ],
+  [
+    'haste',
+    'Interrupts and Ruin',
+    'Aim at an amber cast and tap your first technique (Q). Your second technique (E) protects the party. Save Q for Ruin during a duel. A successful interrupt readies a counter.',
+  ],
+  [
+    'crystal',
+    'Rune seals',
+    'At 68% and 34% boss health, shoot both gold seals in time. Each failed pair or completed Ruin spell breaks a diamond, even during immunity. Losing all four ends the fight. Only three from world two.',
+  ],
+  [
     'star',
     'XP and levels',
     'Enemy kills fill the violet bar under your gold. Keep XP even on defeat. XP settles on the result screen. Escaped foes, chests and wards give none. Replaying training gives no XP.',
@@ -22,7 +39,7 @@ const basics = [
     'Skill trees',
     'Earn a skill point at every even hero level from 2 through ' +
       levelCap +
-      '. Each hero has three paths. Open Skills to inspect a rune, learn it or refund the last skill in a path. You can spend six points in total.',
+      '. Each hero has three paths. Open Skills to inspect a rune, learn it or refund the last skill in a path. You can spend eight points in total.',
   ],
   [
     'book',
@@ -115,22 +132,36 @@ function entry(glyph: string, name: string, body: string) {
 export function fieldGuide(active: Hero, paused: boolean) {
   const order = [active, ...classes.filter((h) => h !== active)];
   const pages = [
-    basics.map(([glyph, name, body]) => entry(glyph, name, body)).join(''),
+    basics.map(([glyph, name, body]) => entry(glyph, name, body)).join('') +
+      [...routes, ...Object.values(detours)].map((c) => entry(c.icon, c.name, c.text)).join('') +
+      Object.values(runes)
+        .map((c) => entry(c.icon, 'Rune · ' + c.name, c.text))
+        .join('') +
+      Object.values(legends)
+        .map((c) => entry(c.icon, 'Legendary · ' + c.name, c.text))
+        .join(''),
     order
       .map((key) => {
         const h = heroes[key];
         return `<article class="guide-hero"><div>${face(key)}<strong>${h.hero} · ${h.name}</strong></div>
       <p>${h.attack} <b>${h.ability}</b> · ${h.spell}</p>
+      ${techniques[key].map((t) => entry(t.icon, t.name + ' · ' + t.seconds + 's', t.text)).join('')}
+      ${entry('star', awakenings[key].name, 'After the campfire, ' + awakenings[key].text)}
       ${trees[key].map((branch) => `<details><summary style="color:${branch.color}">${branch.name} · ${branch.nodes.map((n) => n.name).join(' / ')}</summary>${branch.nodes.map((n) => entry(n.icon, n.name, n.text)).join('')}</details>`).join('')}</article>`;
       })
       .join(''),
-    foes.map(([kind, name, body]) => entry('target', name + ' · ' + xpFor(kind) + ' XP', body)).join(''),
+    foes.map(([kind, name, body]) => entry('target', name + ' · ' + xpFor(kind) + ' XP', body)).join('') +
+      Object.entries(tactics)
+        .map(([role, [name, body]]) =>
+          entry('target', name + (['cage', 'web', 'egg', 'anchor'].includes(role) ? '' : ' · 8 XP'), body),
+        )
+        .join(''),
     heroes[active].realms
       .map((realm, i) => {
         const w = worlds[realm];
         return `<article class="guide-world" style="--realm:${w.tint}"><div style="background-image:linear-gradient(transparent,#031225ed),url('${worldArt[realm]}')">${i + 1} · ${w.name}</div>
       <p><b>${w.enemy}</b> · ${w.field}</p><p><b>${w.rune}</b> · ${w.boon}</p>
-      <p><b>${w.boss}</b> · ${w.duel}</p></article>`;
+      <p><b>Chase</b> · ${chaseTips[realm]}</p><p><b>${w.boss}</b> · ${w.duel}</p></article>`;
       })
       .join(''),
   ];

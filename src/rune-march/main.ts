@@ -1,3 +1,5 @@
+import { expeditionHUD, routeCards, runeList, techniqueList } from './expeditionUI.ts';
+import { awakenings, chaseTips, techniques } from './expedition.ts';
 import { growthLink, skillTree, xpBar } from './growthUI.ts';
 import { available, levelOf, progress, trees, learn, unlearn, type Talent } from './talents.ts';
 import { fieldGuide, filterGuide } from './guide.ts';
@@ -50,6 +52,7 @@ const panel = el('panel') as HTMLDialogElement;
 const canvas = el('world') as HTMLCanvasElement;
 const ultimate = el('ultimate') as HTMLButtonElement;
 const score = new Score();
+let drawExpedition: (b: Battle) => void;
 let world: Battlefield | undefined;
 let battle: Battle | undefined;
 let page = 'home';
@@ -154,7 +157,8 @@ function modal(title: string, body: string, closable = true) {
     ${volatile ? '<p class="error">Storage unavailable. Progress lasts until you close this page.</p>' : ''}
   </div>`;
   if (!panel.open) panel.showModal();
-  else if (focus) panel.querySelector<HTMLButtonElement>('[data-do="' + focus + '"]')?.focus({ preventScroll: true });
+  else if (focus)
+    panel.querySelector<HTMLButtonElement>('[data-do="' + focus + '"]')?.focus({ preventScroll: true });
   if (!focus || !panel.querySelector('[data-do="' + focus + '"]')) panel.scrollTop = 0;
   soundButton();
 }
@@ -309,6 +313,7 @@ function start(stage: number, trial = false) {
   paintWorld(el('valley'), battle.realm);
   el('lesson').hidden = !battle.tutorial;
   if (!battle.tutorial) el('lesson').textContent = '';
+  drawExpedition = expeditionHUD(next, el('hotbar'), el('stage'), el('enemy'), el('omen'));
   ultimate.setAttribute('aria-label', 'Cast ' + hero.ability);
   ultimate.querySelector('small')!.textContent = hero.ability;
   el('stage').textContent = battle.trial
@@ -329,6 +334,16 @@ function start(stage: number, trial = false) {
   battle.effects.length = 0;
   animation = requestAnimationFrame(frame);
 }
+function showStop(b: Battle) {
+  const choice = b.journey?.prompt;
+  if (!choice) return;
+  page = 'crossing';
+  keys.clear();
+  pointer = undefined;
+  score.play(choice.kind === 'camp' ? 'chest' : 'gate');
+  modal(choice.title, routeCards(b, choice), false);
+}
+
 function pause() {
   if (page !== 'run' || !battle || battle.status !== 'playing') return;
   cancelAnimationFrame(animation);
@@ -345,6 +360,14 @@ function showPause() {
     `<h3>${battle.chapter.name}</h3>
     ${battle.tutorial ? '' : `<p>${worlds[battle.realm].name} · ${battle.trial ? 'Crown Trial' : battle.chapter.boss}</p><p>${battle.boss && isFinale(battle.stage) ? worlds[battle.realm].duel : worlds[battle.realm].rune + ' · ' + worlds[battle.realm].boon}</p>`}
     ${battle.trial ? '<p>Win in ' + trialLimit + 's. Three hits break the crown even with guard. Class abilities protect it.</p>' : `<p>Bonuses this march<br>+${battle.power}% power &nbsp;·&nbsp; +${battle.haste}% cast speed</p>`}
+    ${
+      battle.trial
+        ? ''
+        : `<div class="techniques">${techniqueList(battle.hero)}
+      <p>Line up with a caster and use ${techniques[battle.hero][0].short} to stop an amber cast. Break both seals in each boss phase. ${battle.journey?.limit ?? 4} missed interrupts or unbroken pairs in the duel end the march.</p>
+      ${runeList(battle) ? '<p>' + runeList(battle) + '</p>' : ''}
+      ${battle.journey?.segment === 'chase' || battle.journey?.segment === 'gauntlet' ? '<p>' + chaseTips[battle.realm] + '</p>' : ''}</div>`
+    }
     <div class="pause-xp">${xpBar(battle.initialXP + battle.xp)}<span>${battle.kills} ${battle.kills === 1 ? 'kill' : 'kills'} · +${battle.xp} XP</span></div>
     ${button('resume', 'Resume', true)}
     <div class="actions">${button('sound', 'Sound')}${button('help', 'Guide')}${button('quit', 'Retreat')}</div>
@@ -353,9 +376,13 @@ function showPause() {
   );
 }
 function resume() {
-  if (page !== 'pause') return;
-  panel.close();
+  if (page !== 'pause' && page !== 'crossing') return;
   score.enable(save.sound);
+  if (battle?.journey?.prompt) {
+    showStop(battle);
+    return;
+  }
+  panel.close();
   page = 'run';
   lastFrame = 0;
   animation = requestAnimationFrame(frame);
@@ -390,10 +417,12 @@ function results(b: Battle) {
     ${b.tutorial ? face(save.hero) : won ? stars(b.stars) : icon('party')}
     <h3>${b.chapter.name}</h3>
     ${b.tutorial ? '<p>Ready for ' + hero.campaign + '.</p>' : final ? '<p>' + hero.ending + '</p>' : won ? '<p>' + b.chapter.boss + ' has fallen.</p>' : ''}
+    ${b.journey?.mistakes === b.journey?.limit && b.journey ? '<p>Ruin shattered the party. Interrupt amber casts and break both seals.</p>' : ''}
+    ${runeList(b) ? '<p class="run-recap">' + runeList(b) + ' · ' + b.journey!.interrupts + ' interrupts</p>' : ''}
     <div class="earnings"><strong>${icon('coin')}+${b.gold} gold earned</strong>
     <span>${b.party} ${b.party === 1 ? 'ally' : 'allies'} left · ${save.gold} gold in wallet</span></div>
     </div>${growthLink(save, b)}
-    ${b.tutorial ? `<p class="loot-hint">Earn a skill point every 2 levels. Tap Skills to ${available(save) ? 'spend it' : 'see your tree'}.</p>` : ''}
+    ${b.tutorial ? `<p class="loot-hint">Take a rune at the fork and pair it by the fire. Break both gold seals at the boss. Interrupt Ruin with ${techniques[b.hero][0].short}.</p><p class="loot-hint">Earn a skill point every 2 levels. Tap Skills to ${available(save) ? 'spend it' : 'see your tree'}.</p>` : ''}
     ${unlockedWorld ? `<p class="next-world">Next world · ${unlockedWorld.name}</p>` : ''}${b.tutorial && drop ? '<p class="loot-hint">Loot goes to your bag. Tap an item to compare.</p>' : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
     ${won && isFinale(b.stage) ? `<div class="actions">${button('atlas-' + Math.floor(b.stage / perWorld), icon('star') + ' View Crown Trial')}</div>` : ''}
     <div class="actions">${button('gear', 'Character')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
@@ -449,13 +478,18 @@ function drawHud(b: Battle) {
       's  ' +
       '◆'.repeat(b.lives) +
       '◇'.repeat(crownLives - b.lives);
-  el('distance').style.width = 100 * (b.trial ? 1 - b.time / trialLimit : b.travel / b.length) + '%';
+  el('distance').style.width = 100 * (b.trial ? 1 - b.progress : b.progress) + '%';
+  drawExpedition(b);
   el('boss').hidden = !b.boss;
   if (b.boss) el('hp').style.width = Math.max(0, (100 * b.boss.hp) / b.boss.max) + '%';
   el('party').textContent = String(b.party);
   el('power').textContent = '+' + b.power + '% power';
   el('haste').textContent = '+' + b.haste + '% haste';
-  const ready = b.charge >= 100;
+  if (b.awakened && ultimate.getAttribute('aria-label') !== 'Cast ' + b.ability) {
+    ultimate.setAttribute('aria-label', 'Cast ' + b.ability);
+    ultimate.querySelector('small')!.textContent = awakenings[b.hero].short;
+  }
+  const ready = b.charge >= 100 && (!b.tutorial || b.lesson === 8);
   ultimate.disabled = !ready;
   ultimate.classList.toggle('charged', ready);
   ultimate.style.setProperty('--charge', b.charge * 3.6 + 'deg');
@@ -489,6 +523,10 @@ function frame(now: number) {
   world.render(b, dt);
   drawHud(b);
   b.effects.length = 0;
+  if (b.journey?.prompt && b.status === 'playing') {
+    showStop(b);
+    return;
+  }
   if (b.status !== 'playing') {
     page = 'ending';
     b.bank(save);
@@ -542,6 +580,7 @@ document.addEventListener('click', (e) => {
   if (!action) return;
   if (
     !['sound', 'start', 'tutorial'].includes(action) &&
+    !action.startsWith('tech-') &&
     !action.startsWith('level-') &&
     page !== 'run' &&
     page !== 'pause' &&
@@ -620,6 +659,12 @@ document.addEventListener('click', (e) => {
       score.enable(save.sound);
       score.play('gate');
       break;
+    case 'rest':
+      if (page === 'crossing') {
+        score.enable(false);
+        showPause();
+      }
+      break;
     case 'spell':
       if (page === 'run') battle?.cast();
       break;
@@ -630,6 +675,15 @@ document.addEventListener('click', (e) => {
       resume();
       break;
     default:
+      if (action.startsWith('pick-') && page === 'crossing' && battle?.choose(i)) {
+        if (battle.journey?.prompt) showStop(battle);
+        else resume();
+        return;
+      }
+      if (action.startsWith('tech-') && page === 'run' && (i === 0 || i === 1)) {
+        battle?.use(i);
+        return;
+      }
       if (action.startsWith('guide-')) {
         filterGuide(panel, i);
         return;
@@ -638,7 +692,8 @@ document.addEventListener('click', (e) => {
         const [op, key] = action.split('-');
         const node = trees[save.hero].flatMap((p) => [...p.nodes]).find((n) => n.id === key);
         if (!node) return;
-        const changed = op === 'learnSkill' ? learn(save, node.id) : op === 'refundSkill' && unlearn(save, node.id);
+        const changed =
+          op === 'learnSkill' ? learn(save, node.id) : op === 'refundSkill' && unlearn(save, node.id);
         if (changed) {
           persist();
           score.play(op === 'learnSkill' ? 'relic' : 'equip');
@@ -722,6 +777,9 @@ panel.addEventListener('cancel', (e) => {
   if (picker) {
     picker.open = false;
     picker.querySelector('summary')!.focus({ preventScroll: true });
+  } else if (page === 'crossing') {
+    score.enable(false);
+    showPause();
   } else if (page === 'pause') resume();
   else back();
 });
@@ -752,6 +810,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (page !== 'run') return;
+  if (e.code === 'KeyQ' || e.code === 'KeyE') {
+    if (!e.repeat) battle?.use(e.code === 'KeyQ' ? 0 : 1);
+    return;
+  }
   keys.add(e.code);
   if (e.code === 'Space') {
     e.preventDefault();

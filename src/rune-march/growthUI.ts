@@ -38,7 +38,7 @@ export function skillTree(s: Growth, chosen?: Talent, training = false) {
   const state = skillState(s, target);
   const owned = state === 'learned' || state === 'refundable';
   const level = levelOf(s.xp);
-  const nextPoint = level >= levelCap ? 'All six points earned' : 'Next point at level ' + (level + 2 - (level % 2));
+  const nextPoint = level >= levelCap ? 'All eight points earned' : 'Next point at level ' + (level + 2 - (level % 2));
   const lastLearned = path.nodes.filter((n) => s.talents.includes(n.id)).at(-1);
   const action =
     state === 'locked'
