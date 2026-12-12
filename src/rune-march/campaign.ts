@@ -1,20 +1,20 @@
 import { hunts, oaths, type Hero, type Chapter } from './heroes.ts';
-import { kit, type Kit } from './gear.ts';
+import { equipped, kit, type Kit, type Item } from './gear.ts';
 export const realms = ['Amber Vale', 'Frostwild', 'The Cinderlands'];
-// Each symbol is one 18-metre section. a/b/c/p are pairs of gates, w and s are
+// Each symbol is a bridge encounter. a/b/c/p are pairs of gates, w and s are
 // single and sweeping strikes, v is a vault, B bats, g a mixed pack, G a horde,
 // h/H a brute with a small/large escort, r a barricade, t a soul thief.
 export const chapters = [
   { name: 'Sunward Span', boss: 'Gorr the Gatekeeper', form: 'titan', waves: 'aBrpwgctv' },
   { name: 'Thornwatch', boss: 'Thornwing', form: 'drake', waves: 'bcHarvgwtBp' },
   { name: 'The High Road', boss: 'Mother of Ash', form: 'seer', waves: 'aHwBrvcGptB' },
-  { name: 'Crownfall', boss: 'The Hollow King', form: 'titan', waves: 'bgtHpsarGvBp' },
+  { name: 'Crownfall', boss: 'The Hollow King', form: 'titan', waves: 'bgtHpsGarGvBp' },
   { name: 'Icebound Pass', boss: 'Skyrime', form: 'drake', waves: 'ahtBcHvrGaBp' },
   { name: 'Mirror Lake', boss: 'The Pale Oracle', form: 'seer', waves: 'bGHvBrpgcatws' },
   { name: 'Riven Spire', boss: 'Jarl Ironroot', form: 'titan', waves: 'bsaHrgBvapGth' },
   { name: 'Winterhold', boss: 'Frostmaw', form: 'drake', waves: 'bgvGpHcrwGvatH' },
   { name: 'Ashen Crossing', boss: 'Lord Basalt', form: 'titan', waves: 'acvGtshpGrbHHv' },
-  { name: 'Scorchwind', boss: 'The Red Tempest', form: 'drake', waves: 'bgvHspGarwcGtBp' },
+  { name: 'Scorchwind', boss: 'The Red Tempest', form: 'drake', waves: 'bgvHspGarcwGtBp' },
   { name: 'The Ember Vault', boss: 'The Flamebinder', form: 'seer', waves: 'ahGtrpvHwgBHvcp' },
   { name: 'The Last Citadel', boss: 'Vorr, Sun Eater', form: 'titan', waves: 'bGrwpHvtcaHsgBHv' },
 ] as const;
@@ -30,6 +30,15 @@ export const value = (skill: Skill, rank: number) =>
   skill === 'mages' ? 5 + rank : 100 + rank * (skill === 'power' ? 9 : 6);
 export const display = (skill: Skill, rank: number) => value(skill, rank) + (skill === 'mages' ? '' : '%');
 export type Save = Kit & Record<Skill, number> & { gold: number; sound: boolean; stars: number[] };
+// Character previews use the same starting stats as the next march.
+export function startingStats(save: Save, preview?: Item) {
+  const stats = equipped(save, preview);
+  stats.allies += value('mages', save.mages);
+  stats.power += value('power', save.power);
+  stats.haste += value('haste', save.haste);
+  stats.move += 100;
+  return stats;
+}
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 export function readSave(raw: string | null, hero: Hero = 'mage'): Save {
   let data: Partial<Save> | undefined;

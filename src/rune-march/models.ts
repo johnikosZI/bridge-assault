@@ -1,3 +1,4 @@
+import type { Slot } from './gear.ts';
 import type { Hero } from './heroes.ts';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -63,7 +64,10 @@ export class Sculpt {
   }
 }
 
-export function heroModel(leader: boolean, hero: Hero = 'mage', weapon = 0, armor = 0) {
+type Outfit = Partial<Record<Slot, number>>;
+const inlay = (level: number) => (level >= 12 ? 0xff782d : level >= 8 ? 0xa66aff : level >= 4 ? 0x6fd6ff : gold);
+export function heroModel(leader: boolean, hero: Hero = 'mage', gear: Outfit = {}) {
+  const { weapon = 0, armor = 0 } = gear;
   const m = new Sculpt();
   const archer = hero === 'ranger',
     knight = hero === 'paladin';
@@ -78,7 +82,7 @@ export function heroModel(leader: boolean, hero: Hero = 'mage', weapon = 0, armo
       : leader
         ? 0x009d91
         : 0x2563bd;
-  const metal = armor >= 8 ? 0xa66aff : armor >= 4 ? 0x6fd6ff : armor ? gold : iron;
+  const metal = armor ? inlay(armor) : iron;
   const crystal = weapon >= 8 ? 0xff74ff : weapon >= 4 ? 0x80e4ff : weapon ? 0xffd969 : ice;
   const trim = leader ? 0x53fbdb : 0x70cdff;
   m.cone(iron, 0, 0.42, 0, 0.53, 0.37, 0.53);
@@ -112,9 +116,16 @@ export function heroModel(leader: boolean, hero: Hero = 'mage', weapon = 0, armo
     m.rock(gold, s * 0.31, 0.78, 0, 0.38, 0.27, 0.47);
     m.rock(knight ? gold : metal, s * 0.315, 0.83, 0, knight ? 0.51 : 0.335, 0.24, 0.43);
     if (armor) m.gem(metal, s * 0.363, 1.01, 0, 0.195, 0.35, 0.28, -s * 0.37);
+    if (gear.shoulders) m.gem(inlay(gear.shoulders), s * 0.49, 0.96, 0.06, 0.26, 0.49, 0.37, -s * 0.64);
+    if (gear.hands) m.rock(inlay(gear.hands), s * 0.356, 0.47, -0.06, 0.236, 0.2, 0.246);
+    if (gear.head) m.gem(inlay(gear.head), s * 0.17, 1.37, 0.21, 0.135, 0.378, 0.21, -s * 0.46);
     m.gem(brass, s * 0.32, 0.93, 0, 0.18, 0.17, 0.28);
     if (hero === 'mage') m.cone(0xffb26a, s * 0.287, 1.02, 0, 0.14, 0, 0.3, -s * 1.2);
     if (leader && hero === 'mage') m.rock(0xe4611d, s * 0.213, 0.91, 0.158, 0.17, 0.46, 0.235, -s * 0.34);
+  }
+  if (gear.neck) {
+    m.gem(brass, 0, 0.705, 0.32, 0.29, 0.35, 0.09);
+    m.gem(inlay(gear.neck), 0, 0.71, 0.36, 0.18, 0.25, 0.09);
   }
   m.gem(trim, 0, 0.55, 0.314, 0.19, 0.32, 0.065, 0, -0.33);
   if (knight) {
@@ -158,10 +169,10 @@ export function heroModel(leader: boolean, hero: Hero = 'mage', weapon = 0, armo
   return m.finish();
 }
 
-export function leg() {
+export function leg(gear: Outfit = {}) {
   const m = new Sculpt();
-  m.box(iron, 0, -0.112, 0, 0.145, 0.24, 0.16);
-  m.rock(0x352638, 0, -0.26, -0.025, 0.2, 0.21, 0.265);
+  m.box(gear.legs ? inlay(gear.legs) : iron, 0, -0.112, 0, 0.145, 0.24, 0.16);
+  m.rock(gear.boots ? inlay(gear.boots) : 0x352638, 0, -0.26, -0.025, 0.2, 0.21, 0.265);
   m.cone(brass, 0, -0.19, 0, 0.18, 0.19, 0.05);
   return m.finish();
 }

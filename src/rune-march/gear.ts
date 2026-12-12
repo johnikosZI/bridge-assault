@@ -1,20 +1,31 @@
-import { heroes } from './heroes.ts';
-import type { Hero } from './heroes.ts';
+import { classes, type Hero } from './heroes.ts';
 
-export type Slot = 'weapon' | 'armor';
+// Keep the original 'armor' key for existing chest pieces and equipment indices.
+export const slots = ['head', 'shoulders', 'armor', 'hands', 'neck', 'legs', 'boots', 'weapon'] as const;
+export type Slot = (typeof slots)[number];
+export const labels: Record<Slot, string> = {
+  head: 'Head',
+  shoulders: 'Shoulders',
+  armor: 'Chest',
+  hands: 'Hands',
+  neck: 'Neck',
+  legs: 'Legs',
+  boots: 'Feet',
+  weapon: 'Weapon',
+};
 export type Item = { slot: Slot; level: number; style: number };
-export type Kit = { hero: Hero; bag: Item[]; weapon: number; armor: number; rotation: number; trained: boolean };
+export type Kit = Record<Slot, number> & { hero: Hero; bag: Item[]; rotation: number; trained: boolean };
 type Shopper = Kit & { gold: number; stars: number[] };
 export const itemKey = (item: Item) => item.slot + '-' + item.level + '-' + item.style;
 export const sameItem = (a: Item, b: Item) => itemKey(a) === itemKey(b);
 export function kit(data: Partial<Kit> | undefined, hero: Hero): Kit {
   const bag: Item[] = [];
-  const index = { weapon: -1, armor: -1 };
+  const index = Object.fromEntries(slots.map((slot) => [slot, -1])) as Record<Slot, number>;
   if (Array.isArray(data?.bag))
     data.bag.forEach((it, i) => {
       if (
         !it ||
-        !['weapon', 'armor'].includes(it.slot) ||
+        !slots.includes(it.slot) ||
         !Number.isInteger(it.level) ||
         it.level < 1 ||
         it.level > 14 ||
@@ -23,9 +34,9 @@ export function kit(data: Partial<Kit> | undefined, hero: Hero): Kit {
         it.style > 2
       )
         return;
-      if (bag.some((g) => sameItem(g, it))) return;
-      if (data[it.slot] === i) index[it.slot] = bag.length;
-      bag.push({ slot: it.slot, level: it.level, style: it.style });
+      let position = bag.findIndex((g) => sameItem(g, it));
+      if (position < 0) position = bag.push({ slot: it.slot, level: it.level, style: it.style }) - 1;
+      if (data[it.slot] === i) index[it.slot] = position;
     });
   const rotation = data?.rotation ?? 0;
   return {
@@ -38,27 +49,64 @@ export function kit(data: Partial<Kit> | undefined, hero: Hero): Kit {
 }
 const families = ['Dawn', 'Grove', 'Frost', 'Cinder', 'Crown'];
 const traits = ['of Might', 'of Wind', 'of Balance'];
+const names: Record<Slot, string[]> = {
+  head: ['Hood', 'Cowl', 'Greathelm'],
+  shoulders: ['Amice', 'Leafguards', 'Pauldrons'],
+  armor: ['Mantle', 'Leathers', 'Plate'],
+  hands: ['Gloves', 'Grips', 'Gauntlets'],
+  neck: ['Focus', 'Pendant', 'Sunstone'],
+  legs: ['Leggings', 'Breeches', 'Legplates'],
+  boots: ['Slippers', 'Treads', 'Sabatons'],
+  weapon: ['Staff', 'Longbow', 'Maul'],
+};
 export const itemName = (hero: Hero, item: Item) =>
-  families[Math.min(4, Math.floor((item.level - 1) / 3))] + ' ' + heroes[hero][item.slot] + ' ' + traits[item.style];
+  families[Math.min(4, Math.floor((item.level - 1) / 3))] +
+  ' ' +
+  names[item.slot][classes.indexOf(hero)] +
+  ' ' +
+  traits[item.style];
 export const rarity = (item: Item) => Math.min(3, Math.floor(item.level / 4));
 export const cost = (it: Item) => 30 + it.level * 17 + it.style * 4;
 export const refund = (it: Item) => Math.floor(cost(it) / 3);
+export const statKeys = ['power', 'haste', 'guard', 'allies', 'move', 'charge'] as const;
+export type Stat = (typeof statKeys)[number];
 export function bonus(it?: Item) {
-  if (!it) return { power: 0, haste: 0, guard: 0 };
+  const stats = { power: 0, haste: 0, guard: 0, allies: 0, move: 0, charge: 0 };
+  if (!it) return stats;
   const n = it.level,
     type = it.style;
-  return it.slot === 'weapon'
-    ? { power: 3 + n * [4, 1, 3][type], haste: n * [0, 3, 1][type], guard: 0 }
-    : {
-        power: type === 0 ? 2 * n : 0,
-        haste: type === 1 ? 2 * n : 0,
-        guard: 1 + Math.floor(n / 2) + (type === 2 ? 2 : 0),
-      };
+  if (it.slot === 'weapon') {
+    stats.power = 3 + n * [4, 1, 3][type];
+    stats.haste = n * [0, 3, 1][type];
+  } else if (it.slot === 'armor') {
+    stats.power = type === 0 ? 2 * n : 0;
+    stats.haste = type === 1 ? 2 * n : 0;
+    stats.guard = 1 + Math.floor(n / 2) + (type === 2 ? 2 : 0);
+  } else {
+    // Accessories have a slot specialty and a smaller bonus from the item trait.
+    const rank = Math.ceil(n / 4);
+    if (it.slot === 'head') stats.allies = n >= 9 ? 2 : 1;
+    if (it.slot === 'neck') stats.charge = 8 + 2 * n;
+    if (it.slot === 'shoulders') stats.guard = Math.ceil(n / 5);
+    if (it.slot === 'hands') stats.haste = 2 + Math.ceil(n / 2);
+    if (it.slot === 'legs') stats.power = 2 + Math.ceil(n / 2);
+    if (it.slot === 'boots') stats.move = 6 + n;
+    if (type === 0) stats.power += rank * 2;
+    if (type === 1) stats.haste += rank * 2;
+    if (type === 2) stats.charge += rank * 2;
+  }
+  return stats;
 }
-export function equipped(s: Kit) {
-  const w = bonus(s.bag[s.weapon]),
-    a = bonus(s.bag[s.armor]);
-  return { power: w.power + a.power, haste: w.haste + a.haste, guard: a.guard + (s.hero === 'paladin' ? 2 : 0) };
+export function equipped(s: Kit, preview?: Item) {
+  const stats = bonus();
+  if (s.hero === 'paladin') stats.guard = 2;
+  for (const slot of slots) {
+    const item = preview?.slot === slot ? preview : s.bag[s[slot]];
+    if (!item) continue;
+    const values = bonus(item);
+    for (const k of statKeys) stats[k] += values[k];
+  }
+  return stats;
 }
 export function equip(s: Kit, i: number) {
   const it = s.bag[i];
@@ -66,10 +114,12 @@ export function equip(s: Kit, i: number) {
   s[it.slot] = i;
   return true;
 }
+export function unequip(s: Kit, slot: Slot) {
+  s[slot] = -1;
+}
 export function receive(s: Kit, it: Item) {
   if (s.bag.some((g) => sameItem(g, it))) return false;
   s.bag.push(it);
-  if (s[it.slot] < 0) equip(s, s.bag.length - 1);
   return true;
 }
 export function sell(s: Shopper, i: number) {
@@ -77,18 +127,21 @@ export function sell(s: Shopper, i: number) {
   if (!item || s[item.slot] === i) return false;
   s.gold += refund(item);
   s.bag.splice(i, 1);
-  if (s.weapon > i) s.weapon--;
-  if (s.armor > i) s.armor--;
+  for (const slot of slots) if (s[slot] > i) s[slot]--;
   return true;
 }
+// A boss-only playthrough can fill every slot. Vaults offer different pieces sooner.
+const drops: Slot[] = ['armor', 'boots', 'shoulders', 'head', 'weapon', 'hands', 'neck', 'legs'];
+export const dropSlot = (stage: number, chest: boolean) => drops[(stage + (chest ? 4 : 0)) % drops.length];
+const wares: Slot[] = ['weapon', 'armor', 'head', 'hands', 'boots', 'shoulders', 'neck', 'legs'];
 export function stock(s: Shopper): Item[] {
   const level = 1 + s.stars.filter(Boolean).length;
   const turn = s.rotation;
-  return [
-    { slot: 'weapon', level, style: turn % 3 },
-    { slot: 'armor', level, style: (turn + 1) % 3 },
-    { slot: turn % 2 ? 'armor' : 'weapon', level: level + 1, style: (turn + 2) % 3 },
-  ];
+  return [0, 1, 2].map((i) => ({
+    slot: wares[(turn * 3 + i) % wares.length],
+    level: level + Number(i === 2),
+    style: (turn + i) % 3,
+  }));
 }
 export const refreshPrice = 15;
 export function refresh(s: Shopper) {
