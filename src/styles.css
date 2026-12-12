@@ -2586,3 +2586,8 @@ a.btn-secondary {
   font: 700 11px monospace;
   pointer-events: none;
 }
+
+/* Let the canvas receive a tap to skip the capture sequence. */
+#game-shell.capturing-keep > :not(#canvas-host) {
+  display: none !important;
+}

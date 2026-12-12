@@ -1,3 +1,4 @@
+import { regimentRank } from './art/regiment';
 import { AMMO_COLORS, isAmmo } from './mastery';
 import * as THREE from 'three';
 import { GAME_ASSET_BASE } from './assetBase';
@@ -1238,7 +1239,7 @@ export function createSquadCounterSprite(): {
     ctx.beginPath();
     ctx.roundRect(22, 12, 156, 50, 25);
     ctx.fill();
-    ctx.strokeStyle = '#47c1ff';
+    ctx.strokeStyle = ['#47c1ff', '#a6efff', '#45ffe7', '#ffb04c', '#ffef75'][regimentRank(rounded)];
     ctx.lineWidth = 4;
     ctx.stroke();
 

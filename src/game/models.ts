@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildCitadel, buildSpan, SPAN_LENGTH } from './art/spans';
+import { buildCitadel, buildSpan, SPAN_LENGTH, type LivingSpan } from './art/spans';
 import { paintSky } from './art/sky';
 import { sculptGuard, type EnemyPalette } from './art/guard';
 import { atmosphere } from './art/atmosphere';
@@ -176,7 +176,7 @@ export interface BridgeEnvironment {
   deckScrollFactor: number;
   sky: ReturnType<typeof paintSky>;
   motes: ReturnType<typeof atmosphere>;
-  propChunks: THREE.Group[];
+  propChunks: LivingSpan[];
   chunkLength: number;
 }
 
@@ -288,7 +288,7 @@ export function buildBridgeEnvironment(
 
   const chunkLength = SPAN_LENGTH;
   const numChunks = stretch ? Math.ceil(deckLength / chunkLength) : 7;
-  const propChunks: THREE.Group[] = [];
+  const propChunks: LivingSpan[] = [];
   for (let i = 0; i < numChunks; i++) {
     const length = stretch ? Math.min(chunkLength, deckLength - i * chunkLength) : chunkLength;
     const chunk = buildSpan(biome, edge, i, length, !!stretch?.treasury);

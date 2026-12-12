@@ -48,11 +48,13 @@ try {
         const g = window.game;
         g.save.tutorialCompleted = true;
         g.loadStage(stage === 'stress' ? 35 : stage, true);
+        let boss;
         if (stage === 'stress') {
           // Fill the visible squad, then place a durable mid-boss and three
           // additional packs in the active scene alongside campaign enemies.
-          g.squadCount = 180;
+          g.squadCount = 210;
           g.spawnKnightEntity({ z: 14, lane: 'center', hp: 1e7, isBoss: true, isMidBoss: true, scale: 1.6 }, 0);
+          boss = g.knights.at(-1);
           for (const lane of ['left', 'center', 'right']) {
             g.spawnHordeEntity({ z: 26, lane, count: 50, hpPerEnemy: 1e5 }, 0);
           }
@@ -65,6 +67,10 @@ try {
         let calls = 0,
           triangles = 0;
         for (let i = 0; i < 300; i++) {
+          if (boss && (i === 40 || i === 145)) {
+            boss.hp = boss.maxHp * (i === 40 ? 0.6 : 0.25);
+            g.damageDeck(0, i === 40 ? -10 : -5, true);
+          }
           const now = await frame();
           times.push(now - last);
           last = now;

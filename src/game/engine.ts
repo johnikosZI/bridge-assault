@@ -1,3 +1,7 @@
+import { Battlefield } from './art/battlefield';
+import { Regiment } from './art/regiment';
+import { Legend } from './art/legend';
+import { Triumph } from './art/triumph';
 import { betterDailyBest, createEndlessRun, getEndlessDifficultyWave, VETERAN_START_REINFORCEMENTS, veteranUnlocked, type EndlessMode } from './endless';
 import { ownsUniform } from './uniforms';
 import { LINKED_GATE_TRIAL, GateDefense } from './linkedGates';
@@ -205,6 +209,7 @@ interface GateEntity {
 }
 
 interface KnightEntity {
+  legend?: Legend;
   z: number;
   x: number;
   hp: number;
@@ -669,6 +674,9 @@ export class BridgeGameEngine {
   private retreatFraming = 0;
   private camFollow = 0.1;
 
+  private regiment!: Regiment;
+  private battlefield = new Battlefield();
+  private triumph: Triumph | null = null;
   private stageRoot = new THREE.Group();
   private finishLineGroup: THREE.Group | null = null;
 
@@ -1030,7 +1038,7 @@ export class BridgeGameEngine {
     this.rim.position.set(-16, 12, -20);
     this.scene.add(this.rim);
 
-    this.scene.add(this.stageRoot);
+    this.scene.add(this.stageRoot, this.battlefield.root);
 
     this.initPlayerSquad();
     this.scene.add(this.playerRoot);
@@ -1163,7 +1171,8 @@ export class BridgeGameEngine {
     this.soldierShadows = make(getContactShadowGeometry(), createContactShadowMaterial(), MAX_VISIBLE_SOLDIERS);
     this.soldierShadows.renderOrder = 1;
 
-    this.playerRoot.add(this.soldierShadows, this.soldierLegs, this.soldierBodies, this.soldierRifles);
+    this.regiment = new Regiment(this.soldierBodies);
+    this.playerRoot.add(this.regiment.root, this.soldierShadows, this.soldierLegs, this.soldierBodies, this.soldierRifles);
 
     this.squadCounter.sprite.position.set(0, 2.0, 1.8);
     this.playerRoot.add(this.squadCounter.sprite);
@@ -1242,6 +1251,10 @@ export class BridgeGameEngine {
 
     const onDown = (e: PointerEvent) => {
       sound.unlock();
+      if (this.triumph) {
+        this.endTriumph();
+        return;
+      }
       if (this.phase !== 'playing' || this.perkDraft) return;
       this.dragging = true;
       this.lastPointerX = e.clientX;
@@ -1336,6 +1349,7 @@ export class BridgeGameEngine {
       this.scene.remove(this.env.root);
       disposeObject3D(this.env.root);
     }
+    this.battlefield.reset();
     this.env = buildBridgeEnvironment(biome, laneCount, course ? {from: -48, to: CROSSING_BORDER, fadeIntoNext: true} : undefined);
     this.arrivalEnv = course ? buildBridgeEnvironment(course.destination.biome, laneCount, {
       from: CROSSING_BORDER, to: course.length + 108, treasury: course.biome === course.destination.biome,
@@ -1507,7 +1521,10 @@ export class BridgeGameEngine {
     }
     const biome = this.isEndless ? getEndlessBiome(this.endlessRun.firstWave) : this.stage.biome;
     const laneCount = this.isEndless ? getEndlessLaneCount(this.endlessRun.firstWave) : this.stage.laneCount;
-    this.applyEnvironment(biome, laneCount, course);
+    if (!this.applyEnvironment(biome, laneCount, course)) this.battlefield.reset();
+    for (const span of this.env.propChunks) span.reset();
+    this.playerRoot.position.z = 0;
+    this.squadCounter.sprite.visible = this.defenseLine.root.visible = true;
     this.applyStageSky();
     this.playerRoot.scale.setScalar(course ? CROSSING_SQUAD_SCALE : 1);
     this.spawnLaneCount = laneCount;
@@ -1895,6 +1912,7 @@ export class BridgeGameEngine {
     if (frostAttack) this.stageRoot.add(frostAttack.root);
     this.knights.push({
       frostAttack,
+      legend: isBoss ? new Legend(visual.torso, spec.bossStage ? STAGES[spec.bossStage - 1].biome : this.env.biome, !!recruit) : undefined,
       z,
       x,
       hp,
@@ -2262,6 +2280,7 @@ export class BridgeGameEngine {
   }
 
   private clearStage(): void {
+    this.endTriumph();
     this.trailVisual = null;
     this.trophyVisual = null;
     this.gearGlints = null;
@@ -2514,7 +2533,7 @@ export class BridgeGameEngine {
     // Keep collision and steering steps within the same limit at low frame rates in Turbo.
     const steps = elapsed > 0.05 ? 2 : 1;
     for (let step = 0; step < steps; step++) this.stepFrame(elapsed / steps);
-    this.cullDistantEntities();
+    if (this.phase !== 'victory') this.cullDistantEntities();
     this.animateAtmosphere(this.env);
     if (this.arrivalEnv) this.animateAtmosphere(this.arrivalEnv);
     flushSpriteRedraws(now);
@@ -2544,7 +2563,12 @@ export class BridgeGameEngine {
       if (!drafting) {
         this.updatePlaying(dt);
         if (!this.perkDraft) this.updateFinisher(realDt);
+        if (!this.crossing && this.env.motes.visible) {
+          this.battlefield.update(dt, this.frameScroll, this.env.biome, this.env.propChunks);
+        }
       }
+    } else if (this.triumph) {
+      this.updateTriumph(this.triumph, dt);
     } else if (this.phase === 'title') {
       this.updateTitleIdle(dt);
     }
@@ -2779,15 +2803,7 @@ export class BridgeGameEngine {
       if (this.arrivalEnv) {
         this.advanceCrossingScenery(this.arrivalEnv, scrollDz);
       } else {
-        this.env.bridgeTexture.offset.y += scrollDz * this.env.deckScrollFactor;
-        this.env.chasmTexture.offset.y += scrollDz * (this.env.chasmTexture.repeat.y / 280) * 0.55;
-
-        for (const chunk of this.env.propChunks) {
-          chunk.position.z += scrollDz;
-          if (chunk.position.z > 32) {
-            chunk.position.z -= this.env.propChunks.length * this.env.chunkLength;
-          }
-        }
+        this.scrollSpans(scrollDz);
       }
 
       if (this.finishLineGroup) {
@@ -3397,7 +3413,26 @@ export class BridgeGameEngine {
     }
   }
 
+  private scrollSpans(scrollDz: number): void {
+    this.env.bridgeTexture.offset.y += scrollDz * this.env.deckScrollFactor;
+    this.env.chasmTexture.offset.y += scrollDz * (this.env.chasmTexture.repeat.y / 280) * 0.55;
+
+    for (const chunk of this.env.propChunks) {
+      chunk.position.z += scrollDz;
+      if (chunk.position.z > 32) {
+        chunk.reset();
+        chunk.position.z -= this.env.propChunks.length * this.env.chunkLength;
+      }
+    }
+  }
+
+  private damageDeck(x: number, z: number, heavy = false): void {
+    if (this.crossing || !this.env.motes.visible) return;
+    this.battlefield.strike(this.env.propChunks, this.layout.bridgeWidth / 2, x, z, heavy);
+  }
+
   private detonateCarpetBomb(z: number, dmg: number): void {
+    this.damageDeck(0, z, true);
     const band = 4.8;
     sound.playExplosion(true);
     this.shakeStrength = Math.max(this.shakeStrength, 0.3);
@@ -4005,6 +4040,7 @@ export class BridgeGameEngine {
 
       if (k.z < -90) continue; // far up the bridge: nothing to animate yet
 
+      k.legend?.update(dt, k.hp / k.maxHp, this.animTime);
       // Walk / hover cycle
       const rushing = k.archetype === 'charger' && k.chargeState === 'rush';
       const saw = k.archetype === 'sawblade' && !k.isBoss;
@@ -4419,6 +4455,7 @@ export class BridgeGameEngine {
     const impactX = k.x;
     const impactZ = k.z + 1.55 * k.scale;
 
+    this.damageDeck(impactX, impactZ, k.isBoss);
     sound.playMaceSlam(k.isBoss);
     this.shakeStrength = Math.max(this.shakeStrength, k.isBoss ? 0.34 : 0.2);
 
@@ -4511,6 +4548,7 @@ export class BridgeGameEngine {
       if (hz.timer <= 0) {
         hz.state = 'done';
         if (hz.visual) hz.visual.root.visible = false;
+        this.damageDeck(hz.x, hz.z);
         sound.playExplosion(false);
         this.shakeStrength = Math.max(this.shakeStrength, 0.2);
         this.spawnBurst(hz.x, 0.5, hz.z, hz.plasma ? 0xff2a4a : 0xff6622, 18, 8.5);
@@ -5464,6 +5502,7 @@ export class BridgeGameEngine {
 
     const x = this.mechX;
     const z = this.mechZ;
+    this.damageDeck(x, z, true);
     sound.playMechSlam();
     this.shakeStrength = Math.max(this.shakeStrength, 0.95);
     this.onFx('flash-white');
@@ -6271,6 +6310,7 @@ export class BridgeGameEngine {
   // -------------------------------------------------------------------------
 
   private startFinisher(k: KnightEntity): void {
+    this.damageDeck(k.x, k.z, true);
     this.finisher = { k, real: FINISHER_REAL, burst: 0, booms: 0 };
     k.visual.hpBar.sprite.visible = false;
     k.visual.slamRing.visible = false;
@@ -6640,7 +6680,7 @@ export class BridgeGameEngine {
     const visible = Math.min(cap, Math.max(0, Math.floor(this.squadCount)));
 
     // Run while the bridge scrolls; plant feet and hold the firing line at a boss, on the title and at results
-    const strideTarget = this.phase === 'playing' && this.squadAdvancing ? 1 : 0;
+    const strideTarget = this.triumph || (this.phase === 'playing' && this.squadAdvancing) ? 1 : 0;
     this.strideBlend += (strideTarget - this.strideBlend) * Math.min(1, dt * 9);
     const stride = this.strideBlend;
     const backpedalling = this.crossing?.leg === 'retreat';
@@ -6712,6 +6752,7 @@ export class BridgeGameEngine {
 
     // Only the living troopers are drawn (and only their slice of each instance buffer is uploaded)
     this.commitInstances(this.soldierBodies, visible);
+    this.regiment.update(this.squadCount, this.animTime);
     this.commitInstances(this.soldierRifles, visible);
     this.commitInstances(this.soldierLegs, visible * 2);
     this.commitInstances(this.soldierShadows, visible);
@@ -6829,7 +6870,11 @@ export class BridgeGameEngine {
     this.camera.position.y = this.camY + sy;
     this.retreatFraming = THREE.MathUtils.lerp(this.retreatFraming, this.crossing?.leg === 'retreat' ? 1 : 0, ease);
     this.camera.position.z = this.camZ + 5 * this.retreatFraming;
-    this.camera.lookAt(camX * 0.35, CAM_LOOK_Y, CAM_LOOK_Z + 11 * this.retreatFraming);
+    const sweep = this.triumph?.framing ?? 0;
+    this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, 6.4, sweep);
+    this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, this.camZ * .66, sweep);
+    this.env.sky.scale.setScalar(1 + sweep);
+    this.camera.lookAt(camX * 0.35, CAM_LOOK_Y + sweep * 4.2, CAM_LOOK_Z + 11 * this.retreatFraming + sweep * 5.5);
   }
 
   // -------------------------------------------------------------------------
@@ -6886,7 +6931,45 @@ export class BridgeGameEngine {
     sound.playVictory();
     this.spawnBurst(this.playerX, 2.0, 0, 0xffe44d, 30, 10);
     this.spawnBurst(this.playerX, 2.0, 0, 0x3ec8ff, 30, 10);
+    // Rewards are already saved. The march can be skipped or interrupted without replaying a win.
+    if (this.finishLineGroup && !this.crossing && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.triumph = new Triumph(this.finishLineGroup, this.layout.bridgeWidth / 2);
+      this.container.parentElement?.classList.add('capturing-keep');
+      for (const child of this.stageRoot.children) child.visible = child === this.finishLineGroup;
+      this.defenseLine.root.visible = this.squadCounter.sprite.visible = false;
+      this.mech.root.visible = this.ion.root.visible = this.dome.root.visible = this.firewall.root.visible = false;
+      for (const zone of this.zones) zone.visual.mesh.visible = false;
+      for (const pylon of this.pylons) pylon.visual.root.visible = false;
+      this.projMesh.count = 0;
+      this.clearPickup();
+      this.lightning.clear();
+    }
     this.emitHud();
+  }
+
+  private updateTriumph(scene: Triumph, dt: number): void {
+    const before = scene.time;
+    this.frameScroll = scene.advance(dt);
+    this.scrollSpans(this.frameScroll);
+    this.battlefield.update(dt, this.frameScroll, this.env.biome, this.env.propChunks);
+    this.playerX *= Math.exp(-dt * 4);
+    this.playerRoot.position.z = -14 * scene.march;
+    this.playerRoot.scale.x = 1 - .26 * scene.march;
+    this.updatePlayerSquadVisuals(dt);
+    if (before < .94 && scene.time >= .94) {
+      sound.playAction('rubbleFall');
+      this.shakeStrength = .26;
+      this.spawnBurst(0, 2, this.finishLineGroup!.position.z, 0xffb54c, 44, 9);
+    }
+    if (before < 1.88 && scene.time >= 1.88) {
+      this.battlefield.celebrate();
+    }
+    if (scene.done) this.endTriumph();
+  }
+
+  private endTriumph(): void {
+    this.triumph = null;
+    this.container.parentElement?.classList.remove('capturing-keep');
   }
 
   private recordEndlessDistance(): void {
