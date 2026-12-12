@@ -5,8 +5,9 @@ import { join } from 'node:path';
 const output = new URL('../dist/', import.meta.url);
 const build = process.env.VITE_GAME_BUILD || 'local';
 await writeFile(new URL('build.txt', output), build + '\n');
-await writeOfflineWorker(output, 'bridge-assault', ['firehouse', 'v2', 'combat-audio-preview.mp3', 'build.txt']);
+await writeOfflineWorker(output, 'bridge-assault', ['firehouse', 'rune-march', 'v2', 'combat-audio-preview.mp3', 'build.txt']);
 await writeOfflineWorker(new URL('firehouse/', output), 'splash-ding', []);
+await writeOfflineWorker(new URL('rune-march/', output), 'rune-march', []);
 
 async function writeOfflineWorker(dist, game, exclude) {
   const files = [];
@@ -24,10 +25,9 @@ async function writeOfflineWorker(dist, game, exclude) {
   for (const path of files) hash.update(path).update(await readFile(new URL(path, dist)));
   const version = hash.digest('hex').slice(0, 16);
   // Each active client keeps a complete release, including audio and squad portraits.
-  // The firehouse HTML names its versioned bundle. Prefer the deployed picker
-  // on a new visit, while retaining the installed shell and bundle for offline use.
-  const latestFirehousePage = game === 'splash-ding' ? `
-  if (request.mode === 'navigate' && (isHome || url.href === new URL('levels.html', index).href)) {
+  // Both side games name versioned bundles. Prefer their deployed pages online.
+  const latestPage = game !== 'bridge-assault' ? `
+  if (request.mode === 'navigate' && (isHome${game === 'splash-ding' ? " || url.href === new URL('levels.html', index).href" : ''})) {
     event.respondWith((async () => {
       try {
         const response = await fetch(request, { cache: 'no-cache' });
@@ -66,7 +66,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   url.search = '';
   const isHome = request.mode === 'navigate' && (url.href === self.registration.scope || url.href === index.href);
-  ${latestFirehousePage}
+  ${latestPage}
   if (!isHome && !assets.has(url.href)) return;
   event.respondWith(caches.open(cacheName).then(async cache =>
     await cache.match(isHome ? index.href : url.href) || fetch(request)

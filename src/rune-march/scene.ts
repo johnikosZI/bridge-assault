@@ -1,0 +1,496 @@
+import * as T from 'three';
+import { formation } from './battle.ts';
+import type { Battle, Effect, Foe, Reward, Unit } from './battle.ts';
+import { arch, battlements, gateArt, painted, palettes, paving } from './bridge.ts';
+import { leg, mage, monster, wing } from './models.ts';
+
+const halfPi = Math.PI / 2;
+const ground = -halfPi;
+const white = 0xffffff,
+  blue = 0x54fafa,
+  gold = 0xffbf3f;
+const size: Record<Foe, number> = {
+  imp: 0.84,
+  bat: 0.59,
+  brute: 1.34,
+  chest: 1.05,
+  titan: 2.79,
+  drake: 1.89,
+  seer: 2.32,
+};
+const temp = new T.Object3D();
+const tint = new T.Color();
+const plane = new T.PlaneGeometry();
+const paint = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+const solid = new T.MeshBasicMaterial({ side: T.DoubleSide });
+const light = new T.MeshBasicMaterial({ blending: T.AdditiveBlending, transparent: true, depthWrite: false });
+const halo = painted(64, 64, (c) => {
+  const grad = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, '#ffffffff');
+  grad.addColorStop(0.18, '#ffffff96');
+  grad.addColorStop(0.5, '#ffffff33');
+  grad.addColorStop(1, '#ffffff00');
+  c.fillStyle = grad;
+  c.fillRect(0, 0, 64, 64);
+});
+const glow = new T.MeshBasicMaterial({
+  map: halo,
+  fog: false,
+  blending: T.AdditiveBlending,
+  transparent: true,
+  depthWrite: false,
+});
+const shadow = new T.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false, opacity: 0.88 });
+const warning = painted(128, 256, (c) => {
+  c.fillStyle = '#ff30294a';
+  c.fillRect(0, 0, 128, 256);
+  c.strokeStyle = '#ff7136';
+  c.lineWidth = 6;
+  c.strokeRect(0, 0, 128, 256);
+  c.strokeStyle = '#ffea9777';
+  for (let i = 30; i <= 240; i += 50) {
+    c.beginPath();
+    c.moveTo(20, i);
+    c.lineTo(64, i + 20);
+    c.lineTo(108, i);
+    c.stroke();
+  }
+});
+const ring = painted(128, 128, (c) => {
+  c.strokeStyle = '#fff';
+  c.lineWidth = 4;
+  c.beginPath();
+  c.arc(64, 64, 60, 0, 7);
+  c.stroke();
+  c.translate(64, 64);
+  c.lineWidth = 2;
+  for (let i = 0; i < 8; i++) {
+    c.beginPath();
+    c.moveTo(-15, -38);
+    c.lineTo(0, -56);
+    c.lineTo(15, -38);
+    c.stroke();
+    c.rotate(Math.PI / 4);
+  }
+});
+
+class Batch {
+  mesh: T.InstancedMesh;
+  constructor(scene: T.Scene, geometry: T.BufferGeometry, material: T.Material, capacity: number) {
+    this.mesh = new T.InstancedMesh(geometry, material, capacity);
+    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    scene.add(this.mesh);
+  }
+  put(x: number, y: number, z: number, w = 1, h = w, d = w, color = white, rx = 0, ry = 0, rz = 0) {
+    const i = this.mesh.count;
+    if (i >= this.mesh.instanceMatrix.count) return;
+    temp.position.set(x, y, z);
+    temp.rotation.set(rx, ry, rz);
+    temp.scale.set(w, h, d);
+    temp.updateMatrix();
+    this.mesh.setMatrixAt(i, temp.matrix);
+    this.mesh.setColorAt(i, tint.setHex(color));
+    this.mesh.count++;
+  }
+  flush() {
+    this.mesh.visible = this.mesh.count > 0;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+interface Spark {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  ttl: number;
+  color: number;
+  lifetime: number;
+}
+export class Battlefield {
+  private renderer: T.WebGLRenderer;
+  private scene = new T.Scene();
+  private camera = new T.PerspectiveCamera(60, 1, 0.1, 110);
+  private sun = new T.DirectionalLight(white, 2.04);
+  private deck = new T.Mesh(new T.PlaneGeometry(9.36, 56.16), new T.MeshLambertMaterial());
+  private batches: Batch[] = [];
+  private batch(geometry: T.BufferGeometry, material = paint as T.Material, max = 64) {
+    const b = new Batch(this.scene, geometry, material, max);
+    this.batches.push(b);
+    return b;
+  }
+  private rail = this.batch(battlements(0), paint, 6);
+  private arch = this.batch(
+    arch(),
+    new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, fog: false }),
+    1,
+  );
+  private leader = this.batch(mage(true), paint, 1);
+  private army = this.batch(mage(false), paint, 36);
+  private boots = this.batch(leg(), paint, 128);
+  private wings = [this.batch(wing(-1)), this.batch(wing(1))];
+  private monsters = new Map<Foe, Batch>();
+  private gates = new Map<string, Batch>();
+  private shade = this.batch(plane, shadow, 128);
+  private orb = this.batch(plane, glow, 240);
+  private gem = this.batch(new T.OctahedronGeometry(0.5), solid, 128);
+  private bar = this.batch(new T.BoxGeometry(), solid, 128);
+  private spark = this.batch(new T.OctahedronGeometry(0.5), light, 400);
+  private seal = this.batch(plane, new T.MeshBasicMaterial({ map: ring, transparent: true, depthWrite: false }), 16);
+  private danger = this.batch(
+    plane,
+    new T.MeshBasicMaterial({ map: warning, transparent: true, depthWrite: false }),
+    4,
+  );
+  private flash = this.batch(
+    plane,
+    new T.MeshBasicMaterial({ transparent: true, opacity: 0.57, depthWrite: false }),
+    4,
+  );
+  private particles: Spark[] = [];
+  private angle = 0;
+  private realm = -1;
+  private shake = 0;
+  private reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new T.WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.sun.position.set(-7, 10, -5);
+    const rim = new T.DirectionalLight(0xc4eaff, 1.07);
+    rim.position.set(5, 5, 4);
+    this.deck.rotation.x = ground;
+    this.deck.position.z = -19;
+    this.scene.add(new T.HemisphereLight(0xfff3ff, 0xaaa7df, 1.43), rim, this.sun, this.deck);
+    this.resize();
+  }
+
+  resize() {
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h, false);
+    // Aim the optical centre at the party, leaving the lower quarter for the player's hand.
+    const aspect = w / h;
+    this.angle = T.MathUtils.clamp(1.42 - aspect * 1.16, 0.57, 1.03);
+    const depth = 18;
+    this.camera.position.set(0, depth * Math.sin(this.angle), depth * Math.cos(this.angle));
+    this.camera.lookAt(0, 0, 0);
+    this.camera.aspect = aspect;
+    this.camera.fov = T.MathUtils.radToDeg(2 * Math.atan(5.36 / (aspect * depth)));
+    this.camera.updateProjectionMatrix();
+    this.camera.projectionMatrix.elements[9] = 0.503;
+    this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
+  }
+
+  reset(stage: number) {
+    this.particles.length = 0;
+    this.shake = 0;
+    const realm = Math.floor(stage / 4);
+    if (this.realm === realm) return;
+    this.realm = realm;
+    const p = palettes[realm];
+    this.sun.color.set(p.light);
+    this.scene.fog = new T.Fog(p.mist, 31, 54);
+    this.rail.mesh.geometry.dispose();
+    this.rail.mesh.geometry = battlements(realm);
+    this.deck.material.map?.dispose();
+    this.deck.material.map = paving(realm);
+    this.deck.material.needsUpdate = true;
+  }
+
+  private bridge(b: Battle) {
+    const p = palettes[this.realm];
+    this.deck.material.map!.offset.y = (b.travel % 9.36) / 9.36;
+    this.arch.put(0, 0, -34);
+    // Leaves drift in the valley, snow falls in the north and cinders rise in the south.
+    if (!this.reduceMotion) {
+      for (let i = 0; i < 66; i++) {
+        const z = 5 - ((i * 13.7 + 36 - ((b.travel * 0.52) % 36)) % 36);
+        const x = 8 * Math.sin(32 * i) + Math.cos(b.time * 0.73 + i);
+        const y = (i * 5.911 + b.time * (this.realm === 2 ? 1.92 : 1.3)) % 9;
+        const h = this.realm === 1 ? 0.07 : 0.16;
+        this.spark.put(
+          x,
+          this.realm === 2 ? y : 9 - y,
+          z,
+          0.07,
+          h,
+          0.07,
+          this.realm === 1 ? 0x9ecbf6 : p.lamp,
+          0,
+          i,
+          b.time + i,
+        );
+      }
+    }
+    this.seal.put(0, 2.317, -33.3, 5.45, 5.45, 1, p.lamp, 0, 0, b.time * 0.267);
+    this.orb.put(0, 2.317, -33.1, 6.74, 6.74, 1, p.lamp);
+    for (let j = 0; j < 6; j++) {
+      const z = (b.travel % 9.36) - j * 9.36;
+      if (z < -38.67) continue;
+      this.rail.put(0, 0, z);
+      for (const side of [-1, 1]) {
+        const x = side * 4.65;
+        const t = b.time * 8 + j * 31 + side;
+        this.orb.put(x, 2.79, z, 3.2, 3.2, 1, p.lamp, -this.angle);
+        for (let i = 0; i < 3; i++) {
+          const f = t + 2 * i;
+          this.gem.put(
+            x + 0.205 * Math.cos(f),
+            2.57,
+            z + 0.162 * Math.sin(f),
+            0.448,
+            0.97 + 0.39 * Math.sin(f),
+            0.41,
+            i ? p.lamp : 0xfff1a3,
+            0,
+            f,
+            0.23 * Math.sin(f),
+          );
+        }
+        this.orb.put(side * 4.02, 0.045, z, 2.06, 3.33, 1, p.lamp, ground);
+      }
+    }
+  }
+
+  private gate(gift: Reward, x: number, d: number, chosen: boolean) {
+    const color = gift.kind === 'mages' ? blue : gift.kind === 'power' ? gold : 0xcf7aff;
+    const key = gift.kind + gift.amount;
+    let plaque = this.gates.get(key);
+    if (!plaque) {
+      plaque = this.batch(plane, new T.MeshBasicMaterial({ map: gateArt(gift), alphaTest: 0.45, fog: false }), 4);
+      this.gates.set(key, plaque);
+    }
+    this.orb.put(x, 0.02, -d, 5, 2.55, 1, color, ground);
+    this.bar.put(x, 0.052, -d, 4.08, 0.052, 0.129, color);
+    for (const sign of [-1, 1]) {
+      const post = x + sign * 1.972;
+      this.bar.put(post, 0.97, -d, 0.139, 1.93, 0.17, 0xad7138);
+      this.gem.put(post, 1.98, -d, 0.35, 0.79, 0.35, color);
+      this.orb.put(post, 1.92, -d, 1.32, 1.32, 1, color, -this.angle);
+    }
+    plaque.put(x, 1.66, -d, 4.07, 2.05, 1, chosen ? white : 0xd8d2d8, -this.angle);
+    if (chosen) this.gem.put(x, 2.95, -d, 0.45, 0.64, 0.45, color);
+  }
+
+  private drawParty(b: Battle) {
+    const t = b.time;
+    const aim = (b.aim - b.x) * 0.121;
+    this.seal.put(b.x, 0.045, 0, 1.89, 1.89, 1, b.starTime ? gold : blue, ground, 0, t * 0.75);
+    if (b.ward && Math.sin(t * 40) < 0) return;
+    for (let i = b.party - 1; i >= 0; i--) {
+      const pos = formation(i, b.party, b.x);
+      const x = b.x + pos.x,
+        z = -pos.d,
+        n = i ? 0.66 : 1.12;
+      const stride = t * 11 + i * 1.92;
+      const bob = 0.053 * Math.abs(Math.sin(stride));
+      this.shade.put(x, 0.031, z, 1.63 * n, 1.34 * n, 1, 0x080622, ground);
+      for (const s of [-1, 1]) {
+        this.boots.put(x + s * 0.125 * n, (0.36 + bob) * n, z, n, n, n, white, 0.65 * s * Math.cos(stride));
+      }
+      (i ? this.army : this.leader).put(
+        x,
+        bob,
+        z,
+        n,
+        n,
+        n,
+        b.starTime ? 0xffe190 : white,
+        0,
+        -aim,
+        -aim * 0.35 + 0.041 * Math.sin(stride),
+      );
+      this.orb.put(
+        x + 0.41 * n,
+        1.6 * n + bob,
+        z - 0.3 * n,
+        1.025 * n,
+        1.025 * n,
+        1,
+        b.starTime ? gold : blue,
+        -this.angle,
+      );
+    }
+    if (b.starTime) {
+      this.seal.put(b.x, 0.07, 0.55, 5.3, 5.3, 1, gold, ground, 0, -t * 2);
+      for (let i = 0; i < 12; i++) {
+        const phase = (t * 1.7 + i / 12) % 1;
+        const x = 3.8 * Math.sin(i * 71) + 2.2 * (1 - phase);
+        const z = -3 - ((i * 13) % 23);
+        const y = 13 * (1 - phase);
+        this.spark.put(x, y, z, 0.22, 5, 0.22, 0xff892f, 0, 0, -0.175);
+        this.gem.put(x, y, z, 0.3, 0.58, 0.3, 0xfffab5);
+        this.orb.put(x, y, z, 1.95, 1.95, 1, gold, -this.angle);
+        if (phase > 0.8) this.seal.put(x, 0.09, z, 2.3, 2.3, 1, gold, ground);
+      }
+      this.orb.put(b.x, 0.77, 0, 5.5, 5.5, 1, 0xffad3b, -this.angle);
+      for (let i = 0; i < 13; i++) {
+        const a = t * 2 + i * 2.4;
+        this.gem.put(b.x + 2 * Math.cos(a), 1 + Math.sin(a * 3) * 0.6, 2 * Math.sin(a), 0.125, 0.44, 0.125, gold);
+      }
+    }
+  }
+
+  private drawEnemy(u: Unit, b: Battle) {
+    let model = this.monsters.get(u.kind);
+    if (!model) {
+      model = this.batch(monster(u.kind), paint, 28);
+      this.monsters.set(u.kind, model);
+    }
+    const t = u.age,
+      flying = u.kind === 'bat' || u.kind === 'drake';
+    const floating = flying || u.kind === 'seer';
+    const n = size[u.kind],
+      x = u.x,
+      z = -u.d;
+    const stride = t * 9 + u.id;
+    const y = floating ? 0.87 + 0.23 * Math.sin(t * 4 + u.id) : u.speed ? 0.073 * Math.abs(Math.sin(stride)) : 0;
+    const hit = u.hit * 10;
+    const turn = u.boss ? Math.atan2(b.x - x, u.d) * 0.55 : 0;
+    const color = b.frost && !u.boss && u.kind !== 'chest' ? 0x80d7ff : hit > 0.67 ? 0xff9775 : white;
+    this.shade.put(x, 0.042, z, n * 2.34, n * 1.65, 1, 0x090921, ground);
+    let tilt = -0.098 * hit;
+    if (u.boss && b.strikes.length) tilt += 0.25 * Math.cos(b.strikes[0].time * 3.65);
+    model.put(x, y, z, n, n, n, color, tilt, turn, 0.034 * Math.sin(stride));
+    if (u.kind === 'chest') {
+      this.orb.put(x, y + 1.39, z, 2.62, 2.62, 1, blue, -this.angle);
+      this.seal.put(x, 0.035, z, 2.07, 2.07, 1, gold, ground, 0, t);
+    } else if (u.kind !== 'seer') {
+      for (const s of [-1, 1]) {
+        if (flying) {
+          this.wings[s < 0 ? 0 : 1].put(
+            x + s * 0.27 * n,
+            y + 0.81 * n,
+            z - 0.12 * n,
+            n,
+            n,
+            n,
+            color,
+            0,
+            turn,
+            s * 0.51 * Math.sin(t * 8),
+          );
+        } else {
+          this.boots.put(
+            x + s * 0.2 * n,
+            y + 0.39 * n,
+            z,
+            n * 1.18,
+            n * 1.18,
+            n * 1.18,
+            white,
+            u.speed ? s * 0.64 * Math.sin(stride) : 0,
+            Math.PI,
+          );
+        }
+      }
+    }
+    if (u.kind === 'brute' || u.kind === 'chest') {
+      const ratio = u.hp / u.max;
+      this.bar.put(x, y + 2 * n, z, 1.56, 0.117, 0.106, 0x190b20);
+      this.bar.put(
+        x - 0.735 * (1 - ratio),
+        y + 2 * n + 0.058,
+        z + 0.067,
+        1.47 * ratio,
+        0.088,
+        0.09,
+        u.kind === 'chest' ? gold : 0xff4928,
+      );
+    }
+    if (u.boss && (b.stage + 1) % 4 === 0) {
+      const crown = y + 1.84 * n;
+      for (let i = 0; i < 8; i++) {
+        const a = b.time + (i * Math.PI) / 4;
+        this.gem.put(
+          x + n * 0.37 * Math.cos(a),
+          crown + 0.15 * Math.sin(2 * a),
+          z + n * 0.37 * Math.sin(a),
+          0.32,
+          0.93,
+          0.32,
+          gold,
+        );
+      }
+      this.seal.put(x, crown, z, n * 1.11, n * 1.11, 1, gold, ground, 0, -b.time);
+    }
+    if (u.hit) this.orb.put(x, y + n, z + 0.29, 2 * n * hit, 2 * n * hit, 1, 0xffdb8d, -this.angle);
+  }
+
+  private emit(e: Effect) {
+    const { sound, x, d } = e;
+    const impact = sound === 'smash' || sound === 'hurt';
+    if (impact && !this.reduceMotion) this.shake = 0.18;
+    if (sound === 'cast' || sound === 'warning' || sound === 'boss' || sound === 'lose') return;
+    const color = impact ? 0xff622f : sound === 'star' || sound === 'chime' || sound === 'win' ? gold : blue;
+    const count = sound === 'hit' ? 2 : sound === 'chime' ? 9 : 35;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2,
+        v = Math.random() * (count > 10 ? 7 : 3);
+      const life = 0.19 + Math.random() * (count > 10 ? 0.68 : 0.27);
+      this.particles.push({
+        x,
+        y: 0.75,
+        z: -d,
+        dx: Math.cos(a) * v,
+        dy: Math.random() * 6,
+        dz: Math.sin(a) * v,
+        color,
+        ttl: life,
+        lifetime: life,
+      });
+    }
+  }
+
+  render(b: Battle, dt: number) {
+    for (const batch of this.batches) batch.mesh.count = 0;
+    for (const e of b.effects) this.emit(e);
+    this.camera.position.x = this.shake * Math.sin(b.time * 98);
+    this.shake = Math.max(0, this.shake - dt * 0.96);
+    this.bridge(b);
+    for (const row of b.rows) {
+      this.gate(row.left, -2.099, row.d, b.x <= 0);
+      this.gate(row.right, 2.099, row.d, b.x > 0);
+    }
+    for (const s of b.strikes) {
+      const p = 1 - s.time / s.life;
+      const w = s.width * 2;
+      this.danger.put(s.x, 0.086, -4, w, 14, 1, s.time > 2.25 ? 0x3f3745 : white, ground);
+      if (p > 0)
+        this.flash.put(s.x, 0.094, -11 + 7 * p, w, 14 * p, 1, s.type === 'hex' ? 0xe5188a : 0xff241a, ground);
+      this.seal.put(s.x, 0.113, 0, w * 0.87, w * 0.87, 1, 0xffec7a, ground, 0, b.time * 3);
+    }
+    this.drawParty(b);
+    for (const unit of b.units) this.drawEnemy(unit, b);
+    for (const bolt of b.bolts) {
+      const y = 1 + (bolt.d / bolt.target.d) * (size[bolt.target.kind] - 1 + (bolt.target.kind === 'bat' ? 0.8 : 0));
+      const color = b.starTime ? gold : blue;
+      this.gem.put(bolt.x, y, -bolt.d, 0.136, 0.167, 0.85, 0xf1ffff);
+      this.orb.put(bolt.x, y, -bolt.d, 0.96, 0.96, 1, color, -this.angle);
+      this.spark.put(bolt.x, y, -bolt.d + 0.46, 0.115, 0.109, 1.57, color);
+    }
+    for (const p of this.particles) {
+      p.x += p.dx * dt;
+      p.y += p.dy * dt;
+      p.z += p.dz * dt;
+      p.dy -= 13 * dt;
+      p.ttl -= dt;
+      const n = Math.max(0, p.ttl / p.lifetime);
+      this.spark.put(p.x, p.y, p.z, 0.16 * n, 0.4 * n, 0.16 * n, p.color, p.dx, p.dz, p.dy);
+    }
+    this.particles = this.particles.filter((p) => p.ttl > 0);
+    for (const batch of this.batches) batch.flush();
+    this.renderer.render(this.scene, this.camera);
+  }
+}

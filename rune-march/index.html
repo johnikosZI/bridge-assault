@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#061422" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Rune March" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="icon" href="./icon-192.png" />
+    <title>Rune March</title>
+  </head>
+  <body>
+    <main id="game">
+      <div id="valley"></div>
+      <canvas id="world" aria-label="Sky bridge battlefield"></canvas>
+      <section id="hud" hidden>
+        <div id="march">
+          <div class="bank"><i data-icon="coin"></i><b id="gold"></b></div>
+          <div class="route">
+            <b id="stage"></b>
+            <div class="meter"><div id="distance"></div></div>
+          </div>
+          <button class="round" data-do="pause" aria-label="Pause"><i data-icon="pause"></i></button>
+        </div>
+        <div id="boss" hidden>
+          <b id="enemy"></b>
+          <div class="meter"><div id="hp"></div></div>
+        </div>
+        <div id="callout" role="status"></div>
+        <div id="foot">
+          <div id="stats">
+            <strong><i data-icon="party"></i><span id="party"></span></strong>
+            <div id="buffs"></div>
+          </div>
+          <div id="hint"></div>
+          <button id="ultimate" data-do="spell" aria-label="Cast Starfall">
+            <span><i data-icon="star"></i><b id="charge"></b></span>
+            <small>Starfall</small>
+          </button>
+        </div>
+      </section>
+      <section id="home">
+        <h1>Rune March</h1>
+        <div id="cover"></div>
+        <div id="embers" aria-hidden="true"></div>
+        <div id="dock">
+          <button class="hero" data-do="start">
+            <i data-icon="cross"></i><span id="start"></span><i data-icon="cross"></i>
+          </button>
+          <div class="nav">
+            <button data-do="map"><i data-icon="map"></i>Campaign</button>
+            <button data-do="forge"><i data-icon="forge"></i>Forge<span id="ready" hidden></span></button>
+            <button data-do="help"><i data-icon="book"></i>Guide</button>
+            <button data-do="sound" aria-label="Toggle sound"></button>
+          </div>
+        </div>
+      </section>
+      <dialog id="panel" aria-labelledby="heading"></dialog>
+    </main>
+    <script type="module" src="../src/rune-march/main.ts"></script>
+  </body>
+</html>
