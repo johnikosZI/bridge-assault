@@ -27,7 +27,7 @@ export const QUALITY = {
   shadows: !IS_MOBILE,
   shadowMapSize: 1024,
   /** Canvas resolution in device pixels: the starting value, then each step the governor may drop to. */
-  pixelRatioSteps: IS_MOBILE ? [1.35, 1.15, 1.0] : [2, 1.75, 1.5],
+  pixelRatioSteps: IS_MOBILE ? [1.35, 1.15, 1.0, 0.88] : [2, 1.75, 1.5],
   /** Cheap Lambert shading instead of full PBR for every lit material. */
   lambert: IS_MOBILE,
   /** Troopers drawn at once. Mobile draws fewer, slightly larger and wider apart: same footprint. */

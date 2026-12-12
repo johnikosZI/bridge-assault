@@ -221,11 +221,13 @@ test('the keep opens before the march passes its threshold at different frame ra
   for (const fps of [25, 60, 120]) {
     const castle = new Group();
     castle.position.z = -36;
-    const shot = new Triumph(castle, 6.3);
+    const shot = new Triumph(castle, 4.5, 3.5, 5.52);
+    assert.ok((4.5 - 1.9) * castle.scale.x >= 3.5);
+    assert.ok(4.85 * castle.scale.y >= 5.52);
     let travel = 0;
     for (let i = 0; i < fps * 3; i++) {
       travel += shot.advance(1 / fps);
-      if (-14 * shot.march <= castle.position.z) {
+      if (shot.squadZ - 3.45 <= castle.position.z) {
         assert.ok(castle.children[0].rotation.y > 1.5);
         assert.ok(castle.children[1].rotation.y < -1.5);
       }
@@ -233,6 +235,7 @@ test('the keep opens before the march passes its threshold at different frame ra
     assert.ok(shot.done);
     assert.ok(Math.abs(travel - 26) < 1e-6);
     assert.equal(shot.march, 1);
+    assert.ok(shot.squadZ + 3.2 < castle.position.z);
     assert.ok(castle.children.slice(2).every(flag => flag.visible));
   }
 });

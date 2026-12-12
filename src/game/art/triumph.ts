@@ -29,7 +29,12 @@ export class Triumph {
   constructor(
     private castle: THREE.Group,
     edge: number,
+    // Includes the outer standards. Leave space for the open doors and their raised hardware.
+    halfWidth = 0,
+    height = 0,
   ) {
+    castle.scale.x = Math.max(1, halfWidth / (edge - 1.9));
+    castle.scale.y = Math.max(1, height / 4.85);
     this.startZ = Math.max(-41, Math.min(-10, castle.position.z));
     this.doors = [gateLeaf(edge - 1.48, -1), gateLeaf(edge - 1.48, 1)];
     castle.add(...this.doors, ...this.flags);
@@ -40,11 +45,17 @@ export class Triumph {
     }
   }
 
+  get heightScale() {
+    return this.castle.scale.y;
+  }
   get framing() {
     return THREE.MathUtils.smoothstep(this.time, 0, 2.37);
   }
   get march() {
-    return THREE.MathUtils.smoothstep(this.time, 0.32, 2.95);
+    return THREE.MathUtils.smoothstep(this.time, 0.44, 2.95);
+  }
+  get squadZ() {
+    return -14 * this.march;
   }
   get done() {
     return this.time >= 2.95;
@@ -57,7 +68,7 @@ export class Triumph {
     this.castle.position.z = THREE.MathUtils.lerp(this.startZ, -10, 1 - Math.pow(1 - Math.min(t / 1.58, 1), 2));
     const swing = THREE.MathUtils.clamp((t - 0.94) / 0.51, 0, 1);
     for (let i = 0; i < 2; i++) {
-      this.doors[i].rotation.y = (1 - 2 * i) * (1.58 * (1 - (1 - swing) ** 3) + 0.16 * Math.sin(Math.PI * swing));
+      this.doors[i].rotation.y = (1 - 2 * i) * (1.78 * (1 - (1 - swing) ** 3) + 0.16 * Math.sin(Math.PI * swing));
     }
     for (let i = 0; i < 3; i++) {
       const flag = this.flags[i],

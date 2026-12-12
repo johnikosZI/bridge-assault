@@ -43,7 +43,7 @@ try {
       return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     });
     console.log(mobile ? 'Touch profile' : 'Desktop profile', gpu);
-    for (const stage of [1, 3, 8, 15, 22, 29, 'stress']) {
+    for (const stage of [1, 3, 4, 8, 15, 22, 29, 'stress']) {
       const sample = await page.evaluate(async (stage) => {
         const g = window.game;
         g.save.tutorialCompleted = true;
@@ -95,6 +95,57 @@ try {
         };
       }, stage);
       console.log(JSON.stringify(sample));
+    }
+    // Exercise the full boss-kill transition, including a Titan effect expiring during the finisher.
+    await page.evaluate(() => {
+      const g = window.game;
+      for (const count of [1, 55, 210]) {
+        g.loadStage(4, true);
+        if (g.winningSquad || g.playerRoot.position.z || !g.squadCounter.sprite.visible) {
+          throw new Error('Victory state leaked into the next run');
+        }
+        g.squadCount = count;
+        if (count === 210) {
+          g.titanTime = 0.2;
+          g.titanBlend = 1;
+        }
+        g.updatePlayerSquadVisuals(0);
+        const bodies = g.soldierBodies;
+        const visible = bodies.count;
+        const size = g.titanBlend;
+        g.spawnKnightEntity({ z: 12, lane: 'center', hp: 1e6, isBoss: true, scale: 1.6 }, 0);
+        const boss = g.knights.at(-1);
+        g.damageKnight(boss, 1e9, boss.x, boss.z, 'explosive');
+        let marched = false;
+        for (let i = 0; i < 360; i++) {
+          g.stepFrame(1 / 60);
+          if (g.soldierBodies !== bodies || bodies.count !== visible || g.squadCount !== count ||
+              g.titanBlend !== size || g.playerRoot.scale.x !== 1) throw new Error('Winning formation changed');
+          if (g.triumph) {
+            marched = true;
+            if (g.playerRoot.position.z + g.squadRearZ > g.finishLineGroup.position.z &&
+                !g.squadCounter.sprite.visible) throw new Error('Survivor count disappeared early');
+          } else if (marched) break;
+        }
+        if (!marched || g.triumph || g.playerRoot.position.z + g.squadRearZ >= g.finishLineGroup.position.z) {
+          throw new Error('Last rank did not clear the doorway');
+        }
+      }
+    });
+    if (mobile) {
+      const ratios = await page.evaluate(() => {
+        const g = window.game;
+        g.loadStage(4, true);
+        g.pixelRatioStep = 2;
+        g.pixelRatio = 1;
+        g.renderer.setPixelRatio(1);
+        g.perfFrames = g.perfTime = g.perfSlowWindows = 0;
+        return [48, 48, 60, 48, 48, 48].map((fps) => {
+          for (let i = 0; i < 90; i++) g.updateResolutionGovernor(1 / fps);
+          return g.renderer.getPixelRatio();
+        });
+      });
+      assert.deepEqual(ratios, [1, 1, 1, 1, 1, 0.88]);
     }
     await page.close();
   }
