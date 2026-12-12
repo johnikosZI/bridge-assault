@@ -149,11 +149,11 @@ export function nursery(scene, state, audio, fx, pitch, reply) {
     if (!sleeping) audio.chirp(choice.note)
   }
 
-  function draw({ dt, time, width, height, unit, base, moving }) {
+  function draw({ dt, time, width, height, unit, base, moving, piano }) {
     const visiting = dialog.open
     if (toy) toy.root.visible = false
     if (bed) bed.root.visible = false
-    if (!visiting && state.mode !== 'ride') return
+    if (!visiting && (state.mode !== 'ride' || piano)) return
     const pet = current()
     if (!toys.has(pet)) toys.set(pet, makePet(scene, pet))
     toy = toys.get(pet)

@@ -78,7 +78,7 @@ export function routes(canvas, game, audio, reduce) {
     const [a, b] = current()
     return 'Which way? ' + a[0] + ' or ' + b[0].toLowerCase() + '?'
   }
-  function update() {
+  function update([x, y]) {
     const open = state.mode === 'ride' && state.phase === 'waiting' && !!question()
     if (open === !fork.hidden) return
     fork.hidden = !open
@@ -92,6 +92,21 @@ export function routes(canvas, game, audio, reduce) {
       b.onclick = () => game.choose(i)
       fork.append(b)
     }
+    if (reduce.matches) return
+    for (const [i, b] of [...fork.children].entries()) {
+      const r = b.getBoundingClientRect()
+      const dx = x - r.x - r.width / 2,
+        dy = y - r.y - r.height / 2
+      // Both choices emerge from the friend. Keep the touch targets still.
+      b.firstElementChild.animate(
+        [
+          { translate: dx + 'px ' + dy + 'px', scale: 0.15, opacity: 0 },
+          { scale: 1.08, opacity: 1, translate: '0 0', offset: 0.78 },
+          { scale: 1, opacity: 1, translate: '0 0' },
+        ],
+        { duration: 550, delay: i * 125, fill: 'backwards', easing: 'ease-out' },
+      )
+    }
   }
   function restart() {
     selected = null
@@ -99,8 +114,8 @@ export function routes(canvas, game, audio, reduce) {
     time = 0
     count = 0
   }
-  function step(dt) {
-    update()
+  function step(dt, friend) {
+    update(friend)
     if (state.mode !== 'ride' && state.mode !== 'win') return
     time += dt
     if (state.path === null) return

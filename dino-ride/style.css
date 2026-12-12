@@ -255,9 +255,7 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 @keyframes wiggle{8%,22%{rotate:-12deg}15%,29%{rotate:12deg}0%,36%,100%{rotate:0deg}}
 #valley #companion{left:50%;background:none;border:0;box-shadow:none;transform:translate(-50%,-50%)}
 #valley:not([data-mode=ride]) #companion,#valley[data-mode=ride] .extra{display:none}
-#valley[data-mode=win] .extra{bottom:auto;top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 3cqmin);width:clamp(48px,11cqmin,86px)}
-#valley[data-mode=win] #nest{left:max(3cqmin,env(safe-area-inset-left));right:auto}
-#valley[data-mode=win] #dress-up{right:max(3cqmin,env(safe-area-inset-right));left:auto}
+#valley[data-mode=win] .extra{display:none}
 @container (aspect-ratio < 1) {
   #valley:not([data-mode=win]) .extra{width:min(16cqw,13cqh)}
   #valley:not([data-mode=win]) #nest{right:calc(50% + min(31.5cqw,29cqh))}
@@ -447,31 +445,20 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   #valley[data-mode=win] #stickers button{width:clamp(44px,8.6cqh,88px)}
   #valley #awards{top:max(11cqh,env(safe-area-inset-top) + 9.6cqh,57px)}
   #valley #awards svg,#valley #awards svg:nth-child(2){width:5.8cqh}
-  #valley[data-mode=win] #workshop{top:28%;width:19cqh}
+  #valley[data-mode=win] #workshop{top:30%;left:40%;width:24cqh}
   #valley[data-mode=win] #win,#valley[data-mode=win] #awards:empty + #win{
     top:17%;font-size:4cqh;-webkit-text-stroke:1.18cqmin #064075;text-shadow:0 .5cqmin 0 #064075
   }
 }
 
 /* Oliver's sticker book */
-#valley #treasures{
-  --token:clamp(44px,min(15cqw,7.7cqh),88px);
-  position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(5.5cqh,env(safe-area-inset-bottom)) + 18cqmin + 2.4cqh);
-  display:flex;align-items:center;gap:2.3cqmin;background:#ffde85;box-shadow:0 .7cqmin #d97c24,0 1.3cqmin 1cqmin #71390650;
-  padding:1.2cqmin 2.1cqmin;border:max(2px,.66cqmin) solid #fff8d6;border-radius:20cqmin
+#valley:not([data-mode=win]) #prize-book{display:none}
+#valley #prize-book{
+  left:max(3cqmin,env(safe-area-inset-left));top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 3cqmin);
+  width:clamp(48px,12cqmin,88px);background:#ff5393;--edge:#a6346d;--lower:#eb2266;box-shadow:0 .6cqmin var(--edge)
 }
-#valley:not([data-mode=win]) #treasures{display:none}
-#keepsakes{display:contents}
-#valley #treasures button{position:relative;width:var(--token)}
-#valley #treasures #prize-book{width:calc(var(--token) * 1.1);background:#ff5393;--edge:#a6346d;--lower:#eb2266;box-shadow:0 .6cqmin var(--edge)}
-#valley #prize-book svg{width:100%}
-#valley #keepsakes button{border:2px dashed #a2591c;background:#fff7d9;box-shadow:none}
-#valley #keepsakes button svg{width:95%;filter:saturate(.35);opacity:.74}
-#valley #keepsakes button::after{content:'+';position:absolute;bottom:-4%;right:-6%;width:1.13em;
-  font:700 clamp(15px,4.7cqmin,28px)/1.13 Fredoka,sans-serif;color:#fff;background:#008edc;border:2px solid white;border-radius:50%}
-#valley #keepsakes button.found{background:#fff;border:solid .51cqmin #48b955;box-shadow:0 .56cqmin #199451}
-#valley #keepsakes button.found svg{opacity:1;filter:none}
-#valley #keepsakes button.found::after{content:'✓';background:#0a995c}
+#valley #prize-book svg{width:98%}
+#valley #prize-book[data-count="0"]::after{display:none}
 #open-book{position:absolute;aspect-ratio:1;left:0;top:50%;transform:translateY(-50%);width:44px;background:#ffe473;border:3px solid white;border-radius:50%;box-shadow:0 3px #ed7e26}
 #open-book svg{width:100%}
 #valley .decal,#stick-ons button,#decal-tray button{
@@ -502,28 +489,16 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #stick-ons button{position:absolute;transform:translate(-50%,-50%);width:clamp(48px,19vmin,132px);aspect-ratio:1;touch-action:none}
 #stick-ons button:active{filter:brightness(1.1)}
 #decal-tray{flex:1;display:flex;gap:1vmin;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:1.5vmin 1.4vmin 2vmin;background:#ffde91;border-radius:3vmin}
-#decal-tray button{width:clamp(44px,12vmin,86px);aspect-ratio:1;touch-action:pan-x}
+#scrapbook .decal svg{width:100%}
+#decal-tray button{position:relative;width:clamp(44px,12vmin,86px);aspect-ratio:1;touch-action:pan-x}
+#decal-tray button::after{content:'+';background:#009ce4;color:white;position:absolute;right:-4%;bottom:-4%;font:700 clamp(14px,3.7vmin,24px)/1.3 Fredoka,sans-serif;width:1.3em;border-radius:50%;border:2px solid white}
+#decal-tray button[aria-pressed=true]::after{content:'✓';background:#0a995c}
 #decal-tray button[aria-pressed=true]{background:#b5f060;border-color:#53bd48}
 #valley #workshop .helper{position:absolute;bottom:4%;right:8%;width:20%;pointer-events:none;filter:drop-shadow(0 2px 0 #0d64a9)}
 #valley #workshop.built .helper{display:none}
 #valley #hop{animation:none}
 #valley #prize-book::after{content:attr(data-count);position:absolute;right:-15%;bottom:-6%;background:#0a995c;border:2px solid white;color:white;
   min-width:1.35em;line-height:1.35;border-radius:1em;font:700 clamp(15px,3.5cqmin,28px)/1.35 Fredoka,sans-serif}
-@container (aspect-ratio >= .81) {
-  #valley #treasures{--token:clamp(44px,10cqmin,83px);left:auto;right:max(3cqmin,env(safe-area-inset-right));
-    bottom:23%;transform:none;flex-direction:column;gap:1.8cqmin;padding:2cqmin 1.1cqmin}
-}
-@container (aspect-ratio >= 1.46) {
-  #valley #treasures{bottom:max(5.5cqh,env(safe-area-inset-bottom))}
-}
-@container (aspect-ratio >= .81) and (height < 439px) {
-  #valley #treasures{display:grid;grid-template-columns:1fr 1fr;border-radius:7cqmin;bottom:27%;justify-items:center}
-  #valley:not([data-mode=win]) #treasures{display:none}
-}
-@container (aspect-ratio >= 1.75) and (height < 439px) {
-  #valley #treasures{bottom:max(5.5cqh,env(safe-area-inset-bottom))}
-}
-
 #valley #delivery{position:absolute;opacity:0;pointer-events:none;top:20%;right:9%;width:clamp(46px,14cqmin,99px);filter:drop-shadow(0 3px 1px #25348877)}
 #valley:not([data-mode=ride]) #delivery{display:none}
 #valley[data-mode=win] .flying-star.decal{display:grid}
@@ -562,7 +537,7 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #field #scene span{aspect-ratio:1.6}
 #playground[data-scene=castle] #field button{aspect-ratio:1.6}
 #playground[data-scene=valley] #field #scene span:last-child,#playground[data-scene=hills] #field #scene{z-index:1;pointer-events:none}
-#playground .decal{position:absolute;width:clamp(54px,16vmin,118px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#fff8cd;translate:-50% -50%;pointer-events:none;box-shadow:0 3px #0765a7}
+#scrapbook .decal,#playground .decal{position:absolute;width:clamp(54px,16vmin,118px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#fff8cd;translate:-50% -50%;pointer-events:none;box-shadow:0 3px #0765a7}
 @media (prefers-reduced-motion:reduce){
   #playground *{animation:none!important;transition:none!important}
 }
@@ -578,7 +553,6 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 @container (.5 <= aspect-ratio < .81) {
   #valley[data-mode=win] #next{height:clamp(48px,10cqh,92px)}
   #valley[data-mode=win] #play{width:clamp(48px,10cqh,92px)}
-  #valley #treasures{bottom:calc(max(5.5cqh,env(safe-area-inset-bottom)) + clamp(48px,10cqh,92px) + 2.3cqh)}
 }
 
 /* The toy, the dinosaur and the next portrait take turns giving a cue. */
@@ -597,9 +571,6 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 #valley[data-cue=call] #stickers .beckon svg{animation:beckon .88s ease-in-out infinite}
 @keyframes beckon{0%,100%{translate:0 0;scale:1}45%{translate:0 3.1cqmin;scale:1.27;rotate:8deg}}
-#valley[data-mode=win] #keepsakes button:not(.found):first-child,
-#valley[data-mode=win] #keepsakes button.found + button:not(.found){background:white;border-color:#0a9eea}
-#valley[data-mode=win] #keepsakes button:not(.found) svg{filter:saturate(.8);opacity:.94}
 @container (1.46 <= aspect-ratio < 2) {
   #valley[data-mode=ride] #workshop{left:13%;width:max(137px,23cqw);top:40%}
   #valley[data-mode=win] #workshop{left:12%;width:22cqw;top:50%}
@@ -616,7 +587,7 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #playground #repeat-game{width:clamp(44px,11vmin,80px);aspect-ratio:1;background:#ff9524;box-shadow:0 .65vmin #d86b1e;flex:none;border:3px solid white}
 #field #scene .frosty{aspect-ratio:1;width:50cqmin}
 #playground[data-action=hats] #pieces button{background:#fff9e4;border:3px solid white}
-#treasures .partial,#mini-prizes .partial{position:absolute;bottom:-2%;left:0;color:#0856a8;background:white;border-radius:1em;padding:1px 3px;font:bold clamp(9px,2vmin,14px)/1 sans-serif}
+#mini-prizes .partial{position:absolute;bottom:-2%;left:0;color:#0856a8;background:white;border-radius:1em;padding:1px 3px;font:bold clamp(9px,2vmin,14px)/1 sans-serif}
 #playground[data-action=catch] #pieces button:enabled{animation:point 2s ease-in-out infinite}
 #playground[data-action=paint] #pieces button,#playground[data-action=hive] #pieces button{aspect-ratio:1.6}
 
@@ -697,7 +668,10 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley #present .gift{height:91%;top:2%;left:29%;background:#fffdea;border:.75cqmin solid white;
   box-shadow:inset 0 0 0 .75cqmin #ffca29,0 .8cqmin #eb7108}
 #valley #present .gift svg{width:84%;filter:none}
-#valley #present .giver{height:60%;left:5%;top:9%;rotate:-20deg}
+#valley #present.complete .gift{height:100%;width:100%;inset:0;border:0;background:none;box-shadow:none}
+#valley #present.complete .gift svg{width:100%;height:100%}
+#valley #present .partial{background:white;box-shadow:0 .5cqmin #1365aa;bottom:0;left:29%;font-size:clamp(14px,4cqmin,32px);color:#016dba;letter-spacing:.14em;padding:0 .5em;aspect-ratio:auto;border-radius:3em}
+#valley #present .giver{height:60%;left:1%;top:13%;rotate:-20deg}
 #valley #present .go{height:42%;right:7%;bottom:1%;background:#3fca38;border:.8cqmin solid white;box-shadow:0 .54cqmin #178838}
 #valley #present .go svg,#valley #present .giver svg{width:100%;filter:none}
 #valley[data-mode=ride] #workshop #fork:not([hidden]){
@@ -709,7 +683,7 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 #valley #fork button svg{width:89%;filter:drop-shadow(0 .5cqmin .18cqmin #0004)}
 #valley[data-mode=ride] #workshop:has(#fork:not([hidden])){opacity:1}
-#valley:has(#fork:not([hidden])) #friend.ready .tip{opacity:.47}
+#valley:has(#fork:not([hidden])) #friend.ready .tip{visibility:hidden;animation:none}
 #valley #workshop:not(.built):has(#activity[data-targets="3"]) #puppet{opacity:.13}
 #valley #workshop:has(#activity[data-targets="3"]) .helper{display:none}
 #valley #activity[data-kind=bubbles][data-targets="3"] button:first-child svg{width:89%}
@@ -722,4 +696,24 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 @container (1.46 <= aspect-ratio < 2) {
   #valley[data-mode=ride] #workshop:has(#activity[data-targets="3"]){left:16%;width:27cqw}
   #valley[data-mode=ride] #workshop:has(#fork:not([hidden])){left:14%;width:24cqw}
+}
+
+/* Give the keyboard the full width of the road. */
+#valley #keys,#valley[data-mode=ride][data-outing=cave] :is(#bell,#prank,#companion){display:none}
+#valley[data-mode=ride][data-outing=cave] #keys{display:flex;position:absolute;left:0;right:0;bottom:0;touch-action:none;z-index:1}
+#valley #keys button{position:relative;flex:1;aspect-ratio:auto;border-radius:1cqmin;border:none;background:none;box-shadow:none;touch-action:none}
+#valley #keys button:focus-visible{outline:4px solid white;outline-offset:-5px}
+#valley:not([data-mode=ride]) #wave,#valley #wave[hidden]{display:none}
+#valley #wave{
+  width:clamp(62px,18cqmin,138px);top:max(19cqh,env(safe-area-inset-top) + clamp(44px,8cqmin,72px) + 5cqmin);
+  right:max(4cqw,env(safe-area-inset-right));z-index:1;background:#ffdf4c;border:.8cqmin solid white;
+  box-shadow:0 .87cqmin #e47604,0 1.2cqmin 2cqmin #07549766
+}
+#valley #wave svg{width:94%;filter:none}
+#valley #wave .paws{transform-origin:58px 48px;animation:wave .63s ease-in-out infinite alternate}
+@keyframes wave{from{rotate:-25deg}to{rotate:25deg}}
+#valley:has(#wave:not([hidden])) #stickers .beckon svg{animation:none}
+@container (aspect-ratio < .81) {
+  #valley #wave{top:auto;bottom:calc(max(4cqh,env(safe-area-inset-bottom)) + min(24cqw,18cqh) + 4cqmin);right:5cqw}
+  #valley[data-outing=cave] #wave{bottom:auto;top:21%}
 }

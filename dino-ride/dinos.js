@@ -192,6 +192,7 @@ export function dinosaur(scene, index) {
     root,
     body,
     head,
+    feet,
     update(time, joy, pose, walking) {
       const bounce = Math.abs(sin(time * 7.8)) * joy
       body.position.y = 0.043 + 0.043 * sin(time * 2.84) + bounce * 0.461

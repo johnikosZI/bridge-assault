@@ -53,6 +53,26 @@ export function friendBook(row, awards, game, audio) {
       b.innerHTML = icon(face(id) + (found ? met : '') + (found ? badge : emptyBadge))
     }
   }
+  const waveButton = document.getElementById('wave')
+  function wave() {
+    const id = state.order[state.index + 1]
+    const show =
+      state.mode === 'ride' && state.phase === 'hello' && !state.queued && id !== undefined && state.age > 4.6
+    if (show === !waveButton.hidden) return
+    waveButton.hidden = !show
+    if (!show) return
+    waveButton.setAttribute('aria-label', 'Ride on with ' + names[id])
+    const hand =
+      '<g class="paws"><path d="M52 49Q39 26 48 31L52 35Q51 19 57 26L59 33Q65 20 66 29L65 36Q75 30 70 41L63 50Z" fill="' +
+      colors[id] +
+      '" stroke="#fff" stroke-linejoin="round" stroke-width="3"/></g>'
+    waveButton.innerHTML = icon(
+      face(id) +
+        hand +
+        '<path d="M21 59H42V51L57 62L42 73V66H21Z" fill="#ffc80b" stroke="#824410" stroke-width="2"/>',
+    )
+    waveButton.onclick = () => game.call(id)
+  }
   function bounce(id) {
     const b = portraits[id]
     if (!reduced()) b.animate([{ scale: 0.84 }, { scale: 1.19 }, { scale: 1 }], { duration: 400 })
@@ -165,5 +185,5 @@ export function friendBook(row, awards, game, audio) {
       to,
     )
   }
-  return { reset, update, bounce, collect, finish, arrive, select, help, answer }
+  return { reset, update, bounce, collect, finish, arrive, select, help, answer, wave }
 }

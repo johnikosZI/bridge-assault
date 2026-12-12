@@ -16,8 +16,8 @@ const prompts = [
 ]
 const greetings = [
   ['bubbles', 'Bubbles! Can you pop them?'],
-  ['sing', 'A singing dinosaur!'],
-  ['dance', 'It’s a dinosaur dance party!'],
+  ['sing', 'Sing with me!'],
+  ['dance', 'Bounce the ball!'],
 ]
 const invitations = {
   valley: ['bubbles', 'Pop the space bubbles!'],
@@ -68,7 +68,7 @@ export function dialogue(say, random = Math.random) {
       const [id, text] = first
         ? invitations[level]
         : level && i === 0
-          ? ['roar', 'Roar with me!']
+          ? ['roar', 'Stomp with me!']
           : greetings[i]
       say([id], text, 'follow')
     },

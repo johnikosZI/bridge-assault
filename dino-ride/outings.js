@@ -23,6 +23,15 @@ export function outings(canvas, game, audio, fx, reduce) {
   const ctx = canvas.getContext('2d')
   const { state } = game
   const orbits = $('orbits')
+  const keys = $('keys')
+  for (const color of ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple']) {
+    const key = document.createElement('button')
+    key.setAttribute('aria-label', color + ' piano key')
+    key.onclick = (e) => {
+      if (!e.detail) play(key)
+    }
+    keys.append(key)
+  }
   let age, time, taps, zone, last, pressed
   const active = () => state.mode === 'ride' && state.index === 0 && state.phase === 'hello'
   const visible = () =>
@@ -105,7 +114,7 @@ export function outings(canvas, game, audio, fx, reduce) {
     }
     game.stay()
     if (!workshop && game.canCollect()) game.playToy(challenge(state.level, 0).kind)
-    if (age - last < 0.11) return true
+    if (age - last < 0.11 && (zone !== 'cave' || taps.at(-1)?.key === key)) return true
     last = age
     taps.push({ u, v, key, born: age })
     if (taps.length > 8) taps.shift()
@@ -127,7 +136,7 @@ export function outings(canvas, game, audio, fx, reduce) {
       if (!active()) return
       const orb = e.target.closest('#orbits button')
       const toy = e.target.closest('#workshop')
-      if (!toy && !orb && !e.target.closest('#friend, #actors')) return
+      if (!toy && !orb && !e.target.closest('#friend, #actors, #keys')) return
       if (orb) orbits.setPointerCapture(e.pointerId)
       tap(e.clientX, e.clientY, orb, !!toy)
       // The workshop has its own swept target detection.
@@ -138,9 +147,15 @@ export function outings(canvas, game, audio, fx, reduce) {
   $('valley').addEventListener(
     'pointermove',
     (e) => {
-      if (e.pointerId !== pressed || !active() || !e.buttons || age - last < 0.11) return
+      if (e.pointerId !== pressed || !active() || !e.buttons || (zone !== 'cave' && age - last < 0.11)) return
       const p = taps.at(-1)
-      if (!p || Math.hypot(p.u - e.clientX / innerWidth, p.v - e.clientY / innerHeight) <= 0.105) return
+      if (!p) return
+      if (
+        zone === 'cave'
+          ? p.key === Math.floor((6 * e.clientX) / innerWidth)
+          : Math.hypot(p.u - e.clientX / innerWidth, p.v - e.clientY / innerHeight) <= 0.105
+      )
+        return
       if (e.target === orbits) {
         const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('#orbits button')
         if (hit) tap(e.clientX, e.clientY, hit)
@@ -349,7 +364,7 @@ export function outings(canvas, game, audio, fx, reduce) {
         for (let i = 0; i < 6; i++) {
           const x = ((i + 0.5) * w) / 6,
             selected = (tap?.key ?? Math.floor(t * 4) % 6) === i
-          block(x - w * 0.079, road, w * 0.158, h * 0.25, selected ? '#fff' : paint[i], u * 0.02)
+          block(x - w * 0.079, road, w * 0.158, h - road, selected ? '#fff' : paint[i], u * 0.02)
           const d = u * (selected ? 0.35 : 0.2)
           oval(x, road - d * 0.63, d * 0.46, d, paint[i] + '44')
           picture('crystals', x, road - d * 0.51, d, i)

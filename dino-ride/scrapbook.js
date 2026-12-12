@@ -94,7 +94,6 @@ export function scrapbook(state, audio) {
   }
   function won(stop, origin) {
     earn(state.level, stop, origin)
-    prizes($('keepsakes'))
     prizes($('mini-prizes'), stop)
     const list = stamps(state.level)
     const next = [1, 2].map((n) => (n + stop) % 3).find((j) => !list[j].found)
@@ -112,19 +111,27 @@ export function scrapbook(state, audio) {
     // Prefer the activity the player actually started.
     const next = list.findIndex(({ found }, i) => !found && state.unfinished[i].length)
     const slot = next === -1 ? list.findIndex((item) => !item.found) : next
-    present.hidden = slot === -1
-    if (present.hidden) return
-    const friend = state.order[slot]
-    const activity = games[state.level.id][slot][1]
-    present.setAttribute('aria-label', names[friend] + ' offers a sticker. Play ' + activity)
+    const complete = slot === -1
+    present.hidden = false
+    present.classList.toggle('complete', complete)
+    const stop = complete ? 2 : slot
+    const friend = state.order[stop]
+    const activity = games[state.level.id][stop][1]
+    present.setAttribute(
+      'aria-label',
+      complete ? 'Play again. ' + activity : names[friend] + ' offers a sticker. Play ' + activity,
+    )
+    const hits = complete ? 0 : state.unfinished[stop].length
+    const dots = hits ? '<span class="partial">' + '●'.repeat(hits) + '○'.repeat(3 - hits) + '</span>' : ''
     present.innerHTML =
-      '<span class="giver"><svg viewBox="0 0 70 70">' +
-      face(friend) +
-      '</svg></span><span class="gift">' +
-      list[slot].svg +
-      '</span><span class="go"><svg viewBox="0 0 50 50"><path fill="white" d="M14 7Q14 3 19 6L42 21Q48 25 42 29L19 44Q14 47 14 41Z"/></svg></span>'
-    present.onclick = () => openGame(slot)
-    return $('keepsakes').children[slot]
+      (complete ? '' : '<span class="giver"><svg viewBox="0 0 70 70">' + face(friend) + '</svg></span>') +
+      '<span class="gift">' +
+      list[stop].svg +
+      '</span>' +
+      dots +
+      '<span class="go"><svg viewBox="0 0 50 50"><path fill="white" d="M14 7Q14 3 19 6L42 21Q48 25 42 29L19 44Q14 47 14 41Z"/></svg></span>'
+    present.onclick = () => openGame(stop)
+    return !complete
   }
   let guide, guideAge
   function suggest(dt) {
@@ -132,47 +139,37 @@ export function scrapbook(state, audio) {
     const before = guideAge
     guideAge += dt
     if (before < 3.3 && guideAge >= 3.3) {
-      guide.querySelector('svg').animate([{ scale: 1 }, { scale: 1.24 }, { scale: 1 }], { duration: 520 })
-      send(guide.querySelector('svg').outerHTML, middle(guide), $('prize-book'), $('valley'))
+      const gift = present.querySelector('.gift')
+      send(gift.innerHTML, middle(gift), $('prize-book'), $('valley'))
     }
-    if (guideAge > 1.55 && guideAge < 5.6) return middle(present)
-    if (guideAge >= 5.6) guide = null
+    if (guideAge > 1.65 && guideAge < 5.6) return middle(present)
+    if (guideAge >= 5.6) guide = false
   }
   function finish() {
-    prizes($('keepsakes'))
-    guide = null
-    const next = offer()
-    if (reduced.matches) return
-    if (next) {
-      guide = next
-      guideAge = 0
-      present
-        .querySelector('.gift')
-        .animate(
+    const missing = offer()
+    guide = missing && !reduced.matches
+    guideAge = 0
+    // Give the three friendship stars the stage, then reveal just one game.
+    if (!reduced.matches) {
+      for (const child of present.children)
+        child.animate(
           [
-            { scale: 1 },
-            { scale: 1.23, rotate: '-10deg', offset: 0.24 },
-            { scale: 1.09, rotate: '10deg', offset: 0.43 },
-            { scale: 1, rotate: '0deg', offset: 0.68 },
-            { scale: 1 },
+            { opacity: 0, scale: 0.6 },
+            { opacity: 1, scale: 1.1, offset: 0.68 },
+            { opacity: 1, scale: 1 },
           ],
-          { duration: 1700, iterations: 3, delay: 1000 },
+          { duration: 490, delay: 970, fill: 'backwards' },
         )
+      if (missing)
+        present
+          .querySelector('.gift')
+          .animate([{ rotate: '0deg' }, { rotate: '-9deg' }, { rotate: '8deg' }, { rotate: '0deg' }], {
+            duration: 970,
+            iterations: 2,
+            delay: 1560,
+          })
     }
-    for (const [i, b] of [...$('keepsakes').children].entries()) {
-      if (state.made[i]) send(b.innerHTML, middle(b), $('prize-book'), $('valley'), 330 + i * 270)
-      else if (b === next) {
-        // Let it appear in the dinosaur's hands without crossing a face.
-        present.querySelector('.giver').animate(
-          [
-            { scale: 0.46, opacity: 0 },
-            { scale: 1.12, opacity: 1 },
-            { scale: 1, opacity: 1 },
-          ],
-          { duration: 580, delay: 400, fill: 'backwards' },
-        )
-      }
-    }
+    return missing
   }
   function middle(el) {
     const box = el.getBoundingClientRect()
@@ -208,6 +205,7 @@ export function scrapbook(state, audio) {
   function send(svg, origin, destination, container, delay = 0) {
     const sticker = document.createElement('span')
     sticker.className = 'flying-star decal'
+    if (container === dialog) sticker.setAttribute('aria-hidden', 'true')
     sticker.innerHTML = svg
     const [x, y] = origin
     const [a, b] = middle(destination)
@@ -342,8 +340,13 @@ export function scrapbook(state, audio) {
       b.onclick = () => {
         audio.unlock()
         if (page.has(id)) {
+          const sticker = board.querySelector('[data-id="' + id + '"]')
+          if (!reduced.matches) {
+            send(b.innerHTML, middle(sticker), b, dialog)
+            b.animate([{ scale: 1 }, { scale: 1.14 }, { scale: 1 }], { duration: 430, delay: 800 })
+          }
           page.delete(id)
-          board.querySelector('[data-id="' + id + '"]').remove()
+          sticker.remove()
           audio.pop()
         } else {
           const p = [0.21 + ((page.size * 7) % 16) / 26, 0.27 + ((page.size * 3) % 7) / 13]

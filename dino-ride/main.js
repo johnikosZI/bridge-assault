@@ -6,6 +6,7 @@ import { rainbow } from './rainbow.js'
 import { nursery } from './nursery.js'
 import { rideMap } from './map.js'
 import { activities } from './activities.js'
+import { tricks } from './tricks.js'
 import { rideAlong } from './ridealong.js'
 import { outings } from './outings.js'
 import { routes } from './paths.js'
@@ -105,6 +106,7 @@ const faces = friendBook($('stickers'), $('awards'), game, audio)
 const hint = $('hint')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const escort = rideAlong(reduceMotion)
+const acts = tricks(pals, audio, reduceMotion)
 const outing = outings($('scenery'), game, audio, fx, reduceMotion)
 const path = routes($('scenery'), game, audio, reduceMotion)
 const show = adventure($('scenery'), $('puppet'), game, audio, fx, reduceMotion, outing)
@@ -145,6 +147,7 @@ function resize() {
   H = Math.max(8.64, 7.12 / aspect)
   W = H * aspect
   base = 0.749 - compact * 0.048
+  $('keys').style.top = base * 100 + '%'
   unit = height / H
   Object.assign(camera, { left: -W / 2, right: W / 2, top: base * H, bottom: -(1 - base) * H })
   camera.updateProjectionMatrix()
@@ -166,6 +169,12 @@ function event(type, i, fresh) {
     (type === 'mode' && i === 'paused')
   )
     book.saveRide(state)
+  if (
+    state.mode === 'ride' &&
+    (state.phase === 'waiting' || state.phase === 'hello') &&
+    ['bell', 'prank', 'jump'].includes(type)
+  )
+    acts.start(game.friend(), type)
   switch (type) {
     case 'mode':
       clearTimeout(quiet)
@@ -184,6 +193,7 @@ function event(type, i, fresh) {
       )
       if (i === 'home' || (i === 'ride' && fresh)) {
         path.restart()
+        acts.clear()
         together.clear()
         if (i === 'home' && game.continuing) {
           $('play').classList.add('continue')
@@ -218,15 +228,15 @@ function event(type, i, fresh) {
       if (i === 'win') {
         if (performance.now() - lastPlayTap < 600) protectFinish()
         guest = game.friend()
+        acts.clear()
         activity.clear()
         show.build()
         together.clear()
         book.remember(state.level, state.hugs)
         map.finish()
         faces.finish()
-        album.finish()
         audio.hooray()
-        dadLines.finish(!$('present').hidden)
+        dadLines.finish(album.finish())
         fx.burst(width * 0.5, height * 0.448, 'confetti', 65)
       }
       break
@@ -242,6 +252,7 @@ function event(type, i, fresh) {
       ringBell()
       break
     case 'answer':
+      if (fresh === 'companion') acts.start(i, 'companion')
       joy = 1.35
       faces.answer(fresh, aboveFriend())
       faces.bounce(i)
@@ -264,7 +275,7 @@ function event(type, i, fresh) {
       activity.join()
       audio.prize(i)
       show.trigger(i)
-      if (!outing.active()) together.start(i)
+      if (!outing.active() && state.index !== 1) together.start(i)
       break
     case 'collect':
       show.build()
@@ -296,6 +307,7 @@ function event(type, i, fresh) {
       $('prank').animate([{ rotate: '-13deg' }, { rotate: '13deg' }, { rotate: '0deg' }], { duration: 322 })
       break
     case 'arrive':
+      acts.clear()
       friend.classList.remove('ready')
       friend.hidden = true
       invitation = together.invite(i)
@@ -303,6 +315,7 @@ function event(type, i, fresh) {
       dadLines.prompt(i, path.question())
       break
     case 'leave':
+      acts.clear()
       together.clear()
       activity.clear()
       dadLines.leave()
@@ -319,7 +332,7 @@ function event(type, i, fresh) {
       break
     case 'again':
       dadLines.tickle(i)
-      if (joy < 1.62) celebrate(i)
+      if (joy < 1.62) celebrate(i, 'tap')
       break
     case 'encore':
       audio.unlock()
@@ -335,13 +348,12 @@ function event(type, i, fresh) {
 function aboveFriend() {
   return [greetSpot[0], Math.max(unit * 0.86, greetSpot[1] - unit * 1.73)]
 }
-function celebrate(i) {
+function celebrate(i, action) {
+  acts.start(i, action)
   show.trigger(i)
-  if (!outing.active()) together.start(i)
   joy = 2.141
   audio.hello(i)
-  if (outing.active()) return
-  fx.burst(greetSpot[0], greetSpot[1] - unit * 0.84, ['bubble', 'music', 'confetti'][i], i === 2 ? 16 : 3)
+  if (!outing.active()) fx.burst(...greetSpot, 'heart', 3)
 }
 function labelSound(muted) {
   $('sound').setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute')
@@ -396,8 +408,16 @@ friend.onpointerdown = (e) => {
     y = e.clientY - rect.top
   if (tapOliver(x, y)) return
   escort.start(e)
+  if (touchTrick(x, y)) return
   if (state.phase === 'hello' && fx.pop(x, y)) audio.pop()
   else game.greet()
+}
+function touchTrick(x, y) {
+  if (state.phase !== 'hello' || !acts.touch(x, y, unit, point)) return false
+  fx.burst(x, y, 'star', 5)
+  joy = 1.28
+  game.stay()
+  return true
 }
 function tapOliver(x, y) {
   if (Math.hypot(x - oliverFace[0], y - oliverFace[1]) > unit * (towing ? 0.62 : 0.72)) return false
@@ -419,7 +439,7 @@ $('actors').addEventListener('pointerdown', (e) => {
   const rect = view.getBoundingClientRect()
   const x = e.clientX - rect.left,
     y = e.clientY - rect.top
-  if (tapOliver(x, y) || show.catchToy(x, y)) return
+  if (tapOliver(x, y) || touchTrick(x, y) || show.catchToy(x, y)) return
   if (outing.active()) return
   if (fx.pop(x, y)) audio.pop()
   else if (buddy.root.visible && Math.hypot(x - skySpot[0], y - skySpot[1]) < Math.max(47, unit * 1.21)) {
@@ -458,7 +478,8 @@ function point(obj, y, z = 0) {
 }
 function draw(dt) {
   const { mode, phase, age, prank, prankAge, jumpAge } = state
-  path.step(dt)
+  path.step(dt, greetSpot)
+  faces.wave()
   const home = mode === 'home',
     win = mode === 'win'
   const approaching = phase === 'arrive',
@@ -474,7 +495,16 @@ function draw(dt) {
             ? 0
             : 1
   cast.visible = !nest.open
-  nest.draw({ dt, time, width, height, unit, base, moving: pose < 0.98 })
+  nest.draw({
+    dt,
+    time,
+    width,
+    height,
+    unit,
+    base,
+    moving: pose < 0.98,
+    piano: outing.active() && region === 'cave',
+  })
   if (nest.open) {
     if (dt === 0 || paintedShow) scape.paint(distance)
     paintedShow = false
@@ -520,6 +550,7 @@ function draw(dt) {
     skySpot = point(buddy.root, 0.118)
   }
   const free = 1 - pose
+  const stomp = acts.step(dt)
   const action = together.step(dt)
   const sharedLift = outing.step(dt)
   const lift =
@@ -527,6 +558,7 @@ function draw(dt) {
       mode === 'ride' || win ? show.step(dt, time) * (1 - (win ? 0.32 : 0.61) * pose) : 0,
       sharedLift,
       action.dad,
+      stomp,
     ) *
     (1 - 0.64 * (1 - compact))
   const jump = Math.max(lift, 4 * clamp(jumpAge / 0.784) * (1 - clamp(jumpAge / 0.784)))
@@ -598,11 +630,11 @@ function draw(dt) {
   if (win) {
     const target = album.suggest(dt)
     if (target) suggest(...target)
-  } else if (!$('fork').hidden && age > 0.65) {
-    const option = $('fork').children[Math.floor(age / 2) % 2].getBoundingClientRect()
+  } else if (!$('fork').hidden && age > 1.45) {
+    const option = $('fork').children[Math.floor((age - 1.45) / 2.25) % 2].getBoundingClientRect()
     suggest(option.left + option.width * 0.6, option.top + option.height * 0.63)
   } else if (outing.active()) {
-    if (age > 1.22 && (age < 3.88 || age % 4 < 2) && !escort.held) {
+    if (age > 1.22 && age < 3.88 && !escort.held) {
       const box = $(region === 'valley' ? 'orbits' : 'activity')
         .querySelector('button:enabled')
         ?.getBoundingClientRect()
@@ -638,6 +670,7 @@ function draw(dt) {
     pal.root.position.y += sharedLift * 0.29
     pal.body.position.y += action.friend * (riding ? 0.35 : 0.81)
     pal.head.rotation.x += action.bow * 0.49
+    acts.pose(id)
     greetSpot = point(pal.head, -0.115, 1.099)
     if (canTap) {
       // A forgiving hit area includes the snout, head and belly.
