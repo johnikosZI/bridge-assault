@@ -153,3 +153,86 @@ test('sculpted guards have separate joints and a common flash material', async (
     });
   }
 });
+
+test('regiment ranks use the full count, even past the visible cap and after losses', async () => {
+  const { Regiment, regimentRank } = await server.ssrLoadModule('/src/game/art/regiment.ts');
+  const { InstancedMesh, Matrix4 } = await import('three');
+  const bodies = new InstancedMesh(undefined, undefined, 64);
+  const regiment = new Regiment(bodies);
+  for (const [count, rank] of [[24, 0], [25, 1], [50, 2], [100, 3], [200, 4], [199, 3], [49, 1], [0, 0]]) {
+    bodies.count = Math.min(count, 64);
+    for (let i = 0; i < bodies.count; i++) bodies.setMatrixAt(i, new Matrix4().makeTranslation(i % 8, 0, -(i >> 3)));
+    regiment.update(count, 0.5);
+    assert.equal(regimentRank(count), rank);
+    const active = regiment.root.children.filter(mesh => mesh.visible);
+    assert.equal(active.length, rank);
+    for (const mesh of active.filter(mesh => mesh.isInstancedMesh)) {
+      assert.equal(mesh.instanceMatrix, bodies.instanceMatrix);
+      assert.equal(mesh.count, bodies.count);
+    }
+  }
+});
+
+test('both armor plates detach once and stay gone across boss phases', async () => {
+  const { Group } = await import('three');
+  const { Legend } = await server.ssrLoadModule('/src/game/art/legend.ts');
+  for (const biome of ['canyon', 'magma', 'frost', 'toxic', 'crimson']) {
+    for (const recruit of [true, false]) {
+      const torso = new Group();
+      const legend = new Legend(torso, biome, recruit);
+      const parts = torso.children[0].children;
+      const [left, right, core] = parts.slice(-3);
+      assert.deepEqual([left.visible, right.visible, core.visible], [true, true, false]);
+      for (const hp of [2 / 3, 1 / 3, 0.1]) {
+        for (let frame = 0; frame < 65; frame++) legend.update(1 / 60, hp, frame / 60);
+        assert.deepEqual([left.visible, right.visible, core.visible], [false, hp > 1 / 3, true]);
+      }
+    }
+  }
+});
+
+test('damaged spans restore every vertex on recycle and effects stay within their pools', async () => {
+  const { buildSpan, SPAN_LENGTH } = await server.ssrLoadModule('/src/game/art/spans.ts');
+  const { Battlefield } = await server.ssrLoadModule('/src/game/art/battlefield.ts');
+  const field = new Battlefield();
+  for (const biome of ['canyon', 'magma', 'frost', 'toxic', 'crimson']) {
+    const span = buildSpan(biome, 4.5, 1, SPAN_LENGTH, false);
+    span.position.z = -23;
+    const positions = span.children[0].geometry.attributes.position.array;
+    const original = positions.slice();
+    for (let i = 0; i < 24; i++) field.strike([span], 4.5, 0, -25, true);
+    for (let i = 0; i < 125; i++) {
+      field.update(1 / 60, 0, biome, [span]);
+      for (const mesh of field.root.children) assert.ok(mesh.count <= mesh.instanceMatrix.count);
+    }
+    assert.ok(positions.every(Number.isFinite));
+    assert.ok(positions.some((v, i) => v !== original[i]));
+    assert.equal(span.children.length, 1);
+    span.reset();
+    field.reset();
+    assert.deepEqual(positions, original);
+    assert.ok(field.root.children.every(mesh => mesh.count === 0));
+  }
+});
+
+test('the keep opens before the march passes its threshold at different frame rates', async () => {
+  const { Group } = await import('three');
+  const { Triumph } = await server.ssrLoadModule('/src/game/art/triumph.ts');
+  for (const fps of [25, 60, 120]) {
+    const castle = new Group();
+    castle.position.z = -36;
+    const shot = new Triumph(castle, 6.3);
+    let travel = 0;
+    for (let i = 0; i < fps * 3; i++) {
+      travel += shot.advance(1 / fps);
+      if (-14 * shot.march <= castle.position.z) {
+        assert.ok(castle.children[0].rotation.y > 1.5);
+        assert.ok(castle.children[1].rotation.y < -1.5);
+      }
+    }
+    assert.ok(shot.done);
+    assert.ok(Math.abs(travel - 26) < 1e-6);
+    assert.equal(shot.march, 1);
+    assert.ok(castle.children.slice(2).every(flag => flag.visible));
+  }
+});

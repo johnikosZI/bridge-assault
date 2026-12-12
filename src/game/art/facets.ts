@@ -12,6 +12,10 @@ export class Facets {
 
   constructor(private baked = true) {}
 
+  get vertexCount() {
+    return this.positions.length / 3;
+  }
+
   triangle(a: Point, b: Point, c: Point, color: number, light = 1) {
     this.positions.push(...a, ...b, ...c);
     const { r, g, b: blue } = this.ink.setHex(color);
@@ -81,4 +85,15 @@ export class Facets {
 /** Isolate decorative variation from gameplay randomness. */
 export function noise(seed: number) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+}
+
+export function painted(b: Facets) {
+  return new THREE.Mesh(
+    b.geometry(),
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    }),
+  );
 }

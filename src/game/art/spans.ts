@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../types';
-import { Facets, noise } from './facets';
+import { Facets, noise, painted } from './facets';
 
 // Shadow, middle, light, metal, lamp, fabric
-const colors = {
+export const colors = {
   canyon: [0x472538, 0xb65a3b, 0xed9356, 0xffbf59, 0x60fff4, 0x06868e],
   magma: [0x21172d, 0x4f2941, 0x964039, 0xf9662b, 0xffdd57, 0xf63412],
   frost: [0x183261, 0x2865a8, 0x76ccf4, 0xd4ffff, 0x80fffd, 0x306ee7],
@@ -140,6 +140,7 @@ export const SPAN_LENGTH = 26;
 export function buildSpan(biome: BiomeId, edge: number, index: number, length: number, treasury: boolean) {
   const b = new Facets();
   const [dark, stone, light, trim, fire] = colors[biome];
+  const pieces: Piece[] = [];
   const rand = noise(1471 + index * 631);
   for (const s of [-1, 1]) {
     // Basalt shelves, distant pinnacles, and small outcrops at different depths.
@@ -195,10 +196,15 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
         }
         continue;
       }
-      landmark(b, biome, s * (edge + 3.5 + rand() * 1.8), z, s, (index + (s < 0 ? 1 : 0)) % 2);
+      const x = s * (edge + 3.5 + rand() * 1.8);
+      const start = b.vertexCount;
+      const variant = (index + (s < 0 ? 1 : 0)) % 2;
+      landmark(b, biome, x, z, s, variant);
+      if (variant) pieces.push({ start, end: b.vertexCount, x, z, rail: false, time: -1 });
     }
     // Brass-capped parapet stones. Inset lighting is below the players' sightline.
     for (let j = 0; j < length; j += 3.25) {
+      const start = b.vertexCount;
       const size = Math.min(3.25, length - j),
         z = -j - size / 2,
         x = (edge + 0.24) * s;
@@ -212,6 +218,7 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
         b.block(x, 1.02, z, 0.86, 0.21, 0.86, stone, 0.76);
         b.gem(x, 1.37, z, 0.28, 0.72, fire);
       }
+      pieces.push({ start, end: b.vertexCount, x, z, rail: true, time: -1 });
     }
     if (treasury && length >= 13) {
       b.block(s * (edge + 0.6), 2, -12, 1, 5, 1, trim);
@@ -221,14 +228,99 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
       }
     }
   }
-  const chunk = new THREE.Group();
-  chunk.add(
-    new THREE.Mesh(
-      b.geometry(),
-      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }),
-    ),
-  );
-  return chunk;
+  return new LivingSpan(b, pieces);
+}
+
+interface Piece {
+  start: number;
+  end: number;
+  x: number;
+  z: number;
+  rail: boolean;
+  time: number;
+  flight?: number;
+  rest?: Float32Array;
+}
+
+/** Animate only the affected vertex ranges. Recycled spans restore their original silhouettes. */
+export class LivingSpan extends THREE.Group {
+  private vertices: THREE.BufferAttribute;
+  constructor(
+    b: Facets,
+    private pieces: Piece[],
+  ) {
+    super();
+    const mesh = painted(b);
+    this.vertices = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    this.add(mesh);
+  }
+
+  reset() {
+    for (const p of this.pieces) {
+      p.flight = undefined;
+      if (p.time < 0) continue;
+      p.time = -1;
+      if (p.rest) {
+        this.vertices.array.set(p.rest, p.start * 3);
+        this.vertices.addUpdateRange(p.start * 3, p.rest.length);
+        this.vertices.needsUpdate = true;
+      }
+    }
+  }
+
+  strike(x: number, z: number, heavy: boolean) {
+    for (const p of this.pieces) {
+      if (
+        p.rail &&
+        p.time < 0 &&
+        Math.abs(p.z + this.position.z - z) < (heavy ? 3.3 : 1.65) &&
+        (heavy || Math.abs(x - p.x) < 3.6)
+      )
+        p.time = 0;
+    }
+  }
+
+  advance(
+    dt: number,
+    biome: BiomeId,
+    burst: (x: number, y: number, z: number, rail: boolean) => void,
+    siege: (x: number, z: number, t: number) => void,
+  ) {
+    const jet = biome === 'magma' || biome === 'toxic';
+    const pos = this.vertices;
+    for (const p of this.pieces) {
+      const z = p.z + this.position.z;
+      if (!p.rail && p.time < 0 && z >= -42 && z < -20) {
+        if (biome === 'crimson' || biome === 'canyon') {
+          p.flight = (p.flight ?? 0) + dt;
+          if (p.flight < 1) {
+            siege(p.x, z, p.flight);
+            continue;
+          }
+        } else if (z < -33) continue;
+        p.time = 0;
+      }
+      if (p.time < 0 || p.time >= 1.8) continue;
+      if (p.time === 0) burst(p.x, p.rail ? 0.55 : jet ? 5 : 3.6, z, p.rail);
+      p.time += dt;
+      if (!p.rail && jet) continue;
+      const rest = (p.rest ??= pos.array.slice(p.start * 3, p.end * 3) as Float32Array);
+      const t = p.time,
+        s = Math.sign(p.x);
+      const angle = -s * (p.rail ? t * 4 : Math.min(t * t * 0.69, 1.42));
+      const a = Math.cos(angle),
+        b = Math.sin(angle);
+      const fall = p.rail ? t * (2 - 10 * t) : -11 * t * t;
+      for (let i = 0, j = p.start * 3; i < rest.length; i += 3, j += 3) {
+        const x = rest[i] - p.x,
+          y = rest[i + 1];
+        pos.array[j] = p.x + x * a - y * b + (p.rail ? s * 3 * t : 0);
+        pos.array[j + 1] = x * b + y * a + fall;
+      }
+      pos.addUpdateRange(p.start * 3, rest.length);
+      pos.needsUpdate = true;
+    }
+  }
 }
 
 export function buildCitadel(edge: number, biome: BiomeId) {
