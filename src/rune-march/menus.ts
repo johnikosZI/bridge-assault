@@ -1,3 +1,5 @@
+import { growthLink } from './growthUI.ts';
+import { levelOf } from './talents.ts';
 import { worlds } from './worlds.ts';
 import type { Battle } from './battle.ts';
 import { classes, heroes, type Hero } from './heroes.ts';
@@ -60,7 +62,7 @@ export function classList(profiles: Record<Hero, Save>, active: Hero) {
           s = profiles[key];
         return `<button class="class-pick ${key === active ? 'selected' : ''}" data-do="choose-${key}">
       ${face(key)}<span><b>${h.hero} · ${h.name}</b>
-      <strong>${h.campaign} &nbsp; ${s.stars.filter(Boolean).length}/${s.stars.length}</strong>
+      <strong>Lv. ${levelOf(s.xp)} · ${h.campaign} &nbsp; ${s.stars.filter(Boolean).length}/${s.stars.length}</strong>
       <small>${h.attack}</small><small><em>${h.ability}</em> · ${h.spell}</small></span></button>`;
       })
       .join('') + '<p>Each hero keeps their own campaign, gear, forge ranks and gold.</p>'
@@ -203,6 +205,7 @@ export function character(s: Save) {
     })
     .join('');
   return `<div class="sub identity"><b>${h.hero} · ${h.name}</b>${coins(s.gold)}</div>
+    ${growthLink(s)}
     <div class="paperdoll"><button class="figure" data-do="portrait" aria-label="Enlarge ${h.hero}’s portrait">${portrait(s)}${icon('expand')}</button>${slotButtons}</div>
     <p class="slot-hint">Tap a slot to see matching gear in your bag.</p>
     <h3>Starting stats</h3><div class="attributes">${statKeys.map((k) => `<div><strong>${format(k, stats[k])}</strong>${statLabels[k]}</div>`).join('')}</div>

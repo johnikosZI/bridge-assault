@@ -21,7 +21,7 @@
       <canvas id="world" aria-label="Sky bridge battlefield"></canvas>
       <section id="hud" hidden>
         <div id="march">
-          <div class="bank"><i data-icon="coin"></i><b id="gold"></b></div>
+          <div class="bank"><i data-icon="coin"></i><b id="gold"></b><span id="xp-live" aria-label="Hero experience"></span></div>
           <div class="route">
             <b id="stage"></b>
             <div class="meter"><div id="distance"></div></div>
@@ -63,6 +63,7 @@
           <div class="nav">
             <button data-do="map"><i data-icon="map"></i>Campaign</button>
             <button data-do="gear"><i data-icon="party"></i>Character</button>
+            <button data-do="skills"><i data-icon="skills"></i>Skills<span id="points" hidden></span></button>
             <button data-do="vendor"><i data-icon="coin"></i>Vendor</button>
             <button data-do="forge"><i data-icon="forge"></i>Forge<span id="ready" hidden></span></button>
             <button data-do="help"><i data-icon="book"></i>Guide</button>

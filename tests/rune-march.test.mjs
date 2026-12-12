@@ -821,6 +821,10 @@ test('practice waits for aim, retries mistakes and gives a starter item and gold
       play(b, (b) => b.lesson === 4);
       b.aim = -2.7;
       play(b, (b) => b.lesson === 5);
+      assert.ok(b.instruction.includes('crystal'));
+      play(b, (b) => b.relics[0]?.d === 3);
+      b.aim = 2.55;
+      play(b, (b) => b.lesson === 6);
       assert.equal(b.charge, 100);
       b.aim = 0;
       b.cast();
@@ -828,6 +832,8 @@ test('practice waits for aim, retries mistakes and gives a starter item and gold
       b.bank(save);
       assert.equal(save.weapon, -1);
       assert.equal(save.trained, true);
+      assert.equal(b.xp, replay ? 0 : 38);
+      assert.equal(save.xp, 38);
       assert.equal(save.bag.length, 1);
       assert.equal(save.gold, 60);
       assert.equal(unlocked(save), 0);
@@ -1126,9 +1132,205 @@ test('Crown Trials keep the fastest record, pay 100g once, and never reroll loot
     b.bank(s);
     b.bank(s);
     before.gold += 20 + bonus;
+    before.xp += 50;
     before.trials[1] = expected;
     assert.deepEqual(s, before);
     assert.equal(b.record, time === expected);
     assert.equal(b.stars, 0);
+  }
+});
+
+const { available, learn, unlearn, progress, trees, skillState, readTalents } =
+  await server.ssrLoadModule('/src/rune-march/talents.ts');
+const { skillTree } = await server.ssrLoadModule('/src/rune-march/growthUI.ts');
+
+test('only defeated enemies earn XP, including casts, and defeat banks it once', () => {
+  const s = readSave(null);
+  const b = new Battle(0, s);
+  const missed = b.spawn('imp', 3, 0.01);
+  b.step(1 / 60);
+  assert.equal(missed.hp, 0);
+  for (const kind of ['chest', 'totem']) {
+    const u = b.spawn(kind, 0, 7);
+    b.hit(u, u.hp);
+  }
+  assert.equal(b.xp, 0);
+  assert.equal(b.kills, 0);
+  const first = b.spawn('imp', 0, 8);
+  b.hit(first, 1);
+  assert.equal(b.xp, 0);
+  b.hit(first, 100);
+  b.hit(first, 100);
+  assert.equal(b.xp, 3);
+  b.spawn('thief', 0, 8);
+  b.spawn('brute', 0, 8);
+  b.charge = 100;
+  b.cast();
+  assert.equal(b.kills, 3);
+  assert.equal(b.xp, 19);
+  b.bank(s);
+  assert.equal(s.xp, 0);
+  b.status = 'lost';
+  b.bank(s);
+  b.bank(s);
+  assert.equal(s.xp, 19);
+  assert.equal(available(s), 0);
+});
+
+test('old profiles only receive credit for known kills once, and XP stays with its hero', () => {
+  const roster = loadRoster(
+    JSON.stringify({
+      trained: true,
+      stars: [1, 2, 3, 2],
+      trials: [8.3],
+      ranger: { trained: true },
+      paladin: { stars: [3] },
+    }),
+  );
+  const { mage, ranger, paladin } = roster.profiles;
+  assert.equal(mage.xp, 38 + 3 * 30 + 50 + 50);
+  assert.equal(ranger.xp, 38);
+  assert.equal(paladin.xp, 30);
+  assert.ok(learn(ranger, 'trail'));
+  assert.equal(learn(mage, 'trail'), false);
+  assert.deepEqual(loadRoster(serialize(roster)), roster);
+  assert.deepEqual(readSave('{"xp":-30,"talents":["rime"]}').talents, []);
+  assert.deepEqual(readTalents('mage', 38, ['mark', 'nova', 'rime', 'rime', 'orbit']), ['rime']);
+});
+
+test('each even level earns exactly one point and every path can be learned and refunded for free', () => {
+  const s = readSave(null);
+  for (let level = 1; level <= 12; level++) {
+    const bar = progress(s.xp);
+    assert.equal(bar.level, level);
+    assert.equal(available(s), Math.floor(level / 2));
+    if (level === 12) break;
+    s.xp += bar.needed - 1;
+    assert.equal(progress(s.xp).level, level);
+    s.xp++;
+  }
+  assert.equal(progress(s.xp + 100000).level, 12);
+  const ids = new Set();
+  for (const hero of classes) {
+    for (const path of trees[hero]) {
+      const save = readSave(JSON.stringify({ xp: s.xp, gold: 234 }), hero);
+      const [first, second, third] = path.nodes.map((n) => n.id);
+      assert.equal(skillState(save, second), 'locked');
+      assert.equal(learn(save, third), false);
+      for (const node of path.nodes) {
+        assert.ok(learn(save, node.id));
+        ids.add(node.id);
+        assert.equal(learn(save, node.id), false);
+        assert.ok(skillTree(save, node.id).includes(node.text));
+      }
+      assert.equal(unlearn(save, first), false);
+      assert.equal(unlearn(save, second), false);
+      assert.equal(available(save), 3);
+      assert.deepEqual(readSave(JSON.stringify(save), hero), save);
+      for (const id of [third, second, first]) assert.ok(unlearn(save, id));
+      assert.equal(save.gold, 234);
+      assert.equal(available(save), 6);
+      assert.equal(unlearn(save, first), false);
+    }
+  }
+  assert.equal(ids.size, 27);
+});
+
+function build(hero, ...branches) {
+  const s = readSave('{"xp":6000}', hero);
+  for (const branch of branches) for (const node of trees[hero][branch].nodes) assert.ok(learn(s, node.id));
+  return new Battle(0, s);
+}
+
+function hitGate(b, kind) {
+  b.step(0);
+  b.rows[0].left = { kind, amount: 5 };
+  b.rows[0].d = 0;
+  b.step(1 / 60);
+}
+
+test('Battlemage paths extend chill, boost splash and Starfall, and channel gate and crystal energy', () => {
+  const b = build('mage', 0, 1);
+  const chest = b.spawn('chest', 0, 8);
+  b.hit(chest, chest.hp);
+  assert.equal(b.frost, 11);
+  const target = b.spawn('brute', 0, 9),
+    splash = b.spawn('brute', 1.8, 9);
+  b.impact({ target, power: 10, frost: true, counter: false });
+  assert.equal(splash.hp, splash.max - 6.5);
+  assert.equal(splash.chill, 3);
+  const boss = b.spawn('titan', 0, 12);
+  b.frost = 0;
+  b.charge = 100;
+  b.cast();
+  assert.equal(b.frost, 5);
+  assert.equal(boss.hp, boss.max * 0.85);
+  const mage = build('mage', 2);
+  hitGate(mage, 'power');
+  assert.equal(mage.haste, 8);
+  mage.hit(mage.spawn('imp', 0, 15), 200);
+  assert.equal(mage.charge, 10);
+  mage.collectRune(0);
+  assert.equal(mage.charge, 30);
+});
+
+test('Ranger paths reward gap coins and dodges, pierce extra targets, and imbue shots on a pack clear', () => {
+  const b = build('ranger', 0, 1);
+  b.coins.push({ x: 0, d: 0 });
+  b.walls.push({ x: 0, d: 0 });
+  b.step(1 / 60);
+  assert.equal(b.charge, 11);
+  assert.equal(b.guard, 1);
+  b.strikes.push({ x: 3, time: 0.01, life: 1, width: 1, type: 'hex', targeted: true });
+  b.step(1 / 60);
+  assert.equal(b.charge, 23);
+  const line = [9, 10, 11, 12].map((d) => b.spawn('brute', 0, d));
+  b.impact({ target: line[0], power: 10, counter: false, frost: false });
+  assert.deepEqual(
+    line.map((u) => u.max - u.hp),
+    [10, 9.5, 9.5, 0],
+  );
+  const boss = b.spawn('titan', 0, 15);
+  b.impact({ target: boss, power: 1, counter: true, frost: false });
+  assert.equal(boss.hp, boss.max - 1 - boss.max * 0.09);
+  const cold = build('ranger', 2);
+  cold.swarm(1, 12, 1);
+  cold.hit(cold.units[0], 200);
+  assert.equal(cold.frost, 3);
+  const brute = cold.spawn('brute', 0, 8);
+  cold.hit(brute, 1, true);
+  cold.hit(brute, 10);
+  assert.equal(brute.hp, brute.max - 12.5);
+  cold.charge = 100;
+  cold.cast();
+  assert.equal(cold.frost, 5);
+});
+
+test('Paladin paths reward blocking and rescues, lengthen cleave and empower every fourth wave', () => {
+  const b = build('paladin', 0, 2);
+  hitGate(b, 'mages');
+  assert.equal(b.guard, 3);
+  b.hurt(3);
+  assert.equal(b.ward, 0.85);
+  b.hit(b.spawn('thief', 0, 10), 300);
+  assert.equal(b.party, 11);
+  b.ward = 0;
+  b.hurt(2);
+  b.charge = 100;
+  b.cast();
+  assert.equal(b.guard, 5);
+  assert.equal(b.party, 10);
+  b.swarm(1, 15, 1);
+  b.hit(b.units.at(-1), 200);
+  assert.equal(b.charge, 8);
+  const heavy = build('paladin', 1);
+  const target = heavy.spawn('brute', 0, 10);
+  const other = heavy.spawn('brute', 0, 13);
+  heavy.impact({ target, power: 10, frost: false, counter: false });
+  assert.equal(other.hp, other.max - 9);
+  for (let wave = 1; wave <= 4; wave++) {
+    heavy.bolts = [];
+    heavy.fire();
+    assert.equal(heavy.bolts[0].power, heroes.paladin.damage * (wave === 4 ? 1.3 : 1));
   }
 });

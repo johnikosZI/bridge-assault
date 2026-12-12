@@ -1,3 +1,6 @@
+import { growthLink, skillTree, xpBar } from './growthUI.ts';
+import { available, levelOf, progress, trees, learn, unlearn, type Talent } from './talents.ts';
+import { fieldGuide, filterGuide } from './guide.ts';
 import { classes, heroes } from './heroes.ts';
 import {
   bagPage,
@@ -50,6 +53,7 @@ const score = new Score();
 let world: Battlefield | undefined;
 let battle: Battle | undefined;
 let page = 'home';
+let skillOrigin = 'home';
 const compactBag = matchMedia('(max-height: 700px)');
 let bag: BagView;
 let bagOrigin: string;
@@ -90,7 +94,9 @@ function openBag(filter: BagFilter = 'all', selected?: number) {
   showBag({ filter, sort: 'newest', page: 0, selected });
 }
 function back() {
-  if (page === 'sale') showBag(bag);
+  if (page === 'help' && battle?.status === 'playing') showPause();
+  else if (page === 'skills' && skillOrigin === 'gear') showGear();
+  else if (page === 'sale') showBag(bag);
   else if (page === 'portrait' || (page === 'bag' && bagOrigin === 'gear')) showGear();
   else if (page === 'offer' || (page === 'bag' && bagOrigin === 'vendor')) showVendor();
   else if (battle && battle.status !== 'playing') results(battle);
@@ -160,14 +166,17 @@ function titleScreen() {
   hud.hidden = true;
   home.hidden = false;
   selected = unlocked(save);
+  const points = available(save);
+  el('points').hidden = points === 0;
+  el('points').textContent = String(points);
   el('choose').innerHTML =
     face(save.hero) +
     '<span><b>' +
     hero.hero +
-    ' · ' +
-    hero.name +
+    ' · Lv. ' +
+    levelOf(save.xp) +
     '</b><small>' +
-    hero.campaign +
+    hero.name +
     '</small></span><em>Switch</em>';
   const done = save.stars.every(Boolean);
   el('start').innerHTML = trainingFirst()
@@ -262,70 +271,14 @@ function forge() {
 }
 function help() {
   page = 'help';
-  modal(
-    'Field Guide',
-    button('tutorial', 'Play tutorial', true) +
-      [
-        ['party', hero.hero + ' · ' + hero.name, hero.attack + ' ' + hero.spell],
-        [
-          'party',
-          'Steer your company',
-          'Drag left or right anywhere on the bridge. Your party attacks automatically between the two aim lines. Use A / D or the arrow keys on a keyboard.',
-        ],
-        [
-          'cross',
-          'Choose a gate',
-          'Your leader chooses the reward. Recruit allies or gain power and haste. Bonuses stack until this march ends.',
-        ],
-        [
-          'coin',
-          'Break treasure chests',
-          'Open a chest for 25 gold and 8 seconds of Frost. Icy shots slow enemies they hit for 2 seconds.',
-        ],
-        [
-          'bag',
-          'Find gear',
-          'Each campaign victory awards one item. Tap it to compare with your gear. Tap a slot on Character to filter the bag. Duplicate drops turn into gold.',
-        ],
-        [
-          'star',
-          'World crystals',
-          'Steer into the glowing crystal to claim the world’s power. Find the local creatures, crystal and guardian in Campaign.',
-        ],
-        [
-          'power',
-          'Crown Trials',
-          'Clear the fourth stage of a world to unlock a rematch in Campaign. You have 40 seconds. Three hits break the crown even with guard. Class abilities protect it.',
-        ],
-        [
-          'star',
-          'Earn stars',
-          'Earn one star for winning, one for finishing with 10 or more allies and one for losing none. Replays keep your best score.',
-        ],
-        ['party', 'Clear a pack', 'Defeat an entire pack before it passes to earn 5 bonus gold.'],
-        ['haste', 'Stop soul thieves', 'Target the purple thief. If it escapes, it takes three allies.'],
-        [
-          'power',
-          'Dodge red marks',
-          'Leave the red path before an attack arrives. Coins mark gaps in the spikes and spinning blades. Watch for a second strike.',
-        ],
-        [
-          'power',
-          'Counter a boss',
-          'Dodge a boss attack aimed at you without using protection. Line up again for a gold shot worth 7% of the boss’s health in bonus damage, or 10% in trials. Break a glowing ward or clear a seer’s entire bat swarm to ready another counter.',
-        ],
-        [
-          'star',
-          'Cast ' + hero.ability,
-          'Defeat enemies and collect coins to charge your ability. Tap the star or press Space.',
-        ],
-      ]
-        .map(
-          ([glyph, name, info]) => `<div class="lesson">${icon(glyph)}<div><b>${name}</b><p>${info}</p></div></div>`,
-        )
-        .join('') +
-      button('close', 'Got it', true),
-  );
+  modal('Field Guide', fieldGuide(save.hero, battle?.status === 'playing'));
+}
+function showSkills(selected?: Talent) {
+  const scroll = page === 'skills' ? panel.scrollTop : 0;
+  if (page !== 'skills') skillOrigin = page;
+  page = 'skills';
+  modal('Skill Tree', skillTree(save, selected, !!battle?.tutorial && !!battle.xp));
+  panel.scrollTop = scroll;
 }
 
 function start(stage: number, trial = false) {
@@ -379,18 +332,23 @@ function start(stage: number, trial = false) {
 function pause() {
   if (page !== 'run' || !battle || battle.status !== 'playing') return;
   cancelAnimationFrame(animation);
-  page = 'pause';
   pointer = undefined;
   keys.clear();
   score.enable(false);
+  showPause();
+}
+function showPause() {
+  if (!battle) return;
+  page = 'pause';
   modal(
     'Paused',
     `<h3>${battle.chapter.name}</h3>
     ${battle.tutorial ? '' : `<p>${worlds[battle.realm].name} · ${battle.trial ? 'Crown Trial' : battle.chapter.boss}</p><p>${battle.boss && isFinale(battle.stage) ? worlds[battle.realm].duel : worlds[battle.realm].rune + ' · ' + worlds[battle.realm].boon}</p>`}
     ${battle.trial ? '<p>Win in ' + trialLimit + 's. Three hits break the crown even with guard. Class abilities protect it.</p>' : `<p>Bonuses this march<br>+${battle.power}% power &nbsp;·&nbsp; +${battle.haste}% cast speed</p>`}
+    <div class="pause-xp">${xpBar(battle.initialXP + battle.xp)}<span>${battle.kills} ${battle.kills === 1 ? 'kill' : 'kills'} · +${battle.xp} XP</span></div>
     ${button('resume', 'Resume', true)}
-    <div class="actions">${button('sound', 'Sound')}${button('quit', 'Retreat')}</div>
-    <p>Retreat ends this march and forfeits its gold.</p>`,
+    <div class="actions">${button('sound', 'Sound')}${button('help', 'Guide')}${button('quit', 'Retreat')}</div>
+    <p>Finish the march to keep XP and gold. Retreat forfeits both.</p>`,
     false,
   );
 }
@@ -414,6 +372,7 @@ function results(b: Battle) {
       <p>${won ? b.time.toFixed(1) + 's' + (b.record ? ' · Personal best' : '') : 'Win in ' + trialLimit + 's. Three hits break the crown, even with guard.'}</p>
       <p>${best && !b.record ? 'Best ' + best.toFixed(1) + 's · ' : ''}${b.gold} gold earned</p>
       ${b.crownBonus ? '<p>Includes ' + b.crownBonus + ' gold for your first clear.</p>' : ''}</div>
+      ${growthLink(save, b)}
       ${button('trial-' + b.stage, won ? 'Race again' : 'Try again', true)}
       <div class="actions">${button('atlas-' + Math.floor(b.stage / perWorld), 'Worlds')}${button('home', 'Home')}</div>`,
       false,
@@ -433,7 +392,9 @@ function results(b: Battle) {
     ${b.tutorial ? '<p>Ready for ' + hero.campaign + '.</p>' : final ? '<p>' + hero.ending + '</p>' : won ? '<p>' + b.chapter.boss + ' has fallen.</p>' : ''}
     <div class="earnings"><strong>${icon('coin')}+${b.gold} gold earned</strong>
     <span>${b.party} ${b.party === 1 ? 'ally' : 'allies'} left · ${save.gold} gold in wallet</span></div>
-    </div>${unlockedWorld ? `<p class="next-world">Next world · ${unlockedWorld.name}</p>` : ''}${b.tutorial && drop ? '<p class="loot-hint">Loot goes to your bag. Tap an item to compare.</p>' : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
+    </div>${growthLink(save, b)}
+    ${b.tutorial ? `<p class="loot-hint">Earn a skill point every 2 levels. Tap Skills to ${available(save) ? 'spend it' : 'see your tree'}.</p>` : ''}
+    ${unlockedWorld ? `<p class="next-world">Next world · ${unlockedWorld.name}</p>` : ''}${b.tutorial && drop ? '<p class="loot-hint">Loot goes to your bag. Tap an item to compare.</p>' : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
     ${won && isFinale(b.stage) ? `<div class="actions">${button('atlas-' + Math.floor(b.stage / perWorld), icon('star') + ' View Crown Trial')}</div>` : ''}
     <div class="actions">${button('gear', 'Character')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
     false,
@@ -470,7 +431,15 @@ function showGain({ gain, text, x, d }: Effect) {
 
 function drawHud(b: Battle) {
   el('guard').textContent = b.guard ? 'Guard ' + b.guard : '';
-  if (b.tutorial) el('lesson').textContent = b.lesson + 1 + ' / 6 · ' + b.instruction;
+  if (b.tutorial) el('lesson').textContent = b.lesson + 1 + ' / ' + b.length + ' · ' + b.instruction;
+  if (el('xp-live').dataset.xp !== String(b.initialXP + b.xp)) {
+    const xp = b.initialXP + b.xp;
+    const { level, percent } = progress(xp);
+    const live = el('xp-live');
+    live.dataset.xp = String(xp);
+    live.style.setProperty('--xp', percent + '%');
+    live.setAttribute('aria-label', 'Level ' + level + ' · ' + xp + ' XP');
+  }
   el('gold').textContent = b.tutorial ? 'Practice' : String(b.gold);
   el('gold').previousElementSibling?.toggleAttribute('hidden', b.tutorial);
   if (b.trial)
@@ -533,6 +502,9 @@ function frame(now: number) {
 compactBag.addEventListener('change', () => {
   if (page === 'bag') showBag(bag);
 });
+panel.addEventListener('input', (e) => {
+  if ((e.target as HTMLElement).id === 'guide-search') filterGuide(panel);
+});
 panel.addEventListener('change', (e) => {
   const control = e.target;
   if (page !== 'bag' || !(control instanceof HTMLSelectElement)) return;
@@ -553,13 +525,17 @@ document.addEventListener('click', (e) => {
     !['sound', 'start', 'tutorial'].includes(action) &&
     !action.startsWith('level-') &&
     page !== 'run' &&
-    page !== 'pause'
+    page !== 'pause' &&
+    !(page === 'help' && battle?.status === 'playing')
   ) {
     score.enable(save.sound);
     score.play('menu');
   }
   const i = Number(action.split('-')[1]);
   switch (action) {
+    case 'skills':
+      showSkills();
+      break;
     case 'classes':
       choose();
       break;
@@ -635,6 +611,22 @@ document.addEventListener('click', (e) => {
       resume();
       break;
     default:
+      if (action.startsWith('guide-')) {
+        filterGuide(panel, i);
+        return;
+      }
+      if (page === 'skills') {
+        const [op, key] = action.split('-');
+        const node = trees[save.hero].flatMap((p) => [...p.nodes]).find((n) => n.id === key);
+        if (!node) return;
+        const changed = op === 'learnSkill' ? learn(save, node.id) : op === 'refundSkill' && unlearn(save, node.id);
+        if (changed) {
+          persist();
+          score.play(op === 'learnSkill' ? 'relic' : 'equip');
+        }
+        showSkills(node.id);
+        return;
+      }
       if (action.startsWith('slot-') || action.startsWith('unequip-')) {
         const slot = slots.find((k) => k === action.split('-')[1]);
         if (!slot) return;
