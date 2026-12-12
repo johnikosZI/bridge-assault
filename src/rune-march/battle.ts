@@ -548,7 +548,7 @@ export class Battle {
 
   private collectRune(x: number) {
     if (this.talents.has('conduit')) this.addCharge(20);
-    const guard = this.realm === 1 ? 2 : this.realm === 5 ? 6 : 0;
+    const guard = this.realm === 1 ? 2 : this.realm === 2 ? 4 : this.realm === 5 ? 6 : 0;
     if (guard) {
       this.guard += guard;
       this.cue('relic', x, 0, '+' + guard + ' guard', 'guard');
@@ -837,7 +837,7 @@ export class Battle {
       if (this.talents.has('kindle')) this.addCharge(8);
       if (this.art.legendary.has('armor') && this.guard < this.baseGuard + 2) this.guard++;
       if (u.pack.counter) this.counterReady = true;
-      const bonus = 5;
+      const bonus = raider ? 1 : 5;
       this.gold += bonus;
       this.cue('chime', u.x, u.d, bonus + 'g', 'gold');
     } else this.cue(raider ? 'scatter' : 'chime', u.x, u.d);
@@ -1040,7 +1040,12 @@ export class Battle {
     }
     this.ward = Math.max(0, this.ward - dt);
     this.frost = Math.max(0, this.frost - dt);
-    this.starTime = Math.max(0, this.starTime - dt);
+    if (this.starTime > 0) {
+      const remaining = Math.max(0, this.starTime - dt);
+      if (this.hero === 'mage') this.art.starfall(this, remaining);
+      this.starTime = remaining < 1e-9 ? 0 : remaining;
+      if (this.status !== 'playing') return;
+    }
     this.aim = clamp(this.aim, -edge, edge);
     const stride = 14 * dt * this.move;
     this.x += clamp(this.aim - this.x, -stride, stride);

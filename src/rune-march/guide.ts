@@ -1,5 +1,5 @@
 import { awakenings, chaseTips, detours, routes, runes, tactics, techniques } from './expedition.ts';
-import { legends } from './gear.ts';
+import { legends, refreshPrice } from './gear.ts';
 import { classes, heroes, type Hero } from './heroes.ts';
 import { worlds, trialLimit } from './worlds.ts';
 import { worldArt } from './worldArt.ts';
@@ -79,17 +79,19 @@ const basics = [
   [
     'coin',
     'Pack bonus',
-    'Defeat every member of a pack for 5 extra gold. Split spores count too. Clearing a raid of Redcaps, Skimmers or Ironbacks also takes 0.75 seconds off both technique cooldowns.',
+    'Clear a regular pack for 5 bonus gold, including any split spores. Raider squads give 1 gold and take 0.75 seconds off both technique cooldowns.',
   ],
   [
     'bag',
     'Character and gear',
-    'Each campaign victory drops one item. Tap the reward to compare with the piece you wear. Your bag stores spares. Equip and unequip for free. Duplicates convert to gold. Item level is separate from hero level.',
+    'Each campaign victory drops one item. Tap the reward to compare, or Equip to wear it now. Your bag stores spares. Swapping gear costs no gold. Duplicates convert to gold. Item level is separate from hero level.',
   ],
   [
     'forge',
     'Forge and vendor',
-    'Buy permanent starting upgrades at the Forge. The Vendor rotates after campaign wins and defeats. Clearing new stages raises item levels. Refresh early for 15 gold. Purchases go to the bag.',
+    'Buy permanent starting upgrades at the Forge. The Vendor rotates after campaign wins and defeats. Clearing new stages raises item levels. Refresh early for ' +
+      refreshPrice +
+      ' gold. Purchases go to the bag.',
   ],
   [
     'star',
@@ -109,7 +111,7 @@ const foes = [
   [
     'redcap',
     'Redcaps',
-    'Watch both rails. These raiders leap onto the bridge in ranks, wedges and diagonal lines. Sweep across their landing spots. Clear a raid for 5 gold and 0.75s off both technique cooldowns.',
+    'Watch both rails. These raiders leap onto the bridge in ranks, wedges and diagonal lines. Sweep across their landing spots. Clear a raid for 1 gold and 0.75s off both technique cooldowns.',
   ],
   [
     'skimmer',

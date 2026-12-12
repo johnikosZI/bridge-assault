@@ -27,6 +27,7 @@ const {
   stock,
   purchase,
   refresh,
+  refreshPrice,
   sell,
   cost,
   refund,
@@ -150,12 +151,12 @@ test('raid clears pay once, shorten both techniques and leave star protection ea
   b.hit(last, 100);
   assert.equal(b.kills, 5);
   assert.equal(b.xp, 5);
-  assert.equal(b.gold, 5);
+  assert.equal(b.gold, 1);
   assert.equal(b.charge, 0);
   assert.deepEqual(b.art.cool, [2.25, 0]);
   assert.deepEqual(
     b.effects.filter((e) => e.gain).map((e) => e.text),
-    ['5g'],
+    ['1g'],
   );
 });
 
@@ -286,6 +287,57 @@ test('Starfall requires a full charge and protects against a marked hit for four
   assert.ok(b.losses > 0);
 });
 
+test('Starfall pulses eight times across lanes, including new arrivals, without auto-fire or repeated loot', () => {
+  for (const dt of [1 / 60, 1 / 16, 0.5]) {
+    const b = rematch();
+    b.cooldown = b.attack = 100;
+    b.bolts = [];
+    const boss = b.boss;
+    b.charge = 100;
+    b.cast();
+    assert.ok(Math.abs(boss.hp / boss.max - 0.88) < 1e-8);
+    for (let pulse = 1; pulse <= 8; pulse++) {
+      for (let step = 0; step < Math.round(0.5 / dt); step++) b.step(dt);
+      assert.ok(Math.abs(boss.hp / boss.max - (0.88 - 0.01 * pulse)) < 1e-8);
+      if (pulse === 2) {
+        const reinforcement = b.spawn('imp', -3, 20);
+        reinforcement.hp = reinforcement.max = 100;
+        b.spawn('chest', 3, 12);
+      }
+      if (pulse === 3) assert.equal(b.units.find((u) => u.kind === 'imp').hp, 75);
+    }
+    assert.equal(b.starTime, 0);
+    assert.equal(b.kills, 1);
+    assert.equal(b.xp, 3);
+    assert.equal(b.gold, 1);
+    const chest = b.units.find((u) => u.kind === 'chest');
+    assert.equal(chest.hp, chest.max);
+    const hp = boss.hp;
+    const late = b.spawn('imp', 3, 14);
+    b.step(0.6);
+    assert.equal(boss.hp, hp);
+    assert.equal(late.hp, late.max);
+  }
+});
+
+test('a choice freezes Starfall and other class abilities never grant its damage', () => {
+  for (const hero of classes) {
+    const b = new Battle(0, readSave(null, hero));
+    b.cooldown = 100;
+    b.charge = 100;
+    b.cast();
+    const foe = b.spawn('brute', -3, 19);
+    const duration = b.starTime;
+    b.journey.fork();
+    b.step(1);
+    assert.equal(b.starTime, duration);
+    assert.equal(foe.hp, foe.max);
+    b.choose(0);
+    b.step(0.5);
+    assert.equal(foe.hp, hero === 'mage' ? foe.max * 0.75 : foe.max);
+  }
+});
+
 test('dodged strikes resolve silently and a fire impact requires actual damage', () => {
   function resolve(b, x, type = 'fire') {
     b.effects.length = 0;
@@ -406,15 +458,29 @@ test('legacy progress belongs to the mage and switching classes preserves separa
   assert.equal(roster.profiles.paladin.stars[0], 0);
 });
 
+test('an opening wallet buys one piece or a few Forge ranks and cannot clear the shop', () => {
+  const save = readSave('{"gold":892,"stars":[1],"rotation":1}');
+  const items = stock(save);
+  assert.ok(items.every((item) => cost(item) <= 550));
+  assert.ok(purchase(save, 0));
+  assert.equal(purchase(save, 1), false);
+  assert.equal(purchase(save, 2), false);
+  assert.equal(save.gold, 892 - cost(items[0]));
+  assert.ok(equip(save, 0));
+  assert.equal(save.gold, 892 - cost(items[0]));
+  assert.ok(price(0) * 2 <= 550 && price(0) * 4 > 550);
+});
+
 test('stock covers eight slots, rotates, scales with wins and charges once without equipping', () => {
   const s = readSave(null, 'paladin');
   const first = stock(s);
   assert.equal(purchase(s, 0), false);
   assert.equal(refresh(s), false);
-  s.gold = 500;
+  const budget = first.reduce((sum, item) => sum + cost(item), 2 * refreshPrice);
+  s.gold = budget;
   assert.equal(purchase(s, 0), true);
   assert.equal(purchase(s, 0), false);
-  assert.equal(s.gold, 500 - cost(first[0]));
+  assert.equal(s.gold, budget - cost(first[0]));
   assert.equal(purchase(s, 1), true);
   assert.equal(purchase(s, 2), true);
   for (const slot of slots) assert.equal(s[slot], -1);
@@ -423,9 +489,10 @@ test('stock covers eight slots, rotates, scales with wins and charges once witho
   for (let i = 0; i < 2; i++) {
     const gold = s.gold;
     assert.equal(refresh(s), true);
-    assert.equal(s.gold, gold - 15);
+    assert.equal(s.gold, gold - refreshPrice);
     stock(s).forEach((it) => seen.add(it.slot));
   }
+  assert.equal(s.gold, 0);
   assert.deepEqual(seen, new Set(slots));
   s.stars[0] = 1;
   assert.ok(stock(s)[0].level > first[0].level);
@@ -482,7 +549,7 @@ test('old gear survives loading and Snowtracks rewards are separate from hypothe
   assert.equal(s.gold, 165);
   const worn = reward(s, bow);
   assert.match(worn, /Equipped · Weapon.*Dawn Longbow of Wind/s);
-  assert.doesNotMatch(worn, /If equipped|Longbow of Might/);
+  assert.doesNotMatch(worn, /equip-|If equipped|Longbow of Might/);
   b.bank(s);
   assert.equal(s.gold, 165);
 });
@@ -493,6 +560,7 @@ test('reward comparisons track empty slots, swaps, sale reindexing and sold item
   receive(s, { slot: 'head', level: 1, style: 1 });
   receive(s, drop);
   const empty = reward(s, drop);
+  assert.match(empty, /data-do="review-1".*<\/button>.*data-do="equip-1">Equip<\/button>/s);
   assert.match(empty, /Nothing equipped.*If equipped.*\+2% power.*\+1 guard/s);
   receive(s, { ...drop, level: 3 });
   equip(s, 2);
@@ -502,13 +570,14 @@ test('reward comparisons track empty slots, swaps, sale reindexing and sold item
   assert.ok(sell(s, 0));
   const before = JSON.stringify(s);
   const card = reward(s, drop);
+  assert.match(card, /data-do="equip-0">Equip<\/button>/);
   assert.match(card, /review-0.*Equipped · Shoulders · Lv. 9 Epic.*Frost Leafguards of Wind/s);
   assert.match(card, /If equipped.*\+2% power.*−6% haste.*−1 guard/s);
   assert.equal(JSON.stringify(s), before);
   assert.ok(sell(s, 0));
   const sold = reward(s, drop);
   assert.match(sold, /Sold/);
-  assert.doesNotMatch(sold, /review-|If equipped|Equipped/);
+  assert.doesNotMatch(sold, /review-|equip-|If equipped|Equipped/);
 });
 
 const allGear = { filter: 'all', sort: 'newest', page: 0 };
@@ -1172,6 +1241,7 @@ test('all eight crystal powers apply on contact, expire on time and never change
   assert.equal(frost.frost, 8);
   assert.equal(frost.guard, 2);
   const blaze = take(2);
+  assert.equal(blaze.guard, 4);
   blaze.spawn('brute', 0, 18);
   blaze.fire();
   assert.equal(blaze.bolts[0].power, 2 * heroes.mage.damage);
@@ -1348,6 +1418,42 @@ test('old profiles only receive credit for known kills once, and XP stays with i
   assert.deepEqual(loadRoster(serialize(roster)), roster);
   assert.deepEqual(readSave('{"xp":-30,"talents":["rime"]}').talents, []);
   assert.deepEqual(readTalents('mage', 38, ['mark', 'nova', 'rime', 'rime', 'orbit']), ['rime']);
+});
+
+test('training and a 685 XP win leave a fresh hero at level two with a single point', () => {
+  const hero = readSave('{"trained":true}');
+  const b = new Battle(0, hero);
+  b.xp = 685;
+  b.status = 'won';
+  b.bank(hero);
+  assert.equal(progress(hero.xp).level, 2);
+  assert.equal(available(hero), 1);
+  assert.equal(progress(3800).level, 4);
+  assert.ok(progress(18000).level < 16);
+  assert.equal(progress(33000).level, 16);
+});
+
+test('changing the XP curve keeps levels, progress, overflow, skills and wallets once per hero', () => {
+  const roster = loadRoster(
+    JSON.stringify({
+      gold: 892,
+      xp: 723,
+      talents: ['orbit', 'starburst'],
+      ranger: { xp: 429, talents: ['trail'] },
+      paladin: { xp: 17025 },
+    }),
+  );
+  const { mage, ranger, paladin } = roster.profiles;
+  assert.equal(mage.gold, 892);
+  assert.equal(progress(mage.xp).level, 4);
+  assert.ok(Math.abs(progress(mage.xp).percent - (293 / 360) * 100) < 0.1);
+  assert.deepEqual(mage.talents, ['orbit', 'starburst']);
+  assert.equal(available(mage), 0);
+  assert.equal(progress(ranger.xp).level, 3);
+  assert.deepEqual(ranger.talents, ['trail']);
+  assert.equal(progress(paladin.xp).level, 16);
+  assert.equal(progress(paladin.xp).current, 25);
+  assert.deepEqual(loadRoster(serialize(roster)), roster);
 });
 
 test('each even level earns exactly one point and every path can be learned and refunded for free', () => {

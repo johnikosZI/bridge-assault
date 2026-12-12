@@ -12,7 +12,7 @@ export const heroes = {
     interval: 0.38,
     damage: 1.05,
     attack: 'Arcane bolts splash nearby foes.',
-    spell: 'Strike all enemies and gain 4 seconds of faster, protected attacks.',
+    spell: 'Blast every lane, then strike twice a second for 4 seconds while protected and attacking faster.',
     realms: [0, 1, 2, 3, 4, 5, 6, 7],
     story: [
       'Break the siege of Amber Vale.',

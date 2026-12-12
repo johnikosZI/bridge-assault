@@ -4,7 +4,24 @@ import type { Foe } from './battle.ts';
 import { isFinale } from './worlds.ts';
 
 // Total XP. The first thief and Keeper together teach the first level-up.
-const thresholds = [0, 38, 180, 430, 790, 1240, 1800, 2460, 3200, 4020, 4950, 5950, 8100, 10600, 13700, 17000];
+const thresholds = [
+  0, 38, 1100, 2650, 4350, 6200, 8200, 10300, 12500, 14800, 17200, 19700, 22400, 25300, 28400, 31800,
+];
+
+// Keep the hero's level and fraction of the current bar when loading an older XP curve.
+export const xpCurve = 2;
+export function migrateXP(xp: number) {
+  const previous = [0, 38, 180, 430, 790, 1240, 1800, 2460, 3200, 4020, 4950, 5950, 8100, 10600, 13700, 17000];
+  const next = previous.findIndex((value) => value > xp);
+  if (next < 0) {
+    const cap = previous.length - 1;
+    return Math.min(Number.MAX_SAFE_INTEGER, xp - previous[cap] + thresholds[cap]);
+  }
+  const i = next - 1;
+  const fraction = (xp - previous[i]) / (previous[next] - previous[i]);
+  return thresholds[i] + Math.floor(fraction * (thresholds[next] - thresholds[i]));
+}
+
 export const levelCap = thresholds.length;
 export const levelOf = (xp: number) => {
   const higher = thresholds.findIndex((value) => value > xp);

@@ -1,4 +1,4 @@
-import { legacyXP, readTalents, type Growth } from './talents.ts';
+import { legacyXP, migrateXP, xpCurve, readTalents, type Growth } from './talents.ts';
 import { heroes, hunts, oaths, type Hero, type Chapter } from './heroes.ts';
 import { equipped, kit, type Kit, type Item } from './gear.ts';
 import { extendRoute, trialLimit, worlds } from './worlds.ts';
@@ -31,13 +31,13 @@ export type Skill = (typeof upgrades)[number];
 export const titles = { mages: 'Starting mages', power: 'Spell power', haste: 'Cast speed' };
 export const maxRank = 16;
 export const maxMages = 36;
-export const price = (rank: number) => 45 + rank * 18 + rank * rank * 3;
+export const price = (rank: number) => 185 + rank * 7 + rank * rank * 2;
 export const value = (skill: Skill, rank: number) =>
   skill === 'mages' ? 5 + rank : 100 + rank * (skill === 'power' ? 9 : 6);
 export const display = (skill: Skill, rank: number) => value(skill, rank) + (skill === 'mages' ? '' : '%');
 export type Save = Kit &
   Growth &
-  Record<Skill, number> & { gold: number; sound: boolean; stars: number[]; trials: number[] };
+  Record<Skill, number> & { xpCurve: number; gold: number; sound: boolean; stars: number[]; trials: number[] };
 // Character previews use the same starting stats as the next march.
 export function startingStats(save: Save, preview?: Item) {
   const stats = equipped(save, preview);
@@ -62,7 +62,12 @@ export function readSave(raw: string | null, hero: Hero = 'mage'): Save {
     const t = data?.trials?.[i];
     return typeof t === 'number' && t > 0 && t <= trialLimit ? t : 0;
   });
-  const xp = data?.xp === undefined ? legacyXP(data?.trained === true, stars, trials) : count(data.xp);
+  const xp =
+    data?.xp === undefined
+      ? legacyXP(data?.trained === true, stars, trials)
+      : data.xpCurve === xpCurve
+        ? count(data.xp)
+        : migrateXP(count(data.xp));
   return {
     ...kit(data, hero),
     gold: count(data?.gold),
@@ -70,6 +75,7 @@ export function readSave(raw: string | null, hero: Hero = 'mage'): Save {
     stars,
     trials,
     xp,
+    xpCurve,
     talents: readTalents(hero, xp, data?.talents),
     mages: count(data?.mages, maxRank),
     power: count(data?.power, maxRank),

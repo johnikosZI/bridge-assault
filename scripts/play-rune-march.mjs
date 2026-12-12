@@ -360,6 +360,8 @@ function campaign(profile, hero, seed) {
           run.picks,
         ).status;
       }
+      const gold = save.gold;
+      b.bank(save);
       if (stage >= 0)
         results.push({
           ...where,
@@ -369,14 +371,14 @@ function campaign(profile, hero, seed) {
           ranks: upgrades.map((skill) => save[skill]),
           talents: save.talents.slice(),
           gear: Object.keys(b.gear).length,
-          gold: save.gold,
+          gold,
+          earnedGold: save.gold - gold,
           ...run,
         });
       if (run.status === 'timeout' || (attempt === 6 && run.status !== 'won')) {
         blocked.push({ ...where, attempt, reason: run.status });
         return;
       }
-      b.bank(save);
       save = shop(save, seed);
       if (run.status === 'won') break;
     }

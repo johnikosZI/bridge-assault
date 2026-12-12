@@ -1315,6 +1315,15 @@ dialog[data-page='result'] {
   padding: 0;
   border-color: #637b89;
 }
+.reward-review {
+  display: block;
+  width: 100%;
+  text-align: left;
+  letter-spacing: 0;
+}
+.reward-review:focus-visible {
+  outline-offset: -3px;
+}
 .reward-drop,
 .reward-worn,
 .reward-change {
@@ -1357,12 +1366,26 @@ dialog[data-page='result'] {
   padding: 6px 10px;
   text-align: center;
 }
+.reward-actions {
+  display: flex;
+  align-items: center;
+  padding: 4px 6px;
+  background: var(--inlay);
+  border-top: 1px solid #90b2be4a;
+}
+.reward-equip {
+  background: linear-gradient(#138184, #075364 50%, #07354a 51%, #075060);
+  border-color: #f7d784;
+  color: #fff6d0;
+  min-width: 88px;
+  font-size: 16px;
+}
 .reward-change {
+  flex: 1;
+  min-width: 0;
   flex-wrap: wrap;
   justify-content: center;
   gap: 3px 12px;
-  background: var(--inlay);
-  border-top: 1px solid #90b2be4a;
   color: var(--gold);
   font:
     600 13px/1.3 system-ui,
@@ -1442,6 +1465,7 @@ dialog[data-page='result'] {
   .outcome p {
     margin: 0;
   }
+  .outcome p + p,
   .earnings {
     grid-column: 1 / -1;
   }
