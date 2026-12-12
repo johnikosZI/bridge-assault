@@ -28,7 +28,7 @@ const {
   cost,
   refund,
 } = await server.ssrLoadModule('/src/rune-march/gear.ts');
-const { inventory, reward, character, offer } = await server.ssrLoadModule('/src/rune-march/menus.ts');
+const { battleHint, inventory, reward, character, offer } = await server.ssrLoadModule('/src/rune-march/menus.ts');
 const { portrait } = await server.ssrLoadModule('/src/rune-march/portrait.ts');
 const { heroModel, leg } = await server.ssrLoadModule('/src/rune-march/models.ts');
 const { classes } = await server.ssrLoadModule('/src/rune-march/heroes.ts');
@@ -489,6 +489,33 @@ test('Snowtracks leaves time for the coins, gap and full bat pack with human rea
     assert.equal(bats, 6);
     assert.equal(batReward, true);
     assert.equal(b.losses, 0);
+  }
+});
+
+test('only First Steps coaches the player, while active effect timers remain visible on campaign stages', () => {
+  const scenarios = [
+    [{ strikes: [{ x: 0, width: 1, time: 2 }] }, 'Move out of red!'],
+    [{ walls: [{ x: 2, d: 12 }] }, 'Follow the coins'],
+    [{ units: [{ kind: 'thief' }] }, 'Stop the thief!'],
+    [{ units: [{ kind: 'chest' }] }, 'Aim at the chest'],
+    [{ boss: { x: 3, boss: true } }, 'Line up with the Keeper'],
+    [{ charge: 100 }, 'Tap the star'],
+  ];
+  for (const hero of classes) {
+    const save = readSave(null, hero);
+    for (const [state, prompt] of scenarios) {
+      assert.equal(battleHint(Object.assign(new Battle(-1, save), state)).text, prompt);
+      const campaign = Object.assign(new Battle(0, save), state);
+      assert.deepEqual(battleHint(campaign), { text: '', danger: false });
+    }
+    save.trained = true;
+    const stage = new Battle(1, save);
+    assert.equal(battleHint(stage).text, '');
+    stage.frost = 1.5;
+    assert.equal(battleHint(stage).text, 'Frost · 2s');
+    stage.charge = 100;
+    stage.cast();
+    assert.match(battleHint(stage).text, /^(Starfall|Volley|Sanctuary) · [45]s$/);
   }
 });
 

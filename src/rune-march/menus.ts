@@ -1,3 +1,4 @@
+import type { Battle } from './battle.ts';
 import { classes, heroes, type Hero } from './heroes.ts';
 import {
   bagSorts,
@@ -21,6 +22,27 @@ import { traitColor } from './appearance.ts';
 import { portrait } from './portrait.ts';
 import { icon } from './icons.ts';
 import { startingStats, type Save } from './campaign.ts';
+
+export function battleHint(b: Battle) {
+  if (b.tutorial) {
+    const danger = b.strikes.some(
+      (s) => !(s.delay && s.delay > 0) && s.time > b.starTime && Math.abs(b.x - s.x) < s.width,
+    );
+    if (danger) return { text: 'Move out of red!', danger: true };
+    if (b.walls.length) return { text: 'Follow the coins', danger: false };
+    if (b.units.some((u) => u.kind === 'thief')) return { text: 'Stop the thief!', danger: false };
+    if (b.units.some((u) => u.kind === 'chest')) return { text: 'Aim at the chest', danger: false };
+    if (b.boss && !b.inLane(b.boss)) return { text: 'Line up with the Keeper', danger: false };
+  }
+  const text = b.starTime
+    ? heroes[b.hero].ability + ' · ' + Math.ceil(b.starTime) + 's'
+    : b.frost
+      ? 'Frost · ' + Math.ceil(b.frost) + 's'
+      : b.tutorial && b.charge >= 100
+        ? 'Tap the star'
+        : '';
+  return { text, danger: false };
+}
 
 export function tile(id: number) {
   return `<i aria-hidden="true" class="tile" style="background-position:${(id % 3) * 50}% ${(Math.floor(id / 3) * 100) / 3}%"></i>`;
