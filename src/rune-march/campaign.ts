@@ -1,21 +1,24 @@
+import { hunts, oaths, type Hero, type Chapter } from './heroes.ts';
+import { kit, type Kit } from './gear.ts';
 export const realms = ['Amber Vale', 'Frostwild', 'The Cinderlands'];
 // Each symbol is one 18-metre section. a/b/c/p are pairs of gates, w and s are
 // single and sweeping strikes, v is a vault, B bats, g a mixed pack, G a horde,
-// and h/H a brute with a small/large escort.
+// h/H a brute with a small/large escort, r a barricade, t a soul thief.
 export const chapters = [
-  { name: 'Sunward Span', boss: 'Gorr the Gatekeeper', form: 'titan', waves: 'aBwpacBvw' },
-  { name: 'Thornwatch', boss: 'Thornwing', form: 'drake', waves: 'bcHavgwhBp' },
-  { name: 'The High Road', boss: 'Mother of Ash', form: 'seer', waves: 'aHwBsvcGpwB' },
-  { name: 'Crownfall', boss: 'The Hollow King', form: 'titan', waves: 'cgpBhsawGvBp' },
-  { name: 'Icebound Pass', boss: 'Skyrime', form: 'drake', waves: 'ahwBcHvsGaBp' },
-  { name: 'Mirror Lake', boss: 'The Pale Oracle', form: 'seer', waves: 'bGHvBspgcaHwv' },
-  { name: 'Riven Spire', boss: 'Jarl Ironroot', form: 'titan', waves: 'csaHwgBvapGsh' },
-  { name: 'Winterhold', boss: 'Frostmaw', form: 'drake', waves: 'bgvGpHcswGvaBH' },
-  { name: 'Ashen Crossing', boss: 'Lord Basalt', form: 'titan', waves: 'acvGBshpGwbHHv' },
-  { name: 'Scorchwind', boss: 'The Red Tempest', form: 'drake', waves: 'bgvHspGaHwcGsBp' },
-  { name: 'The Ember Vault', boss: 'The Flamebinder', form: 'seer', waves: 'chGaspvHwgBHvcp' },
-  { name: 'The Last Citadel', boss: 'Vorr, Sun Eater', form: 'titan', waves: 'bGswpHvGcaHsgBHv' },
+  { name: 'Sunward Span', boss: 'Gorr the Gatekeeper', form: 'titan', waves: 'aBrpwgctv' },
+  { name: 'Thornwatch', boss: 'Thornwing', form: 'drake', waves: 'bcHarvgwtBp' },
+  { name: 'The High Road', boss: 'Mother of Ash', form: 'seer', waves: 'aHwBrvcGptB' },
+  { name: 'Crownfall', boss: 'The Hollow King', form: 'titan', waves: 'bgtHpsarGvBp' },
+  { name: 'Icebound Pass', boss: 'Skyrime', form: 'drake', waves: 'ahtBcHvrGaBp' },
+  { name: 'Mirror Lake', boss: 'The Pale Oracle', form: 'seer', waves: 'bGHvBrpgcatws' },
+  { name: 'Riven Spire', boss: 'Jarl Ironroot', form: 'titan', waves: 'bsaHrgBvapGth' },
+  { name: 'Winterhold', boss: 'Frostmaw', form: 'drake', waves: 'bgvGpHcrwGvatH' },
+  { name: 'Ashen Crossing', boss: 'Lord Basalt', form: 'titan', waves: 'acvGtshpGrbHHv' },
+  { name: 'Scorchwind', boss: 'The Red Tempest', form: 'drake', waves: 'bgvHspGarwcGtBp' },
+  { name: 'The Ember Vault', boss: 'The Flamebinder', form: 'seer', waves: 'ahGtrpvHwgBHvcp' },
+  { name: 'The Last Citadel', boss: 'Vorr, Sun Eater', form: 'titan', waves: 'bGrwpHvtcaHsgBHv' },
 ] as const;
+export const routes: Record<Hero, readonly Chapter[]> = { mage: chapters, ranger: hunts, paladin: oaths };
 export const saveKey = 'rune-march:v1';
 export const upgrades = ['mages', 'power', 'haste'] as const;
 export type Skill = (typeof upgrades)[number];
@@ -26,9 +29,9 @@ export const price = (rank: number) => 45 + rank * 18 + rank * rank * 3;
 export const value = (skill: Skill, rank: number) =>
   skill === 'mages' ? 5 + rank : 100 + rank * (skill === 'power' ? 9 : 6);
 export const display = (skill: Skill, rank: number) => value(skill, rank) + (skill === 'mages' ? '' : '%');
-export type Save = Record<Skill, number> & { gold: number; sound: boolean; stars: number[] };
+export type Save = Kit & Record<Skill, number> & { gold: number; sound: boolean; stars: number[] };
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
-export function readSave(raw: string | null): Save {
+export function readSave(raw: string | null, hero: Hero = 'mage'): Save {
   let data: Partial<Save> | undefined;
   try {
     data = JSON.parse(raw ?? '{}');
@@ -37,9 +40,10 @@ export function readSave(raw: string | null): Save {
   }
   const count = (n = 0, cap = Number.MAX_SAFE_INTEGER) => (Number.isSafeInteger(n) ? clamp(n, 0, cap) : 0);
   return {
+    ...kit(data, hero),
     gold: count(data?.gold),
     sound: data?.sound !== false,
-    stars: chapters.map((_, i) => count(data?.stars?.[i], 3)),
+    stars: routes[hero].map((_, i) => count(data?.stars?.[i], 3)),
     mages: count(data?.mages, maxRank),
     power: count(data?.power, maxRank),
     haste: count(data?.haste, maxRank),
@@ -55,4 +59,32 @@ export function buy(save: Save, skill: Skill) {
   save.gold -= cost;
   save[skill]++;
   return true;
+}
+
+// The original flat save remains the mage profile. Other campaigns share only the sound preference.
+export function loadRoster(raw: string | null) {
+  let file;
+  try {
+    file = JSON.parse(raw ?? '{}');
+  } catch {
+    file = {};
+  }
+  const profiles = {
+    mage: readSave(raw),
+    ranger: readSave(JSON.stringify(file?.ranger ?? {}), 'ranger'),
+    paladin: readSave(JSON.stringify(file?.paladin ?? {}), 'paladin'),
+  };
+  const active: Hero = file?.active === 'ranger' ? 'ranger' : file?.active === 'paladin' ? 'paladin' : 'mage';
+  profiles.ranger.sound = profiles.paladin.sound = profiles.mage.sound;
+  return { profiles, active };
+}
+export function serialize(roster: ReturnType<typeof loadRoster>) {
+  const { profiles, active } = roster;
+  return JSON.stringify({
+    ...profiles.mage,
+    ranger: profiles.ranger,
+    paladin: profiles.paladin,
+    active,
+    sound: profiles[active].sound,
+  });
 }

@@ -1,12 +1,16 @@
+import { classes, heroes } from './heroes.ts';
+import { equip, sell, purchase, refresh, type Slot } from './gear.ts';
+import { classList, face, itemCard, inventory, vendor } from './menus.ts';
 import './style.css';
 import { Battle, edge } from './battle.ts';
 import {
   buy,
-  chapters,
+  routes,
   display,
   maxRank,
   price,
-  readSave,
+  loadRoster,
+  serialize,
   realms,
   saveKey,
   titles,
@@ -42,16 +46,35 @@ const keys = new Set<string>();
 
 function load() {
   try {
-    return readSave(localStorage.getItem(saveKey));
+    return loadRoster(localStorage.getItem(saveKey));
   } catch {
     volatile = true;
-    return readSave(null);
+    return loadRoster(null);
   }
 }
-const save = load();
+const roster = load();
+let save = roster.profiles[roster.active];
+let chapters = routes[save.hero];
+let hero = heroes[save.hero];
+let slot: Slot = 'weapon';
+function showGear() {
+  page = 'gear';
+  modal('My Gear', inventory(save, slot));
+}
+function showVendor() {
+  page = 'vendor';
+  modal('Vendor', vendor(save));
+}
+function choose() {
+  page = 'classes';
+  modal('Choose a hero', classList(roster.profiles, save.hero));
+}
+function trainingFirst() {
+  return !save.trained && !save.stars.some(Boolean);
+}
 function persist() {
   try {
-    localStorage.setItem(saveKey, JSON.stringify(save));
+    localStorage.setItem(saveKey, serialize(roster));
     volatile = false;
   } catch {
     volatile = true;
@@ -89,6 +112,7 @@ function modal(title: string, body: string, closable = true) {
   </div>`;
   if (!panel.open) panel.showModal();
   else if (focus) panel.querySelector<HTMLButtonElement>('[data-do="' + focus + '"]')?.focus({ preventScroll: true });
+  if (!focus || !panel.querySelector('[data-do="' + focus + '"]')) panel.scrollTop = 0;
   soundButton();
 }
 function titleScreen() {
@@ -99,14 +123,24 @@ function titleScreen() {
   hud.hidden = true;
   home.hidden = false;
   selected = unlocked(save);
+  el('choose').innerHTML =
+    face(save.hero) +
+    '<span><b>' +
+    hero.hero +
+    ' · ' +
+    hero.name +
+    '</b><small>' +
+    hero.campaign +
+    '</small></span><em>Switch</em>';
   const done = save.stars.every(Boolean);
-  el('start').innerHTML =
-    (done ? 'Play again' : !selected ? 'Begin march' : 'Continue') +
-    '<small>' +
-    (selected + 1) +
-    ' &nbsp;·&nbsp; ' +
-    chapters[selected].name +
-    '</small>';
+  el('start').innerHTML = trainingFirst()
+    ? 'Start training<small>First Steps · Learn to play</small>'
+    : (done ? 'Play again' : !selected ? 'Begin march' : 'Continue') +
+      '<small>' +
+      (selected + 1) +
+      ' &nbsp;·&nbsp; ' +
+      chapters[selected].name +
+      '</small>';
   el('ready').hidden = !upgrades.some((k) => save[k] < maxRank && price(save[k]) <= save.gold);
   soundButton();
 }
@@ -114,12 +148,12 @@ function map() {
   page = 'map';
   const last = unlocked(save);
   modal(
-    'Campaign',
-    `<div class="sub">${save.stars.reduce((n, x) => n + x, 0)} / ${chapters.length * 3} ${icon('star')}${wallet()}</div>` +
+    hero.campaign,
+    `<button class="flat learn" data-do="tutorial">${icon('book')} ${save.trained ? 'Replay tutorial' : 'Play tutorial'} · First Steps</button><div class="sub">${save.stars.reduce((n, x) => n + x, 0)} / ${chapters.length * 3} ${icon('star')}${wallet()}</div>` +
       realms
         .map(
-          (realm, i) =>
-            `<h3>${realm}</h3><div class="levels">${chapters
+          (_, i) =>
+            `<h3>${realms[hero.realms[i]]}</h3><p class="story">${hero.story[i]}</p><div class="levels">${chapters
               .slice(i * 4, i * 4 + 4)
               .map((c, j) => {
                 const n = i * 4 + j,
@@ -130,7 +164,7 @@ function map() {
               .join('')}</div>`,
         )
         .join('') +
-      '<p>Earn a star for victory, one for finishing with 10+ mages and one for losing none.</p>',
+      '<p>Earn a star for victory, one for finishing with 10+ allies and one for losing none.</p>',
   );
 }
 function forge() {
@@ -143,7 +177,7 @@ function forge() {
           const rank = save[skill],
             capped = rank === maxRank;
           return `<div class="skill">${icon(skill === 'mages' ? 'party' : skill)}
-        <div><b>${titles[skill]}</b><small>Rank ${rank} / ${maxRank}</small>
+        <div><b>${skill === 'mages' ? 'Starting ' + hero.party.toLowerCase() : skill === 'power' ? 'Attack power' : titles[skill]}</b><small>Rank ${rank} / ${maxRank}</small>
         <strong>${display(skill, rank)}${capped ? '' : ' → ' + display(skill, rank + 1)}</strong></div>
         <button class="flat" data-do="buy-${skill}" ${capped || price(rank) > save.gold ? 'disabled' : ''}>
           ${capped ? 'Max' : icon('coin') + price(rank)}</button>
@@ -151,51 +185,72 @@ function forge() {
         })
         .join('') +
       '<p>Upgrades apply to every march. Earn gold from enemies, chests and victories.</p>' +
-      button('start', battle?.status === 'lost' ? 'Retry' : 'March · ' + chapters[selected].name, true),
+      button(
+        'start',
+        trainingFirst()
+          ? 'Start training'
+          : battle?.status === 'lost'
+            ? 'Retry'
+            : 'March · ' + chapters[selected].name,
+        true,
+      ),
   );
 }
 function help() {
   page = 'help';
   modal(
     'Field Guide',
-    [
+    button('tutorial', 'Play tutorial', true) +
       [
-        'party',
-        'Steer your company',
-        'Drag left or right anywhere on the bridge. Your mages fire on their own. Use A / D or the arrow keys on a keyboard.',
-      ],
-      [
-        'cross',
-        'Choose a gate',
-        'The lead mage chooses the reward. Recruit allies or add power and cast speed. Bonuses stack until this march ends.',
-      ],
-      [
-        'coin',
-        'Break treasure chests',
-        'Line up with a chest to target it. Collect 25 gold and slow the horde for 8 seconds.',
-      ],
-      [
-        'power',
-        'Dodge red marks',
-        'Move your leader out before the lane fills. Each hit costs mages. Lose them all and the march ends.',
-      ],
-      [
-        'star',
-        'Cast Starfall',
-        'Defeat enemies to charge the star. Tap it or press Space to strike every enemy and gain 4 seconds of invulnerability and faster, stronger spells.',
-      ],
-    ]
-      .map(([glyph, name, info]) => `<div class="lesson">${icon(glyph)}<div><b>${name}</b><p>${info}</p></div></div>`)
-      .join('') + button('close', 'Got it', true),
+        ['party', hero.hero + ' · ' + hero.name, hero.attack + ' ' + hero.spell],
+        [
+          'party',
+          'Steer your company',
+          'Drag left or right anywhere on the bridge. Your party attacks automatically between the two aim lines. Use A / D or the arrow keys on a keyboard.',
+        ],
+        [
+          'cross',
+          'Choose a gate',
+          'Your leader chooses the reward. Recruit allies or gain power and haste. Bonuses stack until this march ends.',
+        ],
+        [
+          'coin',
+          'Break treasure chests',
+          'Line up with a chest to target it. Collect 25 gold and slow the horde for 8 seconds.',
+        ],
+        [
+          'bag',
+          'Find gear',
+          'Chests and bosses drop equipment. Keep your loot after a defeat. Duplicate gear turns into gold.',
+        ],
+        ['haste', 'Stop soul thieves', 'Target the purple thief. If it escapes, it takes three allies.'],
+        [
+          'power',
+          'Dodge red marks',
+          'Move your leader out before the attack reaches you. Follow the coins through gaps in the spikes.',
+        ],
+        [
+          'star',
+          'Cast ' + hero.ability,
+          'Defeat enemies and collect coins to charge your ability. Tap the star or press Space.',
+        ],
+      ]
+        .map(
+          ([glyph, name, info]) => `<div class="lesson">${icon(glyph)}<div><b>${name}</b><p>${info}</p></div></div>`,
+        )
+        .join('') +
+      button('close', 'Got it', true),
   );
 }
 
 function start(stage: number) {
-  if (stage < 0 || stage > unlocked(save)) return;
+  if (!Number.isInteger(stage) || stage < -1 || stage > unlocked(save)) return;
+  score.enable(save.sound);
+  const next = new Battle(stage, save);
   game.classList.add('playing');
   try {
     world ??= new Battlefield(canvas);
-    world.reset(stage);
+    world.reset(next);
     world.resize();
   } catch (err) {
     console.error(err);
@@ -208,21 +263,23 @@ function start(stage: number) {
     return;
   }
   selected = stage;
-  battle = new Battle(stage, save);
+  battle = next;
   panel.close();
   page = 'run';
   home.hidden = true;
   hud.hidden = false;
-  el('valley').className = 'realm-' + Math.floor(stage / 4);
-  el('stage').textContent = stage + 1 + ' · ' + chapters[stage].name;
-  el('enemy').textContent = chapters[stage].boss;
+  el('valley').className = 'realm-' + battle.realm;
+  el('lesson').hidden = !battle.tutorial;
+  ultimate.setAttribute('aria-label', 'Cast ' + hero.ability);
+  ultimate.querySelector('small')!.textContent = hero.ability;
+  el('stage').textContent = (battle.tutorial ? 'Tutorial' : stage + 1) + ' · ' + battle.chapter.name;
+  el('enemy').textContent = battle.chapter.boss;
 
   el('callout').textContent = '';
   callUntil = 0;
   lastFrame = 0;
   keys.clear();
   pointer = undefined;
-  score.enable(save.sound);
   score.play('gate');
   battle.step(0);
   world.render(battle, 0);
@@ -238,7 +295,7 @@ function pause() {
   score.enable(false);
   modal(
     'Paused',
-    `<h3>${chapters[selected].name}</h3>
+    `<h3>${battle.chapter.name}</h3>
     <p>Bonuses this march<br>+${battle.power}% power &nbsp;·&nbsp; +${battle.haste}% cast speed</p>
     ${button('resume', 'Resume', true)}
     <div class="actions">${button('sound', 'Sound')}${button('quit', 'Retreat')}</div>
@@ -259,29 +316,34 @@ function results(b: Battle) {
   const won = b.status === 'won',
     final = won && b.stage === chapters.length - 1;
   selected = won && !final ? b.stage + 1 : b.stage;
-  const heading = final ? 'The Vale is free' : won ? 'Victory' : 'Defeated';
+  const heading = b.tutorial ? 'Training complete' : final ? 'Campaign complete' : won ? 'Victory' : 'Defeated';
+  const drops = b.loot.map((it) => itemCard(save, it, '')).join('');
+  if (b.loot.length) slot = b.loot[b.loot.length - 1].slot;
   modal(
     heading,
     `<div class="outcome">
-    ${won ? stars(b.stars) : icon('party')}
-    <h3>${chapters[b.stage].name}</h3>
-    ${won ? '<p>' + chapters[b.stage].boss + ' has fallen.</p>' : '<p>Evade the red marks and choose gates that add mages to your company.</p>'}
-    <div class="sub">${b.party} mages left <span class="wallet">${icon('coin')}+${b.gold}</span></div>
-    </div>${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
-    <div class="actions">${button('forge', icon('forge') + 'Forge')}${button('home', 'Home')}</div>`,
+    ${b.tutorial ? face(save.hero) : won ? stars(b.stars) : icon('party')}
+    <h3>${b.chapter.name}</h3>
+    ${b.tutorial ? '<p>Ready for ' + hero.campaign + '.</p>' : final ? '<p>' + hero.ending + '</p>' : won ? '<p>' + b.chapter.boss + ' has fallen.</p>' : '<p>Evade the red marks and choose gates that add allies to your company.</p>'}
+    <div class="sub">${b.party} allies left <span class="wallet">${icon('coin')}+${b.gold}</span></div>
+    </div>${drops}${b.salvage ? '<p>Duplicates sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
+    <div class="actions">${button('gear', 'Gear')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
     false,
   );
 }
 
 function drawHud(b: Battle) {
-  el('gold').textContent = String(b.gold);
+  el('guard').textContent = b.guard ? 'Guard ' + b.guard : '';
+  if (b.tutorial) el('lesson').textContent = b.lesson + 1 + ' / 6 · ' + b.instruction;
+  el('gold').textContent = b.tutorial ? 'Practice' : String(b.gold);
+  el('gold').previousElementSibling?.toggleAttribute('hidden', b.tutorial);
   el('distance').style.width = (100 * b.travel) / b.length + '%';
   el('boss').hidden = !b.boss;
   if (b.boss) el('hp').style.width = Math.max(0, (100 * b.boss.hp) / b.boss.max) + '%';
   el('party').textContent = String(b.party);
   el('buffs').textContent = '+' + b.power + '% power\n+' + b.haste + '% haste';
   const status = b.starTime
-    ? 'Starfall · ' + Math.ceil(b.starTime) + 's'
+    ? hero.ability + ' · ' + Math.ceil(b.starTime) + 's'
     : b.frost
       ? 'Frost · ' + Math.ceil(b.frost) + 's'
       : '';
@@ -291,21 +353,25 @@ function drawHud(b: Battle) {
   ultimate.style.setProperty('--charge', b.charge * 3.6 + 'deg');
   el('charge').textContent = ready ? 'Cast' : Math.floor(b.charge) + '%';
   if (b.time > callUntil) el('callout').textContent = '';
-  const danger = b.strikes.some((s) => s.time > b.starTime);
+  const danger = b.strikes.some(
+    (s) => !(s.delay && s.delay > 0) && s.time > b.starTime && Math.abs(b.x - s.x) < s.width,
+  );
   el('hint').classList.toggle('danger', danger);
+  const thief = b.units.find((u) => u.kind === 'thief');
   el('hint').textContent = danger
-    ? 'Dodge red!'
-    : status ||
-      (b.stage === 0 && b.time < 4
-        ? 'Drag to choose a gate'
-        : ready
-          ? 'Tap the star'
-          : b.units.some((u) => u.kind === 'chest')
-            ? 'Aim at the chest'
-            : '');
+    ? 'Move out of red!'
+    : b.walls.length
+      ? 'Follow the coins'
+      : thief
+        ? 'Stop the thief!'
+        : b.units.some((u) => u.kind === 'chest')
+          ? 'Aim at the chest'
+          : b.boss && !b.inLane(b.boss)
+            ? 'Line up with ' + (b.tutorial ? 'the Keeper' : 'the boss')
+            : status || (ready ? 'Tap the star' : b.time < 3 && !b.tutorial ? 'Choose a gate' : '');
   for (const event of b.effects) {
     score.play(event.sound);
-    if (event.text) {
+    if (event.text && !b.tutorial) {
       el('callout').textContent = event.text;
       el('callout').classList.toggle('damage', event.sound === 'hurt');
       callUntil = b.time + 1.08;
@@ -340,9 +406,43 @@ function frame(now: number) {
 document.addEventListener('click', (e) => {
   const action = (e.target as Element).closest('button')?.dataset.do;
   if (!action) return;
+  if (
+    !['sound', 'start', 'tutorial'].includes(action) &&
+    !action.startsWith('level-') &&
+    page !== 'run' &&
+    page !== 'pause'
+  ) {
+    score.enable(save.sound);
+    score.play('menu');
+  }
+  const i = Number(action.split('-')[1]);
   switch (action) {
+    case 'classes':
+      choose();
+      break;
+    case 'tutorial':
+      start(-1);
+      break;
+    case 'gear':
+      showGear();
+      break;
+    case 'vendor':
+      showVendor();
+      break;
+    case 'slot-weapon':
+    case 'slot-armor':
+      slot = action === 'slot-armor' ? 'armor' : 'weapon';
+      showGear();
+      break;
+    case 'refresh':
+      if (refresh(save)) {
+        score.play('shop');
+        persist();
+        showVendor();
+      }
+      break;
     case 'start':
-      start(selected);
+      start(trainingFirst() && !battle ? -1 : selected);
       break;
     case 'campaign':
       titleScreen();
@@ -367,6 +467,7 @@ document.addEventListener('click', (e) => {
       break;
     case 'sound':
       save.sound = !save.sound;
+      for (const key of classes) roster.profiles[key].sound = save.sound;
       persist();
       soundButton();
       score.enable(save.sound);
@@ -382,7 +483,36 @@ document.addEventListener('click', (e) => {
       resume();
       break;
     default:
-      if (action.startsWith('level-')) start(Number(action.slice(6)));
+      if (action.startsWith('choose-')) {
+        const key = classes.find((h) => 'choose-' + h === action);
+        if (key) {
+          roster.active = key;
+          save = roster.profiles[key];
+          chapters = routes[key];
+          hero = heroes[key];
+          slot = 'weapon';
+          persist();
+          score.play('gate');
+          titleScreen();
+        }
+      }
+      if (action.startsWith('purchase-') && purchase(save, i)) {
+        slot = save.bag[save.bag.length - 1].slot;
+        score.play('shop');
+        persist();
+        showVendor();
+      }
+      if (action.startsWith('equip-') && equip(save, i)) {
+        score.play('equip');
+        persist();
+        showGear();
+      }
+      if (action.startsWith('sell-') && sell(save, i)) {
+        score.play('shop');
+        persist();
+        showGear();
+      }
+      if (action.startsWith('level-')) start(i);
       for (const skill of upgrades)
         if (action === 'buy-' + skill && buy(save, skill)) {
           persist();
@@ -395,11 +525,12 @@ document.addEventListener('click', (e) => {
 panel.addEventListener('cancel', (e) => {
   e.preventDefault();
   if (page === 'pause') resume();
-  else if (page === 'forge' && battle) results(battle);
+  else if (battle && battle.status !== 'playing') results(battle);
   else titleScreen();
 });
 game.addEventListener('pointerdown', (e) => {
   if (page !== 'run' || !battle || pointer != null || (e.target as Element).closest('button')) return;
+  score.wake();
   pointer = e.pointerId;
   startX = e.clientX;
   startAim = battle.x;
@@ -434,7 +565,10 @@ window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('resize', () => world?.resize());
 window.addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause();
+  if (document.hidden) {
+    pause();
+    score.leave();
+  }
 });
 for (const i of document.querySelectorAll<HTMLElement>('[data-icon]')) i.innerHTML = icon(i.dataset.icon!);
 for (let i = 0; i < 22; i++) {
