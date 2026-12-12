@@ -67,6 +67,16 @@ export class Regiment {
     this.flags.forEach((flag) => (flag.visible = false));
   }
 
+  standardBounds() {
+    let halfWidth = 0, height = 0;
+    for (const flag of this.flags) {
+      if (!flag.visible) continue;
+      halfWidth = Math.max(halfWidth, Math.abs(flag.position.x) + .72 * flag.scale.x);
+      height = Math.max(height, flag.position.y + .35 * flag.scale.y);
+    }
+    return { halfWidth, height };
+  }
+
   update(count: number, time: number) {
     const rank = regimentRank(count),
       visible = this.bodies.count;

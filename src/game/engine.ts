@@ -502,7 +502,7 @@ const SPAWN_AHEAD = 150;
  * in with their normal pop-in animation as they cross it. (Everything still SIMULATES out to SPAWN_AHEAD.)
  */
 const DRAW_DISTANCE = 100;
-const MOBILE_DRAW_DISTANCE = [80, 74, 69];
+const MOBILE_DRAW_DISTANCE = [80, 74, 69, 69];
 /** Raiders drawn per horde, and how many retired horde visuals are kept for reuse. */
 const HORDE_VIS_CAP = QUALITY.hordeVisCap;
 /** Raiders a horde shows on the full-detail profile: lower caps space out to fill the same footprint. */
@@ -510,7 +510,7 @@ const HORDE_FULL_VIS = 50;
 const HORDE_POOL_MAX = 8;
 /**
  * Adaptive resolution: if a device cannot hold ~58 fps the canvas steps down through
- * QUALITY.pixelRatioSteps (desktop 2x -> 1.75x -> 1.5x, phones 1.35x -> 1.15x -> 1.0x device pixels).
+ * QUALITY.pixelRatioSteps (desktop 2x -> 1.75x -> 1.5x, phones 1.35x -> 1.15x -> 1.0x -> 0.88x device pixels).
  * It never steps back up mid-session, so there is no oscillation.
  */
 const SLOW_FRAME_SECONDS = 1 / 58;
@@ -682,6 +682,7 @@ export class BridgeGameEngine {
   private phoenix = new Phoenix();
   private gateShards = new GateShards();
   private triumph: Triumph | null = null;
+  private winningSquad: { count: number; titanBlend: number } | null = null;
   private stageRoot = new THREE.Group();
   private finishLineGroup: THREE.Group | null = null;
 
@@ -1538,6 +1539,7 @@ export class BridgeGameEngine {
     if (!this.applyEnvironment(biome, laneCount, course)) this.battlefield.reset();
     for (const span of this.env.propChunks) span.reset();
     this.playerRoot.position.z = 0;
+    this.squadCounter.sprite.position.z = 1.8;
     this.squadCounter.sprite.visible = this.defenseLine.root.visible = true;
     this.applyStageSky();
     this.playerRoot.scale.setScalar(course ? CROSSING_SQUAD_SCALE : 1);
@@ -2295,6 +2297,7 @@ export class BridgeGameEngine {
 
   private clearStage(): void {
     this.endTriumph();
+    this.winningSquad = null;
     this.phoenix.root.visible = this.gateShards.mesh.visible = false;
     this.trailVisual = null;
     this.trophyVisual = null;
@@ -2656,14 +2659,19 @@ export class BridgeGameEngine {
     if (this.fpsLabel) this.fpsLabel.textContent = (1 / average).toFixed(1) + ' FPS';
     this.perfFrames = 0;
     this.perfTime = 0;
-    this.perfSlowWindows = average > SLOW_FRAME_SECONDS ? this.perfSlowWindows + 1 : 0;
     const steps = QUALITY.pixelRatioSteps;
-    if (this.perfSlowWindows < 2 || this.pixelRatioStep >= steps.length - 1) return;
+    const nextStep = steps[this.pixelRatioStep + 1];
+    if (nextStep === undefined) return;
+    // Reserve sub-1x rendering for sustained misses even at 1x. Keep the HUD at native resolution.
+    const fallback = nextStep < 1;
+    const threshold = fallback ? 1 / 55 : SLOW_FRAME_SECONDS;
+    this.perfSlowWindows = average > threshold ? this.perfSlowWindows + 1 : 0;
+    if (this.perfSlowWindows < (fallback ? 3 : 2)) return;
 
     this.perfSlowWindows = 0;
     this.pixelRatioStep += 1;
     // Never above what the screen can show (a 1x laptop panel gains nothing from the upper steps)
-    const next = Math.min(window.devicePixelRatio || 1, steps[this.pixelRatioStep]);
+    const next = Math.min(window.devicePixelRatio || 1, nextStep);
     if (next >= this.pixelRatio) return;
     this.pixelRatio = next;
     this.renderer.setPixelRatio(this.pixelRatio);
@@ -2948,6 +2956,7 @@ export class BridgeGameEngine {
     this.updateProjectiles(dt);
     this.updateIdlePunisher(dt);
     this.updateTutorial(dt);
+    if (this.winningSquad) this.squadCount = this.winningSquad.count;
     this.updatePlayerSquadVisuals(dt);
 
     // Periodic memory cleanup for retired entities (crucial for long stages & infinite Endless runs!)
@@ -3855,6 +3864,16 @@ export class BridgeGameEngine {
     this.airstrikeElapsed = 0;
     this.airstrikeDropped = 0;
     this.airstrikePass = -1;
+    this.teslaTime = 0;
+    this.teslaTimer = 0;
+    this.teslaOvercharge = 0;
+    this.titanTime = 0;
+    this.meteorQueue = 0;
+    this.meteorTimer = 0;
+    this.hideSupportEffects();
+  }
+
+  private hideSupportEffects(): void {
     this.chopperVisual.root.visible = false;
     this.tankVisual.root.visible = false;
     this.laserVisual.root.visible = false;
@@ -3865,12 +3884,6 @@ export class BridgeGameEngine {
       b.mesh.visible = false;
     }
 
-    this.teslaTime = 0;
-    this.teslaTimer = 0;
-    this.teslaOvercharge = 0;
-    this.titanTime = 0;
-    this.meteorQueue = 0;
-    this.meteorTimer = 0;
     for (const m of this.meteors) {
       m.active = false;
       m.mesh.visible = false;
@@ -5183,7 +5196,11 @@ export class BridgeGameEngine {
         this.popText(this.contract ? 'CONTRACT COMPLETE!' : `BOSS DEFEATED! +${gold}G`, '#ffd84d', k.x, 3.0, k.z);
         this.showBanner(`${k.bossTitle.toUpperCase()} DEFEATED!`);
         // A wiped squad cannot claim the win, even if its last volley lands
-        if (this.squadCount > 0) this.victoryTimer = FINISHER_REAL * FINISHER_SCALE + 0.32;
+        if (this.squadCount > 0) {
+          // Lock the survivors at the winning hit, before lingering effects or timers resolve.
+          this.winningSquad = { count: this.squadCount, titanBlend: this.titanBlend };
+          this.victoryTimer = FINISHER_REAL * FINISHER_SCALE + 0.32;
+        }
         for (const hz of this.hazards) {
           if (hz.state !== 'done') {
             hz.state = 'done';
@@ -6697,7 +6714,8 @@ export class BridgeGameEngine {
     this.squadCounter.update(this.squadCount);
 
     // TITAN SQUAD: troopers swell into 1.6x golden juggernauts (fewer are drawn so they never overlap)
-    this.titanBlend += ((this.titanTime > 0 ? 1 : 0) - this.titanBlend) * Math.min(1, dt * 7);
+    if (this.winningSquad) this.titanBlend = this.winningSquad.titanBlend;
+    else this.titanBlend += ((this.titanTime > 0 ? 1 : 0) - this.titanBlend) * Math.min(1, dt * 7);
     const tb = this.titanBlend < 0.002 ? 0 : this.titanBlend;
     const size = (1 + TITAN_SCALE * tb) * (1 + (QUALITY.trooperScale - 1) * (1 - tb));
     // Titans stand on the first 64 slots; wider-spaced (mobile) slots need less extra room for them
@@ -6754,15 +6772,17 @@ export class BridgeGameEngine {
     d.scale.setScalar(1);
 
     this.animateCommander(dt, visible, size, spread, stride, front);
+    // These effects are stage children. Follow the same world-space march as the original soldiers.
+    const squadZ = this.playerRoot.position.z;
     if (this.trophyVisual) {
       const leader = this.soldierOffsets[0];
       this.trophyVisual.update(this.playerRoot.position.x + this.playerRoot.scale.x * (this.commander ? 0 : leader.ox * spread),
-        this.playerRoot.scale.z * (this.commander ? this.commanderZ : leader.oz * spread), this.playerRoot.scale.y * size * (this.commander ? COMMANDER_SCALE : 1),
+        squadZ + this.playerRoot.scale.z * (this.commander ? this.commanderZ : leader.oz * spread), this.playerRoot.scale.y * size * (this.commander ? COMMANDER_SCALE : 1),
         visible > 0);
     }
     this.squadRearZ = rear + 0.23 * size;
-    this.trailVisual?.update(dt, this.playerRoot.position.x, this.playerRoot.scale.z * (rear + .16 * size), this.playerRoot.scale.x * Math.min(4.2, 1.8 + this.formationRadius), visible > 0);
-    this.gearGlints?.update(dt, this.playerRoot.position.x, this.playerRoot.scale.z * front, this.playerRoot.scale.z * rear,
+    this.trailVisual?.update(dt, this.playerRoot.position.x, squadZ + this.playerRoot.scale.z * (rear + .16 * size), this.playerRoot.scale.x * Math.min(4.2, 1.8 + this.formationRadius), visible > 0);
+    this.gearGlints?.update(dt, this.playerRoot.position.x, squadZ + this.playerRoot.scale.z * front, squadZ + this.playerRoot.scale.z * rear,
       this.playerRoot.scale.x * Math.max(0.3, this.formationRadius * 0.85), this.playerRoot.scale.y * size * 1.08, visible > 0);
 
     // Titan armor burns gold
@@ -6895,10 +6915,13 @@ export class BridgeGameEngine {
     this.retreatFraming = THREE.MathUtils.lerp(this.retreatFraming, this.crossing?.leg === 'retreat' ? 1 : 0, ease);
     this.camera.position.z = this.camZ + 5 * this.retreatFraming;
     const sweep = this.triumph?.framing ?? 0;
-    this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, 6.4, sweep);
-    this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, this.camZ * .66, sweep);
+    // Keep the full crest in frame when the keep grows to fit the Titan standards.
+    const keepScale = this.triumph?.heightScale ?? 1;
+    const closeZ = (this.camZ * 0.47 + 10) * keepScale - 10;
+    this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, 5.7 * keepScale, sweep);
+    this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, closeZ, sweep);
     this.env.sky.scale.setScalar(1 + sweep);
-    this.camera.lookAt(camX * 0.35, CAM_LOOK_Y + sweep * 4.2, CAM_LOOK_Z + 11 * this.retreatFraming + sweep * 5.5);
+    this.camera.lookAt(camX * 0.35, THREE.MathUtils.lerp(CAM_LOOK_Y, 4.04 * keepScale, sweep), CAM_LOOK_Z + 11 * this.retreatFraming + sweep * 5.5);
   }
 
   // -------------------------------------------------------------------------
@@ -6957,15 +6980,26 @@ export class BridgeGameEngine {
     this.spawnBurst(this.playerX, 2.0, 0, 0x3ec8ff, 30, 10);
     // Rewards are already saved. The march can be skipped or interrupted without replaying a win.
     if (this.finishLineGroup && !this.crossing && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.triumph = new Triumph(this.finishLineGroup, this.layout.bridgeWidth / 2);
+      // Fit the gate to the actual rendered ranks, including Titan size and standards.
+      // Never rescale the player group or replace its meshes for the victory shot.
+      const { array } = this.soldierBodies.instanceMatrix;
+      let extent = 0;
+      for (let i = 0; i < this.soldierBodies.count; i++) {
+        extent = Math.max(extent, Math.abs(array[i * 16 + 12]) + .34 * array[i * 16]);
+      }
+      const { halfWidth, height } = this.regiment.standardBounds();
+      this.triumph = new Triumph(this.finishLineGroup, this.layout.bridgeWidth / 2, Math.max(extent, halfWidth), height);
       this.container.parentElement?.classList.add('capturing-keep');
-      for (const child of this.stageRoot.children) child.visible = child === this.finishLineGroup;
-      this.defenseLine.root.visible = this.squadCounter.sprite.visible = false;
+      for (const child of this.stageRoot.children) {
+        if (child !== this.finishLineGroup && child !== this.trailVisual?.root &&
+            child !== this.gearGlints?.root && child !== this.trophyVisual?.root) child.visible = false;
+      }
+      this.defenseLine.root.visible = false;
       this.mech.root.visible = this.ion.root.visible = this.dome.root.visible = this.firewall.root.visible = false;
       for (const zone of this.zones) zone.visual.mesh.visible = false;
       for (const pylon of this.pylons) pylon.visual.root.visible = false;
       this.projMesh.count = 0;
-      this.clearPickup();
+      this.hideSupportEffects();
       this.lightning.clear();
     }
     this.emitHud();
@@ -6977,9 +7011,14 @@ export class BridgeGameEngine {
     this.scrollSpans(this.frameScroll);
     this.battlefield.update(dt, this.frameScroll, this.env.biome, this.env.propChunks);
     this.playerX *= Math.exp(-dt * 4);
-    this.playerRoot.position.z = -14 * scene.march;
-    this.playerRoot.scale.x = 1 - .26 * scene.march;
+    this.playerRoot.position.z = scene.squadZ;
+    // Keep the survivor count just behind the last rank until it passes the threshold.
     this.updatePlayerSquadVisuals(dt);
+    const counter = this.squadCounter.sprite;
+    const follow = THREE.MathUtils.smoothstep(scene.time, 0, 1.35);
+    counter.position.y = THREE.MathUtils.lerp(counter.position.y, 0.38, follow);
+    counter.position.z = THREE.MathUtils.lerp(1.8, this.squadRearZ + 1.6, follow);
+    counter.visible = scene.squadZ + this.squadRearZ + 0.6 > this.finishLineGroup!.position.z;
     if (before < .94 && scene.time >= .94) {
       sound.playAction('rubbleFall');
       this.shakeStrength = .26;
