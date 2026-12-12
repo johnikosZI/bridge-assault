@@ -25,8 +25,12 @@ export function makeJobPicker(dialog,onPick){
     const art=makeArt(c),shift=makeShiftArt(c,art);
     return {button,label,draw(){
       c.clearRect(0,0,120,78);
-      if(call===1){shift.foam(60,40,.85,0);}
-      else if(call===2){shift.lantern(60,45,1,0);}
+      if(call===1){for(let i=0;i<3;i++)shift.foam(25+i*34,i===1?29:51,.24,0,i);}
+      else if(call===2){
+        c.save();c.scale(.53,.53);
+        for(let i=0;i<3;i++)shift.lantern(40+i*73,i===1?49:88,1,0,i);
+        c.restore();
+      }
       else if(place==='garden'){art.flowerBox(60,58,1,0);}
       else if(place==='farm'){art.flame(60,67,.66,0);}
       else{toyPiece(c,place,false,60,39,70);}

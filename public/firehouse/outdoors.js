@@ -1,3 +1,7 @@
+export function sunPosition(w,h,home){
+  return {x:home && w<=600 && h<1150?50:w*.18,y:h*.16};
+}
+
 // Water leaves a trail where it lands, so a sweeping finger can grow a whole patch.
 export function makeOutdoors(ctx, art, sounds, still) {
   const flowers = [];
@@ -8,8 +12,9 @@ export function makeOutdoors(ctx, art, sounds, still) {
     sun = 0;
     rainbow = 0;
   }
-  function update(point, ground, w, h, time, dt) {
-    const sunny = point && Math.hypot(point.x-w*.18, point.y-h*.16) <= 58;
+  function update(point, ground, w, h, time, dt, home, night) {
+    const {x,y}=sunPosition(w,h,home);
+    const sunny = !night && point && Math.hypot(point.x-x, point.y-y) <= 48;
     if (sunny) {
       if (sun === 0 && time >= nextChime) { sounds.sunshine(); nextChime = time+1.6; }
       sun = 1;
@@ -34,7 +39,7 @@ export function makeOutdoors(ctx, art, sounds, still) {
     if (f.ripple===0) f.ripple=1;
     return true;
   }
-  function draw(w,h) {
+  function draw(w,h,home) {
     ctx.save();
     for (const f of flowers) {
       const x=f.x*w, y=f.y*h, rise=f.open*62;
@@ -54,7 +59,7 @@ export function makeOutdoors(ctx, art, sounds, still) {
       art.ellipse(x,y-rise,r*.69,r*.69,'#ffeba3');
     }
     if (sun>0 || rainbow>0) {
-      const x=w*.18, y=h*.16;
+      const {x,y}=sunPosition(w,h,home);
       ctx.globalAlpha=rainbow*.86;
       const radius=Math.min(w*.16,94), cx=x+radius+25;
       for (const [i,color] of ['#ec947e','#f4bf6c','#f5e398','#95c79c','#82bdd1'].entries()) {

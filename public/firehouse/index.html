@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="theme-color" content="#9adcd9">
+  <meta name="theme-color" content="#6bd1fa">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Splash &amp; Ding!">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -13,12 +13,12 @@
   <title>Splash &amp; Ding! · Firehouse</title>
   <style>
     @font-face { font-family:Fredoka; src:url('./fredoka.woff2') format('woff2'); font-weight:300 700; font-display:swap; }
-    :root { background:#9adcd9;color-scheme:light;font-family:ui-rounded,Fredoka,system-ui,sans-serif; }
+    :root { background:#6bd1fa;color-scheme:light;font-family:Fredoka,ui-rounded,system-ui,sans-serif; }
     * { box-sizing:border-box; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
     html,body,main { width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none; }
     main { position:relative;height:100dvh; }
     canvas { display:block;width:100%;height:100%;touch-action:none; }
-    main > button { position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));height:46px;width:46px;border-radius:50%;background:#fff5d9ed;color:#335a58;border:2px solid #517b7555;cursor:pointer;font:700 21px ui-rounded,Fredoka,system-ui; }
+    main > button { position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));height:46px;width:46px;border-radius:50%;background:#fff8df;color:#204967;border:2px solid #205376;box-shadow:0 3px #24628a;touch-action:manipulation;cursor:pointer;font:700 21px Fredoka,ui-rounded,system-ui; }
     #garage { left:max(12px,env(safe-area-inset-left));right:auto;width:auto;min-width:72px;height:54px;border-radius:17px;padding:3px 10px;line-height:1; }
     #garage img {width:39px;height:27px;display:block;margin:auto;}
     #garage small {display:block;font-size:13px;}
@@ -31,16 +31,15 @@
     #garage.parade-bell img,#garage.parade-bell small,#garage:not(.parade-bell) span {display:none;}
     #garage span {display:inline-block;width:24px;height:22px;background:linear-gradient(#527c78 0 24%,#f1d193 24% 36%,#527c78 36% 48%,#f1d193 48% 60%,#527c78 60% 72%,#f1d193 72% 84%,#527c78 84%);clip-path:polygon(0 29%,50% 0,100% 29%,100% 100%,0 100%);vertical-align:middle;}
     #garage.parade-bell span {background:#d5a248;clip-path:polygon(4% 80%,14% 67%,20% 30%,34% 15%,43% 12%,45% 4%,56% 4%,58% 12%,68% 15%,81% 31%,86% 68%,96% 81%,96% 87%,61% 87%,57% 97%,45% 97%,39% 87%,4% 87%);}
-    button[aria-pressed="false"] { color:#766f60;text-decoration:line-through; }
-    #bonus {left:50%;right:auto;top:var(--bonus-y,24%);transform:translate(-50%,-50%);width:max-content;max-width:88%;height:auto;min-height:74px;border:3px solid #396957;border-radius:20px;background:#fff2cc;box-shadow:0 4px 0 #60846d;padding:8px 14px;align-items:center;gap:9px;}
+    #bonus {left:50%;right:auto;top:var(--bonus-y,24%);transform:translate(-50%,-50%);width:max-content;max-width:88%;height:auto;min-height:60px;border-radius:20px;padding:5px 10px;align-items:center;gap:9px;}
     #bonus:not([hidden]) {display:flex;}
     #bonus canvas {width:52px;height:50px;}
     #bonus span {display:grid;gap:3px;text-align:left;}
     #bonus small {font-size:13px;color:#52665b;}
     #bonus strong {font-size:19px;}
-    #bonus::after {content:'➜';color:#396957;}
-    #friend-caption {position:absolute;left:50%;top:var(--caption-y,35%);transform:translate(-50%,-100%);width:max-content;max-width:89%;margin:0;padding:5px 12px;border-radius:12px;background:#fff3d8;color:#355855;text-align:center;font-weight:750;pointer-events:none;}
-    #parents {right:calc(max(12px,env(safe-area-inset-right)) + 54px);width:auto;padding:0 12px;border-radius:16px;font-size:15px;}
+    #bonus::after {content:'➜';color:#396957;font-size:26px;}
+    #friend-caption {position:absolute;left:50%;top:var(--caption-y);transform:translate(-50%,-100%);width:max-content;max-width:89%;margin:0;padding:5px 12px;border-radius:12px;background:#fff3d8;color:#355855;text-align:center;font-weight:750;pointer-events:none;font-size:clamp(14px,2.3vw,21px);}
+    #parents {right:auto;width:auto;padding:0 9px;border-radius:16px;font-size:15px;left:max(10px,env(safe-area-inset-left));line-height:1.1;}
     #family {width:min(350px,88vw);box-sizing:border-box;border:3px solid #537b71;border-radius:20px;background:#fff5de;color:#344f4c;padding:22px;max-height:90dvh;overflow:auto;}
     #family::backdrop {background:rgba(31,53,55,.5);}
     #family h2 {margin:0 0 8px;}
@@ -49,14 +48,14 @@
     #family .actions {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:16px;}
     #family button {position:static;width:auto;height:auto;min-height:44px;border-radius:12px;padding:0 12px;font:700 15px system-ui;color:#335950;border:2px solid #668778;background:#fff7dd;}
     #family button:disabled {opacity:.48;}
-    #job-select {width:min(490px,94vw);padding:16px;border:3px solid #577d73;border-radius:22px;background:#fff3d5;color:#345651;max-height:90dvh;overflow:auto;text-align:center;}
-    #job-select::backdrop {background:#24454075;}
+    #job-select {width:min(490px,94vw);padding:16px;border:3px solid #205376;border-radius:22px;background:#fff9e6;color:#204967;max-height:90dvh;overflow:auto;text-align:center;box-shadow:0 6px #204967;}
+    #job-select::backdrop {background:#12375187;}
     #job-select h2 {margin:0;font-size:clamp(20px,4vw,29px);}
-    #job-select p {margin:3px 0 12px;font-weight:650;}
+    #job-select p {margin:3px 0 12px;font-weight:650;color:#487088;}
     .jobs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;}
-    .jobs button {position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px;border:2px solid #718d79;border-radius:14px;background:#fffaf0;color:#335752;font:inherit;cursor:pointer;box-shadow:0 3px 0 #9ba483;}
-    .jobs button:nth-child(2){background:#e4f3ee;}
-    .jobs button:nth-child(3){background:#e9e4f5;}
+    .jobs button {position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px;border:2px solid #d18c48;border-radius:19px;background:#fff0bd;color:#714427;font:inherit;cursor:pointer;box-shadow:0 4px #bd7538;min-height:132px;justify-content:space-between;}
+    .jobs button:nth-child(2) {background:#d9f5ff;color:#12537f;border-color:#4ba8d9;box-shadow:0 4px #3386b4;}
+    .jobs button:nth-child(3) {background:#e9e3ff;color:#453878;border-color:#9882d7;box-shadow:0 4px #7361ae;}
     .jobs small {font-weight:750;}
     .jobs canvas {width:min(100%,120px);height:auto;pointer-events:none;}
     .jobs strong {font-size:clamp(14px,2.8vw,17px);line-height:1.15;}
@@ -66,10 +65,43 @@
     #current-job small {display:block;color:#4c6a60;font-size:11px;margin-bottom:2px;}
     :focus-visible { outline:4px solid #225757;outline-offset:-4px; }
     .sr { position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden; }
+    main > button:active:not(#coach),.jobs button:active {translate:0 2px;box-shadow:none;}
+    #coach {box-shadow:none;padding:0;border:0;background:none;width:var(--coach-w);height:auto;min-height:44px;top:var(--coach-y);left:var(--coach-x);transform:translate(-50%,-50%);filter:drop-shadow(0 3px 0 #24557738);}
+    #coach canvas {height:auto;pointer-events:none;}
+    #playmat:focus-visible {outline:2px solid #24557766;outline-offset:-2px;}
+    #sound svg {width:26px;vertical-align:middle;}
+    #sound[aria-pressed=true] .off,#sound[aria-pressed=false] .on {display:none;}
+    #parents span {display:block;font-size:12px;}
+    #parents span::before {content:'★ ';color:#de8216;}
+    main:has(.parade-bell:not([hidden])) #parents {left:calc(max(12px,env(safe-area-inset-left)) + 52px);}
+    #family .setting {display:flex;align-items:center;gap:10px;cursor:pointer;}
+    #family .setting input {width:24px;min-height:24px;accent-color:#128078;}
+    #family details {margin-top:18px;font-size:14px;}
+    #family summary {cursor:pointer;padding:9px 0;}
+    #current-job.compact {left:auto;right:calc(max(12px,env(safe-area-inset-right)) + 51px);transform:none;max-width:24vw;font-size:12px;padding:4px;}
+    #current-job.compact small {font-size:10px;}
+    @media(min-aspect-ratio: 11/10){
+      #current-job {left:auto;right:calc(max(12px,env(safe-area-inset-right)) + 55px);transform:none;max-width:min(22vw,205px);}
+    }
+    @media(max-width:729px) and (min-aspect-ratio:11/10){
+      #bonus {max-width:35vw;gap:4px;padding:4px 7px;}
+      #bonus strong {font-size:15px;}
+      #bonus small {font-size:11px;}
+    }
+    @media(max-height:480px){
+      main > button,#job-select {top:6px;}
+      #job-select {padding:8px 14px;}
+      #job-select p {margin-bottom:5px;}
+      #job-select .back {margin-top:10px;}
+      .jobs button {min-height:108px;padding:4px;}
+      .jobs canvas {max-width:90px;}
+      #bonus canvas {width:40px;height:38px;}
+      #bonus {min-height:46px;}
+    }
   </style>
 </head>
 <body><main>
-  <canvas id="playmat" tabindex="0" role="application" aria-label="Splash and Ding fire truck. Drag the hose from the truck across a flame, touch to spray, or use the arrow keys and Space. At the station, wash the truck, play the five pipes, or touch a building and choose a level. In the level picker, keys 1 to 3 choose a level. Keys 1 to 5 select the farm, bakery, harbor, greenhouse and railway. The Map button takes you back to the five buildings."></canvas>
+  <canvas id="playmat" tabindex="0" role="application" aria-label="Splash and Ding fire truck. Tap to spray or drag the hose from the truck. Tap Pip to repeat a clue. Space helps with the next target. At the station, wash the truck, play the five pipes, or touch a building and choose a level. In the level picker, keys 1 to 3 choose a level. Keys 1 to 5 select the farm, bakery, harbor, greenhouse and railway. The Map button takes you back to the five buildings."></canvas>
   <button id="garage" type="button" aria-label="Choose a place on the map" hidden><img src="./town-map.svg" alt=""><small>Map</small><span aria-hidden="true"></span></button>
   <button id="current-job" aria-haspopup="dialog" type="button" hidden><strong>Choose level ▾</strong><small></small></button>
   <dialog id="job-select" aria-labelledby="job-place" aria-describedby="job-prompt">
@@ -79,17 +111,24 @@
   </dialog>
   <button id="bonus" type="button" hidden><canvas aria-hidden="true" width="104" height="100"></canvas><span><small></small><strong></strong></span></button>
   <p id="friend-caption" hidden></p>
-  <button id="parents" type="button" aria-haspopup="dialog" hidden>Parents</button>
+  <button id="parents" type="button" aria-haspopup="dialog" hidden>Parents<span></span></button>
+  <button id="coach" type="button" hidden><canvas aria-hidden="true" width="448" height="192"></canvas></button>
   <dialog id="family" aria-labelledby="family-title">
     <h2 id="family-title">Sticker album</h2>
     <p id="album-count"></p>
     <p>Collect all 15 for the neighborhood parade. Every place can be played again.</p>
+    <label class="setting"><input type="checkbox" id="pip-voice">Pip’s voice</label>
+    <label class="setting"><input type="checkbox" id="music">Music</label>
+    <p>Tap Pip to repeat a clue. Count together, look for colored bubbles and match the shapes on lanterns.</p>
+    <p>Firefighting is pretend. Practice getting outside and staying outside together. Pick a family meeting place.</p>
+    <details><summary>Start over</summary>
     <label for="reset-code">To start a fresh sticker album on this device, type RESET.</label>
     <input id="reset-code" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <p id="reset-error" role="alert" hidden>Progress could not be reset. Check that this browser allows local storage and try again.</p>
-    <div class="actions"><button id="close-family" type="button" autofocus>Back to map</button><button id="reset-album" type="button" disabled>Reset album</button></div>
+    <div class="actions"><button id="reset-album" type="button" disabled>Reset album</button></div></details>
+    <div class="actions"><button id="close-family" type="button" autofocus>Back to map</button></div>
   </dialog>
-  <button id="sound" type="button" aria-label="Sound" aria-pressed="false">♫</button>
+  <button id="sound" type="button" aria-label="Sound" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round"><path fill="currentColor" stroke-linejoin="round" d="M3 12H9L16 5V27L9 20H3Z"/><path class="on" d="M21 11Q25 16 21 21M25 6Q34 16 25 26"/><path class="off" d="M22 12L30 20M30 12L22 20"/></svg></button>
   <span class="sr" id="status" role="status" aria-live="polite">The fire truck is ready.</span>
 </main><script type="module" src="./game.js"></script></body>
 </html>

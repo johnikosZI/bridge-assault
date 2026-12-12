@@ -1,5 +1,5 @@
 // Paint stays in truck-local coordinates, so the same marks travel around town.
-export const PAINTS=['#df795f','#e7b052','#81ac7c','#65aeb9','#a088bf'];
+export const PAINTS=['#f53935','#ffca22','#37b65b','#288ce8','#9657d7'];
 const key='splash-ding-truck-paint-v1';
 export function makeTruckPaint(c){
   let marks=[],selected=-1,dirty=false;

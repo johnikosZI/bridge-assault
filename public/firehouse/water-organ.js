@@ -2,6 +2,7 @@
 import { PAINTS as colors } from './truck-paint.js';
 export function makeWaterOrgan(c,art,sounds,paint){
   let lastKey=-1,lastHit=-1;
+  const names=['Red','Yellow','Green','Blue','Purple'];
   const bubbles=[];
   function keyAt(p,w,h){
     if(!p || p.y<h*.91-44 || p.y>h*.91+40)return -1;
@@ -11,7 +12,7 @@ export function makeWaterOrgan(c,art,sounds,paint){
   function update(p,w,h,time,dt,still){
     const key=keyAt(p,w,h);
     if(key!==lastKey && key>=0 && time-lastHit>.08){
-      lastHit=time;sounds.pipe(key);paint.select(key);
+      lastHit=time;sounds.pipe(key);paint.select(key);sounds.say(names[key]);
       const x=w/2+(key-2)*80;
       for(let i=0;i<3;i++)bubbles.push({x:x+(i-1)*14,y:h*.91-28,vx:(i-1)*17,r:11+i*3,age:0,key});
       if(bubbles.length>44)bubbles.splice(0,bubbles.length-44);
@@ -29,18 +30,23 @@ export function makeWaterOrgan(c,art,sounds,paint){
   }
   function draw(w,h){
     const y=h*.91;
-    c.save();c.beginPath();c.roundRect(w/2-206,y+2,412,30,15);c.fillStyle='#866a53';c.fill();
+    c.save();
+    c.beginPath();c.roundRect(w/2-213,y-33,426,73,32);c.fillStyle='#a25933';c.fill();
+    c.beginPath();c.roundRect(w/2-213,y-39,426,72,32);c.fillStyle='#fff4c6';c.fill();
+    c.beginPath();c.roundRect(w/2-205,y-32,410,58,26);c.fillStyle='#275271';c.fill();
     for(let i=0;i<5;i++){
-      const x=w/2+(i-2)*80,height=33-i*3,down=lastKey===i?6:0;
-      c.fillStyle=colors[i];c.beginPath();c.roundRect(x-29,y-height+down,58,height+21-down,13);c.fill();
-      art.ellipse(x,y-height+6+down,29,10,'#fff0c9');
-      art.ellipse(x,y-height+6+down,20,5,colors[i]);
+      const x=w/2+(i-2)*80,height=38-i*2,down=lastKey===i?6:0;
+      c.fillStyle=colors[i];c.beginPath();c.roundRect(x-33,y-height+down,66,height+22-down,13);c.fill();
+      art.ellipse(x,y-height+6+down,33,12,'#fff0c9');
+      art.ellipse(x,y-height+6+down,25,7,colors[i]);
       if(colors[i]===paint.color){
-        c.beginPath();c.ellipse(x,y-height+6+down,32,12,0,0,Math.PI*2);
-        c.lineWidth=4;c.strokeStyle='#355f65';c.stroke();
+        c.beginPath();c.ellipse(x,y-height+6+down,34,13,0,0,Math.PI*2);
+        c.lineWidth=4;c.strokeStyle='#173f65';c.stroke();
         art.ellipse(x,y-height+6+down,10,4,'#fff9c9');
       }
-      art.line([[x-17,y-height+21+down],[x-17,y+9]],'#fff0ce',3);
+      art.line([[x-23,y-height+24+down],[x-23,y+8]],'#ffffff88',5);
+      c.fillStyle=i===1?'#855622':'#fffcea';c.textAlign='center';c.textBaseline='middle';c.font='700 23px Fredoka,system-ui';
+      c.fillText('♪',x,y+3+down*.5);
     }
     for(const b of bubbles){
       art.ellipse(b.x,b.y,b.r,b.r,'rgba(207,245,236,.68)');

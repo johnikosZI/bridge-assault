@@ -194,7 +194,7 @@ export function makeTownArt(c) {
   function mud(x, y, truckScale = 1, spots = [], t = 0) {
     c.save(); c.translate(x, y); c.scale(truckScale, truckScale);
     spots.forEach((sp, i) => {
-      const m = clamp(sp.remaining), big = sp.y < -40 ? 31 : 27, shine = clamp(1 - m / .3);
+      const m = clamp(sp.remaining), big = sp.y < -40 ? 23 : 17, shine = clamp(1 - m / .3);
       if (shine > 0) {
         const pulse = 1 + Math.sin(t * 5 + i * 2.1) * .2, r = big * .5 * pulse * (.6 + .4 * shine);
         c.globalAlpha = shine;
@@ -208,15 +208,15 @@ export function makeTownArt(c) {
         const k = .45 + .55 * m; c.scale(k, k);
         // Shorter drips on the wheels keep the mud above the ground line.
         const drip = big > 28 ? 1 : .45;
-        if (m > .35) { box(-big * .46, big * .3, 8, (12 + 14 * m) * drip, 4, '#6b4a34'); box(big * .22, big * .34, 7, (8 + 12 * m) * drip, 3.5, '#6b4a34'); }
+        if (m > .35) { box(-big * .46, big * .3, 8, (12 + 14 * m) * drip, 4, '#89512e'); box(big * .22, big * .34, 7, (8 + 12 * m) * drip, 3.5, '#89512e'); }
         for (let j = 0; j < 7; j++) {
           const a = j * TAU / 7 + i * 1.3, d = big * (.44 + .2 * hash(i * 9 + j)), r = big * (.42 + .2 * hash(i * 9 + j + 50));
-          ellipse(Math.cos(a) * d, Math.sin(a) * d * .9, r, r * .86, '#6b4a34');
+          ellipse(Math.cos(a) * d, Math.sin(a) * d * .9, r, r * .86, '#89512e');
         }
-        ellipse(0, 0, big * .8, big * .72, '#6b4a34');
-        ellipse(-big * .28, -big * .3, big * .3, big * .17, '#8b6648', -.4);
-        ellipse(big * .3, big * .12, big * .2, big * .11, '#8b6648', .3);
-        for (let j = 0; j < 4; j++) ellipse((hash(i * 7 + j) - .5) * big, (hash(i * 7 + j + 30) - .5) * big, 3, 2.4, '#513625');
+        ellipse(0, 0, big * .8, big * .72, '#89512e');
+        ellipse(-big * .28, -big * .3, big * .3, big * .17, '#c4894d', -.4);
+        ellipse(big * .3, big * .12, big * .2, big * .11, '#c4894d', .3);
+        for (let j = 0; j < 4; j++) ellipse((hash(i * 7 + j) - .5) * big, (hash(i * 7 + j + 30) - .5) * big, 3, 2.4, '#704128');
         c.restore();
       }
     });
@@ -254,10 +254,10 @@ export function makeTownArt(c) {
     c.restore();
     // Arch frame.
     c.beginPath(); c.roundRect(-218, -250, 436, 250, [82, 82, 0, 0]); opening();
-    c.fillStyle = '#45a3a0'; c.fill('evenodd');
-    c.beginPath(); c.roundRect(-218, -250, 436, 250, [82, 82, 0, 0]); c.strokeStyle = '#2f7d7b'; c.lineWidth = 3; c.stroke();
-    c.beginPath(); opening(); c.strokeStyle = '#2f7d7b'; c.lineWidth = 3; c.stroke();
-    c.beginPath(); c.roundRect(-207, -239, 414, 250, [72, 72, 0, 0]); c.strokeStyle = '#7fc7c0'; c.lineWidth = 4; c.stroke();
+    c.fillStyle = '#1798ad'; c.fill('evenodd');
+    c.beginPath(); c.roundRect(-218, -250, 436, 250, [82, 82, 0, 0]); c.strokeStyle = '#226482'; c.lineWidth = 3; c.stroke();
+    c.beginPath(); opening(); c.strokeStyle = '#226482'; c.lineWidth = 3; c.stroke();
+    c.beginPath(); c.roundRect(-207, -239, 414, 250, [72, 72, 0, 0]); c.strokeStyle = '#77ded6'; c.lineWidth = 4; c.stroke();
     // Candy-striped pillars.
     for (const side of [-1, 1]) {
       const px = side < 0 ? -210 : 180;
@@ -270,10 +270,10 @@ export function makeTownArt(c) {
     for (let i = 0; i < 9; i++) {
       if (i === 4) continue;
       const lx = -160 + i * 40, ly = -228 + Math.abs(i - 4) * (i === 0 || i === 8 ? 5.5 : 1), on = Math.floor(t * 2 + i) % 2 === 0;
-      ellipse(lx, ly, 7.5, 7.5, '#2f7d7b'); ellipse(lx, ly, 5.5, 5.5, on ? '#fff3b0' : '#e8b85a');
+      ellipse(lx, ly, 7.5, 7.5, '#226482'); ellipse(lx, ly, 5.5, 5.5, on ? '#fff3b0' : '#e8b85a');
     }
     // Water-drop sign.
-    ellipse(0, -250, 40, 40, '#ffebbc'); c.beginPath(); c.arc(0, -250, 40, 0, TAU); c.strokeStyle = '#2f7d7b'; c.lineWidth = 4; c.stroke();
+    ellipse(0, -250, 40, 40, '#ffebbc'); c.beginPath(); c.arc(0, -250, 40, 0, TAU); c.strokeStyle = '#226482'; c.lineWidth = 4; c.stroke();
     shape('#4aa3d8', () => { c.moveTo(0, -278); c.bezierCurveTo(4, -266, 18, -256, 18, -243); c.arc(0, -243, 18, 0, Math.PI); c.bezierCurveTo(-18, -256, -4, -266, 0, -278); }, '#2f7fb4');
     ellipse(-7, -244, 4, 7, '#c9ecfa', .35);
     for (const [bx, by, r] of [[24, -268, 6], [29, -254, 4], [-26, -262, 5]]) { ellipse(bx, by, r, r, '#ffffff'); c.beginPath(); c.arc(bx, by, r, 0, TAU); c.strokeStyle = '#7cc4e6'; c.lineWidth = 2; c.stroke(); }

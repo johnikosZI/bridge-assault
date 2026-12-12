@@ -1,3 +1,5 @@
+import {foam, lantern} from './lessons.js';
+import {stationLayout} from './station.js';
 // Each landmark has three illustrated calls. The three bits are its earned stickers.
 export const PLACES = ['farm','bakery','harbor','garden','rail'];
 export const NAMES = { farm:'Clover Farm', bakery:'the bakery', harbor:'the harbor', garden:'the greenhouse', rail:'the railway' };
@@ -48,18 +50,19 @@ export function openAlbum(onReset){
 
 // Keep the station compact, with extra finger room on tall phone screens.
 export function mapPlots(w,h){
-  const columns=w<=580 && h>w*1.35?3:5;
-  const stride=columns===3?120:Math.min((w-20)/5,113);
-  const half=stride*.46,height=columns===3?82:Math.min(79,stride*.78);
+  const {columns,stride,top,rowHeight}=stationLayout(w,h);
   return PLACES.map((place,i)=>{
     const row=Math.floor(i/columns),count=Math.min(columns,5-row*columns);
-    const top=h*.16+53+row*(height+6);
-    return {place,x:w/2+(i%columns-(count-1)/2)*stride,y:top+height-17,top,bottom:top+height,half,
-      scale:Math.min((half*2-12)/410,(height-24)/302)};
+    const bottom=top+(row+1)*rowHeight;
+    const half=stride*.46;
+    const y=bottom-Math.min(42,half*.47+6);
+    const height=y-bottom+rowHeight;
+    return {place,x:w/2+(i%columns-(count-1)/2)*stride,y,top:bottom-rowHeight,bottom,half,
+      scale:Math.min((half*2-4)/427,(height-6)/286)};
   });
 }
 
-export function roadHalf(w){return Math.min(w*.37,355,w/2-105);}
+export function roadHalf(w){return Math.min(w*.37,385,w/2-122);}
 const colors=['#f3be57','#88cbd1','#a89bdb'];
 const ink='#476466';
 export function makeShiftArt(c,art){
@@ -90,10 +93,11 @@ export function makeShiftArt(c,art){
   }
   function sky(w,h,call,t){
     if(!call)return;
-    c.fillStyle=call===2?'rgba(45,59,119,.37)':'rgba(107,150,172,.14)';
+    c.fillStyle=call===2?'rgba(32,44,113,.32)':'rgba(107,150,172,.14)';
     c.fillRect(0,0,w,h);
     if(call===2){
       oval(w*.78,h*.12,26,26,'#fff0ac');
+      oval(w*.78-10,h*.12-8,22,22,'#404d8f');
       for(let i=0;i<19;i++)star(w*((i*59+11)%101)/101,h*((i*17)%35)/100,2.7+(i%3),'#fff2c3');
     }else{
       for(let i=0;i<32;i++){
@@ -102,50 +106,25 @@ export function makeShiftArt(c,art){
       }
     }
   }
-  function foam(x,y,left,t){
-    if(left<=0)return;
-    c.save();c.translate(x,y);c.scale(.35+.65*left,.35+.65*left);
-    c.globalAlpha= Math.min(1,left*3);
-    for(let i=0;i<8;i++){
-      const a=i*2.4,rx=22+i%3*4,dx=Math.cos(a)*24,dy=Math.sin(a)*15;
-      oval(dx,dy,rx,rx*.88,'#85c4d0');oval(dx,dy-3,rx-2,rx*.88-2,'#e4f6ec');
-      oval(dx-6,dy-9+Math.sin(t+i),5,3,'#ffffff');
-    }
-    c.restore();
-  }
-  function lantern(x,y,progress,t){
-    c.save();c.translate(x,y);
-    if(progress===1){
-      const glow=c.createRadialGradient(0,-15,1,0,-15,62);
-      glow.addColorStop(0,'rgba(255,229,121,'+(.62*progress)+')');glow.addColorStop(1,'rgba(255,229,121,0)');
-      c.fillStyle=glow;c.fillRect(-65,-80,130,130);
-    }
-    stroke([[-13,-23],[-12,-38],[0,-44],[12,-38],[13,-23]],ink,4);
-    oval(0,0,24,25,'#42757d');oval(0,0,19,22,'#a8cfcc');
-    oval(0,-1,18,21,progress===1?'#ffe591':'#b6b5a3');
-    star(0,-3,12,progress===1?'#fff9cb':'#e8dcab');
-    if(progress<1){
-      c.save();
-      c.beginPath();c.ellipse(0,0,19,22,0,0,Math.PI*2);c.clip();
-      const left=1-progress;
-      for(let i=0;i<9;i++){
-        const dx=(i%3-1)*12,dy=(Math.floor(i/3)-1)*14;
-        oval(dx,dy,4+15*left,4+13*left,i%2?'#585a58':'#74726b');
-      }
-      c.restore();
-    }
-    stroke([[-21,24],[21,24]],ink,7);stroke([[-21,-23],[21,-23]],ink,6);c.restore();
-  }
   // A toy road. Moving the engine with a finger rings the bridge bell and splashes its wheels.
   function road(w,h,ride,drawPlace,paint,t){
     const half=roadHalf(w),ground=h*.71;
-    drawPlace(w/2+half*.68,h*.36,.48);
-    c.fillStyle='#caa984';c.fillRect(0,ground-10,w,84);
-    c.fillStyle='#efd6ae';c.fillRect(0,ground-4,w,60);
+    const dest=w/2+half*.68,base=h*.36;
+    // The road climbs to the landmark. Match its touch target even on a tall phone.
+    for(const [width,color] of [[51,'#d69852'],[43,'#ffe2a1']]){
+      c.beginPath();c.moveTo(w/2+half,ground);
+      c.bezierCurveTo(w/2+half+60,ground-130,dest-210,base+110,dest,base);
+      c.strokeStyle=color;c.lineWidth=width;c.stroke();
+    }
+    oval(dest,base+3,114,23,'#549a57');oval(dest,base,113,21,'#acf075');
+    drawPlace(dest,base,.51);
+    c.fillStyle='#94654a';c.fillRect(0,ground-14,w,94);
+    c.fillStyle='#ffeba7';c.fillRect(0,ground-10,w,82);c.fillStyle='#647993';c.fillRect(0,ground-5,w,72);
+    for(let i=0;i<w;i+=64)stroke([[i,ground+49],[i+28,ground+49]],'#fff1c7',5);
     const left=w/2-half,right=w/2+half;
     for(let i=0;i<3;i++){
       const px=left+(right-left)*(.21+i*.28);
-      oval(px,ground+10,39,10,'#84c5cc');oval(px+2,ground+6,30,5,'#bce9e2');
+      oval(px,ground+10,39,12,'#39b6ed');oval(px+2,ground+6,30,6,'#a2ebff');
       if(ride.splash[i]>0){
         for(let j=0;j<5;j++){
           const u=1-ride.splash[i],dx=(j-2)*(8+u*17),rise=Math.sin(u*Math.PI)*(45-Math.abs(j-2)*8);
@@ -154,8 +133,12 @@ export function makeShiftArt(c,art){
       }
     }
     const tx=left+(right-left)*ride.position;
-    art.truck(tx,ground,.71,-1.2,Math.sin(t*12)*ride.speed*1.5);
-    paint.draw(tx,ground,.71);
+    if(ride.speed===0){
+      const y=ground-168+4*Math.sin(t*4);
+      for(const [col,w] of [['#26607e',21],['#fff5c2',13]])stroke([[tx-18,y],[tx,y+16],[tx+18,y]],col,w);
+    }
+    art.truck(tx,ground,.82,-1.2,Math.sin(t*12)*ride.speed*1.5,t,ride.position*half/10);
+    paint.draw(tx,ground,.82);
     stroke([[right,ground-2],[right,ground-109]],'#a67950',8);
     c.fillStyle='#4c9c8a';c.beginPath();c.moveTo(right-29,ground-115);c.lineTo(right+14,ground-115);
     c.lineTo(right+32,ground-100);c.lineTo(right+14,ground-85);c.lineTo(right-29,ground-85);c.closePath();c.fill();
@@ -187,5 +170,5 @@ export function makeShiftArt(c,art){
       if(i<12)stroke([[x,y],[w*(i+1)/12,top+Math.sin((i+1)*Math.PI/12)*23]],'#876e56',2);
     }
   }
-  return {sticker,sky,foam,lantern,road,bunting,star,waterCue};
+  return {sticker,sky,foam:(...args)=>foam(c,...args),lantern:(...args)=>lantern(c,...args),road,bunting,star,waterCue};
 }
