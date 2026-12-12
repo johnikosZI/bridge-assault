@@ -135,11 +135,16 @@ function statChanges(s: Save, item: Item) {
     });
 }
 
+function otherPower(s: Save, item: Item) {
+  if (!legend(item)) return '';
+  const alt = { ...item, alternate: !item.alternate };
+  return `<button class="other-power" data-do="attune-${s.bag.indexOf(item)}"><b>⇄ Switch to ${itemName(s.hero, alt)}</b><span>${legend(alt)!.text}</span></button>`;
+}
 export function reward(s: Save, item: Item, tutorial = false) {
   const i = s.bag.findIndex((g) => sameItem(g, item));
   if (i < 0) return itemCard(s, item, 'Sold');
   const equipped = s.bag[s[item.slot]];
-  if (s[item.slot] === i) return itemCard(s, item, 'Equipped', 'review-' + i);
+  if (s[item.slot] === i) return itemCard(s, item, 'Equipped', 'review-' + i) + otherPower(s, s.bag[i]);
   const changes = statChanges(s, item)
     .map(({ delta, label, tone }) => `<strong class="${tone}">${delta} ${label}</strong>`)
     .join('');
@@ -152,6 +157,7 @@ export function reward(s: Save, item: Item, tutorial = false) {
       <div class="reward-drop quality-${rarity(item)}">${itemDetails(s, item, 'In bag')}<span class="inspect" aria-hidden="true">›</span></div>
       ${worn}
     </button>
+    ${otherPower(s, s.bag[i])}
     <div class="reward-actions">
       <div class="reward-change">${changes ? '<span>If equipped</span>' + changes : 'Same starting stats'}</div>
       <button class="flat reward-equip" data-do="equip-${i}">Equip</button>
@@ -246,8 +252,8 @@ function bagDetail(s: Save, bag: BagPage) {
     <button class="take-off" data-do="unequip-${slot}">Unequip</button></div>`
     : '<p class="empty-slot">Nothing equipped in this slot.</p>';
   if (!item || item === equipped)
-    return `${current}<button class="bag-look" data-do="gear" aria-label="View character">${portrait(s)}<span>Character ›</span></button>`;
-  return `${itemCard(s, item, 'In bag')}${current}
+    return `${current}${equipped ? otherPower(s, equipped) : ''}<button class="bag-look"  data-do="gear" aria-label="View character">${portrait(s)}<span>Character ›</span></button>`;
+  return `${itemCard(s, item, 'In bag')}${otherPower(s, item)}${current}
     ${compare(s, item)}
     <div class="actions bag-actions"><button class="hero" data-do="equip-${i}">Equip</button>
       <button class="flat" data-do="confirm-${i}">Sell ${coins(refund(item))}</button></div>`;

@@ -8,6 +8,7 @@ import { available, levelOf, progress, trees, learn, unlearn, type Talent } from
 import { fieldGuide, filterGuide } from './guide.ts';
 import { classes, heroes } from './heroes.ts';
 import {
+  changePower,
   bagPage,
   bagSorts,
   equip,
@@ -383,7 +384,7 @@ function showPause() {
     ${battle.journey?.fury.active ? '<p>' + furies[battle.realm][0] + ' · Aim at the relic and tap Break. An early hit cancels the first wave. Gold reflects all waves and deals 18%. ' + furies[battle.realm][1] + '</p>' : ''}
     ${battle.journey?.pirates.active ? '<p>Stand in the marked lane, wait for gold and use ' + techniques[battle.hero][1].short + ' to turn the hook. Rescue all captives before the second pass ends.</p>' : ''}
     ${battle.journey?.sailing && battle.journey.pirates.won ? '<p>Crew 6 boosts tailwind speed by 75%. Get all three to recover the crew with 90g or lose the six.</p>' : ''}
-    ${battle.journey?.breakout.active ? '<p>' + battle.journey.breakout.spec[2] + ' Save your first technique to throw at each lock. Two hits unlock a reversal in the duel.</p>' : ''}
+    ${battle.journey?.breakout.active ? '<p>' + battle.journey.breakout.spec[2] + ' Save your first technique to throw at each lock. Two hits win the raid bonus.</p>' : ''}
     ${battle.journey?.eclipse ? '<p>Lure the meteor onto gold. Dodge after the reticle turns red. Break all three chains for +1 loot level and +3% power on your drop.</p>' : ''}
     ${battle.journey ? '<p>★ Win · ' + (battle.companyStar ? '★' : '☆') + ' 10 allies or 2 surges (' + battle.art.surges + ')' + (battle.journey.route ? ' · ' + (battle.journey.goal.met && battle.feats >= battle.journey.required ? '★ ' : '☆ ') + battle.journey.goal.name : '') + '</p>' : ''}
     ${battle.journey?.liveFork ? routeCards(battle, battle.journey.roadPrompt) : ''}
@@ -470,6 +471,7 @@ function results(b: Battle) {
     ${b.journey?.pursued ? '<p class="run-recap">✦ ' + b.journey.pursuit + ' · +80g</p>' : ''}
     ${b.journey?.company.won && won ? '<p class="run-recap">✦ Starforged · +2% haste and move speed</p>' : ''}
     ${b.journey?.breaks.map((reason) => '<p class="run-recap">−1 ◆ · ' + reason + '</p>').join('') ?? ''}
+    ${b.journey && b.journey.reserve.state !== 'idle' ? '<p class="run-recap">Reserve · ' + (b.journey.reserve.state === 'flanked' ? 'Flanked for ' + b.journey.reserve.percent + '%' : b.journey.reserve.state === 'rescued' ? 'Saved one diamond' : b.journey.reserve.state === 'returned' ? 'Returned home' : 'Standing by') + '</p>' : ''}
     ${b.journey && (b.journey.vanguard.saves || b.journey.vanguard.spent) ? '<p class="run-recap">Flanks · ' + b.journey.vanguard.saves + ' won · ' + b.journey.vanguard.spent + ' allies lost</p>' : ''}
     ${b.journey?.restored ? '<p class="run-recap">★ Restored a diamond</p>' : ''}
     ${b.journey?.mended ? '<p class="run-recap">Cracks mended · ' + b.journey.mended + '</p>' : ''}
@@ -482,6 +484,7 @@ function results(b: Battle) {
     ${b.journey?.rift.outcome ? '<p class="run-recap">Rift ' + b.journey.rift.outcome + ' · ' + b.journey.rift.score + '/3 mirrors' + (b.journey.rift.prize ? (b.journey.moon.prize && final ? ' · Lv. 34 cap · +3% power' : ' · +1 level · +3% power') : '') + '</p>' : ''}
     ${b.journey?.broodmother ? '<p class="run-recap">Broodmother ' + (b.journey.broodmother === 'escaped' ? 'escaped · No bounty' : 'defeated · +90g') + '</p>' : ''}
     ${b.journey?.echo ? '<p class="run-recap">Boss · ' + echoes[b.journey.echo].name + ' ×' + b.journey.runeHits + '</p>' : ''}
+    ${b.journey?.signature.done && !b.journey.signature.opening ? '<p class="run-recap">' + b.journey.signature.name + ' · ' + b.journey.signature.hits + '/2' + (b.journey.signature.rescued ? ' · Echo rescue' : b.journey.signature.perfect ? ' · +1 Finesse' : '') + '</p>' : ''}
     ${b.journey?.fury.outcome ? '<p class="run-recap">' + furies[b.realm][0] + ' · ' + (b.journey.fury.cancelled ? '★ Reflected · +1 Finesse' : b.journey.fury.outcome === 'clipped' ? 'First wave stopped' : 'All waves released') + '</p>' : ''}
     ${b.journey?.counter.count ? '<p class="run-recap">Class counters · ' + b.journey.counter.count + ' · ' + b.journey.counter.kills + ' kills</p>' : ''}
     ${b.journey?.pirates.finished ? '<p class="run-recap">' + (b.journey.pirates.won ? 'Skyship taken' : 'Raiders took ' + b.journey.pirates.lost) + (b.journey.pirates.crew === 'home' ? ' · Crew +90g' : b.journey.pirates.crew === 'lost' ? ' · Crew lost' : '') + '</p>' : ''}
@@ -610,17 +613,34 @@ function drawHud(b: Battle) {
   const deploy = el('deploy') as HTMLButtonElement;
   const posted = jrn?.vanguard.deployed;
   const crew = jrn?.pirates.canCrew(b);
-  const canBlock = crew || !!jrn?.vanguard.getTarget(b);
-  const banner = crew ? 'Crew 6' : posted ? 'Dodge' : canBlock ? 'Block 6' : '';
+  const tactic = jrn?.reserve.available(b);
+  const canBlock = crew || tactic || !!jrn?.vanguard.getTarget(b);
+  const banner = crew
+    ? 'Crew 6'
+    : posted
+      ? 'Dodge'
+      : tactic
+        ? jrn!.reserve.ready
+          ? 'Flank!'
+          : 'Reserve ' + (b.art.alt.has('head') ? 4 : 8)
+        : canBlock
+          ? 'Block 6'
+          : jrn?.reserve.ready
+            ? '◆ Safe'
+            : '';
   deploy.disabled = !canBlock;
   deploy.classList.toggle('posted', !!posted);
   if (deploy.querySelector('small')!.textContent !== banner) {
     deploy.querySelector('small')!.textContent = banner;
-    deploy.title = crew
-      ? 'Send six to boost tailwinds. Catch three to get them back with 90 gold.'
-      : canBlock
-        ? 'Block with six allies (R). Dodge to save them and charge your star.'
-        : 'Allies';
+    deploy.title = tactic
+      ? jrn!.reserve.ready
+        ? 'Spend your reserve on a boss flank'
+        : 'Send allies to save one diamond or flank the boss (R)'
+      : crew
+        ? 'Send six to boost tailwinds. Catch three to get them back with 90 gold.'
+        : canBlock
+          ? 'Block with six allies (R). Dodge to save them and charge your star.'
+          : 'Allies';
   }
   el('power').textContent = '+' + b.power + '% power';
   el('haste').textContent = '+' + b.haste + '% haste';
@@ -628,7 +648,13 @@ function drawHud(b: Battle) {
     ultimate.setAttribute('aria-label', 'Cast ' + b.ability);
     ultimate.querySelector('small')!.textContent = b.ability;
   }
-  const ready = !b.starTime && !preview && !jrn?.riding && b.charge >= 100 && (!b.tutorial || b.lesson === 8);
+  const ready =
+    !b.starTime &&
+    !jrn?.signature.active &&
+    !preview &&
+    !jrn?.riding &&
+    b.charge >= 100 &&
+    (!b.tutorial || b.lesson === 8);
   ultimate.disabled = !ready;
   ultimate.classList.toggle('charged', ready);
   ultimate.classList.toggle('casting', !!b.starTime);
@@ -652,6 +678,8 @@ function drawHud(b: Battle) {
   if (!buff.hidden) buff.textContent = hint.text;
   el('hint').textContent = jrn || (b.starTime && !hint.danger) ? '' : hint.text;
   const focus =
+    jrn?.signature.active ||
+    jrn?.sky.egg ||
     jrn?.fury.active ||
     jrn?.pirates.active ||
     jrn?.reversal.active ||
@@ -978,7 +1006,10 @@ document.addEventListener('click', (e) => {
         persist();
         showVendor();
       }
-      if (action.startsWith('equip-') && equip(save, i)) {
+      if (
+        (action.startsWith('equip-') && equip(save, i)) ||
+        (action.startsWith('attune-') && changePower(save.bag[i]))
+      ) {
         score.play('equip');
         persist();
         if (page === 'result' && battle) {

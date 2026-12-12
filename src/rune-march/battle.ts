@@ -8,7 +8,7 @@ import { xpFor, type Talent } from './talents.ts';
 import { guardianTurn, guardianX, advanceNative } from './encounters.ts';
 import { perWorld, isFinale, trialLimit, crownLives } from './worlds.ts';
 import { heroes, type Hero, type Chapter } from './heroes.ts';
-import { dropSlot, receive, refund, type Item } from './gear.ts';
+import { rarity, dropSlot, receive, refund, type Item } from './gear.ts';
 import { outfit, type Outfit } from './appearance.ts';
 import { routes, clamp, maxMages, startingStats } from './campaign.ts';
 import type { Save, Skill } from './campaign.ts';
@@ -238,6 +238,8 @@ export class Battle {
   }
   use(slot: 0 | 1) {
     if (this.journey?.lesson.active || this.journey?.riding) return false;
+    if (this.journey?.signature.active) return slot === 0 && this.journey.signature.use(this);
+    if (slot === 0 && this.journey?.sky.egg) return this.journey.sky.hatch(this);
     if (slot === 0 && this.journey?.fury.active) return this.journey.fury.fire(this);
     if (slot === 0 && this.journey?.breakout.carrying) return this.journey.breakout.launch(this);
     if (slot === 0 && this.journey?.reversal.active) return this.journey.reversal.throw(this);
@@ -459,6 +461,22 @@ export class Battle {
         };
     }
     if (item) {
+      const j = this.journey;
+      // Favour the active style on tactical wins. Against identical
+      // gear, show the power the player isn't already wearing.
+      const worn = save.bag[save[item.slot]];
+      if (
+        j &&
+        rarity(item) === 3 &&
+        (worn && rarity(worn) === 3
+          ? !worn.alternate
+          : j.signature.perfect ||
+            j.company.won ||
+            j.counter.count ||
+            j.reserve.state === 'flanked' ||
+            j.reversal.perfect)
+      )
+        item.alternate = true;
       if (receive(save, item)) this.found = item;
       else this.salvage = refund(item);
     }
@@ -484,6 +502,7 @@ export class Battle {
       this.status !== 'playing' ||
       this.journey?.lesson.active ||
       this.journey?.riding ||
+      this.journey?.signature.active ||
       this.charge < 100 ||
       this.starTime > 0 ||
       this.journey?.prompt ||
@@ -491,6 +510,7 @@ export class Battle {
     )
       return;
     this.charge = 0;
+    if (this.art.alt.has('neck')) this.restore(4);
     this.starTime = this.hero === 'mage' ? 4 : 5;
     this.cue(
       this.hero === 'mage' ? 'star' : this.hero === 'ranger' ? 'volley' : 'shield',
@@ -808,6 +828,11 @@ export class Battle {
     if (this.guard > 0) {
       const blocked = Math.min(this.guard, amount);
       this.guard -= blocked;
+      if (strike && this.art.alt.has('armor') && this.boss && !this.journey?.sealed) {
+        this.art.spark(this.boss, 0x91ff69, { x: this.x, d: 1 });
+        this.hit(this.boss, this.boss.max * 0.08);
+        if (this.status !== 'playing') return;
+      }
       amount -= blocked;
       this.cue('block', this.x, 0, 'Blocked ' + blocked);
       if (!amount) {
@@ -920,6 +945,7 @@ export class Battle {
     this.gold += u.role || raider ? 0 : u.boss ? 20 : u.kind === 'chest' ? 25 : u.kind === 'brute' ? 5 : 1;
     if (u.boss) {
       this.status = 'won';
+      this.journey?.reserve.returnHome(this);
       this.cue('win', u.x, u.d);
       return;
     }
@@ -1017,7 +1043,7 @@ export class Battle {
       : [];
     if (!targets.length && !flank.length) return;
     if (
-      (this.journey?.reversal.active || this.journey?.fury.active) &&
+      (this.journey?.reversal.active || this.journey?.fury.active || this.journey?.signature.active) &&
       !targets.some((u) => !u.boss) &&
       !flank.some((u) => !u.boss)
     )
@@ -1036,6 +1062,7 @@ export class Battle {
     const count = Math.min(9, this.party);
     const power =
       (((this.party / count) * (this.basePower + this.power)) / 100) *
+      this.art.volley(this) *
       stats.damage *
       (this.talents.has('verdict') && ++this.hammerWave % 4 === 0 ? 1.3 : 1) *
       (this.blessing && (this.realm === 2 || this.realm === 7) ? 2 : 1) *
@@ -1259,6 +1286,7 @@ export class Battle {
     }
     this.steer(dt);
     if (this.tutorial) this.practice(dt);
+    if (this.journey) this.journey.reserve.flash = Math.max(0, this.journey.reserve.flash - dt);
     this.journey?.counter.step(this, dt);
     if (this.status !== 'playing') return;
     this.art.step(this, dt);
@@ -1289,6 +1317,7 @@ export class Battle {
         this.missedWall = Math.abs(this.x - wall.x) > 1.24;
         if (this.missedWall) this.hurt(Math.ceil(this.party * 0.35), undefined, 'Barricade');
         else {
+          if (this.art.alt.has('legs')) this.imbue(8);
           if (this.art.legendary.has('legs')) this.addCharge(15);
           if (this.talents.has('slip')) this.guard++;
           this.cue('dodge', this.x, 0, 'Clear!');
@@ -1384,7 +1413,7 @@ export class Battle {
           this.lastSlip = this.time;
           this.perfects++;
           this.addCharge(12);
-          this.art.recover(1);
+          this.art.recover(this.art.alt.has('shoulders') ? 99 : 1);
           this.art.prime(this);
           this.journey?.announce(this, 'Perfect dodge', 0.86);
           this.journey?.mend(this);
@@ -1423,11 +1452,13 @@ export class Battle {
       if (u.boss && this.travel >= this.length) {
         u.d = Math.max(13, 24 - 8 * u.age);
         u.x =
-          u.kind === 'sovereign'
-            ? guardianX(this.realm, u.age)
-            : u.kind === 'drake'
-              ? this.drakeX(u.age)
-              : Math.sin(u.age * 0.72) * 2.35;
+          this.journey?.signature.active && this.realm === 6
+            ? this.journey.signature.anchor
+            : u.kind === 'sovereign'
+              ? guardianX(this.realm, u.age)
+              : u.kind === 'drake'
+                ? this.drakeX(u.age)
+                : Math.sin(u.age * 0.72) * 2.35;
         if (
           !this.stopped &&
           !this.journey?.channel &&

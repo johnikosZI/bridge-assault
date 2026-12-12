@@ -128,3 +128,82 @@ export class HeroStar {
     this.pierce = 0;
   }
 }
+
+// Committing a full formation costs firepower immediately. Keep the eight
+// in reserve to save one diamond, or cash that insurance in for a flank.
+export class Reserve {
+  state: 'idle' | 'ready' | 'rescued' | 'flanked' | 'returned' = 'idle';
+  size = 0;
+  flash = 0;
+  percent = 0;
+  get ready() {
+    return this.state === 'ready';
+  }
+  available(b: Battle) {
+    const j = b.journey;
+    if (
+      !j ||
+      b.stage < 3 ||
+      b.status !== 'playing' ||
+      j.prompt ||
+      j.ambushed ||
+      j.liveFork ||
+      j.sealed ||
+      j.lesson.active ||
+      j.sky.egg ||
+      j.sky.flying ||
+      j.pirates.active ||
+      j.pirates.canCrew(b) ||
+      j.breakout.active ||
+      j.company.deployed ||
+      j.moth.time ||
+      j.eclipse ||
+      j.segment === 'rift' ||
+      j.channel ||
+      j.vanguard.deployed ||
+      b.strikes.length
+    )
+      return false;
+    if (this.ready) {
+      if (!b.boss || !b.boss.hp) return false;
+      const floor = j.phase === 1 ? 0.68 : j.phase === 2 ? 0.34 : 0;
+      return b.boss.hp / b.boss.max - floor >= 0.096 || j.phase === 3;
+    }
+    return this.state === 'idle' && b.party >= 32;
+  }
+  deploy(b: Battle) {
+    if (!this.available(b)) return false;
+    if (this.ready) {
+      const boss = b.boss!;
+      this.state = 'flanked';
+      this.flash = 0.96;
+      this.percent = b.art.alt.has('head') ? 23 : 16;
+      b.cue('swarm', boss.x, boss.d);
+      for (const x of [-3.6, 3.6]) b.art.spark(boss, 0xffd54f, { x, d: 3 });
+      const hp = boss.hp;
+      b.hit(boss, (boss.max * this.percent) / 100);
+      this.percent = Math.round((100 * (hp - boss.hp)) / boss.max);
+      b.journey!.announce(b, 'Flank · −' + this.percent + '%');
+    } else {
+      this.state = 'ready';
+      this.size = b.art.alt.has('head') ? 4 : 8;
+      b.party -= this.size;
+      b.cue('shield', b.x, 1);
+      b.journey!.announce(b, 'Rescue armed · Or flank boss', 1.9);
+    }
+    return true;
+  }
+  defend(b: Battle) {
+    if (!this.ready) return false;
+    this.state = 'rescued';
+    this.flash = 0.85;
+    b.cue('shield', b.x, 0);
+    b.journey!.announce(b, 'Reserve saved a diamond');
+    return true;
+  }
+  returnHome(b: Battle) {
+    if (!this.ready || b.status !== 'won') return;
+    this.state = 'returned';
+    b.party = Math.min(maxMages, b.party + this.size);
+  }
+}

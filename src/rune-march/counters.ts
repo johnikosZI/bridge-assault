@@ -31,6 +31,7 @@ export class Counter {
       j.company.fighting ||
       j.ambushed ||
       j.riding ||
+      j.sky.egg ||
       j.pirates.active ||
       j.breakout.active ||
       j.reversal.active ||
@@ -65,7 +66,8 @@ export class Counter {
     b.cue(b.hero === 'mage' ? 'chain' : b.hero === 'ranger' ? 'chill' : 'smash', x, d);
     b.journey!.announce(b, counters[b.hero][0], 1.1);
     b.art.prime(b);
-    b.addCharge(25);
+    if (b.art.alt.has('hands')) b.charge = 100;
+    else b.addCharge(25);
   }
   step(b: Battle, dt: number) {
     if (!this.life) return;

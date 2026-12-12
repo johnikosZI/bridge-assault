@@ -18,6 +18,8 @@ export type Item = {
   slot: Slot;
   level: number;
   style: number;
+  // Choice of power is mutable like wearing the item. It is not identity.
+  alternate?: boolean;
   enchanted?: boolean;
   crowned?: boolean;
   marks?: number;
@@ -62,6 +64,7 @@ export function kit(data: Partial<Kit> | undefined, hero: Hero): Kit {
             slot: it.slot,
             level: it.level,
             style: it.style,
+            ...(it.alternate === true && rarity(it) === 3 ? { alternate: true } : {}),
             ...(it.crowned === true ? { crowned: true } : {}),
             ...(it.enchanted === true ? { enchanted: true } : {}),
             ...(marks(it) ? { marks: marks(it) } : {}),
@@ -105,7 +108,7 @@ const names: Record<Slot, string[]> = {
 export function itemName(hero: Hero, item: Item) {
   const effect = legend(item);
   if (effect) {
-    if (item.slot === 'head') return effect.name;
+    if (item.alternate || item.slot === 'head') return effect.name;
     if (item.slot === 'neck') return 'Hourglass Pendant';
     if (item.slot === 'boots') return 'Boots of the Phoenix';
     if (item.slot === 'weapon') return ['Staff', 'Bow', 'Maul'][classes.indexOf(hero)] + ' of the Banshee';
@@ -278,6 +281,30 @@ export const legends = {
   hands: { name: 'Quickweave', icon: 'haste', text: 'Interrupts take 2s off both technique cooldowns.' },
   legs: { name: 'Windstride', icon: 'wind', text: 'Every clear barricade fills 15 star charge.' },
 } as const;
+export const alternates = {
+  weapon: { name: 'Thunderstride', icon: 'storm', text: 'Swap rails for 2s of +60% volley damage.' },
+  head: {
+    name: 'Marshal’s Crown',
+    icon: 'banner',
+    text: 'Reserve costs 4 allies. Flanks deal up to 23% instead of 16%.',
+  },
+  armor: { name: 'Briarheart', icon: 'shield', text: 'Let guard take a red hit to retaliate for 8% boss health.' },
+  shoulders: { name: 'Gale Mantle', icon: 'wind', text: 'Perfect dodges reset both techniques.' },
+  hands: { name: 'Sun Grips', icon: 'sun', text: 'Class counters fill your star.' },
+  neck: { name: 'Warden’s Bell', icon: 'party', text: 'A star brings up to 4 lost allies back.' },
+  boots: {
+    name: 'Anchor Boots',
+    icon: 'target',
+    text: 'Hold still for 1s to gain +40% volley damage until you move.',
+  },
+  legs: { name: 'Icewalker', icon: 'snow', text: 'A clear barricade gives 8s of frost shots.' },
+} as const;
+export function changePower(item?: Item) {
+  if (!item || !legend(item)) return false;
+  if (item.alternate) delete item.alternate;
+  else item.alternate = true;
+  return true;
+}
 export function legend(item?: Item) {
-  return item && rarity(item) === 3 ? legends[item.slot] : undefined;
+  return item && rarity(item) === 3 ? (item.alternate ? alternates : legends)[item.slot] : undefined;
 }

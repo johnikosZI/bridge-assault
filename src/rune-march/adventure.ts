@@ -1,7 +1,8 @@
 import { clock } from './campaign.ts';
 import { GateArts } from './gateArts.ts';
 import { DiamondLesson } from './diamondLesson.ts';
-import { Vanguard, HeroStar } from './vanguard.ts';
+import { Vanguard, HeroStar, Reserve } from './vanguard.ts';
+import { Signature } from './signature.ts';
 import { Reversal } from './reversal.ts';
 import { Breakout } from './breakout.ts';
 import { Moth } from './moth.ts';
@@ -34,10 +35,15 @@ export class Adventure extends Itinerary {
   readonly pirates = new SkyRaid();
   readonly counter = new Counter();
   readonly fury = new Fury();
+  readonly reserve = new Reserve();
   deploy(b: Battle) {
-    return this.pirates.board(b) || this.vanguard.post(b);
+    return this.pirates.board(b) || this.vanguard.post(b) || this.reserve.deploy(b);
   }
   readonly reversal = new Reversal();
+  readonly signature = new Signature(this.realm);
+  get special() {
+    return this.finale && this.realm !== 4;
+  }
   readonly ambush = new Ambush();
   readonly moth = new Moth();
   readonly breakout = new Breakout(this.realm);
@@ -136,7 +142,7 @@ export class Adventure extends Itinerary {
       Number(this.enemyCasts >= 3) +
       Number(this.sky.rings === 2) +
       Number(this.sky.breaks === 2) +
-      Number(this.reversal.perfect) +
+      Number(this.reversal.perfect || (this.signature.perfect && !this.signature.opening)) +
       Number(this.moth.perfect || this.breakout.stars > 0) +
       Number(this.vanguard.saves > 0) +
       Number(this.ambush.outcome === 'repelled') +
@@ -343,7 +349,9 @@ export class Adventure extends Itinerary {
     return this.segment === 'boss';
   }
   get sealed() {
-    return this.fury.active || this.sky.dueling || this.reversal.active || this.rite.left > 0;
+    return (
+      this.signature.active || this.fury.active || this.sky.dueling || this.reversal.active || this.rite.left > 0
+    );
   }
   get channel() {
     return this.surge;
@@ -842,6 +850,7 @@ export class Adventure extends Itinerary {
   private duel(b: Battle, dt: number) {
     const boss = b.boss;
     if (!boss || this.sky.dueling) return;
+    if (this.signature.active) return this.signature.step(this, b, dt);
     if (this.fury.active) return this.fury.step(b, dt);
     if (this.reversal.active) return this.reversal.step(this, b, dt);
     if (this.sealed) {
@@ -861,6 +870,7 @@ export class Adventure extends Itinerary {
     if (this.phase < 3 && boss.hp <= boss.max * (this.phase === 1 ? 0.68 : 0.34)) {
       this.phase++;
       if (this.phase === 3 && this.sky.hatched && this.stage % 4 === 0) this.sky.returnFlight(b);
+      else if (this.phase === 3 && this.special) this.signature.start(b);
       else if (this.phase === 3 && (this.ambush.outcome === 'repelled' || this.breakout.cleared))
         this.reversal.start(b);
       else this.rite.start(this, b);
@@ -918,6 +928,7 @@ export class Adventure extends Itinerary {
       b.cue('shield', b.x, 0);
       return;
     }
+    if (this.reserve.defend(b)) return;
     this.lastDiamondFromStrike = strike;
     this.breaks.push(
       strike ? 'Red hits · ' + this.crackAt + ' + ' + this.location(b) : cause + ' · ' + this.location(b),

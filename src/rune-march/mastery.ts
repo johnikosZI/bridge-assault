@@ -120,8 +120,9 @@ export function finesseReport(b: Battle) {
     ['Flank', Number(j.vanguard.saves > 0)],
     ['ambush', Number(j.ambush.outcome === 'repelled')],
     ['Reversal', Number(j.reversal.perfect)],
+    [j.signature.name, Number(!j.signature.opening && j.signature.perfect)],
     ['Fury', Number(j.fury.cancelled)],
-    ['Opening throw', Number(j.ambush.charged)],
+    [j.special ? 'Echo' : 'Opening throw', Number(j.ambush.charged)],
     ['squad', Number(j.company.won)],
     ['breach', Number(j.herald === 'broken')],
     [j.pirates.won ? 'skyship' : j.route === 'vault' ? 'heist' : 'rescue', Number(j.raidBonus)],
@@ -142,7 +143,7 @@ export function finesseReport(b: Battle) {
     .join(' · ');
   const hint =
     b.stage === 0 && !j.goal.met
-      ? 'Aim at the egg, use your first spell and fly through both rings.'
+      ? 'Line up with the egg, tap Hatch and fly through both rings.'
       : b.stage === 2 && !j.goal.met && !j.moon.active
         ? 'Ride the blue current for 3s per boost.'
         : j.pirates.finished && !j.pirates.won
