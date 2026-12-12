@@ -27,8 +27,8 @@ try {
   await server.listen();
   for (const mobile of [true, false]) {
     const page = await browser.newPage({
-      viewport: mobile ? { width: 393, height: 852 } : { width: 1440, height: 960 },
-      deviceScaleFactor: 2,
+      viewport: mobile ? { width: 440, height: 796 } : { width: 1440, height: 960 },
+      deviceScaleFactor: mobile ? 3 : 2,
       hasTouch: mobile,
     });
     page.on('pageerror', (error) => errors.push(error.message));
@@ -43,7 +43,7 @@ try {
       return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     });
     console.log(mobile ? 'Touch profile' : 'Desktop profile', gpu);
-    for (const stage of [1, 8, 15, 22, 29, 'stress']) {
+    for (const stage of [1, 3, 8, 15, 22, 29, 'stress']) {
       const sample = await page.evaluate(async (stage) => {
         const g = window.game;
         g.save.tutorialCompleted = true;
@@ -67,6 +67,10 @@ try {
         let calls = 0,
           triangles = 0;
         for (let i = 0; i < 300; i++) {
+          if (boss && i === 10) {
+            g.addCombo(70);
+            g.gateShards.open(g.playerX, 4, true);
+          }
           if (boss && (i === 40 || i === 145)) {
             boss.hp = boss.maxHp * (i === 40 ? 0.6 : 0.25);
             g.damageDeck(0, i === 40 ? -10 : -5, true);

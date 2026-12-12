@@ -236,3 +236,59 @@ test('the keep opens before the march passes its threshold at different frame ra
     assert.ok(castle.children.slice(2).every(flag => flag.visible));
   }
 });
+
+test('paired leg poses match the original hip transforms at every scale and stride direction', async () => {
+  const { InstancedMesh, Matrix4, Object3D } = await import('three');
+  const { poseLegs, SOLDIER_LEG_X } = await server.ssrLoadModule('/src/game/soldiers.ts');
+  const legs = new InstancedMesh(undefined, undefined, 6);
+  const joint = new Object3D();
+  const actual = new Matrix4();
+  for (const scale of [1, 1.06, 1.6]) {
+    for (const swing of [-0.78, 0, 0.72]) {
+      poseLegs(legs, 1, 1.2, 0.65, -2.7, swing, scale);
+      for (const side of [-1, 1]) {
+        joint.position.set(1.2 + side * SOLDIER_LEG_X * scale, 0.65, -2.7);
+        joint.rotation.set(-side * swing, 0, 0);
+        joint.scale.setScalar(scale);
+        joint.updateMatrix();
+        legs.getMatrixAt(side === -1 ? 2 : 3, actual);
+        assert.ok(actual.elements.every((v, i) => Math.abs(v - joint.matrix.elements[i]) < 1e-6));
+      }
+    }
+  }
+  legs.getMatrixAt(4, actual);
+  assert.ok(actual.equals(new Matrix4()));
+});
+
+test('distant raiders retain their silhouette with a smaller shared mesh', async () => {
+  const { getDistantRaider, getRaiderGeometry } = await server.ssrLoadModule('/src/game/soldiers.ts');
+  const proxy = getDistantRaider();
+  const { body, leg } = getRaiderGeometry();
+  assert.equal(getDistantRaider(), proxy);
+  assert.ok(proxy.userData.shared);
+  assert.ok(proxy.index.count < (body.index.count + leg.index.count * 2) / 3);
+  for (const geo of [proxy, body, leg]) geo.computeBoundingBox();
+  assert.ok(Math.abs(proxy.boundingBox.min.y - leg.boundingBox.min.y) < 0.04);
+  assert.ok(Math.abs(proxy.boundingBox.max.y - body.boundingBox.max.y) < 0.06);
+});
+
+test('Fever flybys stay on the opposite flank and pickup shards expire and reuse the same buffer', async () => {
+  const { Phoenix, GateShards } = await server.ssrLoadModule('/src/game/art/phoenix.ts');
+  const phoenix = new Phoenix();
+  const shards = new GateShards();
+  const buffer = shards.mesh.instanceMatrix;
+  for (const side of [-1, 1]) {
+    phoenix.launch(side * 1.5);
+    shards.open(side * 1.5, 4, side > 0);
+    assert.equal(shards.mesh.instanceMatrix, buffer);
+    for (let i = 0; i < 180; i++) {
+      phoenix.update(1 / 60, 4.5);
+      shards.update(1 / 60);
+      if (phoenix.root.visible) assert.ok(phoenix.root.position.x * side < 0);
+      if (shards.mesh.visible) assert.ok(buffer.array.every(Number.isFinite));
+      if (i === 20) assert.ok(shards.mesh.visible && phoenix.root.visible);
+      if (i === 45) assert.ok(!shards.mesh.visible && phoenix.root.visible);
+    }
+    assert.equal(phoenix.root.visible, false);
+  }
+});
