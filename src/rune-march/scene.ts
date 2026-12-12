@@ -1485,6 +1485,16 @@ export class Battlefield {
     }
     this.drawBond(b, t);
     this.drawCompany(b, t);
+    if (b.art.escort(b)) {
+      for (const side of [-1, 1])
+        for (let n = 0; n < 2; n++) {
+          const x = side * 3.76,
+            z = -1.25 - n * 1.18;
+          this.army.put(x, 0.32 + 0.12 * Math.sin(t * 4 + n), z, 0.84, 0.84, 0.84, 0xffce5a, 0, side * 0.29);
+          this.sigil.put(x, 0.14, z, 1.58, 1.58, 1, 0xffaa13, ground, 0, t);
+          this.orb.put(x, 1, z, 1.33, 2.34, 1, 0xffaa37, -this.angle);
+        }
+    }
     const counter = j.counter;
     if (counter.life) {
       const p = counter.progress;
@@ -1575,6 +1585,21 @@ export class Battlefield {
       }
     }
     if (j.heroStar.armed) this.orb.put(b.x, 3.27, -0.3, 2.72, 2.72, 1, 0x90ccff, -this.angle);
+    if (j.fury.active && b.boss) {
+      const f = j.fury;
+      const p = f.returnTime ? 1 - f.returnTime / 0.58 : 0;
+      const x = f.x + (b.boss.x - f.x) * p,
+        d = 7 + (b.boss.d - 7) * p;
+      const tint = f.gold || f.returnTime ? gold : f.aimed(b) ? 0x66ffef : 0xff6041;
+      const y = 1.75 + 2.5 * Math.sin(p * Math.PI);
+      this.drawRelic(b, x, y, d, t);
+      this.seal.put(x, y, -d + 0.24, 2.66, 2.66, 1, tint, -this.angle, 0, 2 * t);
+      this.orb.put(x, y, -d, 3.56, 3.56, 1, tint, -this.angle);
+      if (!f.returnTime) {
+        for (const side of [-1, 1]) this.bar.put(x + side * 1.36, 0.055, -3.5, 0.07, 0.06, 7, tint);
+        this.sigil.put(x, 0.1, -d, 3.3, 3.3, 1, tint, ground, 0, t);
+      }
+    }
     const r = j.reversal;
     if (r.active) {
       const target = r.target(b);

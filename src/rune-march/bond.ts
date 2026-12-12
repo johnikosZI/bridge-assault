@@ -47,7 +47,7 @@ export class Bond {
     this.ally = b.x < 0 ? 'phoenix' : 'hart';
     this.flare = 0.88;
     b.cue('relic', b.x, 0);
-    j.announce(b, familiars[this.ally].name + ' joined');
+    // The companion lands beside the hero. Leave the lane clear for the first dodge.
   }
   onInterrupt(b: Battle) {
     if (this.ally !== 'phoenix') return;

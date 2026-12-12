@@ -31,6 +31,7 @@ const { values: args } = parseArgs({
     hero: { type: 'string' },
     json: { type: 'boolean' },
     compare: { type: 'boolean' },
+    cycle: { type: 'boolean' },
     techniques: { type: 'boolean', default: true },
     dodge: { type: 'boolean', default: true },
     late: { type: 'boolean', default: false },
@@ -180,6 +181,17 @@ function decide(b, player, rand) {
       cast: false,
     };
   }
+  const fury = b.journey?.fury;
+  if (fury?.active)
+    return {
+      aim: fury.x + (rand() * 2 - 1) * player.spread,
+      first:
+        args.techniques &&
+        fury.aimed(b) &&
+        (fury.gold ? rand() > player.miss : !args.late && rand() < player.miss * 0.19),
+      second: false,
+      cast: false,
+    };
   const reversal = b.journey?.reversal;
   if (reversal?.active) {
     return {
@@ -258,7 +270,7 @@ function decide(b, player, rand) {
 
 const dt = 1 / 60;
 const round = (n) => Math.round(10 * n) / 10;
-function play(b, player, rand, repeat) {
+function play(b, player, rand, repeat, cycle = false) {
   let next = 0,
     boss = 0,
     casts = 0,
@@ -332,12 +344,19 @@ function play(b, player, rand, repeat) {
       const command = queue.shift();
       b.aim = command.aim;
       if (command.block) b.journey?.vanguard.post(b);
-      if ((repeat || command.first) && b.use(0)) used++;
-      if (command.second && b.use(1)) used++;
-      if (command.cast && !b.starTime) {
-        b.cast();
-        if (b.starTime) casts++;
+      if (!cycle) {
+        if ((repeat || command.first) && b.use(0)) used++;
+        if (command.second && b.use(1)) used++;
+        if (command.cast && !b.starTime) {
+          b.cast();
+          if (b.starTime) casts++;
+        }
       }
+    }
+    if (cycle && i % 30 === 0) {
+      b.use(0);
+      b.use(1);
+      b.cast();
     }
     peakUnits = Math.max(peakUnits, b.units.length);
     if (b.boss) boss++;
@@ -432,6 +451,7 @@ function play(b, player, rand, repeat) {
     squad: b.journey?.company.state,
     bounty: b.journey?.moth.bounty,
     runeHits: b.journey?.runeHits,
+    fury: b.journey?.fury.outcome,
     counters: b.journey?.counter.count,
     countersKills: b.journey?.counter.kills,
     boarded: b.journey?.pirates.won,
@@ -535,6 +555,19 @@ function campaign(profile, hero, seed) {
           run.picks,
         ).status;
       }
+      if (args.cycle && attempt === 1 && stage >= 0) {
+        // Same earned loadout, steering policy and menu picks. Only this
+        // shadow run presses both techniques and the star twice a second.
+        const shadow = play(
+          new Battle(stage, structuredClone(save)),
+          profiles[profile],
+          generator(seed * 100003 + (stage + 1) * 101 + attempt * 19),
+          run.picks,
+          true,
+        );
+        const { status, stars, seconds, losses, counters, runeHits, boarded, fury } = shadow;
+        run.cycle = { status, stars, seconds, losses, counters, runeHits, boarded, fury };
+      }
       const gold = save.gold;
       b.bank(save);
       run.xp = b.xp;
@@ -599,6 +632,14 @@ else {
       'retries',
       runs.length - first.length,
     );
+    if (args.cycle)
+      console.log(
+        '  ability cycling',
+        first.filter((r) => r.cycle.status === 'won').length,
+        'clears,',
+        first.filter((r) => r.cycle.stars === 3).length,
+        'perfect runs',
+      );
     if (args.compare)
       console.log(
         '  first clears with Q on cooldown',

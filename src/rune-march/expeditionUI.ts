@@ -1,3 +1,4 @@
+import { furies } from './fury.ts';
 import { orders } from './company.ts';
 import type { Battle } from './battle.ts';
 import {
@@ -38,8 +39,8 @@ function card(b: Battle, choice: Choice, index: number, kind: Prompt['kind'], pa
         b.party < 8
           ? 'Take the long path. Squad missions need 8 allies.'
           : b.journey!.finale && b.journey!.breakout.cleared
-            ? 'Send 4. Win 2 of 3 to skip the siege and add 2% haste and speed to your loot.'
-            : 'Send 4 allies. Win 2 of 3 to bring them back with +2% haste and speed on your loot.',
+            ? 'Send 4. Win 2 of 3 to skip the siege and summon flankers with your stars.'
+            : 'Send 4 allies. Win 2 of 3 for Starforged gear. Your stars summon four flankers.',
     };
   }
   if (kind === 'detour' && index === 3 && b.mastery?.index === 2 && b.mastery.caught < 3)
@@ -162,9 +163,16 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
   buttons.forEach((button, i) => {
     const order = journey?.company.fighting && journey.company.button(b) === i ? journey.company : undefined;
     const reverse = !i && journey?.reversal.active ? journey.reversal : undefined;
-    const cool = order || reverse ? 0 : b.art.cool[i];
+    const volley = !i && journey?.fury.active ? journey.fury : undefined;
+    const cool = order || reverse || volley ? 0 : b.art.cool[i];
     const breakout = !i && journey?.breakout.carrying ? journey.breakout : undefined;
-    const label = reverse || breakout ? 'Throw' : order ? orders[b.hero].verb : techniques[b.hero][i].short;
+    const label = volley
+      ? 'Break'
+      : reverse || breakout
+        ? 'Throw'
+        : order
+          ? orders[b.hero].verb
+          : techniques[b.hero][i].short;
     const caption = button.querySelector('small')!;
     if (caption.textContent !== label) {
       caption.textContent = label;
@@ -175,18 +183,24 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
             ? { mage: 'orbit', ranger: 'target', paladin: 'forge' }[b.hero]
             : techniques[b.hero][i].icon;
       button.querySelector('i svg')!.outerHTML = icon(glyph);
-      button.setAttribute('aria-label', order || reverse || breakout ? label : techniques[b.hero][i].name);
-      button.title = breakout
-        ? 'Aim at the lock and throw.'
-        : reverse
-          ? 'Catch the relic, then aim at the boss and throw.'
-          : order
-            ? orders[b.hero].detail
-            : techniques[b.hero][i].text;
+      button.setAttribute(
+        'aria-label',
+        order || reverse || breakout || volley ? label : techniques[b.hero][i].name,
+      );
+      button.title = volley
+        ? 'Break the first wave now or wait for the star to reflect every wave.'
+        : breakout
+          ? 'Aim at the lock and throw.'
+          : reverse
+            ? 'Catch the relic, then aim at the boss and throw.'
+            : order
+              ? orders[b.hero].detail
+              : techniques[b.hero][i].text;
     }
     const locked = journey?.riding || journey?.lesson.active || (b.tutorial && b.lesson !== 6 + i);
     const value = locked ? '–' : cool ? String(Math.ceil(cool)) : '';
     button.disabled =
+      !!(volley && !volley.aimed(b)) ||
       !!(reverse && (!reverse.held || !b.inLane(reverse.target(b)) || reverse.flight)) ||
       !!(breakout && !breakout.aimed(b)) ||
       !!order?.waiting ||
@@ -196,50 +210,69 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
     const ring = button.querySelector('b')!;
     if (ring.textContent !== value) ring.textContent = value;
     const freeze =
-      i === 1 && journey?.bond.ready && b.boss && !cool && (journey.sealed || journey.channel || b.strikes.length);
+      i === 1 &&
+      journey?.bond.ready &&
+      !journey.reversal.active &&
+      !journey.fury.active &&
+      !journey.sky.dueling &&
+      b.boss &&
+      !cool &&
+      (journey.sealed || journey.channel || b.strikes.length);
     const catching = i === 1 && journey?.moth.time && journey.moth.aimed(b);
     const capture = i === 1 && journey?.pirates.ready(b);
     const combo = i === (b.hero === 'ranger' ? 0 : 1) && journey?.counter.ready(b);
     const parry = i === 1 && b.art.canParry(b) && !order;
-    const charged = !breakout && !reverse && !order && i === 0 && !mirror && b.art.charges[0];
+    const charged = !volley && !breakout && !reverse && !order && i === 0 && !mirror && b.art.charges[0];
     button.classList.toggle(
       'lit',
       !button.disabled &&
-        (breakout || reverse || order
-          ? !!breakout || !!reverse || order!.ready(b)
-          : b.tutorial || combo || capture || !!catching || parry || (!i && (!!channel || !!egg))),
+        (volley
+          ? volley.gold
+          : breakout || reverse || order
+            ? !!breakout || !!reverse || order!.ready(b)
+            : b.tutorial || combo || capture || !!catching || parry || (!i && (!!channel || !!egg))),
     );
-    button.classList.toggle('winter', !!freeze || !!combo);
+    const timing =
+      (volley?.gold && volley.aimed(b)) ||
+      (reverse?.late && reverse.held && b.inLane(reverse.target(b))) ||
+      (breakout?.late && breakout.aimed(b)) ||
+      (!i && mirror?.gold && mirror.aim(b) && mirror.shining(journey!)) ||
+      (order?.ready(b) && b.hero === 'paladin');
+    button.classList.toggle('winter', !!timing || !!freeze || !!combo);
     button.classList.toggle('surge', !!charged);
-    const tag = combo
-      ? { mage: 'Echo', ranger: 'Shatter', paladin: 'Parry' }[b.hero]
-      : capture
-        ? 'Now'
-        : order
-          ? ''
-          : breakout
-            ? breakout.late
-              ? '★'
-              : 'Throw'
-            : reverse
-              ? reverse.late
-                ? '★'
-                : ''
-              : !i && journey?.gates.siege && b.boss && !cool
-                ? 'Siege'
-                : catching
-                  ? 'Catch'
-                  : parry
-                    ? 'Parry'
-                    : !i && egg
-                      ? 'Hatch'
-                      : freeze
-                        ? 'Freeze'
-                        : charged === 'power'
-                          ? 'Blast'
-                          : charged === 'haste'
-                            ? 'Haste'
-                            : '';
+    const tag = timing
+      ? '★ Now'
+      : volley
+        ? ''
+        : combo
+          ? { mage: 'Echo', ranger: 'Shatter', paladin: 'Parry' }[b.hero]
+          : capture
+            ? 'Now'
+            : order
+              ? ''
+              : breakout
+                ? breakout.late
+                  ? '★'
+                  : 'Throw'
+                : reverse
+                  ? reverse.late
+                    ? '★'
+                    : ''
+                  : !i && journey?.gates.siege && b.boss && !cool
+                    ? 'Siege'
+                    : catching
+                      ? 'Catch'
+                      : parry
+                        ? 'Parry'
+                        : !i && egg
+                          ? 'Hatch'
+                          : freeze
+                            ? 'Freeze'
+                            : charged === 'power'
+                              ? 'Blast'
+                              : charged === 'haste'
+                                ? 'Haste'
+                                : '';
     if (button.dataset.tag !== tag) button.dataset.tag = tag;
     button.style.setProperty('--turn', 360 * (1 - cool / techniques[b.hero][i].seconds) + 'deg');
   });
@@ -298,7 +331,7 @@ export function expeditionHUD(
         fork.style.setProperty('--span', 100 * j.forkProgress + '%');
       }
       send.hidden = !j.company.available(j, b);
-      if (!send.hidden) send.style.setProperty('--span', (100 * (12 - j.elapsed)) / 8 + '%');
+      if (!send.hidden) send.style.setProperty('--span', (100 * (14 - j.elapsed)) / 9 + '%');
       const pact = j.bond.approach(j);
       pacts.hidden = !pact;
       if (pact) {
@@ -364,6 +397,7 @@ export function expeditionHUD(
     const rift = j?.segment === 'rift' ? j.rift : undefined;
     const frozen = j?.bond.freeze ?? 0;
     const sky = j?.sky;
+    const fury = j?.fury.active ? j.fury : undefined;
     const ship = j?.pirates.active ? j.pirates : undefined;
     omen.classList.toggle('flying', !!(sky?.egg || sky?.flying));
     omen.classList.toggle('frozen', !!frozen);
@@ -386,27 +420,30 @@ export function expeditionHUD(
       );
     const offset = ship ? ship.window(b)[0] / ship.duration : 0;
     omen.style.setProperty('--offset', 100 * offset + '%');
-    const zone = ship
-      ? ship.window(b)[1] / ship.duration - offset
-      : j?.breakout.active
-        ? 1.25 / j.breakout.duration
-        : j?.reversal.left
-          ? 1.15 / j.reversal.duration
-          : j?.moth.time
-            ? 1.35 / j.moth.span
-            : rift?.gold
-              ? rift.zone
-              : j?.channel
-                ? 0.85 / j.castWindow
-                : j?.ambush.casting
-                  ? 0.85 / (j.castWindow + 0.6)
-                  : 0;
+    const zone = fury
+      ? fury.window / fury.duration
+      : ship
+        ? ship.window(b)[1] / ship.duration - offset
+        : j?.breakout.active
+          ? 1.25 / j.breakout.duration
+          : j?.reversal.left
+            ? 1.15 / j.reversal.duration
+            : j?.moth.time
+              ? 1.35 / j.moth.span
+              : rift?.gold
+                ? rift.zone
+                : j?.channel
+                  ? 0.85 / j.castWindow
+                  : j?.ambush.casting
+                    ? 0.85 / (j.castWindow + 0.6)
+                    : 0;
     omen.classList.toggle('timing', !!zone);
     if (zone) omen.style.setProperty('--perfect', 100 * zone + '%');
     omen.classList.toggle('decoy', !!rift && !rift.gold);
     omen.classList.toggle(
       'shining',
-      !!ship?.ready(b) ||
+      !!fury?.gold ||
+        !!ship?.ready(b) ||
         !!(j?.breakout.active && j.breakout.late) ||
         !!j?.reversal.late ||
         !!j?.moth.late ||
@@ -414,7 +451,18 @@ export function expeditionHUD(
         !!(j?.ambush.casting && j.ambush.left <= 0.85) ||
         !!(j && (rift?.shining(j) || (j.channel && j.channel <= 0.85))),
     );
-    if (ship) {
+    if (fury) {
+      labelText.textContent = fury.returnTime
+        ? 'Reflected!'
+        : fury.gold
+          ? fury.aimed(b)
+            ? '★ Break now · Reflect all!'
+            : 'Aim at relic + Break'
+          : fury.aimed(b)
+            ? 'Break one · ★ reflects all'
+            : 'Track relic · ★ reflects all';
+      fill.style.width = (100 * fury.left) / fury.duration + '%';
+    } else if (ship) {
       labelText.textContent = ship.hint(b);
       fill.style.width = (100 * ship.left) / ship.duration + '%';
     } else if (j?.breakout.active) {
@@ -523,67 +571,71 @@ export function expeditionHUD(
         !j.channel &&
         !b.strikes.length &&
         !b.art.readyIn(b.time);
-      const text = strike
-        ? finishingMoves[j.echo!] + ' · 12%'
-        : ship
-          ? ship.settling
-            ? ''
-            : 'Hook · ' + ship.cost(b) + ' allies at risk'
-          : j.pirates.canCrew(b)
-            ? 'Crew 6 · Faster tailwinds · 3 for 90g'
-            : j.pirates.crew === 'away'
-              ? 'Crew · ' + j.crossing.collected + '/3 to return'
-              : teach
-                ? '☆ ' + (b.stage === 1 ? 'Break both locks' : j.goal.name)
-                : j.breakout.active
-                  ? (j.route === 'village' ? 'Cages' : 'Vault') + ' · ' + j.breakout.hits + '/2'
-                  : stolen.active
-                    ? stolen.flight
-                      ? ''
-                      : stolen.held
-                        ? b.inLane(stolen.target(b))
-                          ? 'Throw'
-                          : 'Aim'
-                        : 'Catch'
-                    : sky?.dueling
-                      ? '1 breaks shield · 2 strike back'
-                      : !send.hidden || j.company.fighting
+      const text = fury
+        ? ''
+        : strike
+          ? finishingMoves[j.echo!] + ' · 12%'
+          : ship
+            ? ship.settling
+              ? ''
+              : 'Hook · ' + ship.cost(b) + ' allies at risk'
+            : j.pirates.canCrew(b)
+              ? 'Crew 6 · Faster tailwinds · 3 for 90g'
+              : j.pirates.crew === 'away'
+                ? 'Crew · ' + j.crossing.collected + '/3 to return'
+                : teach
+                  ? '☆ ' + (b.stage === 1 ? 'Break both locks' : j.goal.name)
+                  : j.breakout.active
+                    ? (j.route === 'village' ? 'Cages' : 'Vault') + ' · ' + j.breakout.hits + '/2'
+                    : stolen.active
+                      ? stolen.flight
                         ? ''
-                        : j.eclipse
+                        : stolen.held
+                          ? b.inLane(stolen.target(b))
+                            ? 'Throw'
+                            : 'Aim'
+                          : 'Catch'
+                      : sky?.dueling
+                        ? '1 breaks shield · 2 strike back'
+                        : !send.hidden || j.company.fighting
                           ? ''
-                          : b.mastery?.star
-                            ? b.mastery.label(b) + ' · ' + b.mastery.star.time.toFixed(1) + 's'
-                            : cache
-                              ? '35g'
-                              : j.sailing
-                                ? (b.stage === 2 ? '☆ Tailwind · ' : 'Tailwind · ') +
-                                  j.crossing.collected +
-                                  '/3 · +' +
-                                  8 * j.crossing.collected +
-                                  '% power'
-                                : j.segment === 'ambush'
-                                  ? j.route === 'vault'
-                                    ? 'Idols · ' +
-                                      j.crossing.collected +
-                                      '/3' +
-                                      (j.crossing.collected < 3
-                                        ? ' · Next +' + 10 * (1 + j.crossing.collected) + 'g'
-                                        : ' · +60g')
-                                    : 'Beacons · ' + j.crossing.collected + '/3'
-                                  : j.segment === 'village'
-                                    ? 'Cages · ' + j.rescued / 2 + '/3'
-                                    : j.segment === 'vault' && j.secret
-                                      ? 'Vault key ◆'
-                                      : j.segment === 'vault' && b.stage % 4 === 0
-                                        ? '☆ Catch the goblin'
-                                        : (b.mastery?.label(b) ?? '');
+                          : j.eclipse
+                            ? ''
+                            : b.mastery?.star
+                              ? b.mastery.label(b) + ' · ' + b.mastery.star.time.toFixed(1) + 's'
+                              : cache
+                                ? '35g'
+                                : j.sailing
+                                  ? (b.stage === 2 ? '☆ Tailwind · ' : 'Tailwind · ') +
+                                    j.crossing.collected +
+                                    '/3 · +' +
+                                    8 * j.crossing.collected +
+                                    '% power'
+                                  : j.segment === 'ambush'
+                                    ? j.route === 'vault'
+                                      ? 'Idols · ' +
+                                        j.crossing.collected +
+                                        '/3' +
+                                        (j.crossing.collected < 3
+                                          ? ' · Next +' + 10 * (1 + j.crossing.collected) + 'g'
+                                          : ' · +60g')
+                                      : 'Beacons · ' + j.crossing.collected + '/3'
+                                    : j.segment === 'village'
+                                      ? 'Cages · ' + j.rescued / 2 + '/3'
+                                      : j.segment === 'vault' && j.secret
+                                        ? 'Vault key ◆'
+                                        : j.segment === 'vault' && b.stage % 4 === 0
+                                          ? '☆ Catch the goblin'
+                                          : (b.mastery?.label(b) ?? '');
       if (text !== lastText) {
         objective.textContent = lastText = text;
         objective.hidden = !text;
       }
     }
     if (b.boss && j) {
-      const name = b.chapter.boss + ' · ' + ['I', 'II', 'III'][j.phase - 1] + (j.lantern ? ' ✦' : '');
+      const name = fury
+        ? furies[b.realm][0]
+        : b.chapter.boss + ' · ' + ['I', 'II', 'III'][j.phase - 1] + (j.lantern ? ' ✦' : '');
       if (bossName.textContent !== name) bossName.textContent = name;
     }
   };

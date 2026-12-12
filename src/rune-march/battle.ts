@@ -66,6 +66,7 @@ export type Strike = {
   targeted?: boolean;
   late?: boolean;
   vent?: boolean;
+  fury?: boolean;
 };
 export type Bolt = {
   x: number;
@@ -237,6 +238,7 @@ export class Battle {
   }
   use(slot: 0 | 1) {
     if (this.journey?.lesson.active || this.journey?.riding) return false;
+    if (slot === 0 && this.journey?.fury.active) return this.journey.fury.fire(this);
     if (slot === 0 && this.journey?.breakout.carrying) return this.journey.breakout.launch(this);
     if (slot === 0 && this.journey?.reversal.active) return this.journey.reversal.throw(this);
     const squad = this.journey?.company;
@@ -418,6 +420,11 @@ export class Battle {
     this.resolved = true;
     if (this.stars && this.journey) {
       this.shortcutXP = this.journey.pursued ? 200 : this.journey.rift.outcome === 'opened' ? 120 : 0;
+      if (this.journey.company.won) {
+        this.gold += 60;
+        this.xp += 120;
+        if (this.journey.breachRun) this.shortcutXP += 120;
+      }
       this.xp += this.shortcutXP;
     }
     save.xp = Math.min(Number.MAX_SAFE_INTEGER, save.xp + this.xp);
@@ -714,6 +721,10 @@ export class Battle {
   }
 
   private bossTurn(unit: Unit) {
+    if (this.journey?.fury.begin(this)) {
+      this.attack = 1.4;
+      return;
+    }
     if (this.journey?.startChannel(this)) {
       this.attack = 2.1;
       return;
@@ -1005,7 +1016,12 @@ export class Battle {
           .sort((a, c) => a.d - c.d)
       : [];
     if (!targets.length && !flank.length) return;
-    if (this.journey?.reversal.active && !targets.some((u) => !u.boss) && !flank.some((u) => !u.boss)) return;
+    if (
+      (this.journey?.reversal.active || this.journey?.fury.active) &&
+      !targets.some((u) => !u.boss) &&
+      !flank.some((u) => !u.boss)
+    )
+      return;
     const score = (u: Unit) =>
       u.d +
       Math.abs(u.x - this.x) * 2.6 -
@@ -1412,7 +1428,12 @@ export class Battle {
             : u.kind === 'drake'
               ? this.drakeX(u.age)
               : Math.sin(u.age * 0.72) * 2.35;
-        if (!this.stopped && !this.journey?.channel && !this.journey?.sealed) {
+        if (
+          !this.stopped &&
+          !this.journey?.channel &&
+          !this.journey?.sealed &&
+          !this.strikes.some((s) => s.fury)
+        ) {
           this.attack -= dt;
           if (this.attack <= 0) this.bossTurn(u);
         }

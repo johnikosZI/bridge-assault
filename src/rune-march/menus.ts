@@ -108,7 +108,7 @@ function itemDetails(s: Save, item: Item, state: string, repeated = false) {
   return `${relic(s.hero, item.slot, item)}
     <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${qualities[rank]}${item.crowned ? ' · ♛ Crowned' : ''}${item.enchanted ? ' · ✦ Starforged' : ''}${item.marks ? ' · ◆ ' + item.marks * 3 + '% power included' : ''}</small>
     <b>${itemName(s.hero, item)}</b>
-    <div class="numbers">${description(item)}</div>${effect ? '<small class="legend-effect">' + effect.text + '</small>' : ''}</div>`;
+    <div class="numbers">${description(item)}</div>${item.enchanted ? '<small class="squad-effect">✦ Squad · Stars summon 4 flankers</small>' : ''}${effect ? '<small class="legend-effect">' + effect.text + '</small>' : ''}</div>`;
 }
 function itemCard(s: Save, item: Item, state: string, action?: string) {
   const tag = action ? 'button' : 'div';

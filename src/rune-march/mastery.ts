@@ -120,6 +120,7 @@ export function finesseReport(b: Battle) {
     ['Flank', Number(j.vanguard.saves > 0)],
     ['ambush', Number(j.ambush.outcome === 'repelled')],
     ['Reversal', Number(j.reversal.perfect)],
+    ['Fury', Number(j.fury.cancelled)],
     ['Opening throw', Number(j.ambush.charged)],
     ['squad', Number(j.company.won)],
     ['breach', Number(j.herald === 'broken')],

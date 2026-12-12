@@ -3560,3 +3560,6 @@ dialog[open][data-page='result']:has(.next-actions) {
 #ultimate.casting b { color: #a3fff9; }
 #timed-buff:not([hidden]) + #rune-tag, #hud.concentrate #timed-buff {display:none;}
 #timed-buff {color: #ffeab5;}
+
+.squad-effect { display:block; color:#ffdf80; font-weight:700; }
+#hud:has(#send:not([hidden])) :is(#rune-tag,#objective), #hud.squad-action #callout:not(.damage) { visibility:hidden; }

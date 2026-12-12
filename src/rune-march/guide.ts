@@ -1,4 +1,5 @@
 import { awakenings, echoes, chaseTips, detours, routes, runes, tactics, techniques } from './expedition.ts';
+import { furies } from './fury.ts';
 import { counters } from './counters.ts';
 import { breakouts } from './breakout.ts';
 import { rites } from './rites.ts';
@@ -73,6 +74,12 @@ const basics = [
     'crystal',
     'Rune seals',
     'At 68% and 34% boss health, solve a seal challenge. See Worlds for each one. A missed seal or Ruin breaks a diamond, even during immunity. Villagers can save one diamond. The vault key opens a 35g circle during each challenge. Stand on it for 0.8s before breaking the last seal.',
+  ],
+  [
+    'star',
+    'Guardian fury',
+    'From chapter three, aim at the moving relic at the start of the duel. Tap Break (Q) early to stop the first wave or on gold to reflect them all for 18% boss damage and one Finesse. If time runs out, dodge the full pattern and its reinforcements. ' +
+      furies.map(([name, tip]) => name + ' · ' + tip).join(' '),
   ],
   [
     'star',
@@ -188,7 +195,7 @@ const basics = [
   [
     'wings',
     'Squad missions',
-    'During a chase, tap Send 4 or press F with at least eight allies. Win two rounds in three attempts. Mages steer a mirrored squad to gold and tap Link. Rangers track the falcon and tap Snipe. Paladins guard the gold lane and tap Parry in the final second. Success returns the four allies, earns Finesse, shortens the chase and adds 2% haste and 2% movement to the drop. With both locks broken it also skips the final siege. Failure costs the squad.',
+    'During a chase, tap Send 4 or press F with at least eight allies. Win two rounds in three attempts. Mages steer a mirrored squad to gold and tap Link. Rangers track the falcon and tap Snipe. Paladins guard the gold lane and tap Parry in the final second. Success returns the four allies, earns Finesse, shortens the chase and grants 60g and 120 XP on victory. Your drop gets 2% haste and 2% movement. Four flankers fight during your stars for the rest of this run or whenever you wear at least one Starforged piece. With both locks broken it also skips the final siege. Failure costs the squad.',
   ],
   [
     'wings',

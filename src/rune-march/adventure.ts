@@ -6,6 +6,7 @@ import { Reversal } from './reversal.ts';
 import { Breakout } from './breakout.ts';
 import { Moth } from './moth.ts';
 import { Ambush } from './ambush.ts';
+import { Fury } from './fury.ts';
 import { Counter } from './counters.ts';
 import { SkyRaid } from './skyRaid.ts';
 import { Skywing } from './skywing.ts';
@@ -32,6 +33,7 @@ export class Adventure extends Itinerary {
   readonly sky = new Skywing();
   readonly pirates = new SkyRaid();
   readonly counter = new Counter();
+  readonly fury = new Fury();
   deploy(b: Battle) {
     return this.pirates.board(b) || this.vanguard.post(b);
   }
@@ -125,6 +127,7 @@ export class Adventure extends Itinerary {
   }
   get feats() {
     return (
+      Number(this.fury.cancelled) +
       Number(this.company.won) +
       Number(this.ambush.charged) +
       Number(this.herald === 'broken') +
@@ -340,7 +343,7 @@ export class Adventure extends Itinerary {
     return this.segment === 'boss';
   }
   get sealed() {
-    return this.sky.dueling || this.reversal.active || this.rite.left > 0;
+    return this.fury.active || this.sky.dueling || this.reversal.active || this.rite.left > 0;
   }
   get channel() {
     return this.surge;
@@ -508,7 +511,7 @@ export class Adventure extends Itinerary {
           const x = this.realm === 1 ? [0, 2.8, 0, -2.8][k % 4] : side * 2.6;
           b.relics.push({ x, d: 16 });
         }
-        return this.segment === 'chase' ? 2.95 : 2.85;
+        return this.segment === 'chase' ? (k === 0 ? 4.7 : 2.95) : 2.85;
       default:
         return 1;
     }
@@ -839,6 +842,7 @@ export class Adventure extends Itinerary {
   private duel(b: Battle, dt: number) {
     const boss = b.boss;
     if (!boss || this.sky.dueling) return;
+    if (this.fury.active) return this.fury.step(b, dt);
     if (this.reversal.active) return this.reversal.step(this, b, dt);
     if (this.sealed) {
       const result = this.rite.update(this, b, dt);

@@ -51,7 +51,17 @@ export class Company {
     return this.rest > 0;
   }
   available(j: Adventure, b: Battle) {
-    return this.state === 'idle' && j.segment === 'chase' && j.elapsed >= 4 && j.elapsed < 12 && b.party >= 8;
+    return (
+      this.state === 'idle' &&
+      j.segment === 'chase' &&
+      j.elapsed >= 5 &&
+      j.elapsed < 14 &&
+      !b.strikes.length &&
+      !b.walls.length &&
+      !j.bond.flare &&
+      !j.vanguard.deployed &&
+      b.party >= 8
+    );
   }
   send(j: Adventure, b: Battle) {
     if (!this.available(j, b) || b.status !== 'playing' || j.prompt) return false;
