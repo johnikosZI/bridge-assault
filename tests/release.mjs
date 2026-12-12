@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 const output = new URL('../dist/', import.meta.url);
 const read = (path) => readFile(new URL(path, output), 'utf8');
@@ -52,6 +53,9 @@ test('Dino Ride launches and installs under its own directory with a complete of
   assert.match(page, /noindex,nofollow/);
   assert.match(page, /src="\.\/assets\/[^"]+\.js"/);
   const worker = await read(prefix + 'sw.js');
+  assert.equal((await read(prefix + 'build.txt')).trim(), process.env.VITE_GAME_BUILD || 'local');
+  assert.match(page, /id="update"/);
+  assert.ok(worker.includes('dinoBuild: ' + JSON.stringify(process.env.VITE_GAME_BUILD || 'local')));
   const files = JSON.parse(worker.match(/const paths = (\[.*?\]);/)[1]);
   for (const asset of [...page.matchAll(/(?:src|href)="\.\/([^"]+)"/g)].map(m => m[1])) {
     assert.ok(files.includes(asset), asset);
@@ -61,4 +65,36 @@ test('Dino Ride launches and installs under its own directory with a complete of
   }
   assert.ok(files.some(file => file.endsWith('.bin')));
   assert.ok(files.every(file => !/\.(pcm|m4a|wav)$/.test(file)));
+});
+
+test('Dino Ride only activates a complete download and can reopen a family link offline', async () => {
+  const scope = 'https://example.test/bridge-assault/dino-ride/';
+  const handlers = {};
+  let activated = 0;
+  let fail = true;
+  const cache = {
+    async addAll() { if (fail) throw new Error('Interrupted download'); },
+    async match(url) { return url === scope + 'index.html' ? 'cached game' : undefined; },
+  };
+  runInNewContext(await read('dino-ride/sw.js'), {
+    URL, Request,
+    self: {
+      registration: { scope },
+      addEventListener(type, handler) { handlers[type] = handler; },
+      skipWaiting() { activated++; },
+    },
+    caches: { open: async () => cache },
+  });
+  const install = () => new Promise(resolve => handlers.install({ waitUntil: resolve }));
+  await assert.rejects(install(), /Interrupted download/);
+  assert.equal(activated, 0);
+  fail = false;
+  await install();
+  assert.equal(activated, 1);
+  let response;
+  handlers.fetch({
+    request: { method: 'GET', mode: 'navigate', url: scope + '?v=2#voice=example' },
+    respondWith(pending) { response = pending; },
+  });
+  assert.equal(await response, 'cached game');
 });

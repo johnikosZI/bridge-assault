@@ -11,7 +11,8 @@ const legacyModels = ['knight', 'shieldbearer', 'charger', 'bombardier', 'necrom
 const exclude = ['firehouse', 'rune-march', 'dino-ride', 'v2', 'combat-audio-preview.mp3', 'build.txt', ...legacyModels];
 await writeOfflineWorker(new URL('firehouse/', output), 'splash-ding', []);
 await writeOfflineWorker(new URL('rune-march/', output), 'rune-march', []);
-await writeOfflineWorker(new URL('dino-ride/', output), 'dino-ride', []);
+await writeFile(new URL('dino-ride/build.txt', output), build + '\n');
+await writeOfflineWorker(new URL('dino-ride/', output), 'dino-ride', ['build.txt']);
 await writeOfflineWorker(output, 'bridge-assault', exclude);
 
 // Keep existing /v2/ installations in their own scope. Both addresses ship
@@ -48,8 +49,9 @@ async function writeOfflineWorker(dist, game, exclude) {
   for (const path of files) hash.update(path).update(await readFile(new URL(path, dist)));
   const version = hash.digest('hex').slice(0, 16);
   // Each active client keeps a complete release, including audio and squad portraits.
-  // Side games use versioned bundles. Prefer their deployed pages online.
-  const latestPage = game !== 'bridge-assault' ? `
+  // Dino Ride activates complete downloads immediately. Its page handles safe reloads.
+  const autoUpdate = game === 'dino-ride';
+  const latestPage = game !== 'bridge-assault' && !autoUpdate ? `
   if (request.mode === 'navigate' && (isHome${game === 'splash-ding' ? " || url.href === new URL('levels.html', index).href" : ''})) {
     event.respondWith((async () => {
       try {
@@ -70,9 +72,11 @@ const index = new URL('index.html', self.registration.scope);
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache =>
     cache.addAll([...assets].map(url => new Request(url, { cache: 'reload' })))
-  ));
+  )${autoUpdate ? '.then(() => self.skipWaiting())' : ''});
 });
-${game === 'bridge-assault' ? `self.addEventListener('message', event => {
+${autoUpdate ? `self.addEventListener('message', event => {
+  if (event.data === 'DINO_RIDE_BUILD') event.source?.postMessage({ dinoBuild: ${JSON.stringify(build)} });
+});` : game === 'bridge-assault' ? `self.addEventListener('message', event => {
   if (event.data === 'APPLY_GAME_UPDATE') event.waitUntil(self.skipWaiting());
 });` : ''}
 self.addEventListener('activate', event => {
@@ -87,7 +91,7 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  url.search = '';
+  url.search = '';${autoUpdate ? "\n  url.hash = '';" : ''}
   const isHome = request.mode === 'navigate' && (url.href === self.registration.scope || url.href === index.href);
   ${latestPage}
   if (!isHome && !assets.has(url.href)) return;
