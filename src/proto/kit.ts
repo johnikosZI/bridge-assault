@@ -117,6 +117,13 @@ export class Stage {
   private shell: HTMLDivElement;
   private countEl: HTMLDivElement;
   private statusEl = el('div', 'pk-status');
+  private countTag = el('div', 'pk-count-tag');
+  private anchor = new THREE.Vector3();
+  private anchored = false;
+  private tagX = -1;
+  private tagY = -1;
+  private width = 0;
+  private height = 0;
   private loadout = el('div', 'pk-loadout');
   private progress = el('div', 'progress-fill');
   private counter = el('div', 'fps-label');
@@ -231,7 +238,7 @@ export class Stage {
     this.endEl = el('div', 'pk-end');
     this.endEl.setAttribute('role', 'dialog');
     this.endEl.setAttribute('aria-labelledby', 'mission-title');
-    this.shell.append(this.popsEl, top, this.hintEl, this.endEl);
+    this.shell.append(this.countTag, this.popsEl, top, this.hintEl, this.endEl);
 
     this.bindInput();
     new ResizeObserver(() => this.resize()).observe(this.shell);
@@ -317,6 +324,8 @@ export class Stage {
     this.dirty = true;
     const w = this.shell.clientWidth || 393;
     const h = this.shell.clientHeight || 852;
+    this.width = w;
+    this.height = h;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     const half = THREE.MathUtils.degToRad(this.hFov / 2);
@@ -411,6 +420,16 @@ export class Stage {
       );
       this.camera.lookAt(this.camLook);
       this.renderer.render(this.scene, this.camera);
+      if (this.anchored) {
+        this.anchor.project(this.camera);
+        const x = Math.round((this.anchor.x * .5 + .5) * this.width);
+        const y = Math.round((.5 - this.anchor.y * .5) * this.height);
+        if (x !== this.tagX || y !== this.tagY) {
+          this.tagX = x;
+          this.tagY = y;
+          this.countTag.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`;
+        }
+      }
 
       if (this.active) this.resolution.sample(elapsed, this.renderer, this.counter.hidden ? null : this.counter);
       if (this.fpsEl && this.active) {
@@ -463,10 +482,17 @@ export class Stage {
 
   // -- HUD ------------------------------------------------------------------
 
+  // Draw the moving count at screen resolution, even when the 3D canvas scales down.
+  followCount(x: number, y: number, z: number): void {
+    this.anchored = true;
+    this.anchor.set(x, y, z);
+  }
+
   setCount(count: number): void {
     if (count === this.lastCount) return;
     this.lastCount = count;
-    this.countEl.textContent = count + ' troops';
+    this.countEl.textContent = count + (count === 1 ? ' troop' : ' troops');
+    if (this.anchored) this.countTag.textContent = count ? String(count) : '';
   }
 
   setProgress(ratio: number): void {
@@ -500,7 +526,8 @@ export class Stage {
     const node = el('div', 'pk-popup');
     node.textContent = text;
     node.style.color = color;
-    node.style.left = `${(this.projected.x * 0.5 + 0.5) * 100}%`;
+    const margin = Math.min(this.width / 2, 10 + text.length * 7);
+    node.style.left = THREE.MathUtils.clamp((this.projected.x * .5 + .5) * this.width, margin, this.width - margin) + 'px';
     node.style.top = `${(-this.projected.y * 0.5 + 0.5) * 100}%`;
     node.addEventListener('animationend', () => node.remove());
     this.popsEl.appendChild(node);

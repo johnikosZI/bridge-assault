@@ -10,7 +10,7 @@ import { Ascension } from './art/ascension';
 import { Triumph } from './art/triumph';
 import { betterDailyBest, createEndlessRun, getEndlessDifficultyWave, VETERAN_START_REINFORCEMENTS, veteranUnlocked, type EndlessMode } from './endless';
 import { ownsUniform } from './uniforms';
-import { LINKED_GATE_TRIAL, GateDefense } from './linkedGates';
+import { LINKED_GATE_TRIAL, GateDefense, PICKUP_VALUE } from './linkedGates';
 import { GearGlints, SquadTrail } from './squadTrail';
 import { ownedTrail } from './trails';
 import { SquadTrophy } from './trophies';
@@ -2470,7 +2470,7 @@ export class BridgeGameEngine {
       this.endlessRun = createEndlessRun(mode);
     }
     this.loadStage(targetStage, true, reward);
-    if (this.isGateTrial) return; // The trial opens with an in-world coaching card.
+    if (this.isGateTrial) return;
     if (course) {
       this.showBanner('GROW YOUR SQUAD · BREAK THE RED ARMY');
       return;
@@ -2810,13 +2810,18 @@ export class BridgeGameEngine {
         this.emitHud();
         return;
       }
-      const { caught, losses: breachDamage } = battle.step(dt, this.squadRearZ, this.touchesRecruitGate);
-      this.squadCount += caught.length;
-      const losses = Math.min(this.squadCount, breachDamage);
+      const { caught, losses: breachDamage, slam } = battle.step(dt, this.squadCount, this.squadRearZ, this.touchesRecruitGate);
+      this.squadCount += caught.length * PICKUP_VALUE;
+      const losses = Math.min(this.squadCount, breachDamage + (slam ? Math.ceil(this.squadCount * .45) : 0));
+      if (slam) {
+        this.shakeStrength = .34;
+        sound.playMaceSlam(true);
+        this.spawnBurst(battle.giantX, .6, -.5, 0xff4852, 26, 6);
+      }
       this.squadCount -= losses;
       for (const gate of caught) {
         this.spawnBurst(gate.x, 0.8, gate.z, 0x80ecff, 7, 3.5);
-        this.popText('+1', '#69ddff', gate.x, 1.65, gate.z, 'trial-recruit');
+        this.popText('+' + PICKUP_VALUE, '#69ddff', gate.x, 1.65, gate.z, 'trial-recruit');
       }
       if (caught.length) {
         sound.playGateCue('small', 'latch');
@@ -5004,7 +5009,13 @@ export class BridgeGameEngine {
       const hit = this.gateDefense.hit(p.x, prevZ, p.z, p.gateAimX, p.damage);
       if (!hit) return false;
       if (hit === 'wall') return true;
-      if (hit === 'sealed') sound.playGateCue('big', 'latch');
+      if (hit === 'burst') {
+        const battle = this.gateDefense;
+        this.popText('⚡ ×' + battle.chain, '#72ffff', battle.giantX, 2, battle.giantZ, 'trial-arc');
+        this.spawnBurst(battle.giantX, 1.3, battle.giantZ, 0x85ffff, 36, 8);
+        this.shakeStrength = .19;
+        sound.playZap('surge');
+      } else if (hit === 'sealed') sound.playGateCue('big', 'latch');
       else if (hit === 'lock') sound.playMetalHit();
       this.spawnBurst(p.x, 0.8, p.z, hit === 'body' ? 0xff806d : 0x73dcff, 2, 3.5);
       return true;
@@ -7223,11 +7234,9 @@ export class BridgeGameEngine {
       isTutorial: this.isTutorial,
       trial: this.gateDefense ? {
         remaining: this.gateDefense.remaining, recruits: this.gateDefense.recruits, missed: this.gateDefense.missed,
-        sealed: this.gateDefense.sealed, progress: this.gateDefense.progress,
+        sealed: this.gateDefense.sealed, progress: this.gateDefense.progress, shattered: this.gateDefense.shattered,
       } : null,
-      coach: this.phase !== 'playing' ? null : this.gateDefense && this.gateDefense.elapsed < 5 && !this.gateDefense.recruits
-        ? { step: 1, total: 1, title: 'Hold the bridge', text: 'Catch recruits on the left. Clear the middle or shoot the right lock to seal the gate.', spotUltimate: false }
-        : this.coachCard,
+      coach: this.phase === 'playing' && !this.isGateTrial ? this.coachCard : null,
       graduationBonus: this.graduationBonus,
       crowns: this.crowns,
       endlessWave: this.endlessCurrentWave,

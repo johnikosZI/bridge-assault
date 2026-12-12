@@ -11,6 +11,43 @@ const { betterDailyBest, endlessDay, getEndlessDifficultyWave } = await server.s
 const { createEndlessChunk, TUTORIAL_STAGE } = await server.ssrLoadModule('/src/game/levels.ts');
 const { COMMANDER_CATALOG, getPaladinDomeDuration } = await server.ssrLoadModule('/src/game/progression.ts');
 
+const { ForestRun } = await server.ssrLoadModule('/src/proto/forestRun.ts');
+
+test('each Forest layout balances the lanes and a crown absorbs exactly one boulder', () => {
+  const course = new ForestRun();
+  for (let layout = 0; layout < 8; layout++) {
+    let bit = 0;
+    course.reset(() => (layout >> bit++) & 1);
+    const lanes = { crown: 0, rock: 0 };
+    const events = [];
+    while (course.next) {
+      const { at, x, kind } = course.next;
+      lanes[kind] += Math.sign(x);
+      assert.equal(course.contact(at - 0.01, x), undefined);
+      events.push(course.contact(at, x));
+      assert.equal(course.contact(at, x), undefined);
+    }
+    assert.deepEqual(lanes, { crown: 0, rock: 0 });
+    assert.deepEqual(events.slice(0, 3), ['crown', 'smash', 'hit']);
+    assert.deepEqual([course.crowns, course.smashes, course.hits], [4, 4, 4]);
+  }
+});
+
+test('a Forest dodge preserves the charge and a restart clears it', () => {
+  const course = new ForestRun();
+  course.reset();
+  const crown = course.next;
+  assert.equal(course.contact(crown.at, crown.x), 'crown');
+  const rock = course.next;
+  assert.equal(course.contact(rock.at, -rock.x), undefined);
+  assert.equal(course.charged, true);
+  course.reset();
+  assert.equal(course.charged, false);
+  assert.equal(course.crowns, 0);
+  assert.equal(course.contact(course.next.at, -course.next.x), undefined);
+  assert.equal(course.contact(course.next.at, course.next.x), 'hit');
+});
+
 test('Boot Camp offers both run boosts during the upgrade lesson and a fixed Titan gate after the turret', () => {
   const { tutorial, gates, turrets } = TUTORIAL_STAGE;
   const lesson = tutorial.find(l => l.focus.includes('upgrade'));

@@ -148,3 +148,71 @@ export function forestVerge(road: number, plaza: number, start: number, castle: 
   }
   return root;
 }
+
+// Processional courtyard beyond the gatehouse, including the far wall and
+// stepped sanctuary. The road used to end in full view of the chase camera.
+export function sunCourt() {
+  const b = new Facets();
+  const jade = 0x087689,
+    silk = 0x1ab2be,
+    gold = 0xffbf45,
+    stone = 0x544456,
+    cream = 0xffd182;
+  b.block(0, -0.22, -23, 24, 0.46, 46, 0x916256);
+  b.block(0, 0.042, -15, 7, 0.04, 30, 0x9d2042);
+  for (const s of [-1, 1]) {
+    b.block(3.38 * s, 0.07, -15, 0.16, 0.04, 30, gold);
+    b.block(10 * s, 2, -19, 1.1, 4, 38, stone);
+    b.block(10 * s, 4, -19, 1.34, 0.25, 38, cream);
+    for (let i = 0; i < 7; i++) {
+      const z = -3 - i * 4.5;
+      const x = 8 * s;
+      b.block(x, 1.85, z, 0.12, 3.7, 0.12, brass);
+      b.gem(x, 3.94, z, 0.19, 0.64, lamp);
+      b.block(x, 3.55, z, 1.96, 0.12, 0.12, gold);
+      for (const side of [-1, 1]) {
+        b.triangle([x, 3.52, z + 0.2], [x + side * 0.85, 3.52, z], [x + side * 0.85, 1.26, z], jade);
+        b.triangle([x, 3.52, z + 0.2], [x, 1.92, z + 0.23], [x + side * 0.85, 1.26, z], silk);
+      }
+      b.gem(x, 2.65, z + 0.28, 0.38, 1.05, gold);
+      beacon(b, x - s * 2, z, 0, lamp);
+      for (let k = 0; k < 3; k++) b.block(10 * s, 4.46, z - k * 1.5, 0.9, 0.86, 0.82, stone);
+      b.gem(s * 3, 0.09, z, 0.28, 0.1, lamp);
+    }
+  }
+  b.block(0, 3, -31, 28, 6, 2, stone);
+  for (let i = 0; i < 6; i++) b.block(0, i * 0.33, -25 - i * 0.75, 15 - i * 1.15, 0.4, 8, cream);
+  for (let i = -2; i <= 2; i++) {
+    const x = i * 4.7,
+      y = 11 - 2 * Math.abs(i);
+    b.loft(x, -29, 8, [
+      [0, 2.34, 2.34, stone],
+      [y, 2.34, 2.34, gold],
+      [y + 0.35, 2.82, 2.82, jade],
+      [y + 0.64, 2.86, 2.86, silk],
+      [y + 4.8, 0.28, 0.28, gold],
+      [y + 5.48, 0, 0, gold],
+    ]);
+    b.block(x, y - 1.8, -26.82, 0.73, 2.93, 0.2, jade);
+    b.gem(x, y - 1.5, -26.65, 0.3, 1.45, lamp);
+  }
+  // Sun disc floating above a two-tier altar.
+  b.loft(0, -21, 10, [
+    [0, 3, 3, stone],
+    [0.6, 3, 3, gold],
+    [0.77, 2.52, 2.52, jade],
+    [1.43, 2.35, 2.35, cream],
+    [1.6, 2.42, 2.42, brass],
+  ]);
+  for (let i = 0; i < 24; i++) {
+    const a = (i * Math.PI) / 12;
+    const point = (angle: number, r: number): [number, number, number] => [
+      r * Math.sin(angle),
+      4.72 + r * Math.cos(angle),
+      -21,
+    ];
+    b.triangle([0, 4.72, -20.45], point(a, 1.8), point(a + 0.262, 1.8), i % 2 ? lamp : cream);
+    b.triangle(point(a, 1.94), point(a + 0.26, 1.94), point(a + 0.13, i % 2 ? 2.48 : 3.04), gold);
+  }
+  return painted(b);
+}

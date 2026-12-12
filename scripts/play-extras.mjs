@@ -1,0 +1,158 @@
+// PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs node scripts/play-extras.mjs
+// Drive the real input targets at 60 Hz. No combat, score, or position overrides.
+import { createServer } from 'vite';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+
+const { webkit } = await import(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const seed = Number(process.env.SEED || 770);
+const interval = Number(process.env.REACTION_FRAMES || 1);
+const server = await createServer({
+  root: fileURLToPath(new URL('..', import.meta.url)),
+  server: { host: '127.0.0.1', port: 5196, watch: null },
+  plugins: [
+    {
+      name: 'bonus-bots',
+      enforce: 'pre',
+      transform(code, id) {
+        if (id.endsWith('/src/main.ts')) return code + '\nwindow.engine = engine;';
+        if (id.endsWith('/src/proto/forest.ts'))
+          return code.replace('stage.start(game);', 'window.forest = game; window.stage = stage; stage.start(game);');
+      },
+    },
+  ],
+});
+const browser = await webkit.launch();
+try {
+  await server.listen();
+  const base = server.resolvedUrls.local[0];
+  const page = await browser.newPage({
+    viewport: { width: 440, height: 956 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    window.seed = 77;
+    Math.random = () => (window.seed = (Math.imul(1664525, window.seed) + 1013904223) >>> 0) / 4294967296;
+    localStorage.setItem('bridge_assault_save_v1', JSON.stringify({ muted: true, shareDiagnostics: false }));
+  });
+  await page.goto(new URL('proto/forest.html', base).href);
+  await page.waitForFunction(() => window.forest);
+  const forest = await page.evaluate(
+    ({ seed, interval }) => {
+      const { forest: f, stage: s } = window;
+      const results = [];
+      for (const bot of ['idle', 'left', 'right', 'sweep', 'gates', 'dodge', 'scout']) {
+        window.seed = seed;
+        s.restart();
+        let time = 0,
+          peak = 0,
+          target = 0;
+        for (let i = 0; i < 7200 && !s.isEnded; i++) {
+          const row = f.gateRows[f.nextGateRow];
+          let x = 0;
+          if (bot === 'left') x = -3;
+          if (bot === 'right') x = 3;
+          if (bot === 'sweep') x = Math.sin(i / 55) * 3.7;
+          if (['gates', 'dodge', 'scout'].includes(bot)) {
+            if (row) {
+              const value = (g) => (g.op === 'mul' ? g.v * f.blue.count : f.blue.count + g.v);
+              x = value(row.gates[0]) >= value(row.gates[1]) ? row.gates[0].x : row.gates[1].x;
+            }
+          }
+          const marker = f.course.next;
+          if (marker && marker.at - f.leaderD < 10) {
+            if (bot === 'scout') x = marker.kind === 'crown' || f.course.charged ? marker.x : -marker.x;
+            if (bot === 'dodge' && marker.kind === 'rock') x = -marker.x;
+          }
+          if (i % interval === 0) target = x;
+          s.keyAxis = Math.abs(target - f.leaderX) < 0.1 ? 0 : Math.sign(target - f.leaderX);
+          const dt = 1 / (60 * s.timeScale);
+          s.time += 1 / 60;
+          f.update(1 / 60);
+          time += dt;
+          peak = Math.max(peak, f.blue.count);
+        }
+        if (s.shell.dataset.state === 'won' && f.blue.z.subarray(0, f.blue.count).some((z) => z > -269)) {
+          throw new Error('Forest victory before the rear rank entered the keep');
+        }
+        results.push({
+          bot,
+          state: s.shell.dataset.state,
+          seconds: Math.round(time),
+          peak,
+          troops: f.blue.count,
+          hits: f.course.hits,
+          smashes: f.course.smashes,
+        });
+      }
+      return results;
+    },
+    { seed, interval },
+  );
+  console.table(forest);
+  await page.goto(base);
+  await page.waitForFunction(() => window.engine);
+  const linked = await page.evaluate(
+    ({ seed, interval }) => {
+      const g = window.engine;
+      cancelAnimationFrame(g.rafId);
+      const results = [];
+      for (const level of [1, 16, 40]) {
+        Object.assign(g.save, { squadLevel: level, damageLevel: level, fireRateLevel: level });
+        for (const bot of ['idle', 'middle', 'lock', 'sweep', 'fight', 'hunter', 'clear']) {
+          window.seed = seed;
+          g.loadStage(-1, true);
+          const d = g.gateDefense,
+            start = g.squadCount;
+          let i = 0;
+          for (; i < 7200 && g.phase === 'playing'; i++) {
+            if (i % interval === 0) {
+              const t = (i % 90) / 90;
+              if (bot === 'middle') g.targetX = 0;
+              if (bot === 'lock') g.targetX = 3.25;
+              if (bot === 'fight' || bot === 'clear')
+                g.targetX = t < 0.36 ? -3.2 : -1.95 + 3.9 * Math.sin((Math.PI * (t - 0.36)) / 0.64);
+              if (bot === 'sweep' || bot === 'hunter')
+                g.targetX = t < 0.34 ? -3.2 : t < 0.58 ? -0.75 : t < 0.71 ? 1.1 : t < 0.94 ? 3.3 : 0;
+              if ((bot === 'hunter' || bot === 'clear') && d.giantHp > 0 && d.giantZ > -10.3) g.targetX = d.giantX;
+            }
+            g.stepFrame(1 / 60);
+          }
+          results.push({
+            start,
+            bot,
+            result: d.sealed ? 'sealed' : !d.remaining ? 'cleared' : g.phase,
+            seconds: Math.round(i / 60),
+            troops: g.squadCount,
+            kills: d.kills,
+            lock: Math.floor(d.progress * 100),
+            caught: d.recruits,
+            giants: d.shattered,
+            slams: d.slams,
+          });
+        }
+      }
+      return results;
+    },
+    { seed, interval },
+  );
+  console.table(linked);
+  assert.deepEqual(errors, []);
+  assert.ok(forest.every((run) => ['won', 'lost'].includes(run.state)));
+  for (const run of forest) {
+    if (['idle', 'left', 'right'].includes(run.bot)) assert.equal(run.state, 'lost', JSON.stringify(run));
+  }
+  assert.equal(forest.find((run) => run.bot === 'scout').state, 'won');
+  for (const run of linked) {
+    if (['idle', 'middle', 'lock'].includes(run.bot)) assert.equal(run.result, 'defeat', JSON.stringify(run));
+    if (run.bot === 'hunter') assert.equal(run.result, 'sealed', JSON.stringify(run));
+    if (run.bot === 'clear') assert.equal(run.result, 'cleared', JSON.stringify(run));
+  }
+} finally {
+  await browser.close();
+  await server.close();
+}

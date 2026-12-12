@@ -131,6 +131,25 @@
 .pk-info .fps-label {
   flex-shrink: 0;
 }
+.pk-status:empty, .pk-count-tag:empty, .pk-shell:not([data-state='playing']) .pk-count-tag {
+  display: none;
+}
+.pk-count-tag {
+  position: absolute;
+  inset: 0 auto auto 0;
+  min-width: 52px;
+  padding: 3px 9px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1;
+  background: #09152df5;
+  color: #fff;
+  border: 1.5px solid #80eaff;
+  border-radius: 18px;
+  pointer-events: none;
+}
 .pk-status,
 .pk-hint {
   background: #0b121fee;

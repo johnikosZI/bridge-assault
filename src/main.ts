@@ -1,6 +1,6 @@
 import { veteranGuard } from './game/campaign';
 import { renderKeepResult, type KeepRecord } from './ui/keepResult';
-import { LINKED_GATE_TRIAL } from './game/linkedGates';
+import { LINKED_GATE_TRIAL, RAIDERS } from './game/linkedGates';
 import { endlessDay, VETERAN_START_REINFORCEMENTS, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
 import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, nextAfterBoss, crossingAfter, crossingById } from './game/crossings';
 import { createSupplyOrder } from './ui/supplyOrder';
@@ -1068,7 +1068,7 @@ function renderCoach(snap: HudSnapshot): void {
     lastCoachSignature = signature;
     coachCard.classList.toggle('hidden', !coach);
     if (coach) {
-      coachStep.textContent = snap.trial ? 'DEFENSE' : `LESSON ${coach.step} / ${coach.total}`;
+      coachStep.textContent = `LESSON ${coach.step} / ${coach.total}`;
       coachTitle.textContent = coach.title;
       coachText.textContent = coach.text;
       // Web Animations restart on their own: no class toggle + forced reflow to re-trigger the pop-in
@@ -1323,7 +1323,7 @@ function handleHud(snap: HudSnapshot): void {
   hudStageLabel.parentElement!.classList.toggle('endless-stats', snap.isEndless);
   if (snap.trial) {
     setText(hudStageLabel, `HORDE · ${snap.trial.remaining}`);
-    setText(hudSquadInline, `RIGHT LOCK · ${Math.floor(snap.trial.progress * 100)}%`);
+    setText(hudSquadInline, snap.squadCount + (snap.squadCount === 1 ? ' troop' : ' troops'));
   } else if (crossing) {
     setText(hudStageLabel, snap.distanceMeters >= CROSSING_BORDER ? crossing.destination.name.toUpperCase() : WORLDS[crossing.prize.world - 1].name.toUpperCase());
     setText(hudSquadInline, snap.squadCount + ' troops');
@@ -1341,7 +1341,8 @@ function handleHud(snap: HudSnapshot): void {
     );
     setText(hudSquadInline, snap.bossHpValue !== null ? `${snap.squadCount} ${snap.squadCount === 1 ? 'troop' : 'troops'}` : String(snap.squadCount));
   }
-  setStyle(hudProgressFill, 'width', `${Math.round((snap.trial?.progress ?? snap.progress) * 100)}%`);
+  const progress = snap.trial ? Math.max(snap.trial.progress, 1 - snap.trial.remaining / RAIDERS) : snap.progress;
+  setStyle(hudProgressFill, 'width', `${Math.round(progress * 100)}%`);
   setStyle(hudTop, '--biome', BIOME_THEMES[snap.biome].accentCss);
 
   setText(btnQuitPause, snap.isEndless ? 'SAVE & HOME' : 'HOME');
@@ -1435,7 +1436,7 @@ function handleHud(snap: HudSnapshot): void {
       vicTag.textContent = 'LINKED GATES';
       vicTitle.textContent = snap.trial.sealed ? 'GATES SEALED' : 'HORDE CLEARED';
       vicNote.classList.remove('hidden');
-      vicNote.textContent = `${snap.trial.recruits} gates caught · ${snap.trial.missed} missed · ${snap.trial.remaining} raiders held back`;
+      vicNote.textContent = `${snap.trial.shattered} giants shattered · ${snap.trial.recruits} gates caught · ${snap.squadCount} survivors`;
       btnNextStage.textContent = 'REPLAY TRIAL';
     } else if (crossing) {
       vicTag.textContent = 'AMMO CHEST';
