@@ -23,7 +23,7 @@ import {
   getRaiderMaterials,
   getEquippedTrooperGeometry,
 } from '../game/soldiers';
-import { createBarrelHpSprite, createRewardLabelSprite, createSquadCounterSprite, detailTexturesReady, flushSpriteRedraws } from '../game/textures';
+import { createBarrelHpSprite, createRewardLabelSprite, createSquadCounterSprite, detailTexturesReady } from '../game/textures';
 import type { CacheReward } from '../game/types';
 import { Stage, makeLabel, type Game, type Label } from './kit';
 
@@ -909,7 +909,6 @@ class RampGame implements Game {
 
     this.chasm.offset.y -= dt * 0.012;
     this.fx.update(dt, stage.camera, 0, LANE_HALF);
-    flushSpriteRedraws(performance.now());
 
     const cx = this.squadX * 0.16;
     stage.setCamera(cx, 16.5, 13, cx, 0.5, -12);

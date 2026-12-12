@@ -44,3 +44,9 @@ Tank (public/models/characters/tank.glb)
 Weapon pickups (public/models/blaster)
   "Blaster Kit" by Kenney (kenney.nl), CC0 1.0
   https://opengameart.org/content/blaster-kit
+
+Combat and reward sound effects
+  See sfx/recordings.txt for the original recordings, licenses and edits.
+  Includes “Falling Rock” by spookymodem, cut and mixed under CC BY 3.0.
+  https://opengameart.org/content/falling-rock
+  https://creativecommons.org/licenses/by/3.0/

@@ -1,3 +1,4 @@
+import { FORK, type Side } from './fork';
 import { STAGES_PER_WORLD, WORLDS } from './levels';
 import { MASTERIES, clearedStage, hasAmmo, type Mastery } from './mastery';
 import type { GateSpec, Lane, SaveData, StageDefinition } from './types';
@@ -27,7 +28,7 @@ const routes: Route[] = [
       [68, 'right', 35],
       [94, 'center', 55],
     ],
-    rocks: [[82, 'left']],
+    rocks: [[73, 'left']],
     wave: 290,
   },
   {
@@ -41,10 +42,10 @@ const routes: Route[] = [
     guards: [
       [32, 'right', 25],
       [62, 'center', 45],
-      [90, 'left', 60],
+      [94, 'left', 60],
     ],
     rocks: [
-      [41, 'left'],
+      [39, 'left'],
       [103, 'right'],
     ],
     wave: 425,
@@ -60,8 +61,8 @@ const routes: Route[] = [
     guards: [
       [37, 'left', 38],
       [62, 'right', 45],
-      [88, 'left', 65],
-      [88, 'right', 45],
+      [94, 'left', 65],
+      [94, 'right', 45],
     ],
     rocks: [
       [70, 'center'],
@@ -84,8 +85,8 @@ const routes: Route[] = [
       [98, 'right', 95],
     ],
     rocks: [
-      [42, 'right'],
-      [87, 'left'],
+      [38, 'right'],
+      [93, 'left'],
     ],
     wave: 690,
   },
@@ -105,7 +106,7 @@ const routes: Route[] = [
       [97, 'center', 80],
     ],
     rocks: [
-      [43, 'center'],
+      [38, 'center'],
       [72, 'left'],
       [105, 'right'],
     ],
@@ -119,6 +120,7 @@ export interface Crossing extends StageDefinition {
   start: number;
   guards: Guard[];
   reliefGuards: Guard[];
+  guardedSide: Side;
   retreatGates: GateSpec[];
   finalGates: GateSpec[];
   wave: number;
@@ -149,7 +151,7 @@ export const CROSSINGS: Crossing[] = MASTERIES.map((prize, index) => {
     ...fork(83, ration),
     ...fork(116, route.forks[2]),
     ...fork(158, ration),
-    ...fork(192, [levy * 2, levy * 3]),
+    ...fork(FORK.reward, near === 'left' ? [levy * 2, levy * 10] : [levy * 10, levy * 2]),
     ...fork(237, ration),
     ...fork(281, [levy * 3, levy]),
     ...fork(323, near === 'left' ? [levy * 4, levy * 8] : [levy * 8, levy * 4]),
@@ -167,13 +169,13 @@ export const CROSSINGS: Crossing[] = MASTERIES.map((prize, index) => {
     clearBonusCoins: 0,
     prize,
     start: route.start,
+    guardedSide: far === 'right' ? 1 : -1,
     guards: [
       ...route.guards,
       [126, far, 4 * levy],
       [144, near, 5 * levy],
-      [175, 'center', 6 * levy],
-      [201, far, 7 * levy],
-      [220, near, 6 * levy],
+      [169, 'center', 4 * levy],
+      [FORK.guard, far, 12 * levy],
       [258, far, 8 * levy],
       [300, 'center', 8 * levy],
       [335, near, 7 * levy],
@@ -197,18 +199,17 @@ export const CROSSINGS: Crossing[] = MASTERIES.map((prize, index) => {
     ],
     wave: route.wave,
     gates,
+    // Leave room beside centre blockers for the widest mobile formation.
     obstacles: route.rocks
       .concat([
         [130, near],
-        [150, 'center'],
-        [184, far],
-        [212, 'center'],
-        [238, near],
+        [148, 'center'],
+        [248, near],
         [271, 'center'],
-        [304, far],
+        [309, far],
         [355, far],
       ])
-      .map(([z, lane]) => ({ z, lane, width: 3.2, damagePercent: 0.25 })),
+      .map(([z, lane]) => ({ z, lane, width: lane === 'center' ? 2.6 : 3.2, damagePercent: 0.25 })),
     knights: [],
     hordes: [],
     barrels: [],
