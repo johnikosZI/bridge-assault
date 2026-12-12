@@ -62,7 +62,14 @@ export function friendBook(row, awards, game, audio) {
       state.phase === 'hello' &&
       !state.queued &&
       id !== undefined &&
+      !game.awaitingChoice() &&
       state.age > 2.65
+    const popped =
+      show && state.index === 0 && state.level.id === 'valley' && !state.peek && state.revealed.length > 0
+    if (waveButton.classList.contains('beside') !== !!popped) {
+      waveButton.classList.toggle('beside', !!popped)
+      if (popped) waveButton.style.setProperty('--slot', state.revealed[0] - 1)
+    }
     if (show === !waveButton.hidden) return
     waveButton.hidden = !show
     if (!show) return

@@ -33,18 +33,24 @@ export function outings(canvas, game, audio, fx, reduce) {
     }
     keys.append(key)
   }
-  let age, time, taps, zone, last, pressed
+  let age, time, taps, zone, last, pressed, depth, altitude
+  let playedKey, phrase, nextNote, echoed, lit
   const active = () => state.mode === 'ride' && state.index === 0 && state.phase === 'hello'
   const visible = () =>
     zone === state.level.id &&
-    state.mode === 'ride' &&
+    (state.mode === 'ride' || state.mode === 'paused') &&
     state.index === 0 &&
     ['hello', 'leave'].includes(state.phase)
   function start() {
     zone = state.level.id
     taps = []
     age = time = 0
-    last = -1
+    last = echoed = -1
+    altitude = depth = 0.4
+    playedKey = false
+    phrase = []
+    nextNote = 1.55
+    lit = -1
     pressed = undefined
     orbits.replaceChildren()
     if (zone !== 'valley' && !state.peek) return
@@ -79,73 +85,80 @@ export function outings(canvas, game, audio, fx, reduce) {
   }
   function waiting() {
     if (!active()) return false
-    return state.peek || zone === 'valley' ? state.revealed.length < 3 : !state.made[0]
+    if (state.peek || zone === 'valley') return state.revealed.length < 3
+    return !state.made[0] || (zone === 'cave' && !playedKey)
   }
   function play(button) {
     const r = button.getBoundingClientRect()
     tap(r.left + r.width / 2, r.top + r.height / 2, button)
   }
-  function pointTo(button, x, y) {
-    if (reduce.matches || !button) return
-    const box = button.getBoundingClientRect()
-    const dx = box.x + box.width / 2 - x
-    const dy = box.y + box.height / 2 - y
-    if (Math.hypot(dx, dy) < box.width) return
-    const dot = document.createElement('span')
-    dot.className = 'splash'
-    dot.style.left = x + 'px'
-    dot.style.top = y + 'px'
-    $('valley').append(dot)
-    const animation = dot.animate(
-      [
-        { scale: 0.3, opacity: 0.3 },
-        { translate: dx * 0.48 + 'px ' + (dy * 0.5 - 32) + 'px', scale: 1 },
-        { translate: dx + 'px ' + dy + 'px', scale: 0.5 },
-      ],
-      { duration: 390, easing: 'ease-out' },
-    )
-    animation.onfinish = () => {
-      dot.remove()
-      fx.burst(x + dx, y + dy, 'star', 4)
+  // A big target has a forgiving edge, but a missed tap should still
+  // play where the finger landed. Never take the *next* toy in the row.
+  function nearby(row, x, y) {
+    let nearest,
+      best = Infinity
+    for (const b of row.children) {
+      const r = b.getBoundingClientRect()
+      const d = Math.hypot(r.x + r.width / 2 - x, r.y + r.height / 2 - y)
+      if (d < best && d < Math.max(35, r.width * 0.77)) {
+        best = d
+        nearest = b
+      }
     }
+    if (!nearest?.disabled) return nearest
   }
-  function tap(x, y, orb, workshop = false) {
-    if (!active()) return false
-    if (orb?.disabled) return true
-    // Keep individual bubbles and notes playable, even if the child taps
-    // beside them. Big gestures take one turn on the current toy.
+  function piano(key) {
+    if (age >= nextNote) phrase = []
+    phrase.push(key)
+    if (phrase.length > 4) phrase.shift()
+    playedKey = true
+    lit = key
+    nextNote = age + 0.86
+    game.stay()
+    game.playToy('crystals')
+  }
+  function answer(dad) {
+    if (age < nextNote || state.queued) return
+    if (playedKey && !phrase.length) return
+    lit = playedKey ? phrase.shift() : 2
+    nextNote = age + (playedKey ? 0.43 : 5.2)
+    echoed = age
+    audio.twinkle(lit)
+    fx.burst(dad[0], dad[1] - Math.min(innerWidth, innerHeight) * 0.18, 'music', 2)
+  }
+  function tap(x, y, button, workshop = false) {
+    if (!active() || button?.disabled) return
     const u = clamp(x / innerWidth),
       v = clamp(y / innerHeight)
     const key = Math.min(5, Math.floor(u * 6))
     if (zone === 'valley' || state.peek) {
-      const target =
-        orb ?? [...orbits.children].filter((b) => !b.disabled).sort((a, b) => distance(a) - distance(b))[0]
-      function distance(b) {
-        const r = b.getBoundingClientRect()
-        return Math.hypot(r.x + r.width / 2 - x, r.y + r.height / 2 - y)
-      }
+      const target = button ?? nearby(orbits, x, y)
       if (target) {
-        pointTo(target, x, y)
         const i = [...orbits.children].indexOf(target)
         game.reveal(i)
         uncover(target, i)
+        game.stay()
         if (state.peek) {
           audio.hello(state.order[i])
+          if (state.revealed.length === 3) game.join()
           if (!reduce.matches)
             target.firstElementChild.animate([{ scale: 0.35 }, { scale: 1.14 }, { scale: 1 }], {
               duration: 440,
             })
-        }
+        } else game.playToy('planet')
         const rect = target.getBoundingClientRect()
         fx.burst(rect.x + rect.width / 2, rect.y + rect.height / 2, 'star', 6)
       }
+    } else if (zone === 'cave' && (button || y >= keys.getBoundingClientRect().top)) {
+      piano(key)
     } else if (!workshop && game.canCollect()) {
-      pointTo($('activity').querySelector('button:enabled'), x, y)
+      const row = $('activity')
+      const hit = nearby(row, x, y)
+      if (hit) game.touch([...row.children].indexOf(hit))
     }
-    game.stay()
-    if (!workshop && game.canCollect()) {
-      if (state.peek && state.revealed.length === 3) game.join()
-      else if (!state.peek) game.playToy(challenge(state.level, 0).kind)
+    if (!state.peek && (zone === 'bay' || zone === 'sky')) {
+      depth = clamp((0.79 - v) / 0.58)
+      if (!workshop) game.stay()
     }
     if (age - last < 0.11 && (zone !== 'cave' || taps.at(-1)?.key === key)) return true
     last = age
@@ -156,7 +169,6 @@ export function outings(canvas, game, audio, fx, reduce) {
     else if (zone === 'pond') audio.chirp(236 + key * 54)
     else if (zone === 'cave') {
       audio.twinkle(key)
-      audio.prize(key % 5, true, 0.31)
     } else audio.twinkle(key + 1)
     return true
   }
@@ -171,7 +183,7 @@ export function outings(canvas, game, audio, fx, reduce) {
       const toy = e.target.closest('#workshop')
       if (!toy && !orb && !e.target.closest('#friend, #actors, #keys')) return
       if (orb) orbits.setPointerCapture(e.pointerId)
-      tap(e.clientX, e.clientY, orb, !!toy)
+      tap(e.clientX, e.clientY, orb ?? e.target.closest('#keys button'), !!toy)
       // The workshop has its own swept target detection.
       if (!toy) pressed = e.pointerId
     },
@@ -180,7 +192,10 @@ export function outings(canvas, game, audio, fx, reduce) {
   $('valley').addEventListener(
     'pointermove',
     (e) => {
-      if (e.pointerId !== pressed || !active() || !e.buttons || (zone !== 'cave' && age - last < 0.11)) return
+      if (e.pointerId !== pressed || !active() || !e.buttons) return
+      if (!state.peek && (zone === 'bay' || zone === 'sky'))
+        depth = clamp((0.79 - e.clientY / innerHeight) / 0.58)
+      if (zone !== 'cave' && age - last < 0.11) return
       const p = taps.at(-1)
       if (!p) return
       if (
@@ -196,26 +211,35 @@ export function outings(canvas, game, audio, fx, reduce) {
     },
     true,
   )
-  function step(dt) {
+  function blend(duration) {
+    return smooth(age / duration) * (state.phase === 'hello' ? 1 : 1 - smooth(state.age / departure))
+  }
+  function flight() {
+    if (reduce.matches || !visible() || state.peek || (zone !== 'bay' && zone !== 'sky')) return 0
+    return blend(0.5) * (altitude - 0.48)
+  }
+  function step(dt, dad) {
     if (!visible()) return 0
     age += dt
     time = reduce.matches ? 0 : age
+    if (active() && !state.peek && zone === 'cave' && dt) answer(dad)
     if (reduce.matches) return 0
-    const k = smooth(age / 0.44) * (active() ? 1 : 1 - smooth(state.age / departure))
+    const k = blend(0.44)
+    altitude += (depth - altitude) * (1 - Math.exp(-dt * 7))
     const bounce = Math.max(0, sin(Math.min(1, (age - last) / 0.84) * Math.PI))
     if (zone === 'candy') return k * (0.73 * Math.abs(sin(time * 4)) + 0.55 * bounce)
     if (zone === 'pond') return k * (0.82 * Math.max(0, sin(time * 4)) + 0.65 * bounce)
     if (zone === 'canyon') return k * 0.13 * Math.abs(sin(time * 10))
-    if (zone === 'sky' || zone === 'valley' || zone === 'bay')
-      return k * (0.63 + 0.23 * sin(time * 3) + 0.52 * bounce)
+    if (zone === 'cave')
+      return k * (0.15 + 0.48 * Math.max(bounce, sin(Math.PI * clamp((age - echoed) / 0.42))))
+    if (zone === 'sky' || zone === 'bay') return k * (0.49 + 0.13 * sin(time * 3) + 0.21 * bounce)
+    if (zone === 'valley') return k * (0.63 + 0.23 * sin(time * 3) + 0.52 * bounce)
     return k * (0.19 + 0.77 * bounce)
   }
   function draw(w, h, road) {
     const u = Math.min(w, h),
       t = time
-    const opacity = reduce.matches
-      ? 1
-      : smooth(age / 0.49) * (active() ? 1 : 1 - smooth(state.age / departure))
+    const opacity = reduce.matches ? 1 : blend(0.49)
     ctx.save()
     ctx.globalAlpha = opacity
     const sky = ctx.createLinearGradient(0, 0, 0, h)
@@ -247,7 +271,6 @@ export function outings(canvas, game, audio, fx, reduce) {
     }
     const scroll = (n, i, speed) => w * ((i / n - ((t * speed) % 1) + 1) % 1)
     const base = road + u * 0.07
-    const tap = taps.at(-1)
     if (['valley', 'pond', 'peaks', 'castle', 'sky'].includes(zone)) {
       for (let i = 0; i < 50; i++) {
         const x = scroll(50, i, 0.027),
@@ -299,7 +322,7 @@ export function outings(canvas, game, audio, fx, reduce) {
           picture(
             'fish',
             scroll(6, i, -0.15),
-            h * (0.4 + 0.23 * sin(i * 2 + t * 1.6)),
+            h * (0.56 - 0.22 * altitude + 0.18 * sin(i * 2 + t * 1.6)),
             u * 0.16,
             i,
             0.33 * cos(t * 2 + i),
@@ -396,7 +419,7 @@ export function outings(canvas, game, audio, fx, reduce) {
       case 'cave':
         for (let i = 0; i < 6; i++) {
           const x = ((i + 0.5) * w) / 6,
-            selected = (tap?.key ?? Math.floor(t * 4) % 6) === i
+            selected = lit === i && age - Math.max(last, echoed) < 0.38
           if (!state.peek)
             block(x - w * 0.079, road, w * 0.158, h - road, selected ? '#fff' : paint[i], u * 0.02)
           const d = u * (selected ? 0.35 : 0.2)
@@ -495,5 +518,16 @@ export function outings(canvas, game, audio, fx, reduce) {
     }
     ctx.restore()
   }
-  return { start, active, visible, step, draw, waiting }
+  return {
+    start,
+    active,
+    visible,
+    step,
+    draw,
+    waiting,
+    flight,
+    get inviteKey() {
+      return zone === 'cave' && !state.peek && !playedKey
+    },
+  }
 }

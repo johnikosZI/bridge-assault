@@ -14,6 +14,7 @@ function waitForFriend(game) {
 function sayHello(game) {
   game.greet()
   game.greet()
+  if (game.awaitingChoice()) game.call(game.state.order[2])
   game.step(4.7)
   if (game.state.mode !== 'win') game.step(2.32)
 }
@@ -285,6 +286,8 @@ test('An interruption restores a changed route, stars and a partially finished t
   assert.equal(third.state.hugs, 2)
   assert.equal(third.state.phase, 'hello')
   third.greet()
+  assert.equal(third.awaitingChoice(), true)
+  third.choose(0)
   third.step(4.7)
   restored.saveRide(third.state)
   const last = ride(() => {}, restored.current, progress().checkpoint)
@@ -690,7 +693,7 @@ test('An unfinished opening can wait forever or leave immediately for the waving
   assert.equal(next.friend(), 2)
 })
 
-test('Oliver can override the dinosaur’s choice without another greeting', () => {
+test('The dinosaur and bell leave both routes open until Oliver chooses a picture', () => {
   const prizes = []
   const game = ride((type, i) => {
     if (type === 'collect') prizes.push(i)
@@ -700,8 +703,14 @@ test('Oliver can override the dinosaur’s choice without another greeting', () 
   sayHello(game)
   waitForFriend(game)
   game.greet()
-  const pick = 1 - game.state.path
-  game.step(3.7)
+  game.bell()
+  game.greet()
+  game.step(60)
+  assert.equal(game.state.phase, 'hello')
+  assert.equal(game.state.path, null)
+  assert.equal(game.awaitingChoice(), true)
+  assert.deepEqual(prizes, [])
+  const pick = 1
   game.choose(pick)
   assert.equal(game.state.path, pick)
   assert.equal(game.state.hugs, 2)

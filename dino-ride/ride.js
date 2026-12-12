@@ -11,7 +11,7 @@ export const inReach = 0.44
 export const outingTime = 4.6
 const playWindow = 6
 const cruising = (level, index) =>
-  index === 0 ? level.cruise[index] * 0.48 : 2.6 + (level.cruise[index] - 6) * 0.055
+  index === 0 ? Math.max(4.32, level.cruise[index] * 0.54) : 2.6 + (level.cruise[index] - 6) * 0.055
 
 // Ride time only advances while active. There is no deadline for a greeting.
 // Leave room for the longer rainbow punchline before the bike comes down.
@@ -226,13 +226,16 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     state.revealed.push(i)
     emit('reveal', i)
   }
+  function awaitingChoice() {
+    return state.index === 1 && state.phase === 'hello' && !state.queued && state.path === null
+  }
   function choose(path) {
     if (state.mode !== 'ride' || state.index !== 1 || state.queued) return
     if (path !== 0 && path !== 1) return
     if (state.phase === 'waiting') {
       state.path = path
       greet()
-    } else if (state.phase === 'hello' && state.age < outingTime) {
+    } else if (state.phase === 'hello' && (awaitingChoice() || state.age < outingTime)) {
       state.path = path
       state.age = 0
       emit('switch', path)
@@ -242,7 +245,6 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
   function greet() {
     if (state.mode !== 'ride') return
     if (state.phase === 'waiting' || (state.phase === 'arrive' && state.age >= inReach)) {
-      if (state.index === 1 && state.path === null) state.path = friend() % 2
       state.hugs++
       enter('hello')
     } else if (state.phase === 'hello') emit('again', friend())
@@ -297,7 +299,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
       case 'hello':
         extraTime = Math.max(0, extraTime - dt)
         if (steering && !state.queued) extraTime = Math.max(extraTime, 1.72)
-        if (!state.queued && (playing || extraTime > 0)) break
+        if (awaitingChoice() || (!state.queued && (playing || extraTime > 0))) break
         if (state.age >= (state.queued ? 1.32 : state.index === 2 ? 2.34 : outingTime)) {
           if (state.hugs === state.level.stops.length) mode('win')
           else enter('leave')
@@ -337,6 +339,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     canCollect,
     stay,
     choose,
+    awaitingChoice,
     reveal,
     opening,
     touch,

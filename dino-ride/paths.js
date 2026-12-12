@@ -92,13 +92,14 @@ export function routes(canvas, game, audio, reduce) {
   }
   function question() {
     if (state.index === 0 && state.peek) return 'Go for a ride or play peekaboo?'
-    if (state.index !== 1 || (!state.made[1] && state.hits.length)) return
+    if (state.index !== 1 || (state.phase !== 'hello' && !state.made[1] && state.hits.length)) return
     const [a, b] = current()
     return 'Which way? ' + a[0] + ' or ' + b[0].toLowerCase() + '?'
   }
   function update([x, y]) {
     const secondChance =
-      state.index === 1 && state.phase === 'hello' && !state.queued && state.age < outingTime
+      game.awaitingChoice() ||
+      (state.index === 1 && state.phase === 'hello' && !state.queued && state.age < outingTime)
     const open = state.mode === 'ride' && (state.phase === 'waiting' || secondChance) && !!question()
     if (open === !fork.hidden) {
       if (open && secondChance) showPick()
@@ -142,6 +143,7 @@ export function routes(canvas, game, audio, reduce) {
     }
   }
   function showPick() {
+    if (state.path === null) return
     if (fork.children[state.path]?.getAttribute('aria-pressed') === 'true') return
     for (const [i, b] of [...fork.children].entries())
       b.setAttribute('aria-pressed', String(state.path === i))

@@ -21,14 +21,14 @@ const greetings = [
 ]
 const invitations = {
   valley: ['bubbles', 'Pop the space bubbles!'],
-  bay: ['whee', 'Dive with Dad! Tap to swim!'],
+  bay: ['whee', 'Slide up and down to swim with Dad!'],
   hills: ['nice', 'Tap to grow flowers!'],
   peaks: ['whee', 'Roll a snowball!'],
   candy: ['laugh', 'Bounce on the jelly!'],
   canyon: ['beep', 'Tap for a choo-choo!'],
   pond: ['nice', 'Light up the pond!'],
-  sky: ['whee', 'Fly up with Dad!'],
-  cave: ['sing', 'Play the crystals!'],
+  sky: ['whee', 'Slide your finger to fly with Dad!'],
+  cave: ['sing', 'Play the rainbow keys! I’ll copy you!'],
   castle: ['nice', 'Paint a rainbow!'],
 }
 const jokes = ['stinker', 'dare', 'again', 'help', 'laugh', 'squeal']

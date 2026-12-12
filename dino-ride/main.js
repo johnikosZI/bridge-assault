@@ -335,8 +335,10 @@ function event(type, i, fresh) {
       show.build()
       faces.collect(state.index, aboveFriend())
       if (outing.active()) outing.start()
-      else if (!state.made[state.index] && $('fork').hidden) faces.help(i, aboveFriend())
-      dadLines.greet(i, state.level.id, outing.active(), state.peek)
+      else if (!game.awaitingChoice() && !state.made[state.index] && $('fork').hidden)
+        faces.help(i, aboveFriend())
+      if (game.awaitingChoice()) dadLines.prompt(i, path.question())
+      else dadLines.greet(i, state.level.id, outing.active(), state.peek)
       celebrate(i)
       break
     case 'again':
@@ -512,7 +514,7 @@ function draw(dt) {
     unit,
     base,
     moving: pose < 0.98,
-    piano: outing.active() && region === 'cave' && !state.peek,
+    piano: outing.visible() && region === 'cave' && !state.peek,
   })
   if (nest.open) {
     if (dt === 0 || paintedShow) scape.paint(distance)
@@ -536,13 +538,16 @@ function draw(dt) {
   const aiming = inSky && game.canCollect()
   const offerToy =
     mode === 'ride' && phase === 'waiting' && state.index === 2 && game.canCollect() && age % 8 < 4.25
-  const cue = offerToy
-    ? 'sticker'
-    : (phase === 'hello' && age > (outing.active() ? 3.93 : 1.89)) || leaving
-      ? 'call'
-      : aiming
-        ? 'build'
-        : phase
+  const opening = aiming && state.index === 0 && state.hits.length === 0
+  const cue = opening
+    ? 'start'
+    : offerToy
+      ? 'sticker'
+      : (phase === 'hello' && !game.awaitingChoice() && age > (outing.active() ? 3.93 : 1.89)) || leaving
+        ? 'call'
+        : aiming
+          ? 'build'
+          : phase
   const outingId = outing.active() ? (state.peek ? 'peek' : region) : ''
   if (view.dataset.outing !== outingId) view.dataset.outing = outingId
   if (view.dataset.cue !== cue) view.dataset.cue = cue
@@ -564,7 +569,13 @@ function draw(dt) {
   const free = 1 - pose
   const stomp = acts.step(dt)
   const action = together.step(dt)
-  const sharedLift = outing.step(dt)
+  const sharedLift = outing.step(dt, dadSpot)
+  // Follow the finger down through the shoal or up through the clouds.
+  cast.position.y += outing.flight() * (0.79 + 1.11 * compact)
+  // Leave the top of short portrait screens clear for the pictures.
+  const tuck =
+    compact * smooth((width / height - 0.44) / 0.16) * (outing.visible() || !$('fork').hidden ? 1 : 0)
+  cast.position.y -= 0.11 * tuck
   const lift =
     Math.max(
       mode === 'ride' || win ? show.step(dt, time) * (1 - (win ? 0.32 : 0.61) * pose) : 0,
@@ -572,7 +583,8 @@ function draw(dt) {
       action.dad,
       stomp,
     ) *
-    (1 - 0.64 * (1 - compact))
+    (1 - 0.64 * (1 - compact)) *
+    (1 - 0.5 * tuck)
   const jump = Math.max(lift, 4 * clamp(jumpAge / 0.784) * (1 - clamp(jumpAge / 0.784)))
   const boost = prank === -1 ? 0 : smooth(prankAge / 0.218) * smooth((prankDuration(prank) - prankAge) / 0.51)
   const expression = audio.expression()
@@ -643,13 +655,16 @@ function draw(dt) {
     const target = album.suggest(dt)
     if (target) suggest(...target)
   } else if (!$('fork').hidden) {
-    if (age > 1.45 && (phase === 'waiting' || !state.made[1])) {
+    if (age > 1.45 && (phase === 'waiting' || game.awaitingChoice())) {
       const option = $('fork').children[Math.floor((age - 1.45) / 2.25) % 2].getBoundingClientRect()
       suggest(option.left + option.width * 0.6, option.top + option.height * 0.63)
     }
   } else if (outing.active()) {
     if (!state.queued && age >= 6.5 && age - dt < 6.5) dadLines.rideOn(state.order[1])
-    if (!$('wave').hidden && age > 4.4 && age % 6 >= 4 && !escort.held) {
+    if (outing.inviteKey && age > 1.32 && age % 6 < 4) {
+      const key = $('keys').children[2].getBoundingClientRect()
+      suggest(key.left + key.width * 0.5, key.top + key.height * 0.4)
+    } else if (!$('wave').hidden && age > 4.4 && (age % 6 >= 4 || !outing.waiting()) && !escort.held) {
       const box = $('wave').getBoundingClientRect()
       suggest(box.left + box.width * 0.55, box.top + box.height * 0.65)
     } else if (age > 1.22 && age % 6 < 3.6 && !escort.held) {
@@ -689,7 +704,7 @@ function draw(dt) {
     pal.body.rotation.z = 0
     const riding = win || (!home && (phase === 'hello' || leaving || state.made[state.index]))
     escort.step(pal, riding ? region : null, dt)
-    pal.root.position.y += sharedLift * 0.29
+    pal.root.position.y += sharedLift * 0.29 - 0.64 * tuck
     pal.body.position.y += action.friend * (riding ? 0.35 : 0.81)
     pal.head.rotation.x += action.bow * 0.49
     acts.pose(id)
@@ -719,7 +734,7 @@ function draw(dt) {
   }
   if (speed || dt === 0 || paintedShow) scape.paint(distance)
   paintedShow =
-    (mode === 'ride' || win) &&
+    (mode === 'ride' || mode === 'paused' || win) &&
     (show.active ||
       state.pedal > 0 ||
       outing.visible() ||

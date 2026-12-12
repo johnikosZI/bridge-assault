@@ -143,6 +143,10 @@ export function scrapbook(state, audio) {
       dots +
       '<span class="go"><svg viewBox="0 0 50 50"><path fill="white" d="M14 7Q14 3 19 6L42 21Q48 25 42 29L19 44Q14 47 14 41Z"/></svg></span>'
     present.onclick = () => openGame(stop)
+    if (!complete && !reduced.matches && !$('playground').open) {
+      const giver = $('stickers').children[state.level.stops.indexOf(friend)]
+      send(list[stop].svg, middle(giver.querySelector('.stamp')), present, $('valley'), 580)
+    }
     return !complete
   }
   let guide, guideAge
@@ -241,7 +245,8 @@ export function scrapbook(state, audio) {
       reduced.matches
         ? [{ opacity: 1 }, { opacity: 0 }]
         : [
-            { scale: 0.5, rotate: '-25deg' },
+            { scale: 0.5, rotate: '-25deg', opacity: 0 },
+            { opacity: 1, offset: 0.09 },
             { scale: 1.36, rotate: '11deg', offset: 0.34, translate: '-50% calc(-50% - 12px)' },
             {
               scale: 0.97,

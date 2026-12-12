@@ -556,7 +556,10 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 
 /* The toy, the dinosaur and the next portrait take turns giving a cue. */
-#valley[data-cue=waiting] #workshop:not(.built) #activity button{animation:none}
+#valley:is([data-cue=start],[data-cue=waiting]) #workshop:not(.built) #activity button{animation:none}
+#valley[data-cue=start] #workshop :is(.helper,.badge),#valley[data-cue=start] #hop{visibility:hidden}
+#valley[data-cue=start] #stickers .next-up{box-shadow:none;background:none}
+#valley[data-cue=start] :is(#bell,#prank,#companion,#stickers){opacity:.78}
 #valley[data-cue=waiting] #workshop :is(.helper,.badge),#valley[data-cue=waiting] #hop{visibility:hidden}
 #valley[data-cue=waiting] #workshop{opacity:.85}
 #valley #friend.copying .tip{opacity:.22}
@@ -644,13 +647,10 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley #fork button[aria-pressed=true]::after{content:'✓';position:absolute;right:0;bottom:-4%;display:grid;place-items:center;color:white;
   width:34%;aspect-ratio:1;border:.45cqmin solid white;border-radius:50%;font:700 clamp(18px,5cqmin,42px)/1 Fredoka,sans-serif;background:#099759}
 #valley #fork button[aria-pressed=false]{opacity:.83}
-#valley .splash{position:absolute;z-index:2;pointer-events:none;translate:-50% -50%;border-radius:50%;width:clamp(22px,7cqmin,60px);aspect-ratio:1;
-  border:3px solid white;box-shadow:inset -3px -4px 5px #5bf,0 0 7px white;background:#5ff9}
-#valley:not([data-mode=ride]) .splash{display:none}
 #valley #orbits button svg{width:100%}
 #valley[data-mode=ride]:not([data-outing=""]) #workshop :is(.helper,.badge){display:none}
 #valley[data-mode=ride]:not([data-outing=""]) #activity button{animation:none}
-#valley[data-mode=ride]:not([data-outing=""]) #workshop:not(.built) #puppet{opacity:0}
+#valley[data-mode=ride]:not([data-outing=""]) #workshop #puppet{visibility:hidden;pointer-events:none}
 @container (.81 <= aspect-ratio < 1.46) {
   #valley[data-mode=ride]:not([data-outing=""]) #workshop{left:19%;width:31cqw;top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 10cqw)}
 }
@@ -726,11 +726,24 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   #valley[data-outing=cave] #wave{bottom:auto;top:21%}
 }
 
+/* When space bubbles pop, the next dinosaur peeks into the empty spot. */
+#valley[data-outing=valley] #wave.beside{top:22%;bottom:auto;right:auto;left:calc(50% + var(--slot) * (clamp(49px,22cqmin,160px) + 3cqmin));transform:translate(-50%,-50%)}
+@container (aspect-ratio >= .61) {
+  #valley[data-outing=valley] #wave.beside{width:clamp(44px,14cqmin,125px);top:29%;left:calc(29% + var(--slot) * (clamp(44px,14cqmin,125px) + 1.9cqmin))}
+}
+@container (aspect-ratio >= 1.46) {
+  #valley[data-outing=valley] #wave.beside{top:40%;left:calc(17% + var(--slot) * (clamp(44px,14.8cqmin,125px) + 1.2cqmin))}
+}
+@container (.5 <= aspect-ratio < .81) {
+  #valley[data-mode=ride]:not([data-outing=""]) #activity[data-targets="3"] button{top:0}
+  #valley[data-mode=ride]:not([data-outing=""]) #workshop:has(#activity[data-targets="3"]){top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 13cqmin)}
+}
+
 #valley[data-cue=sticker] #friend.ready .tip,#valley[data-cue=sticker] #hop,
 #valley[data-cue=sticker] #workshop :is(.helper,.badge){visibility:hidden;animation:none}
 #valley[data-cue=sticker] #workshop #puppet{opacity:.12}
 #valley[data-cue=sticker] #workshop #activity button{animation:none;border-color:#ffeb54}
-#valley #stickers .stamp{display:grid;place-items:center;position:absolute;right:-6%;bottom:-2%;width:48%;aspect-ratio:1;pointer-events:none;
+#valley #stickers .stamp{display:grid;place-items:center;position:absolute;right:-9%;bottom:-5%;width:55%;aspect-ratio:1;pointer-events:none;
   border:2px dashed white;background:#25618f;border-radius:50%;box-shadow:0 2px #12468c}
 #valley #stickers .stamp svg{width:92%;filter:brightness(0) invert();opacity:.85}
 #valley #stickers .stamp.filled{background:white;border:2px solid #35c751}
