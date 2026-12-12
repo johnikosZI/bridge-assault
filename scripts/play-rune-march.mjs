@@ -32,6 +32,12 @@ const { values: args } = parseArgs({
     json: { type: 'boolean' },
     compare: { type: 'boolean' },
     techniques: { type: 'boolean', default: true },
+    dodge: { type: 'boolean', default: true },
+    late: { type: 'boolean', default: false },
+    pursue: { type: 'boolean', default: false },
+    rift: { type: 'boolean', default: false },
+    squad: { type: 'boolean', default: false },
+    moon: { type: 'boolean', default: false },
     camp: { type: 'boolean', default: true },
     trials: { type: 'boolean', default: true },
   },
@@ -117,6 +123,7 @@ function decide(b, player, rand) {
   const foes = b.units.filter((u) => u.d < reach && !u.hidden && u.hp > 0).sort((a, c) => score(a) - score(c));
   const target = foes.length > 1 && rand() < player.miss ? foes[1] : foes[0];
   let aim = target?.x ?? b.aim;
+  const mirror = b.journey?.segment === 'rift' ? b.journey.rift : undefined;
   const row = b.rows[0],
     wall = b.walls[0],
     relic = b.relics?.[0];
@@ -128,24 +135,80 @@ function decide(b, player, rand) {
     const left = b.tutorial || (recruit && rand() > player.miss ? row.left.kind === 'mages' : rand() < 0.5);
     aim = left ? -2 : 2;
   }
+  const drop = b.journey?.crossing.drop;
+  // Pick up visible idols and lanterns when there's time to get back to safety.
+  if (drop && drop.d < 8.9 && rand() >= player.miss) aim = drop.x;
+  if (b.journey?.sailing && b.journey.crossing.collected < 3 && rand() >= player.miss)
+    aim = b.journey.crossing.wind(b.journey, 2);
+  if (mirror?.gold && rand() >= player.miss) aim = mirror.lane;
+  if (b.journey?.eclipse && !b.journey.moon.resolved && rand() >= player.miss) {
+    const m = b.journey.moon;
+    aim = m.locked ? (m.aim > 0 ? -2.9 : 2.9) : m.target;
+  }
+  const sky = b.journey?.sky;
+  if (args.techniques && sky?.egg && rand() >= player.miss) aim = sky.x;
+  if (sky?.ring && sky.ring.d / b.speed < 1.12 && rand() >= player.miss) aim = sky.ring.x;
   if (wall && wall.d < b.speed * 1.6) aim = wall.x;
   const marks = b.strikes.filter((s) => visible(s) && s.time < 1 && s.time > b.starTime);
   const risky = (x) => marks.some((s) => Math.abs(s.x - x) < s.width + 0.18);
-  if (risky(aim) && rand() >= player.miss) {
+  if ((b.tutorial || args.dodge) && risky(aim) && rand() >= player.miss) {
     const safe = [-3, -1.5, 0, 1.5, 3].filter((x) => !risky(x));
     aim = safe.sort((a, c) => Math.abs(a - aim) - Math.abs(c - aim))[0] ?? aim;
   }
+  const reversal = b.journey?.reversal;
+  if (reversal?.active) {
+    return {
+      aim: (reversal.held ? b.boss.x : reversal.x) + (rand() * 2 - 1) * player.spread,
+      cast: false,
+      first:
+        args.techniques &&
+        reversal.held &&
+        b.inLane(b.boss) &&
+        (!args.late || reversal.late) &&
+        rand() >= player.miss,
+      second: false,
+    };
+  }
+  const moth = b.journey?.moth;
+  if (moth?.time && args.techniques) {
+    return {
+      aim: moth.x + (rand() * 2 - 1) * player.spread,
+      cast: false,
+      first: !!target?.channel,
+      second: moth.aimed(b) && (!args.late || moth.late) && rand() >= player.miss,
+    };
+  }
+  const team = b.journey?.company;
+  if (team?.fighting) {
+    const commit = team.ready(b) && rand() >= player.miss;
+    return {
+      aim: (b.hero === 'mage' ? -1 : 1) * team.target + (rand() * 2 - 1) * player.spread,
+      cast: false,
+      first: commit && team.button(b) === 0,
+      second: commit && team.button(b) === 1,
+    };
+  }
   const cast = b.charge >= 100 && (b.boss || marks.length || foes.length >= 4) && rand() > 0.25;
-  const first = b.tutorial
-    ? b.lesson === 6
-    : args.techniques &&
-      target &&
-      (target.channel || (target.boss && b.journey?.channel) || (!b.boss && foes.length >= 3));
+  const first = sky?.egg
+    ? args.techniques && sky.ready(b) && rand() >= player.miss
+    : mirror
+      ? args.techniques &&
+        (mirror.gold
+          ? (!args.late || mirror.shining(b.journey)) && rand() >= player.miss
+          : rand() < player.miss / 6)
+      : b.tutorial
+        ? b.lesson === 6
+        : args.techniques &&
+          target &&
+          (target.channel ||
+            (target.boss && b.journey?.channel) ||
+            (!b.boss && foes.length >= 3) ||
+            (b.journey?.gates.siege && (target.role === 'anchor' || (target.boss && !b.journey.sealed))));
   const second = b.tutorial
     ? b.lesson === 7
     : args.techniques &&
       (b.hero === 'paladin'
-        ? b.losses > 1
+        ? b.losses - b.restored > 1 || b.art.canParry(b)
         : b.hero === 'mage'
           ? marks.length && risky(b.x)
           : foes.some((u) => u.d < 11 && !u.boss));
@@ -168,7 +231,8 @@ function play(b, player, rand, repeat) {
   const queue = [],
     hits = {};
   const limit = b.trial ? 41 : 420;
-  const choices = [],
+  const moments = [],
+    choices = [],
     picks = [];
   let used = 0;
   // Count real enemies separately from gates, walls, chests and other objectives.
@@ -179,8 +243,22 @@ function play(b, player, rand, repeat) {
     breakFrames = 0;
   const segments = {};
   for (let i = 0; i < limit * 60 && b.status === 'playing'; i++) {
+    if (args.squad && b.journey?.company.available(b.journey, b) && b.journey.elapsed > 5.1) {
+      b.journey.send(b);
+      queue.length = 0;
+      next = i;
+    }
+    if (b.journey?.liveFork && b.journey.forkProgress < 0.63) {
+      const pick = repeat?.[0] ?? Number(rand() < 0.5);
+      const road = b.journey.roads[pick];
+      if (!b.journey.lockRoute(b, pick)) throw Error('Could not choose a route');
+      picks.push(pick);
+      choices.push(road.name);
+      moments.push(round(b.time));
+    }
     if (b.journey?.prompt) {
       const { kind, options } = b.journey.prompt;
+      if (args.moon && !b.journey.prologue && kind === 'camp') b.journey.moon.active = true;
       const pick =
         kind === 'fork'
           ? Number(rand() < 0.5)
@@ -191,11 +269,14 @@ function play(b, player, rand, repeat) {
                 ? 1
                 : 2
             : Number(options[0].disabled || rand() < 0.5);
-      const choice = repeat?.[picks.length] ?? pick;
-      const index = options[choice].disabled ? 1 : choice;
+      const choice =
+        repeat?.[picks.length] ??
+        (args.pursue && kind === 'detour' && options.length > 3 ? 3 : args.rift && kind === 'detour' ? 2 : pick);
+      const index = !options[choice] || options[choice].disabled ? 1 : choice;
       picks.push(index);
       if (!b.choose(index)) throw Error('Invalid choice');
       choices.push(options[index].name);
+      moments.push(round(b.time));
       queue.length = 0;
       next = i;
       continue;
@@ -239,6 +320,8 @@ function play(b, player, rand, repeat) {
         b.strikes.some(visible) ||
         b.coins.length ||
         b.relics?.length ||
+        !!b.journey?.crossing.drop ||
+        b.journey?.segment === 'rift' ||
         b.walls.length ||
         b.rows.some((row) => row.d < b.speed * 2);
       quiet = active ? 0 : quiet + 1;
@@ -273,12 +356,49 @@ function play(b, player, rand, repeat) {
     level: levelOf(b.initialXP + b.xp),
     losses: b.losses,
     party: b.party,
+    guard: b.guard,
     casts,
     used,
     choices,
     picks,
     interrupts: b.journey?.interrupts,
     missed: b.journey?.mistakes,
+    breaks: b.journey?.breaks,
+    mended: b.journey?.mended,
+    restored: b.journey?.restored,
+    gates: b.journey?.gates.picks,
+    throw: b.journey?.reversal.held,
+    riposte: b.journey?.reversal.perfect,
+    pursued: b.journey?.pursued,
+    moments,
+    route: b.journey?.route,
+    cargo: b.journey?.crossing.collected,
+    goal: b.journey?.goal.met,
+    echo: b.art.echoCount,
+    mirrors: b.journey?.rift.score,
+    perfectMirrors: b.journey?.rift.brilliant,
+    prize: b.journey?.rift.prize,
+    chains: b.journey?.moon.active ? b.journey.moon.cleared : undefined,
+    sideGoal: b.journey?.raidBonus,
+    sweep: b.journey?.sweep,
+    squad: b.journey?.company.state,
+    moth: b.journey?.moth.caught,
+    golden: b.journey?.moth.perfect,
+    ambush: b.journey?.ambush.outcome,
+    flight: b.journey?.sky.hatched,
+    rings: b.journey?.sky.rings,
+    air: b.journey?.sky.breaks,
+    breach: b.journey?.herald,
+    finesse: b.feats,
+    target: b.journey?.required,
+    companion: b.journey?.bond.ally,
+    activations: b.journey?.bond.activations,
+    surges: b.art.surges,
+    rift: b.journey?.rift.outcome,
+    perfect: b.perfects,
+    lair: b.journey?.broodmother,
+    caches: b.journey?.caches,
+    firstLoss: b.firstLoss,
     blocks,
     peakUnits,
     relics,

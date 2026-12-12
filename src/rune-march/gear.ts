@@ -14,10 +14,22 @@ export const labels: Record<Slot, string> = {
   boots: 'Feet',
   weapon: 'Weapon',
 };
-export type Item = { slot: Slot; level: number; style: number };
+export type Item = { slot: Slot; level: number; style: number; enchanted?: boolean; marks?: number };
 export type Kit = Record<Slot, number> & { hero: Hero; bag: Item[]; rotation: number; trained: boolean };
 type Shopper = Kit & { gold: number; stars: number[] };
-export const itemKey = (item: Item) => item.slot + '-' + item.level + '-' + item.style;
+// Keep marks distinct from the level. Both rewards matter at the level cap
+// and on the accessory plateaus, even for players with both prizes.
+export function marks(it: Item) {
+  return it.marks === 1 || it.marks === 2 ? it.marks : 0;
+}
+export const itemKey = (item: Item) =>
+  item.slot +
+  '-' +
+  item.level +
+  '-' +
+  item.style +
+  (item.enchanted === true ? '-star' : '') +
+  (marks(item) ? '-mark' + marks(item) : '');
 export const sameItem = (a: Item, b: Item) => itemKey(a) === itemKey(b);
 export function kit(data: Partial<Kit> | undefined, hero: Hero): Kit {
   const bag: Item[] = [];
@@ -36,7 +48,15 @@ export function kit(data: Partial<Kit> | undefined, hero: Hero): Kit {
       )
         return;
       let position = bag.findIndex((g) => sameItem(g, it));
-      if (position < 0) position = bag.push({ slot: it.slot, level: it.level, style: it.style }) - 1;
+      if (position < 0)
+        position =
+          bag.push({
+            slot: it.slot,
+            level: it.level,
+            style: it.style,
+            ...(it.enchanted === true ? { enchanted: true } : {}),
+            ...(marks(it) ? { marks: marks(it) } : {}),
+          }) - 1;
       if (data[it.slot] === i) index[it.slot] = position;
     });
   const rotation = data?.rotation ?? 0;
@@ -122,6 +142,11 @@ export function bonus(it?: Item) {
     if (type === 0) stats.power += rank * 2;
     if (type === 1) stats.haste += rank * 2;
     if (type === 2) stats.charge += rank * 2;
+  }
+  stats.power += marks(it) * 3;
+  if (it.enchanted) {
+    stats.haste += 2;
+    stats.move += 2;
   }
   return stats;
 }

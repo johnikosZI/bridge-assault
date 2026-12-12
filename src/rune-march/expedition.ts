@@ -48,7 +48,7 @@ export const techniques = {
       short: 'Heal',
       icon: 'leaf',
       seconds: 15,
-      text: 'Restore up to 3 fallen allies and gain 2 guard.',
+      text: 'Heal up to 3 allies. Healing replenishes 2 guard, capped at starting guard +2. Cast just before a strike to parry and ready a counter.',
     },
   ],
 } as const satisfies Record<Hero, readonly (Card & { short: string; seconds: number })[]>;
@@ -101,12 +101,12 @@ export const runes = {
   bounce: {
     name: 'Ricochet',
     icon: 'orbit',
-    text: 'Shots bounce sideways. Pierced enemies launch another bounce.',
+    text: 'Shots bounce sideways. Shoot from a rail to stun the row.',
   },
   souls: {
     name: 'Necromancy',
     icon: 'party',
-    text: 'Every third kill raises a spirit to fight for 9s. Up to five at once.',
+    text: 'Every third kill raises a shade for 6s. Aim your shades at enemies.',
   },
 } as const;
 export type Rune = keyof typeof runes;
@@ -116,16 +116,25 @@ export const pairs = [
   ['pierce', 'bounce'],
   ['split', 'blast'],
 ] as const;
+// The second rune also binds a deliberate combat action to a distinct payoff.
+export const echoes = {
+  storm: { name: 'Thunderheart', color: 0x6aeaff, text: 'Cross rail to rail for chain lightning.' },
+  venom: { name: 'Nightbloom', color: 0xa4ff47, text: 'Stand still for 1.5s to bloom poison.' },
+  bounce: { name: 'Sunbeam', color: 0xffd158, text: 'Rail shots repeat the beam every 6s.' },
+  blast: { name: 'Skyfire', color: 0xff8b56, text: 'Fire 3 volleys from centre to rain meteors.' },
+  souls: { name: 'Wild Hunt', color: 0xd0acff, text: 'Call three spectral archers.' },
+} as const;
+export type Echo = keyof typeof echoes;
 export const routes = [
   {
     name: 'Lantern Village',
     icon: 'tower',
-    text: 'Break the cages. Rescued villagers join you and shield you at the boss.',
+    text: 'Free villagers for allies. Their lantern can save a broken diamond at the boss.',
   },
   {
     name: 'The Hollow Vault',
     icon: 'coin',
-    text: 'Hunt the treasure goblin for 60g and a hidden door. Beware of mimics.',
+    text: 'Catch the goblin to open a secret lair and unlock gold caches in the duel.',
   },
 ];
 export const detours = {
@@ -139,7 +148,7 @@ export const detours = {
   spider: {
     name: 'Silkwood Depths',
     icon: 'fang',
-    text: 'Face the hidden Broodmother for 90g. Break webs to save allies. Eggs hatch into swarms.',
+    text: 'Defeat the Broodmother in 32s for 90g. Break webs to free allies and eggs to stop swarms.',
   },
 } as const;
 export type Stop = keyof typeof detours;
@@ -175,7 +184,7 @@ export const tactics = {
   spider: ['Broodmother', 'Captures allies behind silken wards. Break the webs and destroy her eggs.'],
   web: ['Silk prison', 'Release the trapped allies before time runs out.'],
   egg: ['Brood egg', 'Hatches a swarm unless destroyed.'],
-  anchor: ['Rune seal', 'Break both seals to stagger a boss. An intact seal releases a blast.'],
+  anchor: ['Rune seal', 'Break the seals before the timer runs out. Each kingdom has a different pattern.'],
   rare: ['Gilded beast', 'Flees after a short charge. Defeat it for 25 gold.'],
 } as const;
 export type Role = keyof typeof tactics;
@@ -185,6 +194,7 @@ export type Segment =
   | 'village'
   | 'vault'
   | 'ambush'
+  | 'rift'
   | 'hunt'
   | 'spider'
   | 'chase'
@@ -199,11 +209,12 @@ export const lengths = {
   village: 23,
   vault: 23,
   ambush: 23,
+  rift: 15.6,
   hunt: 16,
   spider: 32,
   chase: 29,
-  siege: 44,
-  gauntlet: 61,
+  siege: 28,
+  gauntlet: 28,
   boss: 0,
 };
 export const names = {
@@ -211,6 +222,7 @@ export const names = {
   village: 'Lantern Village',
   vault: 'The Hollow Vault',
   ambush: 'Crossroads ambush',
+  rift: 'Mirror rift',
   hunt: 'Golden trail',
   spider: 'Broodmother',
   siege: 'Siege of the spire',
@@ -225,6 +237,8 @@ export class Itinerary {
   readonly finale: boolean;
   readonly variant: number;
   readonly detour: Stop;
+  route?: 'village' | 'vault';
+  echo?: Echo;
   rescued = 0;
   secret = false;
   cursed = false;
@@ -233,6 +247,7 @@ export class Itinerary {
   private completed = 0;
   private extra = 0;
 
+  prologue = false;
   readonly stage: number;
   readonly realm: number;
   constructor(stage: number, realm: number, rotation: number) {
@@ -240,15 +255,18 @@ export class Itinerary {
     this.realm = realm;
     this.finale = isFinale(stage);
     this.variant = (rotation + 2 * stage + realm * 3) % 24;
-    this.detour = (['trader', 'shrine', 'hunt', 'spider'] as const)[
-      (rotation + realm + Math.floor(stage / 3)) % 4
-    ];
+    this.detour = (['trader', 'shrine', 'hunt'] as const)[(rotation + realm + Math.floor(stage / 3)) % 3];
   }
 
   get title() {
     return this.segment === 'chase' ? chases[this.realm] : names[this.segment];
   }
+  // The last stretch rotates with the kingdom and the road chosen at the fork.
+  get finaleRoad(): 'gauntlet' | 'siege' {
+    return (this.realm + Number(this.route === 'vault')) % 2 === 0 ? 'gauntlet' : 'siege';
+  }
   get duration() {
+    if (this.stage >= 4 && this.segment === this.route) return 18;
     return lengths[this.segment];
   }
   get stop() {
@@ -257,13 +275,13 @@ export class Itinerary {
   progress(road: number, seconds: number) {
     const total =
       seconds +
-      lengths.village +
-      lengths.ambush +
-      lengths.chase +
+      (this.stage >= 4 ? 18 : lengths.village) +
+      (this.prologue && !this.stage ? 0 : lengths.ambush) +
+      (this.prologue ? 0 : lengths.chase) +
       this.extra +
-      (this.finale ? lengths.siege + lengths.gauntlet : 0);
+      (this.finale ? lengths[this.finaleRoad] : 0);
     if (this.segment === 'boss') return 1;
-    const choiceAt = seconds + lengths.village + lengths.ambush;
+    const choiceAt = seconds + (this.stage >= 4 ? 18 : lengths.village) + lengths.ambush;
     const played = seconds * road + this.completed + this.elapsed;
     const base = total - this.extra;
     // Optional detours extend the remaining path without moving the meter backwards.
@@ -279,19 +297,26 @@ export class Itinerary {
     this.prompt = undefined;
   }
 
+  get roads() {
+    const start = (this.variant + Math.floor(this.stage / 4) + 1) % pairs.length;
+    return routes.map((route, i) => ({ ...route, rune: pairs[(start + i) % pairs.length][0] }));
+  }
   fork() {
-    this.prompt = {
+    this.prompt = this.roadPrompt;
+  }
+  get roadPrompt(): Prompt {
+    return {
       kind: 'fork',
       title: 'A fork in the road',
-      caption: 'Choose a path and its rune for this march.',
-      options: routes.map((route, i) => ({ ...route, rune: pairs[(this.variant + i + 1) % pairs.length][0] })),
+      caption: 'Take a rune now. Its road opens at the end of this bridge.',
+      options: this.roads,
     };
   }
 
   camp() {
     const first = [...this.runes][0];
     const partner = pairs.find(([r]) => r === first)![1];
-    const other = pairs[(this.variant + 3) % pairs.length][1];
+    const other = pairs[(this.variant + Math.floor(this.stage / 4) + 3) % pairs.length][1];
     this.prompt = {
       kind: 'camp',
       title: 'By the fire',
@@ -306,25 +331,49 @@ export class Itinerary {
       title: this.secret ? 'A hidden door' : 'Off the trail',
       caption: 'Optional encounter · ' + gold + 'g carried',
       options: [
-        { ...detours[this.stop], disabled: this.stop === 'trader' && gold < 30 },
+        {
+          ...detours[this.stop],
+          text: detours[this.stop].text + ' Then choose a companion.',
+          disabled: this.stop === 'trader' && gold < 30,
+        },
         {
           name: 'Stay on the road',
           icon: 'wind',
-          text: 'Keep your gold and continue to ' + chases[this.realm] + '.',
+          text: 'Choose a companion. Risk 4 allies to enchant your drop in a squad mission.',
+        },
+        {
+          name: 'Mirror rift · Shortcut',
+          icon: 'hour',
+          text: 'Hit 2 gold mirrors to skip the chase. Miss twice and lose 1 ◆. Perfect for better loot.',
         },
       ],
     };
   }
 
-  choose(index: number, gold: number) {
+  choose(index: number) {
     const prompt = this.prompt;
     const option = prompt?.options[index];
     if (!prompt || !option || option.disabled) return false;
     if (option.rune) this.runes.add(option.rune);
-    if (prompt.kind === 'fork') this.enter(index === 0 ? 'village' : 'vault');
-    if (prompt.kind === 'camp') this.offer(gold);
+    if (prompt.kind === 'fork') {
+      this.route = index === 0 ? 'village' : 'vault';
+      this.prompt = undefined;
+    }
+    if (prompt.kind === 'camp') {
+      this.echo = option.rune as Echo;
+      this.enter(this.route!);
+    }
     if (prompt.kind === 'detour') {
-      const visit = index === 0 && (this.stop === 'hunt' || this.stop === 'spider') ? this.stop : 'chase';
+      if (index === 3) {
+        this.enter('boss');
+        return true;
+      }
+      const visit =
+        index === 2
+          ? 'rift'
+          : index === 0 && (this.stop === 'hunt' || this.stop === 'spider')
+            ? this.stop
+            : 'chase';
       if (visit !== 'chase') this.extra = lengths[visit];
       this.cursed = index === 0 && this.stop === 'shrine';
       this.enter(visit);

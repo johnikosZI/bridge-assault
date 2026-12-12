@@ -1,4 +1,6 @@
-import { awakenings, chaseTips, detours, routes, runes, tactics, techniques } from './expedition.ts';
+import { awakenings, echoes, chaseTips, detours, routes, runes, tactics, techniques } from './expedition.ts';
+import { rites } from './rites.ts';
+import { vows } from './mastery.ts';
 import { legends, refreshPrice } from './gear.ts';
 import { classes, heroes, type Hero } from './heroes.ts';
 import { worlds, trialLimit } from './worlds.ts';
@@ -17,7 +19,37 @@ const basics = [
   [
     'map',
     'Expeditions',
-    'Choose a route and its first rune. Defend the crossroads, pick a second rune by the fire, then choose a detour or continue. Guardian stages add a siege and one last crossing.',
+    'The first clear of chapter one takes you from a rescue or heist straight to the duel. Chapter two adds the crossing. Detours and Blood Moon open on chapter three or a replay. Choose a route and its first rune on the bridge. At camp, matching runes boost your first spell. Unpaired Stormcaller adds 1.5s to a seal once by crossing both rails, Ricochet can grant guard up to starting guard +3, Fireworks doubles blast damage to seals and poison adds 22% against bosses. Necromancy spends three shades to block a strike every 12s. Tap a sign or steer to choose as its bar runs out. Rescue all three cages or catch the goblin for an early exit. Pick your second rune by the fire, steal idols to risk closing lanes in the vault or catch lanterns to clear enemies and earn guard in the village, then take a detour or continue. Breach a guardian’s first seal during the siege or gauntlet for a shortcut and a Finesse mark. Its pattern changes in the duel. If you repelled the guardian on the bridge, catch the glowing relic in your lane at its last shield. Aim at the boss and tap Throw. Wait for the star to deal 18% instead of 8% and earn Finesse. The third chapter of each world takes you to the clouds. From world two you can earn a direct duel for 80 gold. In chapter one, catch the golden moth late. In two, repel the opening ambush. In three, fly through both rings. In four, repel the ambush and catch the moth.',
+  ],
+  [
+    'wings',
+    'Skywing',
+    'In the first and third chapters of each world, aim at the golden egg and tap your first technique to hatch it. The next gate doubles. Steer your dragon’s breath through foes and fly through both rings for a Finesse mark. Each ring also adds 15 star charge. The dragon returns in the first chapter of each world. Fly through one ring to break the final shield or both to strike back for extra damage and Finesse. Dodge hazards even in flight.',
+  ],
+  [
+    'haste',
+    'The golden moth',
+    'From world two, perform the move printed on your second rune in the first 6.7s after camp, or raise three shades with Necromancy. Aim at the golden moth and tap Blink, Trap or Heal. Catch it to open a shortcut with all three cages or the vault key. Wait for ★ for 60 more gold and Finesse.',
+  ],
+  [
+    'crystal',
+    'Last stand and practice',
+    'At the last diamond, a party of eight or more can surrender half its allies to continue once. Glass Crown forbids rescue. Lose at the boss to practise the duel with your exact build. Practice has no rewards.',
+  ],
+  [
+    'haste',
+    'Diamonds',
+    'From world two, two red strikes break one diamond. A red warning follows your hero when a hit is imminent. Slide clear as it turns gold to mend a crack. The first crossing includes a safe practice strike. Guard still protects allies. Dodge, parry or use a protective power to keep your diamonds. A cracked diamond looks like ◈. Broken diamonds look like ◇. Lose them all and the march ends.',
+  ],
+  [
+    'star',
+    'Marked loot',
+    'Perfect the rift or break all three Blood Moon chains. Each prize grants one item level and 3% power on your drop. Both marks work even at the level cap of 34.',
+  ],
+  [
+    'haste',
+    'Guardian ambush',
+    'In the second and fourth chapters the guardian intercepts you. Break its seal and stop its amber cast with your first technique. The order reverses in a finale. Repel both to earn Finesse and a counter for the duel. A missed challenge costs one diamond.',
   ],
   [
     'haste',
@@ -27,12 +59,22 @@ const basics = [
   [
     'crystal',
     'Rune seals',
-    'At 68% and 34% boss health, shoot both gold seals in time. Each failed pair or completed Ruin spell breaks a diamond, even during immunity. Losing all four ends the fight. Only three from world two.',
+    'At 68% and 34% boss health, solve a seal challenge. See Worlds for each one. A missed seal or Ruin breaks a diamond, even during immunity. Villagers can save one diamond. The vault key opens a 35g circle during each challenge. Stand on it for 0.8s before breaking the last seal.',
+  ],
+  [
+    'star',
+    'Perfect dodges',
+    'Leave a red lane in the last 0.44s without protection for 12 star charge and one second off both techniques. After camp a perfect dodge or interrupt also repeats your chosen spell on the next enemies.',
+  ],
+  [
+    'banner',
+    'Mastery',
+    'Open Campaign and tap a flag beside a won stage. Win with a vow for a crest and 80 bonus gold once per vow and stage. Each hero collects separate crests.',
   ],
   [
     'star',
     'XP and levels',
-    'Enemy kills fill the violet bar under your gold. Keep XP even on defeat. XP settles on the result screen. Escaped foes, chests and wards give none. Replaying training gives no XP.',
+    'Enemy kills fill the violet bar under your gold. Reinforcement packs grant 1 XP per member. Keep XP even on defeat. XP settles on the result screen. Escaped foes, chests and wards give none. Replaying training gives no XP.',
   ],
   [
     'skills',
@@ -49,7 +91,7 @@ const basics = [
   [
     'cross',
     'Gates',
-    'Your leader chooses a gate at the crossing. The matching stat flashes. Recruits, power and haste stack for this march. Extra recruits above 36 turn into 5 gold each.',
+    'Your leader chooses a gate at the crossing. Recruits, power and haste stack for this march. Gold and violet gates also ready your first technique. Hit a foe with it for a shockwave (power) or three spectral archers and a free recast (haste). Each surge adds 2 guard if you have fewer than 10 allies. Extra recruits above 36 turn into 5 gold each. Cross two gates of one type to learn a move for the rest of this march. Pincer (recruits) sends four allies into the opposite lane when you steer wide with at least eight allies. Siege (power) lets your first skill destroy exposed seals or take 13% off the boss. Rush (haste) doubles fire rate and wards you briefly when you cross both rails, once every four seconds.',
   ],
   [
     'crystal',
@@ -95,8 +137,38 @@ const basics = [
   ],
   [
     'star',
+    'Mirror rift',
+    'Take the shortcut after the crossing. Ignore the purple decoy. Aim at the gold mirror and use your first technique. Two successes skip directly to the boss. All three fill your star. To also raise your loot by one level, time at least one of those hits for the last 0.65s, when a star lights. Watch for moving mirrors after the first world. Failure costs a diamond and sends you down the normal road.',
+  ],
+  [
+    'wind',
+    'Cloud regatta',
+    'Ride the moving strip of wind. Stay inside the rings to build speed and earn a boost. Each boost lights another engine and unleashes your rune spell.',
+  ],
+  [
+    'star',
+    'Blood Moon',
+    'Toggle Blood Moon at the fire to replace the crossing. Stand on gold as the meteor locks. Dodge away when the circle turns red. Each broken chain gives 10% power. All three grant +1 loot level up to 34. Every miss costs a diamond, even under a shield. Later chains fall faster.',
+  ],
+  [
+    'star',
+    'Finesse',
+    'Dodge on the gold flash for up to two marks. Earn a mark for interrupting in the last 0.85s or at ★, grabbing a cache, stopping three enemy casts (mirrors count separately), or clearing five foes within 0.85s of a repeat echo without a star. Save all three cages or catch both the beast and goblin for another. Full sets of 3 chains, idols, beacons or boosts also count. Break all three mirrors with at least one ★ hit for another mark.',
+  ],
+  [
+    'wings',
+    'Squad missions',
+    'During a chase, tap Send 4 or press F with at least eight allies. Win two rounds in three attempts. Mages steer a mirrored squad to gold and tap Link. Rangers track the falcon and tap Snipe. Paladins guard the gold lane and tap Parry in the final second. Success returns the four allies, earns Finesse and adds 2% haste and 2% movement to the drop. Failure costs the squad.',
+  ],
+  [
+    'wings',
+    'Companions',
+    'The full road offers two familiars for the rest of your march. Steer left for a Phoenix. Every interrupt burns the pack and removes 5% of the boss’s health. Steer right for a Moonhart. Your second technique freezes the boss and its timers for two seconds. Incoming strikes shatter on thaw, readying a counter.',
+  ],
+  [
+    'star',
     'Campaign stars',
-    'Earn one for winning, one for finishing with 10 or more allies and one for losing none. Replays keep your best score.',
+    'A perfect dodge or late interrupt mends a crack. With no crack left, a late interrupt or late throw can restore a lost diamond once per march, except on Glass Crown. Your results show where you lost each diamond. Win a star for victory. Earn a second with 10 or more allies or by using two gate surges. For the third, complete your chapter goal and reach the Finesse target in Pause. Replays keep your best score. Collect all 12 in a world for golden wings on its replays and trials.',
   ],
   [
     'shield',
@@ -151,6 +223,10 @@ export function fieldGuide(active: Hero, paused: boolean) {
   const pages = [
     basics.map(([glyph, name, body]) => entry(glyph, name, body)).join('') +
       [...routes, ...Object.values(detours)].map((c) => entry(c.icon, c.name, c.text)).join('') +
+      vows.map((v) => entry(v.icon, v.name, v.text)).join('') +
+      Object.values(echoes)
+        .map((e) => entry('star', e.name, e.text))
+        .join('') +
       Object.values(runes)
         .map((c) => entry(c.icon, 'Rune · ' + c.name, c.text))
         .join('') +
@@ -178,7 +254,7 @@ export function fieldGuide(active: Hero, paused: boolean) {
         const w = worlds[realm];
         return `<article class="guide-world" style="--realm:${w.tint}"><div style="background-image:linear-gradient(transparent,#031225ed),url('${worldArt[realm]}')">${i + 1} · ${w.name}</div>
       <p><b>${w.enemy}</b> · ${w.field}</p><p><b>${w.rune}</b> · ${w.boon}</p>
-      <p><b>Chase</b> · ${chaseTips[realm]}</p><p><b>${w.boss}</b> · ${w.duel}</p></article>`;
+      <p><b>Chase</b> · ${chaseTips[realm]}</p><p><b>${w.boss}</b> · ${w.duel}</p><p><b>${rites[realm].name}</b> · ${rites[realm].text}</p></article>`;
       })
       .join(''),
   ];

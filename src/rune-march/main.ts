@@ -1,5 +1,6 @@
 import { expeditionHUD, routeCards, runeList, techniqueList } from './expeditionUI.ts';
-import { awakenings, chaseTips, techniques } from './expedition.ts';
+import { orders } from './company.ts';
+import { runes, echoes, chaseTips, techniques } from './expedition.ts';
 import { growthLink, skillTree, xpBar } from './growthUI.ts';
 import { available, levelOf, progress, trees, learn, unlearn, type Talent } from './talents.ts';
 import { fieldGuide, filterGuide } from './guide.ts';
@@ -38,8 +39,12 @@ import {
 import { portrait } from './portrait.ts';
 import { icon } from './icons.ts';
 import { worlds, perWorld, isFinale, trialLimit, crownLives } from './worlds.ts';
+import { perfectWindow } from './diamondLesson.ts';
+import { clock as marchTime } from './campaign.ts';
+import { finesseReport, masteryCards, starGoals, vows } from './mastery.ts';
 import { paintWorld, worldArt } from './worldArt.ts';
 import { Battlefield } from './scene.ts';
+import { practiceCopy } from './practice.ts';
 import { Score } from './sound.ts';
 
 function el(id: string) {
@@ -55,12 +60,14 @@ const score = new Score();
 let drawExpedition: (b: Battle) => void;
 let world: Battlefield | undefined;
 let battle: Battle | undefined;
+let checkpoint: Battle | undefined;
 let page = 'home';
 let skillOrigin = 'home';
 const compactBag = matchMedia('(max-height: 700px)');
 let bag: BagView;
 let bagOrigin: string;
 let selected = 0;
+let masteryOrigin = 0;
 let lastFrame = 0,
   animation = 0;
 let pointer: number | undefined;
@@ -97,7 +104,8 @@ function openBag(filter: BagFilter = 'all', selected?: number) {
   showBag({ filter, sort: 'newest', page: 0, selected });
 }
 function back() {
-  if (page === 'help' && battle?.status === 'playing') showPause();
+  if (page === 'mastery') map(Math.floor(masteryOrigin / perWorld));
+  else if (page === 'help' && battle?.status === 'playing') showPause();
   else if (page === 'skills' && skillOrigin === 'gear') showGear();
   else if (page === 'sale') showBag(bag);
   else if (page === 'portrait' || (page === 'bag' && bagOrigin === 'gear')) showGear();
@@ -214,7 +222,11 @@ function map(region = Math.floor(unlocked(save) / perWorld)) {
     .map((c, j) => {
       const n = start + j,
         locked = n > last;
-      return `<button data-do="level-${n}" ${locked ? 'disabled' : ''} class="${n === last ? 'current' : ''}"><span>${n + 1}. ${c.name}</span>${locked ? icon('lock') : stars(save.stars[n])}</button>`;
+      const count = vows.filter((_, i) => save.crests[n] & (1 << i)).length;
+      const replay = save.stars[n]
+        ? `<button class="crest-button" data-do="mastery-${n}" aria-label="Mastery for ${c.name}, ${count} of 3 crests">${icon('banner')} ${count}/3</button>`
+        : '';
+      return `<div class="chapter-row"><button data-do="level-${n}" ${locked ? 'disabled' : ''} class="${n === last ? 'current' : ''}"><span>${n + 1}. ${c.name}${save.times[n] ? '<small class="best-time">' + marchTime(save.times[n]) + '</small>' : ''}</span>${locked ? icon('lock') : stars(save.stars[n])}</button>${replay}</div>`;
     })
     .join('');
   modal(
@@ -227,6 +239,7 @@ function map(region = Math.floor(unlocked(save) / perWorld)) {
     </div>
     <p class="story">${hero.story[region]}</p>
     <div class="levels">${levels}</div>
+    ${save.stars[start] ? '<small class="crest-key">' + icon('banner') + ' Tap a flag for Mastery · ' + (earned === 12 ? 'Wings earned' : '12 stars unlock wings') + '</small>' : ''}
     <div class="atlas-notes">
       <p><b>${w.enemy}</b> ${w.field}</p>
       <p><b>${w.rune}</b> ${w.boon}</p>
@@ -285,10 +298,11 @@ function showSkills(selected?: Talent) {
   panel.scrollTop = scroll;
 }
 
-function start(stage: number, trial = false) {
+function start(stage: number, trial = false, vow = -1, drill = false) {
   if (!Number.isInteger(stage) || stage < -1 || stage > unlocked(save)) return;
   score.enable(save.sound);
-  const next = new Battle(stage, save, trial);
+  const next = drill && checkpoint ? practiceCopy(checkpoint) : new Battle(stage, save, trial, vow);
+  if (!drill) checkpoint = undefined;
   game.classList.add('playing');
   try {
     world ??= new Battlefield(canvas);
@@ -322,7 +336,8 @@ function start(stage: number, trial = false) {
   el('enemy').textContent = battle.chapter.boss;
 
   el('callout').textContent = '';
-  hud.querySelectorAll('.gain-float').forEach((node) => node.remove());
+  for (const gain of gains) gain.node.remove();
+  gains.length = 0;
   callUntil = 0;
   lastFrame = 0;
   keys.clear();
@@ -358,19 +373,29 @@ function showPause() {
   modal(
     'Paused',
     `<h3>${battle.chapter.name}</h3>
+    ${button('resume', 'Resume', true)}
+    <div class="actions">${button('sound', 'Sound')}${button('help', 'Guide')}${button('quit', 'Retreat')}</div>
+    ${battle.journey?.cracked || battle.journey?.mistakes ? '<p>' + (battle.journey.breaks.at(-1) ?? 'Cracked diamond') + ' · Perfect dodges mend cracks. A late interrupt or throw can restore one lost diamond per march.</p>' : ''}
+    ${battle.journey?.segment === 'chase' ? '<p>' + orders[battle.hero].name + ' · Send four allies (F). ' + orders[battle.hero].detail + ' Win two rounds to bring them back with a Starforged drop.</p>' : ''}
+    ${battle.journey?.eclipse ? '<p>Lure the meteor onto gold. Dodge after the reticle turns red. Break all three chains for +1 loot level and +3% power on your drop.</p>' : ''}
+    ${battle.journey ? '<p>★ Win · ' + (battle.companyStar ? '★' : '☆') + ' 10 allies or 2 surges (' + battle.art.surges + ')' + (battle.journey.route ? ' · ' + (battle.journey.goal.met && battle.feats >= battle.journey.required ? '★ ' : '☆ ') + battle.journey.goal.name : '') + '</p>' : ''}
+    ${battle.journey?.liveFork ? routeCards(battle, battle.journey.roadPrompt) : ''}
+    ${battle.journey?.segment === 'road' ? '<p>Power and haste charge your first skill. Hit a foe for a blast or three archers. Pair gates to learn Pincer (recruits fire across the bridge), Siege (first skill breaks seals) or Rush (cross rails for speed).</p>' : ''}
+    ${battle.journey?.echo ? '<p>' + runes[battle.journey.echo].name + ' · ' + echoes[battle.journey.echo].text + '</p>' : ''}
+    ${battle.journey?.bond.companion ? '<p>' + battle.journey.bond.companion.name + ' · ' + battle.journey.bond.companion.text + '</p>' : ''}
+    ${battle.journey ? '<p>Finesse ' + Math.min(battle.feats, battle.journey.required) + '/' + battle.journey.required + ' · Dodge on gold (max 2), stop three casts, interrupt late, sweep five foes with an echo or collect a full set.</p>' : ''}
+    ${battle.mastery ? '<p>' + battle.mastery.vow.name + ' · ' + battle.mastery.vow.text + '</p>' : ''}
     ${battle.tutorial ? '' : `<p>${worlds[battle.realm].name} · ${battle.trial ? 'Crown Trial' : battle.chapter.boss}</p><p>${battle.boss && isFinale(battle.stage) ? worlds[battle.realm].duel : worlds[battle.realm].rune + ' · ' + worlds[battle.realm].boon}</p>`}
     ${battle.trial ? '<p>Win in ' + trialLimit + 's. Three hits break the crown even with guard. Class abilities protect it.</p>' : `<p>Bonuses this march<br>+${battle.power}% power &nbsp;·&nbsp; +${battle.haste}% cast speed</p>`}
     ${
       battle.trial
         ? ''
         : `<div class="techniques">${techniqueList(battle.hero)}
-      <p>Line up with a caster and use ${techniques[battle.hero][0].short} to stop an amber cast. Break both seals in each boss phase. ${battle.journey?.limit ?? 4} missed interrupts or unbroken pairs in the duel end the march.</p>
+      <p>Line up with a caster and use ${techniques[battle.hero][0].short} to stop an amber cast. Break the seals. ${battle.journey?.rite.spec.text ?? ''} Failed objectives cost a diamond. ${battle.stage >= 4 ? 'Two red hits also break a diamond, even through guard. Dodge or use a shield.' : ''}</p>
       ${runeList(battle) ? '<p>' + runeList(battle) + '</p>' : ''}
       ${battle.journey?.segment === 'chase' || battle.journey?.segment === 'gauntlet' ? '<p>' + chaseTips[battle.realm] + '</p>' : ''}</div>`
     }
     <div class="pause-xp">${xpBar(battle.initialXP + battle.xp)}<span>${battle.kills} ${battle.kills === 1 ? 'kill' : 'kills'} · +${battle.xp} XP</span></div>
-    ${button('resume', 'Resume', true)}
-    <div class="actions">${button('sound', 'Sound')}${button('help', 'Guide')}${button('quit', 'Retreat')}</div>
     <p>Finish the march to keep XP and gold. Retreat forfeits both.</p>`,
     false,
   );
@@ -389,6 +414,16 @@ function resume() {
 }
 function results(b: Battle) {
   page = 'result';
+  if (b.drill) {
+    modal(
+      b.status === 'won' ? 'Practice complete' : 'Practice defeat',
+      `<div class="outcome"><h3>${b.chapter.boss}</h3>
+      <p>${b.status === 'won' ? 'Duel won' : b.journey!.rite.spec.text} · Practice awards no XP, gold, stars or gear.</p></div>
+      ${button('practice', 'Practice again', true)}${button('retry', 'Retry chapter')}${button('home', 'Home')}`,
+      false,
+    );
+    return;
+  }
   const won = b.status === 'won',
     final = won && b.stage === chapters.length - 1;
   if (b.trial) {
@@ -414,23 +449,58 @@ function results(b: Battle) {
   modal(
     heading,
     `<div class="outcome">
-    ${b.tutorial ? face(save.hero) : won ? stars(b.stars) : icon('party')}
-    <h3>${b.chapter.name}</h3>
-    ${b.tutorial ? '<p>Ready for ' + hero.campaign + '.</p>' : final ? '<p>' + hero.ending + '</p>' : won ? '<p>' + b.chapter.boss + ' has fallen.</p>' : ''}
-    ${b.journey?.mistakes === b.journey?.limit && b.journey ? '<p>Ruin shattered the party. Interrupt amber casts and break both seals.</p>' : ''}
-    ${runeList(b) ? '<p class="run-recap">' + runeList(b) + ' · ' + b.journey!.interrupts + ' interrupts</p>' : ''}
+    ${b.tutorial ? '' : won ? stars(b.stars) : icon('party')}
+    ${b.tutorial ? '' : '<h3>' + b.chapter.name + '</h3>'}
+    ${b.tutorial ? '' : final ? '<p>' + hero.ending + '</p>' : won ? '<p class="march-clock">' + b.chapter.boss + ' · <b>' + marchTime(b.clearTime) + '</b>' + (b.record ? ' · New best' : b.previousTime ? ' · Best ' + marchTime(b.previousTime) : '') + '</p>' : ''}
+    ${b.journey?.mistakes === b.journey?.limit && b.journey ? '<p>Out of diamonds. ' + (b.journey.lastDiamondFromStrike ? 'Two red hits cost one diamond, even through guard. Dodge or use a shield.' : b.journey.eclipse ? 'Wait for the meteor to lock on gold, then dodge.' : 'Interrupt Ruin and finish each seal challenge.') + '</p>' : ''}
+    ${won && !b.tutorial ? starGoals(b) + finesseReport(b) : ''}
+    ${won && b.journey?.prologue ? '<p class="run-recap">Next · ' + (!b.stage ? 'Guardian ambush & crossing' : 'Cloud race, companions & detours') + '</p>' : ''}
+    ${b.journey?.pursued ? '<p class="run-recap">✦ ' + b.journey.pursuit + ' · +80g</p>' : ''}
+    ${b.journey?.company.won && won ? '<p class="run-recap">✦ Starforged · +2% haste and move speed</p>' : ''}
+    ${b.journey && won ? '<details class="battle-recap"><summary>March recap</summary>' : ''}
+    ${b.journey?.breaks.map((reason) => '<p class="run-recap">−1 ◆ · ' + reason + '</p>').join('') ?? ''}
+    ${b.journey?.restored ? '<p class="run-recap">★ Restored a diamond</p>' : ''}
+    ${b.journey?.mended ? '<p class="run-recap">Cracks mended · ' + b.journey.mended + '</p>' : ''}
+    ${b.journey?.bond.ally ? '<p class="run-recap">' + b.journey.bond.companion!.name + (b.journey.company.won ? ' · Squad won' : b.journey.company.state === 'lost' ? ' · Squad lost' : '') + (!won || b.feats >= b.journey.required ? ' · Finesse ' + Math.min(b.feats, b.journey.required) + '/' + b.journey.required : '') + '</p>' : ''}
+    ${won && b.party < 10 && b.companyStar ? '<p class="run-recap">★ Surge star · Two empowered casts</p>' : ''}
+    ${b.firstLoss && !b.tutorial && (!won || !b.companyStar) ? '<p class="run-recap">First loss · ' + b.firstLoss + '</p>' : ''}
+    ${b.mastery ? `<p class="mastery-result">${b.mastery.vow.name} · ${b.mastery.earned ? 'Crest earned · +' + b.mastery.earned + 'g' : b.mastery.met(b) ? 'Vow fulfilled' : 'Vow missed · ' + b.mastery.label(b)}</p>` : ''}
+    ${runeList(b) ? `<p class="run-recap">${runeList(b)} · ${b.journey!.enemyCasts} enemy cast${b.journey!.enemyCasts === 1 ? '' : 's'} stopped</p>` : ''}
+    ${b.journey?.moon.active && b.journey.moon.round >= 0 ? '<p class="run-recap">Blood Moon · ' + b.journey.moon.cleared + '/3 chains' + (b.journey.moon.prize ? ' · +1 level · +3% power' : '') + '</p>' : ''}
+    ${b.journey?.rift.outcome ? '<p class="run-recap">Rift ' + b.journey.rift.outcome + ' · ' + b.journey.rift.score + '/3 mirrors' + (b.journey.rift.prize ? (b.journey.moon.prize && final ? ' · Lv. 34 cap · +3% power' : ' · +1 level · +3% power') : '') + '</p>' : ''}
+    ${b.journey?.broodmother ? '<p class="run-recap">Broodmother ' + (b.journey.broodmother === 'escaped' ? 'escaped · No bounty' : 'defeated · +90g') + '</p>' : ''}
+    ${b.journey?.moth.caught ? '<p class="run-recap">Moth shortcut' + (b.journey.moth.perfect ? ' · ★ +60g' : '') + '</p>' : ''}
+    ${b.journey?.sky.hatched ? '<p class="run-recap">Skywing · ' + b.journey.sky.rings + '/2 rings</p>' : ''}
+    ${b.journey && won ? '</details>' : ''}
+    ${!won && checkpoint ? button('practice', 'Practice boss · No rewards') : ''}
     <div class="earnings"><strong>${icon('coin')}+${b.gold} gold earned</strong>
-    <span>${b.party} ${b.party === 1 ? 'ally' : 'allies'} left · ${save.gold} gold in wallet</span></div>
+    ${b.tutorial ? '' : '<span>' + b.party + (b.party === 1 ? ' ally' : ' allies') + ' left · ' + save.gold + ' gold in wallet</span>'}</div>
     </div>${growthLink(save, b)}
-    ${b.tutorial ? `<p class="loot-hint">Take a rune at the fork and pair it by the fire. Break both gold seals at the boss. Interrupt Ruin with ${techniques[b.hero][0].short}.</p><p class="loot-hint">Earn a skill point every 2 levels. Tap Skills to ${available(save) ? 'spend it' : 'see your tree'}.</p>` : ''}
-    ${unlockedWorld ? `<p class="next-world">Next world · ${unlockedWorld.name}</p>` : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
+
+    ${unlockedWorld ? `<p class="next-world">Next world · ${unlockedWorld.name}</p>` : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}<div class="next-actions">${button(final ? 'campaign' : won ? 'start' : 'retry', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}${won && !b.tutorial ? button('retry', 'Retry') : ''}</div>
+    ${!b.tutorial && !b.trial && !save.power && !save.mages && !save.haste && save.gold >= price(0) ? '<p class="loot-hint">Spend gold at the Forge for a stronger start.</p>' : ''}
     ${won && isFinale(b.stage) ? `<div class="actions">${button('atlas-' + Math.floor(b.stage / perWorld), icon('star') + ' View Crown Trial')}</div>` : ''}
-    <div class="actions">${button('gear', 'Character')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
+    <div class="actions result-links">${button('gear', 'Character')}${button('forge', 'Forge')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
     false,
   );
 }
 
-function showGain({ gain, text, x, d }: Effect) {
+// Use battle time so the labels freeze in place during a choice or pause.
+const gains: { node: HTMLElement; at: number; life: number; rise: number }[] = [];
+function drawGains(now: number) {
+  for (let i = gains.length - 1; i >= 0; i--) {
+    const { node, at, life, rise } = gains[i];
+    const fraction = (now - at) / life;
+    if (fraction >= 1) {
+      node.remove();
+      gains.splice(i, 1);
+    } else {
+      node.style.transform = 'translateY(-' + rise * fraction * (2 - fraction) + 'px)';
+      node.style.opacity = String(Math.min(1, (1 - fraction) * 2.5));
+    }
+  }
+}
+function showGain({ gain, text, x, d }: Effect, now: number) {
   if (!gain || !text || !world) return;
   const label = document.createElement('span');
   label.className = 'gain-float';
@@ -442,14 +512,7 @@ function showGain({ gain, text, x, d }: Effect) {
   label.style.top = top;
   hud.append(label);
   const rise = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 36;
-  label.animate(
-    [
-      { transform: 'translateY(0)', opacity: 1 },
-      { opacity: 1, offset: 0.6 },
-      { transform: 'translateY(-' + rise + 'px)', opacity: 0 },
-    ],
-    { duration: gain === 'gold' ? 840 : 1050, easing: 'ease-out' },
-  ).onfinish = () => label.remove();
+  gains.push({ node: label, at: now, life: gain === 'gold' ? 0.84 : 1.05, rise });
   if (gain !== 'gold') {
     el(gain === 'mages' ? 'party' : gain).animate(
       [{ color: '#fff', textShadow: '0 0 8px #ffe16f' }, { color: '#ffda73', offset: 0.6 }, {}],
@@ -469,8 +532,8 @@ function drawHud(b: Battle) {
     live.style.setProperty('--xp', percent + '%');
     live.setAttribute('aria-label', 'Level ' + level + ' · ' + xp + ' XP');
   }
-  el('gold').textContent = b.tutorial ? 'Practice' : String(b.gold);
-  el('gold').previousElementSibling?.toggleAttribute('hidden', b.tutorial);
+  el('gold').textContent = b.tutorial || b.drill ? 'Practice' : String(b.gold);
+  el('gold').previousElementSibling?.toggleAttribute('hidden', b.tutorial || b.drill);
   if (b.trial)
     el('stage').textContent =
       'Crown Trial · ' +
@@ -480,6 +543,47 @@ function drawHud(b: Battle) {
       '◇'.repeat(crownLives - b.lives);
   el('distance').style.width = 100 * (b.trial ? 1 - b.progress : b.progress) + '%';
   drawExpedition(b);
+  const jrn = b.journey;
+  const preview = jrn?.lesson.active;
+  if (!b.tutorial) {
+    el('lesson').hidden = !preview;
+    if (preview) el('lesson').textContent = 'Practice · ' + jrn.lesson.label;
+    else if (el('lesson').textContent) el('lesson').textContent = '';
+  }
+  const danger = b.danger;
+  const warning = el('peril');
+  warning.hidden = !(jrn && b.stage >= 4 && (preview || danger || jrn.cracked || jrn.mistakes === jrn.limit - 1));
+  if (!warning.hidden && jrn && world) {
+    const p = world.screenPosition(b.x, 0);
+    const gold = danger && danger.time <= perfectWindow;
+    warning.classList.toggle('perfect', !!gold);
+    warning.classList.toggle('threat', !!danger);
+    warning.style.left = p.left;
+    warning.style.top = p.top;
+    warning.textContent = gold
+      ? '‹  ◆  ›'
+      : danger
+        ? jrn.cracked
+          ? '−1 ◆'
+          : '◈'
+        : jrn.cracked
+          ? '◈'
+          : jrn.mistakes === jrn.limit - 1
+            ? '1 ◆'
+            : '◆';
+  }
+  const cache = b.journey?.rite.cache;
+  const r = b.journey?.reversal;
+  if ((cache !== undefined || r?.active) && world) {
+    const p = r?.active
+      ? r.held
+        ? world.screenPosition(b.boss!.x, b.boss!.d - 1)
+        : world.screenPosition(r.x, 8)
+      : world.screenPosition(cache!, 0.72);
+    const objective = el('objective');
+    objective.style.setProperty('--drop-x', p.left);
+    objective.style.setProperty('--drop-y', p.top);
+  }
   el('boss').hidden = !b.boss;
   if (b.boss) el('hp').style.width = Math.max(0, (100 * b.boss.hp) / b.boss.max) + '%';
   el('party').textContent = String(b.party);
@@ -487,25 +591,40 @@ function drawHud(b: Battle) {
   el('haste').textContent = '+' + b.haste + '% haste';
   if (b.awakened && ultimate.getAttribute('aria-label') !== 'Cast ' + b.ability) {
     ultimate.setAttribute('aria-label', 'Cast ' + b.ability);
-    ultimate.querySelector('small')!.textContent = awakenings[b.hero].short;
+    ultimate.querySelector('small')!.textContent = heroes[b.hero].ability + '✦';
   }
-  const ready = b.charge >= 100 && (!b.tutorial || b.lesson === 8);
+  const ready = !preview && b.charge >= 100 && (!b.tutorial || b.lesson === 8);
   ultimate.disabled = !ready;
   ultimate.classList.toggle('charged', ready);
   ultimate.style.setProperty('--charge', b.charge * 3.6 + 'deg');
   el('charge').textContent = ready ? 'Cast' : Math.floor(b.charge) + '%';
-  if (b.time > callUntil) el('callout').textContent = '';
+  if (b.time >= callUntil) {
+    el('callout').textContent = '';
+    el('callout').classList.remove('damage');
+  }
   const hint = battleHint(b);
   el('hint').classList.toggle('danger', hint.danger);
   el('hint').textContent = hint.text;
+  const focus = b.journey?.reversal.active;
+  drawGains(b.time);
+  if (focus) for (const g of gains) g.node.hidden = true;
   for (const event of b.effects) {
     score.play(event.sound);
-    if (event.gain) showGain(event);
+    if (focus) continue;
+    if (event.gain) showGain(event, b.time);
     else if (event.text && !b.tutorial) {
       el('callout').textContent = event.text;
       el('callout').classList.toggle('damage', event.sound === 'hurt');
       callUntil = b.time + 1.08;
     }
+  }
+  const j = b.journey;
+  if (focus) {
+    el('callout').textContent = '';
+    callUntil = 0;
+  } else if (j && b.time < j.messageEnd && !el('callout').classList.contains('damage')) {
+    el('callout').textContent = j.message;
+    callUntil = j.messageEnd;
   }
 }
 
@@ -519,7 +638,8 @@ function frame(now: number) {
   if (left || right) b.aim = b.x + (Number(right) - Number(left)) * dt * 10 * b.move;
   const steps = Math.ceil(dt * 60);
   for (let i = 0; i < steps; i++) b.step(dt / steps);
-  score.music(!!b.boss, b.realm, !!b.journey);
+  if (b.boss && b.journey && !checkpoint && b.status === 'playing') checkpoint = practiceCopy(b);
+  score.music(!!b.boss, b.realm, !!b.journey, b.journey?.room);
   world.render(b, dt);
   drawHud(b);
   b.effects.length = 0;
@@ -528,13 +648,30 @@ function frame(now: number) {
     return;
   }
   if (b.status !== 'playing') {
-    page = 'ending';
-    b.bank(save);
-    persist();
-    window.setTimeout(() => results(b), 640);
+    if (b.lastStand) {
+      page = 'rescue';
+      keys.clear();
+      pointer = undefined;
+      modal(
+        'Last stand',
+        `<div class="outcome"><h3>Out of diamonds</h3>
+        <p>Send half your allies for one last diamond and 2s of protection. Once per march.</p>
+        <p>${b.party} allies → ${Math.floor(b.party / 2)} allies</p></div>
+        ${button('rally', 'Send ' + Math.ceil(b.party / 2) + ' · Restore ◆', true)}<div class="actions">${button('decline', 'End march')}</div>`,
+        false,
+      );
+    } else finish(b);
     return;
   }
   animation = requestAnimationFrame(frame);
+}
+function finish(b: Battle) {
+  page = 'ending';
+  if (!b.drill) {
+    b.bank(save);
+    persist();
+  }
+  window.setTimeout(() => results(b), 640);
 }
 
 compactBag.addEventListener('change', () => {
@@ -627,6 +764,25 @@ document.addEventListener('click', (e) => {
         showVendor();
       }
       break;
+    case 'practice':
+      if (page === 'result' && checkpoint) start(checkpoint.stage, false, -1, true);
+      break;
+    case 'rally':
+      if (page === 'rescue' && battle?.rally()) {
+        page = 'pause';
+        resume();
+      }
+      break;
+    case 'decline':
+      if (page === 'rescue' && battle?.lastStand) {
+        panel.close();
+        score.play('lose');
+        finish(battle);
+      }
+      break;
+    case 'retry':
+      if (battle && battle.status !== 'playing') start(battle.stage, false, battle.mastery?.index);
+      break;
     case 'start':
       start(trainingFirst() && !battle ? -1 : selected);
       break;
@@ -659,11 +815,21 @@ document.addEventListener('click', (e) => {
       score.enable(save.sound);
       score.play('gate');
       break;
+    case 'eclipse':
+      if (page === 'crossing' && battle?.journey?.prompt?.kind === 'camp' && !battle.journey.prologue) {
+        const j = battle.journey;
+        j.moon.active = !j.moon.active;
+        modal(j.prompt!.title, routeCards(battle, j.prompt!), false);
+      }
+      break;
     case 'rest':
       if (page === 'crossing') {
         score.enable(false);
         showPause();
       }
+      break;
+    case 'send':
+      if (page === 'run' && battle) battle.journey?.send(battle);
       break;
     case 'spell':
       if (page === 'run') battle?.cast();
@@ -675,6 +841,10 @@ document.addEventListener('click', (e) => {
       resume();
       break;
     default:
+      if (action.startsWith('road-') && (page === 'run' || page === 'pause') && battle) {
+        if (battle.journey?.lockRoute(battle, i) && page === 'pause') resume();
+        return;
+      }
       if (action.startsWith('pick-') && page === 'crossing' && battle?.choose(i)) {
         if (battle.journey?.prompt) showStop(battle);
         else resume();
@@ -767,6 +937,12 @@ document.addEventListener('click', (e) => {
       }
       if (action.startsWith('trial-') && save.stars[i] && isFinale(i)) start(i, true);
       if (action.startsWith('level-')) start(i);
+      if (action.startsWith('mastery-') && save.stars[i]) {
+        masteryOrigin = i;
+        page = 'mastery';
+        modal('Mastery', masteryCards(save, i));
+      }
+      if (action.startsWith('vow-') && save.stars[i]) start(i, false, Number(action.split('-')[2]));
       for (const skill of upgrades)
         if (action === 'buy-' + skill && buy(save, skill)) {
           persist();
@@ -778,6 +954,7 @@ document.addEventListener('click', (e) => {
 });
 panel.addEventListener('cancel', (e) => {
   e.preventDefault();
+  if (page === 'rescue') return;
   const picker = activeBagPicker();
   if (picker) {
     picker.open = false;
@@ -815,6 +992,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (page !== 'run') return;
+  if (e.code === 'KeyF' && !e.repeat && battle) battle.journey?.send(battle);
   if (e.code === 'KeyQ' || e.code === 'KeyE') {
     if (!e.repeat) battle?.use(e.code === 'KeyQ' ? 0 : 1);
     return;

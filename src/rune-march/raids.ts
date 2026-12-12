@@ -37,7 +37,19 @@ export class Raids {
   private clear = 0;
   step(b: Battle, dt: number) {
     const j = b.journey;
-    if (!j || j.prompt || b.boss || j.segment === 'boss' || j.segment === 'spider' || b.time < 0.3) return;
+    if (
+      !j ||
+      j.prompt ||
+      j.company.fighting ||
+      j.previewing ||
+      b.boss ||
+      j.ambushed ||
+      j.segment === 'boss' ||
+      j.segment === 'spider' ||
+      j.segment === 'rift' ||
+      b.time < 0.3
+    )
+      return;
     const road = j.segment === 'road';
     const remaining = road ? (b.length - b.travel) / b.speed : j.duration - j.elapsed;
     if (remaining < 1.25 || b.units.length >= 9) return;
@@ -52,9 +64,10 @@ export class Raids {
     this.clear = hostiles ? 0 : this.clear + dt;
     const chase = j.segment === 'chase' || j.segment === 'gauntlet';
     const hold = j.segment === 'ambush' || j.segment === 'siege';
-    const interval = chase ? 1.8 : hold ? 1.98 : 2.25;
+    const pincer = j.gates.picks.mages >= 2 && b.party >= 8;
+    const interval = pincer ? 1.6 : chase ? 1.8 : hold ? 1.98 : 2.25;
     const age = b.time - this.last;
-    if (hostiles >= 4 || (age < interval && (this.clear < 0.26 || age < 1.16))) return;
+    if (hostiles >= 4 || (age < interval && (this.clear < 0.26 || age < (pincer ? 0.77 : 1.16)))) return;
     if (road && b.time < 4 && this.wave && hostiles) return;
     // Don't crowd a party that's trying to recover. They still get the next
     // wave once the last foe is down, and all scripted attacks remain.
@@ -72,6 +85,40 @@ export class Raids {
     const rush = !opening && !depleted && turn % 5 === 3;
     const lanes = formations[pattern];
     const size = Math.min(9 - hostiles, rush ? 8 : opening ? 5 : 4);
+    // Each space has a distinct population and geometry. Keep the opener's
+    // readable wedges, but change both the mix and attack direction inside.
+    if (!road && !gap && !depleted && (j.room || turn % 3 === 0)) {
+      const count = Math.min(size, j.room ? 4 : 6);
+      const pack = { remaining: count, raid: true };
+      for (let i = 0; i < count; i++) {
+        const lane = lanes[i] * side;
+        const d = (hold && !j.room ? 14 : 18) + i * 1.6;
+        const foe =
+          j.room === 'village'
+            ? i % 2
+              ? 'bat'
+              : 'imp'
+            : j.room === 'vault'
+              ? i === 0
+                ? 'brute'
+                : i === 1
+                  ? 'skimmer'
+                  : 'bat'
+              : i % 3 === 0
+                ? 'native'
+                : 'imp';
+        const u = b.spawn(foe, lane, d);
+        u.pack = pack;
+        u.speed = hold ? 4.85 : 2.6;
+        if (foe === 'bat' && turn % 2 && i === 0) {
+          u.role = 'assassin';
+          u.speed = hold ? 3.14 : 0.85;
+        }
+      }
+      this.last = b.time;
+      this.clear = 0;
+      return;
+    }
     const wave = turn % 6;
     const mix = !opening && !gap && (!road || b.time > 6);
     // Armoured leaders sprint straight down a lane. Leave the other lanes

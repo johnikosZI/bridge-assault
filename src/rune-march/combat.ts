@@ -1,4 +1,4 @@
-import { techniques } from './expedition.ts';
+import { techniques, echoes } from './expedition.ts';
 import type { Battle, Unit, Bolt } from './battle.ts';
 import { legend, slots, type Slot, type Kit } from './gear.ts';
 
@@ -22,10 +22,158 @@ const starPulsesLeft = (seconds: number) => Math.ceil(seconds * 2 - 1e-9);
 
 export class Arts {
   cool = [0, 0];
+  parry = 0;
+  canParry(b: Battle) {
+    return (
+      b.hero === 'paladin' &&
+      !this.cool[1] &&
+      !b.starTime &&
+      !b.ward &&
+      b.strikes.some((s) => !(s.delay && s.delay > 0) && s.time <= 0.72 && Math.abs(s.x - b.x) < s.width)
+    );
+  }
   fields: Field[] = [];
   spirits: Spirit[] = [];
   flashes: Flash[] = [];
   private history: State[] = [];
+  private echoAt = 0;
+  private comboUntil = 0;
+  private comboStart = 0;
+  lastEcho = -Infinity;
+  echoCount = 0;
+
+  prime(b: Battle) {
+    if (b.journey?.echo && !this.echoAt) this.echoAt = b.time + 0.55;
+  }
+
+  private echoStrike(b: Battle) {
+    const j = b.journey;
+    if (!j?.echo || !b.units.some(hostile)) return;
+    this.echoAt = 0;
+    this.lastEcho = b.time;
+    this.echoCount++;
+    if (this.echoCount > 1 && !j.sweep && !b.starTime) {
+      this.comboUntil = b.time + 0.85;
+      this.comboStart = b.kills;
+    }
+    const spell = echoes[j.echo];
+    const color = spell.color;
+    const targets = b.units.filter(hostile).sort((a, c) => a.d - c.d);
+    const first = targets[0];
+    const origin = { x: b.x, d: 0 };
+    const damage = this.power(b);
+    const strike = (u: Unit, factor: number) =>
+      b.hit(u, u.boss ? u.max * 0.014 : Math.max(damage * factor, u.max * (u.role ? 0.08 : 0.5)), false, true);
+    switch (j.echo) {
+      case 'souls':
+        for (let i = 0; i < 3; i++) this.spirit('archer');
+        this.spark(origin, color);
+        break;
+      case 'storm':
+      case 'bounce': {
+        let from = origin;
+        const ice = j.echo === 'storm';
+        if (!ice) targets.sort((a, c) => a.x - c.x);
+        for (const u of targets.slice(0, ice ? 5 : 9)) {
+          this.spark(u, color, from);
+          if (ice && !u.boss && u.role !== 'spider') u.stun = 1.35;
+          strike(u, ice ? 1.8 : 1.2);
+          from = u;
+        }
+        break;
+      }
+      case 'venom':
+        this.spark(first, color, origin);
+        this.field('cloud', first.x, first.d, 4);
+        for (const u of targets)
+          if (inReach(first, u, 3.6, 6)) {
+            u.poison = 3;
+            strike(u, 2);
+          }
+        break;
+      case 'blast':
+        for (const x of [-2.65, 0, 2.65]) {
+          const aim = targets.find((u) => Math.abs(u.x - x) < 1.4) ?? { x, d: first.d };
+          this.spark(aim, color, { x: x - 1, d: aim.d + 9 });
+          for (const u of targets)
+            if (Math.round(u.x / 2.65) === Math.round(x / 2.65) && Math.abs(u.d - aim.d) < 4.5) strike(u, 1.7);
+        }
+        break;
+    }
+    if (this.comboUntil <= b.time || !j.sweep) j.announce(b, spell.name, 1.2);
+    b.cue(j.echo === 'blast' ? 'burst' : j.echo === 'storm' ? 'chain' : 'relic', first.x, first.d);
+  }
+  // Spatial triggers share a recovery time. Interrupts and precise dodges
+  // always bypass it, so a well-timed play can chain two spells.
+  get rail() {
+    return this.fromRail;
+  }
+  readyIn(time: number) {
+    return Math.max(0, this.nextMove - time);
+  }
+  get central() {
+    return this.volleys;
+  }
+  get planted() {
+    return Math.min(1, this.still / 1.5);
+  }
+  private fromRail = 0;
+  private stillX = 0;
+  private still = 0;
+  private volleys = 0;
+  private nextMove = 0;
+  private shadeReady = 0;
+  shieldReady(b: Battle) {
+    return (
+      b.journey?.wild === 'souls' &&
+      b.time >= this.shadeReady &&
+      this.spirits.filter((s) => s.kind === 'shade').length >= 3
+    );
+  }
+  shield(b: Battle) {
+    if (!this.shieldReady(b)) return false;
+    for (let i = 0; i < 3; i++)
+      this.spirits.splice(
+        this.spirits.findIndex((s) => s.kind === 'shade'),
+        1,
+      );
+    this.shadeReady = b.time + 12;
+    b.ward = 0.6;
+    b.cue('shield', b.x, 1, 'Shade guard');
+    return true;
+  }
+  private moveEcho(b: Battle) {
+    const j = b.journey;
+    if (j?.wild === 'storm' && j.rite.left && !j.rite.extended) {
+      j.rite.extended = true;
+      j.rite.left += 1.5;
+      b.cue('chime', b.x, 1, '+1.5s');
+    }
+    if (j?.wild === 'bounce' && b.guard < b.baseGuard + 3) {
+      b.guard++;
+      b.cue('shield', b.x, 1, '+1 guard', 'guard');
+    }
+    b.journey?.moth.wake(b);
+    this.nextMove = b.time + 6;
+    this.still = 0;
+    this.volleys = 0;
+    this.prime(b);
+  }
+  private footwork(b: Battle, dt: number) {
+    const echo = b.journey?.echo;
+    if (echo === 'storm' && Math.abs(b.x) > 2.45) {
+      const rail = Math.sign(b.x);
+      if (rail === -this.fromRail && b.time >= this.nextMove) this.moveEcho(b);
+      this.fromRail = rail;
+    } else if (echo === 'venom') {
+      if (Math.abs(this.stillX - b.x) > 0.38) {
+        this.stillX = b.x;
+        this.still = 0;
+      }
+      if (b.time >= this.nextMove && (this.still += dt) >= 1.5) this.moveEcho(b);
+    }
+  }
+
   private trailX = 0;
   private echo = 0;
   private lastRune = -1;
@@ -63,17 +211,49 @@ export class Arts {
   constructor(save?: Kit) {
     if (save) for (const k of slots) if (legend(save.bag[save[k]])) this.legendary.add(k);
   }
-  private spark(u: Sight, color: number, from?: Sight) {
+  spark(u: Sight, color: number, from?: Sight) {
     if (this.flashes.length < 26)
       this.flashes.push({ x: u.x, d: u.d, color, life: 0.26, from: from ? { x: from.x, d: from.d } : undefined });
   }
   private spirit(kind: Spirit['kind']) {
     if (this.spirits.length >= 5) this.spirits.shift();
-    this.spirits.push({ kind, life: kind === 'archer' ? 10 : 9 });
+    this.spirits.push({ kind, life: kind === 'archer' ? 10 : kind === 'shade' ? 6 : 9 });
   }
   private field(type: Field['type'], x: number, d: number, life: number) {
     if (this.fields.length >= 10) this.fields.shift();
     this.fields.push({ x, d, type, life, tick: 0 });
+  }
+  // Each stat gate readies one empowered technique. Two landed surges
+  // can earn the company star for a hero travelling with a small party.
+  readonly charges: ('power' | 'haste')[] = [];
+  surges = 0;
+  flare = 0;
+  flareType?: 'power' | 'haste';
+  flareAt = 0;
+  armGate(kind: 'power' | 'haste') {
+    this.charges.push(kind);
+    this.cool[0] = 0;
+  }
+  private releaseGate(b: Battle, foe: Unit, power: number) {
+    const kind = this.charges.shift();
+    if (!kind) return;
+    this.surges++;
+    this.flareType = kind;
+    this.flare = 0.72;
+    this.flareAt = foe.d;
+    if (this.charges.length || kind === 'haste') this.cool[0] = 0;
+    if (b.party < 10) b.guard += 2;
+    if (kind === 'power') {
+      for (const u of b.units.slice()) {
+        if (!hostile(u) || u.boss || u.role === 'spider' || Math.abs(u.d - foe.d) > 6) continue;
+        this.spark(u, 0xffc84e, foe);
+        b.hit(u, Math.max(power * 3, u.max * 0.75), false, true);
+      }
+    } else {
+      for (let i = 0; i < 3; i++) this.spirit('archer');
+    }
+    b.cue(kind === 'power' ? 'smash' : 'chime', foe.x, foe.d);
+    b.journey?.announce(b, (kind === 'power' ? 'Shockwave' : 'Triple haste') + (this.surges === 2 ? ' · ★' : ''));
   }
   private power(b: Battle) {
     return (b.basePower + b.power) * (0.065 + 0.011 * b.party) * (1 + b.stage * 0.018);
@@ -106,11 +286,26 @@ export class Arts {
     if (b.status !== 'playing' || b.journey?.prompt || this.cool[slot] > 0 || b.trial) return false;
     if (b.tutorial && b.lesson !== 6 + slot) return false;
     const spec = techniques[b.hero][slot];
-    const enemies = b.units.filter((u) => alive(u) && b.inLane(u)).sort((a, c) => a.d - c.d);
+    const enemies = b.units
+      .filter((u) => alive(u) && b.inLane(u) && (u !== b.journey?.ambush.actor || !!u.channel))
+      .sort((a, c) => a.d - c.d);
     const foe = enemies.find((u) => u.channel || (u.boss && b.journey?.channel)) ?? enemies[0];
+    if (slot === 0 && b.journey?.sky.ready(b)) {
+      const sky = b.journey.sky;
+      this.spark(sky, 0xffce73, { x: b.x, d: 0 });
+      sky.hatch(b);
+      this.cool[0] = spec.seconds;
+      this.trained[0] = true;
+      b.cue(b.hero === 'mage' ? 'chain' : b.hero === 'ranger' ? 'burst' : 'smash', sky.x, sky.d);
+      return true;
+    }
     if (slot === 0 && !foe) return false;
     this.cool[slot] = spec.seconds;
     this.trained[slot] = true;
+    if (slot === 1) {
+      b.journey?.moth.catch(b);
+      b.journey?.bond.onSecond(b);
+    }
     const power = this.power(b);
     if (slot === 0) {
       const interrupted = b.journey?.interrupt(b, foe);
@@ -136,6 +331,8 @@ export class Arts {
         if (b.guard < 6) b.guard++;
         b.cue('smash', b.x, 0);
       }
+      this.releaseGate(b, foe, power);
+      b.journey?.gates.smash(b, foe);
     } else if (b.hero === 'mage') {
       const safe = [-3, -1.5, 0, 1.5, 3].filter(
         (x) =>
@@ -152,8 +349,10 @@ export class Arts {
       this.field('trap', b.x, 7, 4);
       b.cue('chill', b.x, 7);
     } else {
+      const before = b.party;
       b.restore(3);
-      b.guard += 2;
+      if (before < b.party) b.guard += Math.max(0, Math.min(2, b.baseGuard + 2 - b.guard));
+      this.parry = 0.75;
       this.spark({ x: b.x, d: 0 }, 0x7bffbb);
       b.cue('shield', b.x, 0);
     }
@@ -164,6 +363,9 @@ export class Arts {
     for (let i = 0; i < this.cool.length; i++) this.cool[i] = Math.max(0, this.cool[i] - seconds);
   }
 
+  forget() {
+    this.history.length = 0;
+  }
   rewind(b: Battle) {
     if (this.rewound || !this.legendary.has('neck') || !this.history.length) return false;
     const old = this.history[0];
@@ -180,8 +382,22 @@ export class Arts {
     if (this.legendary.has('head')) for (let i = 0; i < Math.min(5, amount); i++) this.spirit('skeleton');
   }
   killed(b: Battle) {
+    if (
+      b.journey &&
+      !b.journey.sweep &&
+      this.comboUntil > b.time &&
+      !b.starTime &&
+      b.kills - this.comboStart >= 5
+    ) {
+      b.journey.sweep = true;
+      b.journey.announce(b, 'Echo sweep · +1 Finesse');
+    }
     if (this.legendary.has('weapon') && b.kills % 5 === 0) this.spirit('archer');
-    if (b.journey?.runes.has('souls') && b.kills % 3 === 0) this.spirit('shade');
+    if (b.journey?.runes.has('souls') && b.kills % 3 === 0) {
+      this.spirit('shade');
+      const j = b.journey;
+      if (j.moth.available(j) && ++j.moth.shades === 3) j.moth.wake(b);
+    }
   }
   dodge(b: Battle) {
     if (this.legendary.has('shoulders') && b.boss) {
@@ -193,6 +409,19 @@ export class Arts {
     const runes = b.journey?.runes;
     if (!runes?.size) return;
     this.shot++;
+    if (b.time >= this.nextMove) {
+      if (runes.has('bounce') && Math.abs(b.x) > 2.4 && hostile(bolt.target)) {
+        this.spark(bolt.target, 0xffda65, { x: Math.sign(b.x) * 4.25, d: bolt.target.d / 2 });
+        for (const enemy of b.units) {
+          if (!hostile(enemy) || enemy.boss || enemy.role === 'spider' || Math.abs(enemy.d - bolt.target.d) > 4.8)
+            continue;
+          enemy.stun = 1.24;
+          this.spark(enemy, 0xffda65, bolt.target);
+        }
+        this.moveEcho(b);
+      }
+      if (runes.has('blast') && Math.abs(b.x) < 1.2 && ++this.volleys >= 3) this.moveEcho(b);
+    }
     const burst = this.shot % 4 === 0 && (runes.has('blast') || runes.has('flame'));
     bolt.burst = burst;
     bolt.trigger = true;
@@ -224,7 +453,7 @@ export class Arts {
     if (!bolt.trigger) return;
     const power = bolt.power * 2.2;
     if (bolt.burst) {
-      this.burst(b, t, power, runes.has('flame'));
+      this.burst(b, t, power * (b.journey?.wild === 'blast' && t.role === 'anchor' ? 2 : 1), runes.has('flame'));
       if (b.time - this.lastFire > 0.35) {
         b.cue('burst', t.x, t.d);
         this.lastFire = b.time;
@@ -243,6 +472,10 @@ export class Arts {
   }
 
   step(b: Battle, dt: number) {
+    this.parry = Math.max(0, this.parry - dt);
+    if (b.journey?.echo) this.footwork(b, dt);
+    this.flare = Math.max(0, this.flare - dt);
+    if (this.echoAt && b.time >= this.echoAt) this.echoStrike(b);
     if (this.rain && (this.pulse -= dt) <= 0) {
       this.rain--;
       this.pulse = 0.86;
@@ -304,11 +537,15 @@ export class Arts {
         if (targets.length)
           this.spirits.forEach((s, i) => {
             const target = targets[i % targets.length];
+            if (s.kind === 'shade' && Math.abs(target.x - b.x) > 1.72) return;
             b.bolts.push({
               target,
               x: b.x + (i - 2) * 0.45,
               d: 0,
-              power: this.power(b) * (s.kind === 'archer' ? 0.82 : 0.49),
+              power:
+                this.power(b) *
+                (s.kind === 'archer' ? 0.69 : s.kind === 'shade' ? 0.4 : 0.49) *
+                (target.role === 'spider' || target.boss ? 0.52 : 1),
               counter: false,
               frost: false,
               echo: true,
