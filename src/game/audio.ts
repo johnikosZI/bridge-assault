@@ -19,7 +19,7 @@ const SFX_KEYS = [
   'gate_pos', 'gate_big', 'gate_neg', 'powerup', 'victory', 'defeat',
   'arc', 'orbital_drop', 'ion_charge', 'ion_beam', 'ratchet', 'jackpot', 'servo',
   'summon', 'breach', 'shield_block', 'shatter', 'napalm', 'lava_rumble', 'lava_erupt',
-  'close_call', 'ice_chip', 'rubble', 'step_1', 'step_2',
+  'close_call', 'ice_chip', 'rubble', 'step_1', 'step_2', 'body_hit', 'mech_step',
   'spread', 'rocket', 'cannon', 'incoming', 'swing', 'ricochet', 'sizzle', 'coins',
   // v2: menu sounds from Kenney's Interface Sounds (CC0)
   'ui_click', 'ui_confirm', 'ui_back', 'ui_toggle',
@@ -196,7 +196,11 @@ class SoundEngine {
       this.masterGain.gain.setValueAtTime(muted ? 0 : MASTER_VOLUME, this.ctx.currentTime);
     }
     if (muted) this.iosAudioEl?.pause();
-    else if (wasMuted) this.unlock();
+    else if (wasMuted) {
+      // WebKit may still report "running" while a background suspend is queued.
+      // Resume after it even if the page came back while sound was muted.
+      this.unlock(true);
+    }
     this.refreshLoop('rotor');
     this.refreshLoop('minigun');
     this.refreshMusic(false);
@@ -438,7 +442,7 @@ class SoundEngine {
   private fetchSample(key: SfxKey): Promise<ArrayBuffer | null> {
     const pending = this.sampleRequests.get(key);
     if (pending) return pending;
-    const request = fetch(`${BASE}sfx/${key}.mp3?v=3`)
+    const request = fetch(`${BASE}sfx/${key}.mp3?v=4`)
       .then(response => response.ok ? response.arrayBuffer() : null)
       .catch(() => null);
     this.sampleRequests.set(key, request);
@@ -672,7 +676,7 @@ class SoundEngine {
     const buffer = this.buffers.get(key);
     if (!buffer || ctx.state !== 'running') return;
     // Keep blade pulses audible when the sustained rotary gun is also firing.
-    const level = key === 'rotor' ? .84 : this.loops.rotor.active ? .24 : .34;
+    const level = key === 'rotor' ? .50 : this.loops.rotor.active ? .22 : .30;
     if (loop.gain) {
       loop.gain.gain.setTargetAtTime(level, now, .055);
       return;
@@ -682,11 +686,10 @@ class SoundEngine {
     source.buffer = buffer;
     source.loop = true;
     source.playbackRate.value = this.runSpeed;
-    if (key === 'minigun') {
-      // Play the recorded spin-up once, then repeat the crossfaded firing section.
-      source.loopStart = .68;
-      source.loopEnd = 2.64;
-    }
+    // Both crossfades are baked into the recordings. Stay inside the audio
+    // to skip the MP3 padding in WebKit and play the spin-up only once.
+    source.loopStart = key === 'rotor' ? .44 : .68;
+    source.loopEnd = key === 'rotor' ? 5.8 : 2.64;
     gain.gain.setValueAtTime(0, now);
     gain.gain.setTargetAtTime(level, now, .035);
     source.connect(gain);
@@ -744,7 +747,7 @@ class SoundEngine {
   playGateCue(kind: 'small' | 'big' | 'loss', style: 'tone' | 'latch' = 'tone'): void {
     const latch = style === 'latch';
     if (kind === 'loss') {
-      this.playSample(latch ? 'latch_loss' : 'gate_neg', latch ? 0.348 : 0.58);
+      this.playSample(latch ? 'latch_loss' : 'gate_neg', latch ? 0.48 : 0.49);
       return;
     }
 
@@ -762,10 +765,10 @@ class SoundEngine {
     this.lastStreakTime = now;
 
     if (kind === 'big') {
-      this.playSample(latch ? 'latch_big' : 'gate_big', latch ? 0.691 : 0.65);
+      this.playSample(latch ? 'latch_big' : 'gate_big', latch ? 0.52 : 0.51);
     } else {
       const pitch = (latch ? 1 : 0.98) * Math.pow(1.025, this.gateStreak);
-      this.playSample(latch ? 'latch_small' : 'gate_pos', latch ? 0.397 : 0.44, pitch, true);
+      this.playSample(latch ? 'latch_small' : 'gate_pos', latch ? 0.41 : 0.4, pitch, true);
     }
   }
 
@@ -789,7 +792,7 @@ class SoundEngine {
       level.setTargetAtTime(0.54, ctx.currentTime, 0.008);
       level.setTargetAtTime(1, ctx.currentTime + 0.09, 0.075);
     }
-    this.playSample('mace_slam', boss ? 0.98 : 0.84, (boss ? 0.73 : 0.94) + Math.random() * 0.08);
+    this.playSample('mace_slam', boss ? 0.8 : 0.68, (boss ? 0.73 : 0.94) + Math.random() * 0.08);
   }
 
   playExplosion(big = false): void {
@@ -850,11 +853,11 @@ class SoundEngine {
   }
 
   playUltReady(): void {
-    this.playSample('powerup', 0.64, 0.92);
+    this.playSample('powerup', 0.51, 0.92);
   }
 
   playComboUp(fever: boolean): void {
-    if (fever) this.playSample('powerup', 0.72, 1.08);
+    if (fever) this.playSample('powerup', 0.58, 1.08);
     else this.playSample('gate_pos', 0.54, 1.12);
   }
 
@@ -953,7 +956,7 @@ class SoundEngine {
   }
 
   playPowerup(): void {
-    this.playSample('powerup', 0.72);
+    this.playSample('powerup', 0.58);
   }
 
   /** v2: menu feedback. Skipped while a stage is running so it never clutters the combat mix. */

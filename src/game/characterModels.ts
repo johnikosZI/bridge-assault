@@ -1,26 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GAME_ASSET_BASE } from './assetBase';
-import type { CacheReward, EnemyArchetype } from './types';
+import type { CacheReward } from './types';
 
-/**
- * v2: 3D models loaded once at startup.
- *
- * Characters: KayKit Adventurers / Skeletons (CC0) pre-baked by tools/bake-characters.ts into the
- * rig the engine already animates (torso, arms, legs). Each is ~200-240 KB.
- * Pickups: Kenney Blaster Kit (CC0) guns that spin above weapon caches.
- *
- * Everything here is optional: if a file is missing or slow, the original procedural models are used.
- */
-
-const CHARACTER_FILES: Partial<Record<EnemyArchetype, string>> = {
-  knight: 'knight',
-  shieldbearer: 'shieldbearer',
-  charger: 'charger',
-  bombardier: 'bombardier',
-  necromancer: 'necromancer',
-};
-
+/** Optional CC0 pickup and tank models. The enemy rigs are sculpted locally. */
 const BLASTER_FILES: Partial<Record<CacheReward, string>> = {
   minigun: 'blaster-p',
   sniper: 'blaster-e',
@@ -29,7 +12,6 @@ const BLASTER_FILES: Partial<Record<CacheReward, string>> = {
   laser: 'blaster-h',
 };
 
-const characters = new Map<EnemyArchetype, THREE.Object3D>();
 let tankTemplate: THREE.Object3D | null = null;
 const blasters = new Map<CacheReward, THREE.Object3D>();
 let loading: Promise<void> | null = null;
@@ -48,12 +30,6 @@ export function preloadModels(timeoutMs = 4000): Promise<void> {
   if (!loading) {
     const loader = new GLTFLoader();
     const jobs: Promise<void>[] = [];
-    for (const [archetype, file] of Object.entries(CHARACTER_FILES) as [EnemyArchetype, string][]) {
-      jobs.push(loader.loadAsync(`${GAME_ASSET_BASE}models/characters/${file}.glb`).then(gltf => {
-        markShared(gltf.scene);
-        characters.set(archetype, gltf.scene);
-      }).catch(() => {}));
-    }
     for (const [reward, file] of Object.entries(BLASTER_FILES) as [CacheReward, string][]) {
       jobs.push(loader.loadAsync(`${GAME_ASSET_BASE}models/blaster/${file}.glb`).then(gltf => {
         const model = gltf.scene;
@@ -86,11 +62,6 @@ export function preloadModels(timeoutMs = 4000): Promise<void> {
     loading = Promise.all(jobs).then(() => {});
   }
   return Promise.race([loading, new Promise<void>(resolve => setTimeout(resolve, timeoutMs))]);
-}
-
-/** The baked character for an archetype (shared template: clone before use), or null. */
-export function characterTemplate(archetype: EnemyArchetype): THREE.Object3D | null {
-  return characters.get(archetype) ?? null;
 }
 
 /** The baked tank (shared template: clone before use), or null. */

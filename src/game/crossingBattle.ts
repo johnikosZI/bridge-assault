@@ -1,101 +1,95 @@
 import * as THREE from 'three';
-import { infantryGeometry } from './infantry';
-import { BREACH_Z, laneToX, type GateVisual } from './models';
-import { createHpBarSprite, formatGateLabel } from './textures';
-import { lit } from './perf';
-import type { GateOp, GateSpec } from './types';
+import { treasureChest } from './art/crossing';
+import { FORK, ForkSteering } from './fork';
+import { BREACH_Z, laneToX } from './models';
+import { createHpBarSprite } from './textures';
+import {
+  buildFormationSlots,
+  getContactShadowGeometry,
+  getDistantRaider,
+  getMarchingRaider,
+  getRaiderGeometry,
+  getRaiderMaterials,
+  poseBody,
+  poseLegs,
+  SOLDIER_HIP_Y,
+} from './soldiers';
+import type { GateSpec } from './types';
 import { RALLY_POINT, WAVE_RELEASE, type Crossing } from './crossings';
 
+/** A counted army keeps every combatant in the simulation. Only its visible ranks are posed. */
 class Formation {
   readonly root = new THREE.Group();
-  readonly counter;
-  readonly mesh;
-  private readonly dummy = new THREE.Object3D();
+  private readonly counter;
+  private readonly body;
+  private readonly legs;
+  private readonly shadows;
+  private readonly slots;
+  private displayed = 0;
+  private distant = false;
   count: number;
   passed = false;
   contactCooldown = 0;
 
   constructor(
-    geometry: THREE.BufferGeometry,
-    material: THREE.Material,
     public at: number,
     readonly x: number,
-    size: number,
+    private readonly size: number,
     readonly wall: boolean,
   ) {
     this.count = size;
-    this.mesh = new THREE.InstancedMesh(geometry, material, size);
-    this.mesh.frustumCulled = false;
+    const cap = Math.min(size, wall ? 84 : 32);
+    const materials = getRaiderMaterials();
+    this.body = new THREE.InstancedMesh(getDistantRaider(), materials.body, cap);
+    this.legs = new THREE.InstancedMesh(getMarchingRaider().leg, materials.body, cap * 2);
+    this.shadows = new THREE.InstancedMesh(getContactShadowGeometry(), materials.shadow, cap);
+    this.shadows.renderOrder = 1;
+    for (const mesh of [this.body, this.legs, this.shadows]) mesh.frustumCulled = false;
+    this.body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.legs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.counter = createHpBarSprite(size, size);
-    this.counter.sprite.position.y = wall ? 2.4 : 1.4;
-    this.counter.sprite.scale.set(wall ? 4 : 2.7, wall ? 1.25 : 0.9, 1);
-    this.root.add(this.mesh, this.counter.sprite);
-    const columns = 34;
-    for (let i = 0; i < this.count; i++) {
-      if (this.wall) {
-        const row = Math.floor(i / columns);
-        // Stagger the surviving files as each rank breaks.
-        this.dummy.position.set((((i * 13) % columns) - 16.5 + (row % 2) * 0.35) * 0.34, 0, -row * 0.36);
-      } else {
-        const r = 0.18 * Math.sqrt(i),
-          theta = i * 2.4;
-        this.dummy.position.set(r * Math.cos(theta), 0, r * Math.sin(theta));
-      }
-      this.dummy.rotation.y = 0.15 * Math.sin(i * 1.9);
-      this.dummy.updateMatrix();
-      this.mesh.setMatrixAt(i, this.dummy.matrix);
-    }
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.draw(0, 0);
+    this.counter.sprite.position.y = wall ? 2.75 : 2.25;
+    this.counter.sprite.scale.set(wall ? 4.3 : 3.2, wall ? 1.42 : 1.06, 1);
+    this.root.add(this.shadows, this.body, this.legs, this.counter.sprite);
+    this.slots = wall
+      ? Array.from({ length: cap }, (_, i) => ({
+          ox: (((i * 8) % 21) - 10 + (Math.floor(i / 21) % 2) * 0.38) * 0.56,
+          oz: -Math.floor(i / 21) * 0.56,
+          phase: i * 2.4,
+        }))
+      : buildFormationSlots(cap, 0.56, 0.48, 1.15, 1.66);
+    const matrix = new THREE.Matrix4();
+    this.slots.forEach(({ ox, oz }, i) => this.shadows.setMatrixAt(i, matrix.makeTranslation(ox, 0.035, oz)));
+    this.root.visible = false;
   }
 
-  draw(distance: number, time: number) {
-    this.root.position.set(this.x, 0, distance - this.at);
-    this.root.visible = !this.passed && this.count > 0 && this.root.position.z > (this.wall ? -150 : -65);
+  draw(z: number, time: number) {
+    this.root.position.set(this.x, 0, z);
+    this.root.visible = !this.passed && this.count > 0 && z > (this.wall ? -78 : -60);
     if (!this.root.visible) return;
-    this.mesh.position.y = 0.018 * Math.sin(time * 11);
-    if (this.mesh.count !== this.count) {
-      this.mesh.count = this.count;
-      this.counter.update(this.count);
+    const distant = z < -26;
+    if (this.displayed !== this.count) this.counter.update(this.count);
+    if (distant && this.distant && this.displayed === this.count) return;
+    this.displayed = this.count;
+    this.distant = distant;
+    const drawn = Math.min(this.count, Math.ceil(this.slots.length * Math.sqrt(this.count / this.size)));
+    const geo = this.wall || z < -11 ? getMarchingRaider() : getRaiderGeometry();
+    this.body.geometry = distant ? getDistantRaider() : geo.body;
+    this.legs.geometry = geo.leg;
+    this.body.count = drawn;
+    this.legs.visible = this.shadows.visible = !distant;
+    this.legs.count = 2 * drawn;
+    this.shadows.count = drawn;
+    for (let i = 0; i < drawn; i++) {
+      const { ox, oz, phase } = this.slots[i];
+      const swing = distant ? 0 : Math.sin(time * 9.5 + phase) * (this.wall ? 0.72 : 0.32);
+      const y = SOLDIER_HIP_Y + 0.04 * Math.abs(swing);
+      poseBody(this.body, i, ox, y, oz, 0.1, swing * 0.14, swing * 0.07, 1);
+      if (!distant) poseLegs(this.legs, i, ox, y, oz, swing, 1);
     }
+    this.body.instanceMatrix.needsUpdate = true;
+    if (!distant) this.legs.instanceMatrix.needsUpdate = true;
   }
-}
-
-function treasureChest(color: number) {
-  const root = new THREE.Group(),
-    lid = new THREE.Group();
-  function box(
-    parent: THREE.Group,
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    tint: number,
-  ) {
-    const part = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: tint }));
-    part.position.set(x, y, z);
-    parent.add(part);
-  }
-  box(root, 0, 0.51, 0, 2.2, 0.9, 1.35, 0x783e24);
-  for (const x of [-0.78, 0.78]) box(root, x, 0.52, 0, 0.19, 0.95, 1.39, 0xffc45a);
-  lid.position.set(0, 0.98, -0.68);
-  box(lid, 0, 0.22, 0.68, 2.28, 0.46, 1.4, 0xb26b32);
-  for (const x of [-0.78, 0.78]) box(lid, x, 0.22, 0.68, 0.2, 0.49, 1.43, 0xffcf71);
-  box(lid, 0, 0.03, 1.41, 0.36, 0.43, 0.1, 0xffcf71);
-  box(root, 0, 0.98, 0, 1.8, 0.12, 1.1, color);
-  const ammo = new THREE.Group();
-  for (const x of [-0.42, 0, 0.42]) {
-    box(ammo, x, 0, 0, 0.25, 0.66, 0.26, 0xc79849);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.34, 8), new THREE.MeshBasicMaterial({ color }));
-    tip.position.set(x, 0.48, 0);
-    ammo.add(tip);
-  }
-  ammo.rotation.z = -0.12;
-  ammo.position.y = 0.5;
-  root.add(lid, ammo);
-  return { root, lid, ammo };
 }
 
 export class CrossingBattle {
@@ -113,21 +107,15 @@ export class CrossingBattle {
   halfWidth = 1;
   leg: 'outbound' | 'retreat' | 'push' = 'outbound';
   formationX = 0;
+  readonly fork: ForkSteering;
 
   constructor(readonly course: Crossing) {
-    const geometry = infantryGeometry();
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.guards = course.guards.map(
-      ([at, lane, size]) => new Formation(geometry, material, at, laneToX(lane, 3), size, false),
-    );
-    this.relief = course.reliefGuards.map(
-      ([at, lane, size]) => new Formation(geometry, material, at, laneToX(lane, 3), size, false),
-    );
-    this.relief.push(
-      new Formation(geometry, material, course.length - 18, 0, Math.round(course.wave * 0.48), true),
-    );
+    this.fork = new ForkSteering(course.guardedSide);
+    this.guards = course.guards.map(([at, lane, size]) => new Formation(at, laneToX(lane, 3), size, false));
+    this.relief = course.reliefGuards.map(([at, lane, size]) => new Formation(at, laneToX(lane, 3), size, false));
+    this.relief.push(new Formation(course.length - 18, 0, Math.round(course.wave * 0.48), true));
     for (const guard of this.relief) guard.root.visible = false;
-    this.wave = new Formation(geometry, material, WAVE_RELEASE + 12, 0, course.wave, true);
+    this.wave = new Formation(WAVE_RELEASE + 12, 0, course.wave, true);
     this.guards.push(this.wave);
     this.chest = treasureChest(course.prize.color);
     this.chest.root.position.z = -course.length;
@@ -160,10 +148,15 @@ export class CrossingBattle {
     return travelled / total;
   }
 
-  positionSquad(playerX: number, halfWidth: number) {
-    this.halfWidth = halfWidth;
+  positionSquad(playerX: number, halfWidth: number, distance: number) {
     const edge = 6 - halfWidth;
-    this.formationX = THREE.MathUtils.clamp(playerX, -edge, edge);
+    const x = THREE.MathUtils.clamp(playerX, -edge, edge);
+    this.formationX = this.fork.guide(distance, x);
+    this.halfWidth = halfWidth * this.spread;
+  }
+
+  get spread() {
+    return 1 - 0.18 * this.fork.blend;
   }
 
   advance(dt: number, distance: number, troops: number, time: number) {
@@ -188,10 +181,15 @@ export class CrossingBattle {
     for (const guard of this.guards) {
       if (guard.passed || !guard.count) continue;
       if (this.leg === 'push' && guard !== this.wave && guard.at - distance <= 24) guard.at -= 2.8 * dt;
-      guard.draw(distance, time);
+      const z = distance - guard.at;
+      if (guard.at === FORK.guard && this.fork.side !== this.fork.guarded) {
+        // Defenders cannot shoot or breach across the ravine. They stay on their own road.
+        if (z > BREACH_Z) guard.passed = true;
+        guard.draw(z, time);
+        continue;
+      }
       if (troops <= lost) continue;
       guard.contactCooldown -= dt;
-      const z = guard.root.position.z;
       const guardRadius = 0.18 * Math.sqrt(guard.count);
       const aligned = guard.wall || Math.abs(this.formationX - guard.x) <= this.halfWidth + guardRadius;
       if (aligned && z >= (guard === this.wave ? -12 : -24) && z < -2 && this.volley <= 0) {
@@ -222,7 +220,7 @@ export class CrossingBattle {
         guard.passed = true;
         this.breaches.push(guard);
       }
-      guard.draw(distance, time);
+      guard.draw(z, time);
     }
     const waveBroken = waveBefore > 0 && this.wave.count === 0;
     if (this.leg === 'retreat' && (waveBroken || this.wave.passed || distance <= RALLY_POINT)) {
@@ -232,53 +230,13 @@ export class CrossingBattle {
       for (const guard of this.relief) if (guard.at > distance + 8) this.guards.push(guard);
     }
     this.chest.root.position.z = distance - this.course.length;
+    this.chest.root.visible = this.chest.root.position.z > -85;
     if (distance >= this.course.length - 1.8) {
       this.opening += dt;
+      this.chest.ammo.visible = true;
       this.chest.lid.rotation.x = -Math.min(1.85, this.opening * 2.8);
       this.chest.ammo.position.y = 0.74 + Math.min(1.6, this.opening * 1.8);
     }
     return { lost, kills, fired, breaches: this.breaches, waveBroken, nextGates, chestOpened: this.opening >= 1.15 };
   }
-}
-
-/** A low, circular gate keeps the next formation visible beyond the fork. */
-export function buildCrossingPad(op: GateOp, value: number, width: number): GateVisual {
-  const root = new THREE.Group();
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const refresh = (nextOp: GateOp, nextValue: number) => {
-    ctx.clearRect(0, 0, 256, 128);
-    ctx.font = '900 84px system-ui';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = '#10233c';
-    const label = formatGateLabel(nextOp, nextValue);
-    ctx.strokeText(label, 128, 64);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(label, 128, 64);
-    texture.needsUpdate = true;
-  };
-  refresh(op, value);
-  const color = op === 'mul' ? 0x41dcff : 0xffbe65;
-  const radius = width / 2;
-  const frameMat = lit({ color, emissive: color, emissiveIntensity: 0.6 });
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.105, 6, 36), frameMat);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.15;
-  const pad = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius, 0.14, 36),
-    new THREE.MeshBasicMaterial({ color: 0x17384c }),
-  );
-  pad.position.y = 0.08;
-  const panelMat = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(width, width * 0.74), panelMat);
-  sign.rotation.x = -Math.PI / 2;
-  sign.position.y = 0.17;
-  root.add(pad, rim, sign);
-  return { root, texture, canvas, frameMat, panelMat, refresh };
 }

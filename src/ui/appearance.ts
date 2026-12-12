@@ -5,13 +5,19 @@ import type { BiomeId, SaveData, TrailId, Trophy } from '../game/types';
 import { TRAILS, ownedTrail, trailImage } from '../game/trails';
 import { SVG } from './icons';
 import { uniformPortrait } from './uniformPortrait';
-import { GUNS, HATS, PACKS, buyGear, equipGear, equippedLoadout, ownsGear, type GearId, type GearItem, type GearSlot, type Loadout } from '../game/gear';
+import {
+  GUNS, HATS, NO_GEAR, PACKS, PRESTIGE, buyGear, equipGear, equippedLoadout, gearUnlocked, ownsGear,
+  type GearId, type GearItem, type GearSlot, type Loadout,
+} from '../game/gear';
+import { updateWallet } from '../game/storage';
 
 interface LookItem {
   id: BiomeId | Trophy | TrailId | GearId | null;
   /** Gear cards only: which slot the card equips and its price. */
   slot?: GearSlot;
   price?: number;
+  prestige?: boolean;
+  requiredStage?: number;
   name: string;
   owned: boolean;
   detail: string;
@@ -28,6 +34,7 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
   const trailTab = dialog.querySelector<HTMLButtonElement>('#look-trails')!;
   const trailPreview = dialog.querySelector<HTMLImageElement>('#look-preview-trail')!;
   const gearTab = dialog.querySelector<HTMLButtonElement>('#look-gear')!;
+  const balance = dialog.querySelector<HTMLElement>('#look-balance')!;
   let category: 'uniform' | 'helmet' | 'trail' | 'gear' = 'uniform';
   let gearPick: {slot: GearSlot; id: GearId | null} = {slot: 'hat', id: null};
   let trail: TrailId | null = null;
@@ -72,14 +79,23 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
     return gear;
   }
   function gearItems(): LookItem[] {
-    const base = equippedLoadout(save);
-    const card = (slot: GearSlot, id: GearId | null, name: string, detail: string, price?: number): LookItem => ({
-      id, slot, name, detail, price, owned: !id || ownsGear(save, id),
-      image: uniformPortrait(uniform, null, {...base, [slot]: id}, 256, slot === 'pack'),
-    });
+    // A thumbnail isolates one piece so equipping it doesn't re-render the
+    // entire catalog. The full-size preview shows the combined outfit.
+    const card = (slot: GearSlot, name: string, item?: GearItem): LookItem => {
+      const id = item?.id ?? null;
+      const owned = !id || ownsGear(save, id);
+      return {
+        id, slot, name, owned, detail: item?.detail ?? 'Standard issue.', price: item?.price,
+        prestige: !!item?.clearStage,
+        requiredStage: item && !owned && !gearUnlocked(save, item) ? item.clearStage : undefined,
+        image: uniformPortrait(uniform, null, {...NO_GEAR, [slot]: id}, 192, slot === 'pack'),
+      };
+    };
+    const forSale = (item: GearItem) => card(item.slot, item.name, item);
     const section = (slot: GearSlot, standard: string, list: GearItem[]) =>
-      [card(slot, null, standard, 'Standard issue.'), ...list.map(item => card(slot, item.id, item.name, item.detail, item.price))];
+      [card(slot, standard), ...list.map(forSale)];
     return [
+      ...PRESTIGE.map(forSale),
       ...section('hat', 'Field Helmet', HATS),
       ...section('pack', 'Field Pack', PACKS),
       ...section('gun', 'Carbine', GUNS),
@@ -94,35 +110,49 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
   function refreshGear() {
     const items = gearItems();
     const selected = items.find(item => item.slot === gearPick.slot && item.id === gearPick.id) ?? items[0];
-    const equippedHere = (item: LookItem) => item.id === gearEquipped(item.slot!);
+    const active = equippedLoadout(save);
+    const equippedHere = (item: LookItem) => item.id === active[item.slot!];
     const status = (item: LookItem) => equippedHere(item) ? 'Equipped' : item.owned ? 'Owned' : gold(item.price!);
+    const collected = PRESTIGE.filter(item => ownsGear(save, item.id)).length;
+    balance.hidden = false;
+    balance.textContent = gold(save.gold);
     uniformTab.setAttribute('aria-pressed', 'false');
     trophyTab.setAttribute('aria-pressed', 'false');
     trailTab.setAttribute('aria-pressed', 'false');
     gearTab.setAttribute('aria-pressed', 'true');
     grid.setAttribute('aria-label', 'Gear');
     grid.replaceChildren();
-    let lastSlot: GearSlot | undefined;
+    let lastSection: string | undefined;
     for (const item of items) {
-      if (item.slot !== lastSlot) {
-        lastSlot = item.slot;
+      const section = item.prestige ? 'Prestige' : SLOT_TITLE[item.slot!];
+      if (section !== lastSection) {
+        lastSection = section;
         const head = document.createElement('h4');
         head.className = 'look-section';
-        head.textContent = SLOT_TITLE[item.slot!];
+        head.textContent = item.prestige ? `Legendary · Prestige set · ${collected}/${PRESTIGE.length}` : section;
+        head.toggleAttribute('data-prestige', !!item.prestige);
         grid.append(head);
       }
       const card = document.createElement('button');
       card.className = 'look-card';
       card.dataset.item = item.slot + ':' + (item.id ?? 'default');
-      card.dataset.state = item.owned ? status(item) : 'Locked';
+      card.dataset.state = item.owned ? status(item) : item.requiredStage ? 'Locked' : 'Available';
+      card.toggleAttribute('data-prestige', !!item.prestige);
       if (item.id) card.dataset.shine = '';
       card.setAttribute('aria-pressed', String(item === selected));
-      card.setAttribute('aria-label', [item.name, status(item), item.detail].join('. '));
-      const icon = !item.owned ? SVG.lock : equippedHere(item) ? '✓' : '';
+      const requirement = item.requiredStage ? 'Clear Stage ' + item.requiredStage : '';
+      card.setAttribute('aria-label', [item.name, status(item), requirement, item.detail].filter(Boolean).join('. '));
+      const icon = item.requiredStage ? SVG.lock : equippedHere(item) ? '✓' : '';
       card.innerHTML = '<img alt="" /><strong></strong><span class="look-card-state"><i aria-hidden="true">' + icon + '</i></span>';
       card.querySelector('img')!.src = item.image;
       card.querySelector('strong')!.textContent = item.name;
       card.querySelector('.look-card-state')!.append(status(item));
+      if (requirement) {
+        const hint = document.createElement('span');
+        hint.className = 'look-requirement';
+        hint.textContent = 'Stage ' + item.requiredStage;
+        card.append(hint);
+      }
       card.onclick = () => { gearPick = {slot: item.slot!, id: item.id as GearId | null}; refresh(); };
       grid.append(card);
     }
@@ -131,23 +161,27 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
     preview.src = uniformPortrait(uniform, trophy, previewGear(), 512, gearPick.slot === 'pack');
     preview.alt = selected.name;
     document.getElementById('look-name')!.textContent = selected.name;
-    document.getElementById('look-state')!.textContent = selected.owned ? status(selected) : 'For sale · ' + gold(selected.price!);
-    document.getElementById('look-detail')!.textContent = selected.detail;
+    document.getElementById('look-state')!.textContent = (selected.prestige ? 'Legendary · ' : '') + status(selected).replace(' G', '\u00a0G');
+    document.getElementById('look-detail')!.textContent = selected.detail + (selected.prestige ? ' Cosmetic only.' : '');
     if (equippedHere(selected)) {
       apply.disabled = true;
       apply.textContent = 'Equipped';
     } else if (selected.owned) {
       apply.disabled = false;
       apply.textContent = 'Equip';
+    } else if (selected.requiredStage) {
+      apply.disabled = true;
+      apply.textContent = 'Clear Stage ' + selected.requiredStage;
     } else {
       apply.disabled = save.gold < selected.price!;
-      apply.textContent = save.gold < selected.price! ? 'Need ' + gold(selected.price!) : 'Buy for ' + gold(selected.price!);
+      apply.textContent = save.gold < selected.price! ? 'Need ' + gold(selected.price! - save.gold) + ' more' : 'Buy for ' + gold(selected.price!);
     }
   }
 
   function refresh() {
     if (!dialog.open) return;
     if (category === 'gear') { refreshGear(); return; }
+    balance.hidden = true;
     gearTab.setAttribute('aria-pressed', 'false');
     const isUniform = category === 'uniform';
     const isTrail = category === 'trail';
@@ -208,16 +242,21 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
     category = next;
     currentLoadout();
     refresh();
+    grid.scrollTop = 0;
+    dialog.querySelector('.look-content')!.scrollTop = 0;
   }
   uniformTab.onclick = () => switchCategory('uniform');
   trophyTab.onclick = () => switchCategory('helmet');
   trailTab.onclick = () => switchCategory('trail');
   gearTab.onclick = () => switchCategory('gear');
-  apply.onclick = () => {
+  apply.onclick = async () => {
     if (category === 'gear') {
       const {slot, id} = gearPick;
-      if (id && !ownsGear(save, id) && !buyGear(save, id)) return;
-      equipGear(save, slot, id);
+      apply.disabled = true;
+      await updateWallet(save, current => {
+        if (id && !ownsGear(current, id) && !buyGear(current, id)) return;
+        equipGear(current, slot, id);
+      });
       onGear();
       refresh();
       return;

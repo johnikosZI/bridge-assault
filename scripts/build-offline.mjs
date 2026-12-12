@@ -1,13 +1,35 @@
 import { createHash } from 'node:crypto';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const output = new URL('../dist/', import.meta.url);
 const build = process.env.VITE_GAME_BUILD || 'local';
 await writeFile(new URL('build.txt', output), build + '\n');
-await writeOfflineWorker(output, 'bridge-assault', ['firehouse', 'rune-march', 'v2', 'combat-audio-preview.mp3', 'build.txt']);
+// The current game builds these characters in code. Leave the archived models out of both caches.
+const legacyModels = ['knight', 'shieldbearer', 'charger', 'bombardier', 'necromancer']
+  .map(name => join('models', 'characters', name + '.glb'));
+const exclude = ['firehouse', 'rune-march', 'v2', 'combat-audio-preview.mp3', 'build.txt', ...legacyModels];
 await writeOfflineWorker(new URL('firehouse/', output), 'splash-ding', []);
 await writeOfflineWorker(new URL('rune-march/', output), 'rune-march', []);
+await writeOfflineWorker(output, 'bridge-assault', exclude);
+
+// Keep existing /v2/ installations in their own scope. Both addresses ship
+// the same bundles, while the old bookmark keeps its name and noindex tag.
+const v2 = new URL('v2/', output);
+await mkdir(v2, { recursive: true });
+for (const name of await readdir(output)) {
+  if (['v2', 'rune-march', 'sw.js', 'index.html', 'manifest.webmanifest'].includes(name)) continue;
+  await cp(new URL(name, output), new URL(name, v2), { recursive: true });
+}
+const html = await readFile(new URL('index.html', output), 'utf8');
+await writeFile(new URL('index.html', v2), html
+  .replace('<head>', '<head>\n    <meta name="robots" content="noindex, nofollow" />')
+  .replace('<title>Bridge Assault</title>', '<title>Bridge Assault V2</title>')
+  .replace('name="apple-mobile-web-app-title" content="Bridge Assault"', 'name="apple-mobile-web-app-title" content="Bridge Assault V2"'));
+const manifest = JSON.parse(await readFile(new URL('manifest.webmanifest', output), 'utf8'));
+manifest.name = manifest.short_name = 'Bridge Assault V2';
+await writeFile(new URL('manifest.webmanifest', v2), JSON.stringify(manifest, null, 2) + '\n');
+await writeOfflineWorker(v2, 'bridge-assault', exclude);
 
 async function writeOfflineWorker(dist, game, exclude) {
   const files = [];

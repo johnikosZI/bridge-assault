@@ -27,7 +27,7 @@ export const QUALITY = {
   shadows: !IS_MOBILE,
   shadowMapSize: 1024,
   /** Canvas resolution in device pixels: the starting value, then each step the governor may drop to. */
-  pixelRatioSteps: IS_MOBILE ? [1.35, 1.15, 1.0] : [2, 1.75, 1.5],
+  pixelRatioSteps: IS_MOBILE ? [1.35, 1.15, 1.0, 0.88] : [2, 1.75, 1.5],
   /** Cheap Lambert shading instead of full PBR for every lit material. */
   lambert: IS_MOBILE,
   /** Troopers drawn at once. Mobile draws fewer, slightly larger and wider apart: same footprint. */
@@ -38,9 +38,20 @@ export const QUALITY = {
   /** Debris pool and how much of each burst is spawned. */
   maxParticles: IS_MOBILE ? 150 : 440,
   burstScale: IS_MOBILE ? 0.6 : 1,
-  /** HP-number canvases repainted (and re-uploaded as textures) per frame, at most. */
-  spriteRedrawsPerFrame: IS_MOBILE ? 1 : 3,
 } as const;
+
+// Three normally recomputes every descendant, even under hidden roots.
+// All actors here are rigid meshes. Traverse parents first so an actor
+// returning from a pool gets its current world transform on its first draw.
+function updateTransform(object: THREE.Object3D): void {
+  object.updateWorldMatrix(false, false);
+}
+
+export class BattleScene extends THREE.Scene {
+  override updateMatrixWorld(): void {
+    this.traverseVisible(updateTransform);
+  }
+}
 
 export function createGameRenderer(): THREE.WebGLRenderer {
   const renderer = new THREE.WebGLRenderer({

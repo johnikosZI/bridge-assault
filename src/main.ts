@@ -1,3 +1,5 @@
+import { veteranGuard } from './game/campaign';
+import { renderKeepResult, type KeepRecord } from './ui/keepResult';
 import { LINKED_GATE_TRIAL } from './game/linkedGates';
 import { endlessDay, VETERAN_START_REINFORCEMENTS, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
 import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, nextAfterBoss, crossingAfter, crossingById } from './game/crossings';
@@ -10,6 +12,8 @@ import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
 import { checkPublishedBuild, registerGameUpdates } from './ui/gameUpdates';
 import './styles.css';
+import './ui/shell.css';
+import approach from './ui/approach.svg?raw';
 import { detailTexturesReady } from './game/textures';
 import { preloadModels } from './game/characterModels';
 // v2: gate and HP-bar textures are drawn on canvases with Inter, so fetch it before the first stage.
@@ -67,7 +71,7 @@ import {
 import { BIOME_THEMES } from './game/textures';
 import type { BuffKind, CommanderId, HudSnapshot, PerkChoice, SaveData, UltimateKind } from './game/types';
 import { createWiki } from './ui/wiki';
-import { SVG } from './ui/icons';
+import { marketSymbols, SVG } from './ui/icons';
 import {
   buildInstallGuideMarkup,
   dismissInstallChip,
@@ -220,13 +224,15 @@ const btnDefeatCamp = document.getElementById('btn-defeat-camp')!;
 // Populate crisp inline SVG icons once
 btnPause.innerHTML = SVG.pause;
 btnSettings.innerHTML = SVG.settings;
+document.querySelector('.campaign-scene')!.innerHTML = approach;
+document.getElementById('look-arrow')!.innerHTML = SVG.chevronRight;
 btnCloseSettings.innerHTML = SVG.close;
 btnInstallDismiss.innerHTML = SVG.close;
 btnStagePrev.innerHTML = SVG.chevronLeft;
 btnStageNext.innerHTML = SVG.chevronRight;
 document.getElementById('play-icon-slot')!.innerHTML = SVG.play;
 document.getElementById('endless-icon-slot')!.innerHTML = SVG.infinity;
-document.getElementById('nav-icon-play')!.innerHTML = SVG.play;
+document.getElementById('nav-icon-play')!.innerHTML = SVG.home;
 document.getElementById('nav-icon-market')!.innerHTML = SVG.market;
 document.getElementById('nav-icon-worlds')!.innerHTML = SVG.worlds;
 installGuideBody.innerHTML = buildInstallGuideMarkup();
@@ -242,6 +248,7 @@ if (!crossingById(save.selectedStage) && save.selectedStage !== 99 && (save.sele
 sound.initialize(save);
 const volumeInput = document.querySelector<HTMLInputElement>('#sfx-volume')!;
 const steeringInput = document.querySelector<HTMLInputElement>('#steering-sensitivity')!;
+const fpsInput = document.querySelector<HTMLInputElement>('#settings-fps')!;
 const turboInput = document.querySelector<HTMLInputElement>('#settings-turbo')!;
 const hapticsInput = document.querySelector<HTMLInputElement>('#settings-haptics')!;
 const diagnosticsInput = document.querySelector<HTMLInputElement>('#settings-diagnostics')!;
@@ -252,6 +259,7 @@ function refreshControls(): void {
   steeringInput.value = String(Math.round((save.steeringSensitivity ?? 1) * 100));
   document.querySelector<HTMLOutputElement>('#sfx-output')!.value = volumeInput.value + '%';
   document.querySelector<HTMLOutputElement>('#steering-output')!.value = steeringInput.value + '%';
+  fpsInput.checked = save.showFps ?? (new URLSearchParams(location.search).get('fps') === '1');
   turboInput.checked = !!save.turboMode;
   hapticsInput.checked = !!save.haptics;
   diagnosticsInput.checked = save.shareDiagnostics !== false;
@@ -271,6 +279,10 @@ steeringInput.oninput = () => {
   refreshControls();
 };
 steeringInput.onchange = () => writeSave(save);
+fpsInput.onchange = () => {
+  save.showFps = fpsInput.checked;
+  writeSave(save);
+};
 turboInput.onchange = () => {
   save.turboMode = turboInput.checked;
   writeSave(save);
@@ -294,6 +306,8 @@ let selectedWorldId = 1;
 
 let hintTimeout = 0;
 let lastSnap: HudSnapshot | null = null;
+// recordKeep replaces this entry before the victory snapshot reaches the HUD.
+let previousKeep: KeepRecord | undefined;
 let lastBuffSignature = '';
 let lastUltSignature = '';
 let lastComboSignature = '';
@@ -379,6 +393,12 @@ function setStyle(el: HTMLElement, prop: string, value: string): void {
   el.style.setProperty(prop, value);
 }
 
+const goldFormat = new Intl.NumberFormat();
+const compactGold = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+function displayGold(n: number): string {
+  return (n >= 100000 ? compactGold : goldFormat).format(n);
+}
+
 function formatCost(n: number): string {
   if (n >= 10000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K G`;
   return `${n.toLocaleString()} G`;
@@ -391,12 +411,15 @@ function unlockStatus(cost: number): string {
 
 function updateMuteIcons(): void {
   const icon = save.muted ? SVG.soundOff : SVG.soundOn;
+  for (const button of [btnMute, btnTitleMute]) {
+    button.setAttribute('aria-label', save.muted ? 'Turn sound on' : 'Mute sound');
+  }
   btnMute.innerHTML = icon;
   btnTitleMute.innerHTML = icon;
 }
 
 function updateMusicButton(): void {
-  btnSettingsMusic.textContent = save.musicMuted ? 'MUSIC: OFF' : 'MUSIC: ON';
+  btnSettingsMusic.setAttribute('aria-checked', String(!save.musicMuted));
 }
 
 function toggleMute(): void {
@@ -423,6 +446,10 @@ function setActiveTab(tab: HomeTab): void {
   tabWorlds.classList.toggle('hidden', tab !== 'worlds');
   overlayTitle.classList.toggle('sheet-open', tab !== 'play');
 
+  for (const item of [navPlay, navMarket, navWorlds]) {
+    if (item.dataset.tab === tab) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  }
   navPlay.classList.toggle('active', tab === 'play');
   navMarket.classList.toggle('active', tab === 'market');
   navWorlds.classList.toggle('active', tab === 'worlds');
@@ -431,6 +458,13 @@ function setActiveTab(tab: HomeTab): void {
     const currentStage = crossingById(save.selectedStage) ?? STAGES.find((s) => s.id === save.selectedStage);
     if (currentStage?.worldId) selectedWorldId = currentStage.worldId;
     renderWorldsTab();
+    const current = worldStagesGrid.querySelector<HTMLElement>('.active');
+    const list = worldStagesGrid.parentElement!;
+    if (!worldRewards.hidden) list.scrollTop = 0;
+    else if (current) {
+      const offset = current.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+      list.scrollTop = Math.max(0, list.scrollTop + offset + 4);
+    } else list.scrollTop = 0;
   } else if (tab === 'market') {
     setActiveMarketTab(activeMarketTab);
   }
@@ -496,12 +530,12 @@ function renderMarketTab(): void {
   const stats = getStatUpgrades(guided);
   const unlocked = getUnlockedWeapons(save);
   if (activeMarketTab === 'commanders') {
-    marketUnlockedCount.textContent = `${save.unlockedCommanders.length} / ${COMMANDER_CATALOG.length} RECRUITED`;
+    marketUnlockedCount.textContent = `${save.unlockedCommanders.length} / ${COMMANDER_CATALOG.length} recruited`;
   } else if (activeMarketTab === 'squad') {
     const totalLv = save.squadLevel + save.damageLevel + save.fireRateLevel;
-    marketUnlockedCount.textContent = `LV.${totalLv} TOTAL`;
+    marketUnlockedCount.textContent = `Level ${totalLv} total`;
   } else {
-    marketUnlockedCount.textContent = `${unlocked.length} / ${WEAPON_CATALOG.length} WEAPONS`;
+    marketUnlockedCount.textContent = `${unlocked.length} / ${WEAPON_CATALOG.length} weapons`;
   }
 
   commanderGrid.innerHTML = '';
@@ -509,11 +543,11 @@ function renderMarketTab(): void {
     const owned = save.unlockedCommanders.includes(cmd.id);
     const equipped = owned && save.selectedCommander === cmd.id;
     const lv = getCommanderLevel(save, cmd.id);
-    const status = equipped ? 'Active' : owned ? 'Owned' : '🔒 Stage ' + cmd.bossStage;
+    const status = equipped ? 'Active' : owned ? 'Owned' : 'Stage ' + cmd.bossStage;
     if (cmd.id !== viewedCommander) {
       const row = document.createElement('button');
       row.className = 'commander-row';
-      row.innerHTML = `<span aria-hidden="true">${cmd.icon}</span><strong>${cmd.name}</strong>
+      row.innerHTML = `<span aria-hidden="true">${marketSymbols[cmd.id]}</span><strong>${cmd.name}</strong>
         <span class="cmd-row-status">${status}${owned ? ` · Lv. ${lv}` : ''}</span><span aria-hidden="true">›</span>`;
       row.addEventListener('click', () => {
         viewedCommander = cmd.id;
@@ -538,7 +572,7 @@ function renderMarketTab(): void {
       ${showNext ? `<td>${stat.value(nextLv)}</td>` : ''}</tr>`).join('');
     card.innerHTML = `
       <div class="cmd-top">
-        <span class="cmd-icon" aria-hidden="true">${cmd.icon}</span>
+        <span class="cmd-icon" aria-hidden="true">${marketSymbols[cmd.id]}</span>
         <div><div class="cmd-state">${status}</div><h3 class="cmd-name" tabindex="-1">${cmd.name}</h3></div>
         <span class="cmd-badge">${owned ? `Lv. ${lv} / ${cmd.maxLevel}` : "Boss reward"}</span>
       </div>
@@ -580,11 +614,23 @@ function renderMarketTab(): void {
     commanderGrid.prepend(card);
   }
 
-  squadBrief.classList.toggle('hidden', !guided && !(save.selectedStage === 1 && save.squadLevel > 1));
-  squadBrief.textContent = guided ? 'Spend your graduation gold on Starting squad. This upgrade adds three troops to every campaign stage.'
-    : `Your squad will start Stage 1 with ${getStartingSquad(save)} troops.`;
+  const preview = document.getElementById('squad-preview')!;
+  const campaign = !step && save.selectedStage <= STAGES.length && save.selectedStage > 0;
+  preview.hidden = !campaign;
+  if (campaign && activeMarketTab === 'squad') {
+    const veterans = veteranGuard(save, save.selectedStage);
+    const base = getStartingSquad(save);
+    document.getElementById('preview-stage')!.textContent = `STAGE ${save.selectedStage} · SQUAD`;
+    document.getElementById('preview-count')!.textContent = `${base + veterans} troops`;
+    document.getElementById('preview-detail')!.textContent = veterans
+      ? `${base} base + ${veterans} veteran${veterans === 1 ? '' : 's'}` : 'Starting formation';
+    const portrait = document.querySelector<HTMLImageElement>('#squad-look-thumb')!.src;
+    for (const img of preview.querySelectorAll('img')) img.src = portrait;
+  }
+  squadBrief.classList.toggle('hidden', !guided);
+  squadBrief.textContent = 'Spend your graduation gold on Starting squad to add three troops to every campaign stage.';
   btnMarketPlay.classList.toggle('hidden', !!step || save.selectedStage === 99);
-  btnMarketPlay.textContent = crossingById(save.selectedStage) ? 'PLAY CROSSING' : 'PLAY STAGE ' + save.selectedStage;
+  btnMarketPlay.textContent = crossingById(save.selectedStage) ? 'Play crossing' : 'Play stage ' + save.selectedStage;
   armoryGrid.classList.toggle('guided', guided);
   armoryGrid.innerHTML = '';
   for (const u of stats) {
@@ -594,13 +640,16 @@ function renderMarketTab(): void {
     btn.className = `upgrade-card${canBuy ? ' affordable' : ''}`;
     btn.disabled = !canBuy;
     btn.innerHTML = `
-      <span class="upg-title">${u.title}</span>
-      <span class="upg-lvl">Lv. ${u.level}</span>
-      <span class="upg-val">${u.value}</span>
-      <span class="upg-lvl upg-next">Next · Lv. ${u.level + 1}</span>
-      <span class="upg-val">${u.nextValue}</span>
-      <span class="upg-cost">${guided ? 'Buy · ' : ''}${formatCost(u.cost)}</span>
-      ${canBuy ? '' : `<span class="upg-shortfall">${unlockStatus(u.cost)}</span>`}
+      <span class="upg-icon" aria-hidden="true">${SVG[u.key]}</span>
+      <span class="upg-copy">
+        <span class="upg-title">${u.title}</span>
+        <span class="upg-lvl">Level ${u.level} → ${u.level + 1}</span>
+        <span class="upg-val">${u.value} <span>→</span> <b>${u.nextValue}</b></span>
+      </span>
+      <span class="upg-price">
+        <span class="upg-cost">${guided ? 'Buy · ' : ''}${formatCost(u.cost)}</span>
+        ${canBuy ? '' : `<span class="upg-shortfall">${unlockStatus(u.cost)}</span>`}
+      </span>
     `;
     btn.addEventListener('click', async () => {
       sound.unlock();
@@ -637,11 +686,11 @@ function renderMarketTab(): void {
     const nextHtml = owned ? `<div class="wpn-next">${getWeaponUpgradeSummary(item, lv)}</div>` : '';
 
     const badgeText = !owned ? unlockStatus(item.unlockCost) : maxed ? 'MAX' : `LV.${lv}`;
-    const ctaText = !owned ? `UNLOCK · ${formatCost(cost)}` : maxed ? 'MAXED' : `UPGRADE · ${formatCost(cost)}`;
+    const ctaText = !owned ? `Unlock · ${formatCost(cost)}` : maxed ? 'Max level' : `Upgrade · ${formatCost(cost)}`;
 
     card.innerHTML = `
       <div class="wpn-top">
-        <span class="wpn-icon">${item.icon}</span>
+        <span class="wpn-icon">${marketSymbols[item.kind]}</span>
         <span class="wpn-badge${!owned ? ' locked' : maxed ? ' max' : ''}">${badgeText}</span>
       </div>
       <div class="wpn-name">${item.name}</div>
@@ -846,7 +895,8 @@ function renderWorldsTab(): void {
     btn.setAttribute('role', 'tab');
     btn.setAttribute('aria-selected', String(selected));
     btn.setAttribute('aria-label', w.name + ', ' + state + ', ' + stars + ' of ' + maxStars + ' stars');
-    btn.innerHTML = `<i class="world-tab-dot"></i><span>W${w.id} · ${w.name}</span>`;
+    btn.title = w.name;
+    btn.innerHTML = `<i class="world-tab-dot"></i><span>W${w.id}</span>`;
     if (cleared) {
       const mark = document.createElement('span');
       mark.className = 'world-tab-check' + (perfect ? ' perfect' : '');
@@ -856,9 +906,10 @@ function renderWorldsTab(): void {
     }
     if (selected) {
       worldCompletion.classList.toggle('perfect', perfect);
-      document.getElementById('world-completion-icon')!.textContent = perfect ? '🏆' : cleared ? '✓' : '⚑';
-      document.getElementById('world-completion-title')!.textContent = state;
-      document.getElementById('world-completion-stages')!.textContent = perfect ? '' : clears + '/' + w.stageIds.length + ' stages · ';
+      worldCompletion.style.setProperty('--biome', theme.accentCss);
+      document.getElementById('world-completion-icon')!.innerHTML = SVG.keep;
+      document.getElementById('world-completion-title')!.textContent = w.name;
+      document.getElementById('world-completion-stages')!.textContent = perfect ? 'Complete · ' : clears + '/' + w.stageIds.length + ' stages · ';
       document.getElementById('world-completion-stars')!.textContent = '★ ' + stars + '/' + maxStars;
     }
     btn.addEventListener('click', () => {
@@ -912,7 +963,7 @@ function renderWorldsTab(): void {
     }),
   ];
   const collected = rewards.filter(r => r.earned).length + '/' + rewards.length;
-  document.getElementById('world-completion-stages')!.append(collected + ' rewards earned');
+  document.getElementById('world-completion-stages')!.append(collected + ' rewards');
   const list = document.getElementById('reward-list')!;
   list.replaceChildren(...rewards.map(r => {
     const li = document.createElement('li');
@@ -939,17 +990,23 @@ function renderWorldsTab(): void {
     card.className = `world-stage-card${save.selectedStage === s.id ? ' active' : ''}${locked ? ' locked' : ''}`;
     card.style.setProperty('--biome', theme.accentCss);
     card.disabled = locked;
-    const starsHtml = locked
-      ? ''
-      : `<div class="wsc-stars"><strong>Best ${earned}/3</strong>${starGoals(earned, save.twoStarGoal?.[s.id])}</div>`;
+    const keep = save.keeps?.[s.id];
+    const details = [s.laneCount + ' lanes'];
+    if (s.id === commander.bossStage) details.push((commanderEarned ? 'Recruited ' : 'Recruit ') + commander.name);
+    if (keep) details.push('Best army ' + Number(keep.survivors));
+    else if (earned && s.id !== commander.bossStage) details.push('Captured');
+    const bonus = save.twoStarGoal?.[s.id];
+    const stars = earned === 2 && !bonus
+      ? '<span class="legacy-stars" title="2 stars earned, bonus goal unknown">★★<b>☆</b></span>'
+      : starGoals(earned, bonus);
+    const crowns = keep?.crowns ? `<b class="keep-record${keep.crowns === 3 ? ' royal' : ''}" aria-label="${Number(keep.crowns)} of 3 crowns">♛ ${Number(keep.crowns)}/3</b>` : '';
     card.innerHTML = `
-      <div class="wsc-top">
-        <span>STAGE ${s.id}</span>
-        ${locked ? SVG.lock : `<span class="sp-lanes${s.laneCount === 3 ? ' lanes-3' : ''}">${s.laneCount} lanes</span>`}
-      </div>
-      <div class="wsc-name">${s.name}</div>
-      ${s.id === commander.bossStage ? `<small>${commanderEarned ? "✓ Recruited" : "Recruit"} · ${commander.name}</small>` : ""}
-      ${starsHtml}
+      <span class="stage-index" aria-label="Stage ${s.id}">${String(s.id).padStart(2, '0')}</span>
+      <span class="stage-info">
+        <strong>${s.name}</strong>
+        <small>${details.join(' · ')} ${crowns}</small>
+      </span>
+      ${locked ? SVG.lock : `<span class="wsc-stars" aria-label="Best ${earned} of 3 stars">${stars}</span>`}
     `;
     card.addEventListener('click', () => {
       if (locked) return;
@@ -965,7 +1022,8 @@ function renderHome(): void {
   const commander = COMMANDER_CATALOG.find(c => c.id === save.selectedCommander);
   commanderLabel.querySelector('strong')!.textContent = commander?.name ?? '';
   commanderLabel.classList.toggle('hidden', !commander);
-  titleGold.textContent = save.gold.toLocaleString();
+  titleGold.textContent = goldFormat.format(save.gold);
+  overlayTitle.classList.toggle('large-wallet', save.gold >= 100000);
   updateMuteIcons();
   updateMusicButton();
 
@@ -975,28 +1033,34 @@ function renderHome(): void {
   const step = recruitStep(save);
   overlayTitle.classList.toggle('first-purchase', step === 'purchase');
   recruitBrief.classList.toggle('hidden', step !== 'training');
-  document.getElementById('campaign-picker')!.classList.toggle('hidden', !!step);
+  btnStageOpenWorlds.classList.toggle('hidden', !!step);
+  document.getElementById('stage-arrows')!.classList.toggle('hidden', !!step);
   btnEndlessQuick.classList.toggle('hidden', !!step && !save.bestEndlessDistance);
+
+  const guard = document.getElementById('sp-guard')!;
+  const veterans = veteranGuard(save, save.selectedStage);
+  guard.hidden = !veterans;
+  guard.textContent = veterans ? `+${veterans} veteran${veterans === 1 ? '' : 's'} · ${getStartingSquad(save) + veterans} starting troops` : '';
 
   // Selected stage card
   const isEndlessSelected = save.selectedStage === 99;
   const crossing = crossingById(save.selectedStage);
   const chosen = crossing ?? STAGES.find((s) => s.id === save.selectedStage) ?? STAGES[0];
   const theme = BIOME_THEMES[chosen.biome];
+  overlayTitle.dataset.landscape = isEndlessSelected ? 'endless' : chosen.biome;
   overlayTitle.style.setProperty('--biome', isEndlessSelected ? '#c58bff' : theme.accentCss);
 
   if (step === 'training') {
-    homeWorldPill.textContent = 'TRAINING BRIDGE';
+    homeWorldPill.textContent = 'First mission';
     document.getElementById('recruit-detail')!.textContent =
-      `Learn to steer and grow your squad. Graduate with ${TUTORIAL_GRADUATION_BONUS} G for your first upgrade.`;
-    btnPlayLabel.textContent = 'START BOOT CAMP';
+      `Learn to steer, grow your squad and earn ${TUTORIAL_GRADUATION_BONUS} gold for your first upgrade.`;
+    btnPlayLabel.textContent = 'Start Boot Camp';
   } else if (isEndlessSelected) {
     homeWorldPill.textContent = `ENDLESS · BEST ${save.bestEndlessDistance}m`;
-    spNum.textContent = 'ENDLESS';
+    spNum.textContent = 'Endless';
     spLanes.textContent = '∞';
-    spLanes.className = 'sp-lanes';
     spName.textContent = 'Endless Bridge';
-    btnPlayLabel.textContent = 'PLAY ENDLESS';
+    btnPlayLabel.textContent = 'Play Endless';
     btnStagePrev.disabled = false;
     btnStageNext.disabled = true;
   } else {
@@ -1005,11 +1069,10 @@ function renderHome(): void {
       ? `WORLD ${world.id} · ${world.name.toUpperCase()}`
       : theme.label.toUpperCase();
     if (crossing) homeWorldPill.textContent = world!.name + ' → ' + crossing.destination.name;
-    spNum.textContent = crossing ? 'WORLD CROSSING' : `STAGE ${chosen.id}`;
+    spNum.textContent = crossing ? 'World crossing' : `Stage ${chosen.id} / ${STAGES.length}`;
     spLanes.textContent = `${chosen.laneCount} lanes`;
-    spLanes.className = `sp-lanes${chosen.laneCount === 3 ? ' lanes-3' : ''}`;
     spName.textContent = chosen.name;
-    btnPlayLabel.textContent = crossing ? 'PLAY CROSSING' : 'PLAY';
+    btnPlayLabel.textContent = crossing ? 'Play crossing' : 'Play stage ' + chosen.id;
     btnStagePrev.disabled = chosen.id <= 1;
     btnStageNext.disabled = !nextPickerStage();
   }
@@ -1226,10 +1289,11 @@ function buildRunLoadout(snap: HudSnapshot) {
   };
 }
 
-/** Diagnostics follow the run lifecycle: start, pause, finish or quit. */
+/** Record the starting keep and report diagnostics once per phase change. */
 function trackRun(prev: HudSnapshot['phase'] | undefined, snap: HudSnapshot): void {
   if (prev === snap.phase) return;
   if (snap.phase === 'playing' && (prev === 'title' || prev === undefined || prev === 'victory' || prev === 'defeat')) {
+    previousKeep = save.keeps?.[snap.stageId];
     telemetry.runStart({stageId: snap.stageId, endless: snap.isEndless, tutorial: !!snap.isTutorial});
   } else if (snap.phase === 'playing' || snap.phase === 'paused') {
     telemetry.setPlaying(snap.phase === 'playing');
@@ -1274,7 +1338,7 @@ function handleHud(snap: HudSnapshot): void {
 
   const displayedGold =
     snap.phase === 'victory' || snap.phase === 'defeat' ? snap.gold : snap.gold + snap.runCoins;
-  setText(hudGold, displayedGold.toLocaleString());
+  setText(hudGold, displayGold(displayedGold));
   const crossing = crossingById(snap.stageId);
   const gateTrial = snap.trial !== null;
   runStatGains.classList.toggle('hidden', !!crossing || gateTrial);
@@ -1365,7 +1429,6 @@ function handleHud(snap: HudSnapshot): void {
   }
 
   if (snap.phase === 'victory') {
-    vicSquadLabel.textContent = 'SQUAD';
     vicKillsLabel.textContent = 'KILLS';
     vicSquad.textContent = String(snap.squadCount);
     vicKills.textContent = String(snap.kills);
@@ -1377,7 +1440,7 @@ function handleHud(snap: HudSnapshot): void {
       worldAward.textContent = '🏆 ' + world.name + ' complete · ' + (world.stageIds.length * 3) + '/' + (world.stageIds.length * 3) + ' stars';
     }
     vicTag.textContent = snap.isTutorial ? 'BOOT CAMP' : 'STAGE CLEAR';
-    vicTitle.textContent = snap.isTutorial ? 'GRADUATED!' : 'VICTORY';
+    vicTitle.textContent = snap.isTutorial ? 'Graduated!' : 'Victory';
     const contract = CONTRACTS.find(c => c.id === snap.stageId);
     vicCoins.parentElement!.classList.toggle('hidden', gateTrial || !!crossing || (!!contract && snap.runCoins === 0));
     const equip = document.querySelector<HTMLButtonElement>('#equip-prize')!;
@@ -1392,33 +1455,33 @@ function handleHud(snap: HudSnapshot): void {
       }
     }
     const showStars = !gateTrial && !contract && !crossing && !snap.isTutorial && !snap.isEndless;
+    vicSquadLabel.textContent = showStars ? 'SURVIVORS' : 'SQUAD';
+    renderKeepResult(save, snap, previousKeep, showStars);
     vicStars.classList.toggle('hidden', !showStars);
     if (showStars) {
       vicStars.innerHTML = starGoals(snap.earnedStars, snap.runBreaches === 0 ? 'defense' : 'squad');
+      vicTag.textContent = `STAGE ${snap.stageId} · ${snap.crowns === 3 ? 'ROYAL CAPTURE' : 'KEEP CAPTURED'}`;
     }
-    vicNote.classList.toggle('hidden', !(snap.isTutorial && snap.graduationBonus > 0));
-    if (snap.isTutorial && snap.graduationBonus > 0) {
-      vicNote.textContent = `+${snap.graduationBonus} G graduation bonus banked`;
-    }
+    vicNote.textContent = snap.isTutorial && snap.graduationBonus > 0 ? `+${snap.graduationBonus} G graduation bonus banked` : '';
+    vicNote.classList.toggle('hidden', !vicNote.textContent);
     btnNextStage.textContent = snap.isTutorial
-      ? 'PLAY STAGE 1'
+      ? 'Play stage 1'
       : snap.isEndless
-        ? 'PLAY AGAIN'
+        ? 'Play again'
         : snap.stageId < STAGES.length
-          ? `STAGE ${snap.stageId + 1}`
+          ? `Play stage ${snap.stageId + 1}`
           : 'ENDLESS';
     const firstPurchase = snap.isTutorial && recruitStep(save) === 'purchase';
-    const campaignClear = !gateTrial && !crossing && !contract && !snap.isTutorial && !snap.isEndless;
-    btnVictoryMarket.classList.toggle('hidden', !campaignClear && !firstPurchase);
+    btnVictoryMarket.classList.toggle('hidden', !showStars && !firstPurchase);
     btnVictoryMarket.classList.toggle('btn-primary', firstPurchase);
     btnVictoryMarket.classList.toggle('btn-secondary', !firstPurchase);
-    btnVictoryMarket.textContent = firstPurchase ? 'BUY FIRST UPGRADE' : 'BUY UPGRADES';
+    btnVictoryMarket.textContent = firstPurchase ? 'Buy first upgrade' : 'Buy upgrades';
     btnNextStage.classList.toggle('hidden', firstPurchase);
     btnVictoryCamp.classList.toggle('hidden', firstPurchase);
     if (firstPurchase) {
       vicNote.classList.remove('hidden');
       vicNote.textContent = `Spend your ${TUTORIAL_GRADUATION_BONUS} G graduation bonus on three extra starting troops.`;
-    } else if (campaignClear && snap.stageId === 1) {
+    } else if (showStars && snap.stageId === 1) {
       vicNote.classList.remove('hidden');
       vicNote.textContent = 'Visit the Market to upgrade your squad before Stage 2.';
     }
@@ -1448,10 +1511,10 @@ function handleHud(snap: HudSnapshot): void {
         vicNote.textContent = [
           challenge && 'Cross ' + challenge.name + ' for the ' + challenge.prize.label + ' chest.',
           rematch && rematch.boss + ' contract is open in Worlds.',
-        ].filter(Boolean).join(' ');
+        ].filter(Boolean).join('\n');
       }
       if (snap.uniformReward) {
-        const existing = challenge || rematch ? vicNote.textContent + ' · ' : '';
+        const existing = vicNote.textContent ? vicNote.textContent + '\n' : '';
         vicNote.classList.remove('hidden');
         vicNote.textContent = existing + UNIFORMS[snap.uniformReward].name + ' unlocked! Equip it in Customize squad.';
       }
@@ -1510,7 +1573,6 @@ const appearance = createAppearance(save, (uniform, trophy, trail) => {
   engine.setSave(save);
   renderHome();
 }, () => {
-  writeSave(save);
   engine.setSave(save);
   refreshControls();
   renderHome();
