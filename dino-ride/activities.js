@@ -52,15 +52,23 @@ export function activities(row, game, fx, audio) {
   }
   function start() {
     goal = challenge(state.level, state.index)
-    const { kind, action, targets } = goal
-    row.classList.toggle('earned', state.stars[state.index])
+    const { kind, action, targets, helper } = goal
+    row.classList.toggle('earned', state.made[state.index])
     row.dataset.kind = kind
+    row.parentElement.querySelector('.helper')?.remove()
+    if (helper) {
+      const guide = document.createElement('span')
+      guide.className = 'helper'
+      guide.innerHTML = badge(helper)
+      guide.setAttribute('aria-hidden', 'true')
+      row.after(guide)
+    }
     row.replaceChildren()
     for (let i = 0; i < targets; i++) {
       const button = document.createElement('button')
       const count = state.hits.filter((target) => target === i).length
       button.innerHTML = picture(i, count)
-      button.disabled = count > 0 && (targets > 1 || state.stars[state.index])
+      button.disabled = count > 0 && (targets > 1 || state.made[state.index])
       const label =
         action === 'tap'
           ? labels[kind]
@@ -159,6 +167,7 @@ export function activities(row, game, fx, audio) {
   }
   function clear() {
     release()
+    row.parentElement.querySelector('.helper')?.remove()
     row.classList.remove('earned')
     row.replaceChildren()
   }

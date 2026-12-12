@@ -3,7 +3,7 @@ const colors = ['#73d83c', '#bb91ff', '#ff9226']
 const star = 'M35 4L44 24 66 27 50 43 54 65 35 54 16 65 20 43 4 27 26 24Z'
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-function face(id) {
+export function face(id) {
   const crest = [
     '<path d="M24 12L28 3 33 10 40 1 44 13" fill="#ff8b1e"/>',
     '<path d="M18 15L9 4Q1 13 18 22M52 15L61 4Q69 13 52 22" fill="#ebbdff"/>',
@@ -42,19 +42,14 @@ export function friendBook(row, awards, game, audio) {
     update()
   }
   function update() {
-    row.setAttribute(
-      'aria-label',
-      state.hugs + ' friends found, ' + state.stars.filter(Boolean).length + ' stars',
-    )
+    row.setAttribute('aria-label', state.hugs + ' friends found, ' + state.hugs + ' stars')
     for (const [index, id] of state.order.entries()) {
       const b = portraits[id]
       const found = index < state.hugs
       b.setAttribute('aria-label', (found ? 'Play with ' : 'Call ') + names[id])
       b.classList.toggle('next-up', index === state.index && !found)
       b.classList.toggle('chosen', state.queued && index === state.index + 1)
-      b.innerHTML = icon(
-        face(id) + (found ? met : '') + (state.stars[index] ? badge : found ? '' : emptyBadge),
-      )
+      b.innerHTML = icon(face(id) + (found ? met : '') + (found ? badge : emptyBadge))
     }
   }
   function bounce(id) {
@@ -108,8 +103,8 @@ export function friendBook(row, awards, game, audio) {
     for (const [i, b] of portraits.entries()) b.setAttribute('aria-pressed', String(i === id))
   }
   function finish() {
-    const winners = state.order.filter((_, i) => state.stars[i])
-    awards.setAttribute('aria-label', winners.length + ' bonus stars')
+    const winners = state.order.slice(0, state.hugs)
+    awards.setAttribute('aria-label', winners.length + ' friendship stars')
     awards.innerHTML = winners.map(() => icon(gold)).join('')
     select(game.friend())
     for (const [id, b] of portraits.entries()) {

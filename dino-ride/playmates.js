@@ -24,7 +24,7 @@ export function souvenir(level, variant = 0) {
   )
 }
 
-export function playmates(canvas, wish, state, fx, audio, reduce) {
+export function playmates(canvas, state, fx, audio, reduce) {
   const ctx = canvas.getContext('2d')
   let age = 9,
     turns = 0,
@@ -36,7 +36,6 @@ export function playmates(canvas, wish, state, fx, audio, reduce) {
   function invite(id) {
     level = state.level.id
     kind = games[level][0]
-    wish.innerHTML = souvenir(level, id)
     sprite(kind, id)
     turns = 0
     age = 9

@@ -53,8 +53,10 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley #friend{background:none!important;box-shadow:none!important;border:none;transform:translateX(-50%);pointer-events:auto;border-radius:0}
 #valley .tip{pointer-events:none;position:absolute;top:10px;width:clamp(40px,10cqmin,83px);filter:drop-shadow(0 .6cqmin 0 #ba5b0a);animation:point 1s ease-in-out infinite}
 #valley #shade{background:#00325367;pointer-events:auto}
-#valley #home{width:clamp(68px,14cqmin,115px);left:calc(50% - 12cqmin);top:50%;transform:translate(-50%,-50%)}
-#valley[data-mode=paused] #play{top:50%;bottom:auto;left:calc(50% + 11cqmin);animation:none;transform:translate(-50%,-50%);z-index:5}
+#valley #home,#valley #restart{width:clamp(58px,14cqmin,115px);left:calc(50% - max(21cqmin,80px));top:50%;transform:translate(-50%,-50%)}
+#valley #restart{left:calc(50% + max(21cqmin,80px))}
+#valley:not([data-mode=paused]) #restart{display:none}
+#valley[data-mode=paused] #play{top:50%;bottom:auto;left:50%;animation:none;transform:translate(-50%,-50%);z-index:5}
 #valley:not([data-mode=home]) #logo,#valley:not([data-mode=paused]) :is(#shade,#home),
 #valley:not([data-mode=win]) #win,#valley[data-mode=home] :is(#pause,#stickers),
 #valley:not([data-mode=ride]) :is(.toy,#friend,#pause),
@@ -411,12 +413,6 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 #valley #play.continue::after{content:'➜';background:#00a5ed;right:-10%}
 
-#valley #friend:not(.ready) #wish{display:none}
-#valley #wish{
-  position:absolute;pointer-events:none;top:5px;left:3%;background:#fffdf1;display:grid;place-items:center;
-  width:min(31%,14cqmin);aspect-ratio:1;border-radius:50%;box-shadow:0 3px 0 #2760978f,0 0 0 2px #fff8
-}
-#valley #wish svg{width:94%}
 #valley[data-mode=win] .top{z-index:2}
 #valley[data-mode=win] :is(#play,#next):disabled{opacity:.46}
 #valley[data-mode=win] #stickers{background:#075f8f69;top:-.6cqmin;padding:.64cqmin 1.54cqmin;gap:1.9cqmin}
@@ -447,4 +443,47 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   #valley[data-mode=win] #win,#valley[data-mode=win] #awards:empty + #win{
     top:76.6%;font-size:4cqh;-webkit-text-stroke:1.18cqmin #064075;text-shadow:0 .5cqmin 0 #064075
   }
+}
+
+/* Oliver's sticker book */
+#valley #prize-book,#open-book{
+  position:absolute;left:max(3cqmin,env(safe-area-inset-left));top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + clamp(48px,10cqmin,89px) + 6cqmin);
+  width:clamp(44px,9cqmin,79px);aspect-ratio:1
+}
+#valley:not([data-mode=win]) #prize-book{display:none}
+#open-book{left:0;top:50%;transform:translateY(-50%);width:44px;background:#ffe473;border:3px solid white;border-radius:50%;box-shadow:0 3px #ed7e26}
+#open-book svg{width:100%}
+#valley .decal,#stick-ons button,#decal-tray button{
+  border:3px solid white;box-sizing:border-box;border-radius:50%;background:#fffef6;box-shadow:0 3px 0 #2373a4,0 6px 12px #00427651;display:grid;place-items:center
+}
+#valley .decal{width:clamp(54px,15cqmin,96px);aspect-ratio:1}
+#valley:not([data-mode=ride]) .flying-star{display:none}
+#scrapbook{width:min(94vw,920px);height:min(91dvh,134vw,780px);max-width:none;max-height:none;box-sizing:border-box;
+  background:#fffae0;border:clamp(5px,1vmin,11px) solid #ff5384;border-radius:5vmin;padding:1.7vmin;
+  box-shadow:0 7px #9a2961;color:#064267;user-select:none;-webkit-user-select:none;overscroll-behavior:contain;
+  font:700 clamp(15px,3.2vmin,25px)/1 Fredoka,sans-serif
+}
+#scrapbook[open]{display:flex;flex-direction:column;gap:1.6vmin}
+#scrapbook::backdrop{background:#1821499c}
+#scrapbook header,#scrapbook footer{display:flex;align-items:center;justify-content:space-between;gap:2vmin}
+#scrapbook h2{margin:0 0 0 .3em;font-size:clamp(18px,5vmin,38px)}
+#scrapbook button{cursor:pointer;flex:none;padding:0;touch-action:manipulation}
+#scrapbook button svg{display:block;width:100%;pointer-events:none}
+#close-book,#prior-page,#turn-page{width:clamp(44px,9vmin,68px);aspect-ratio:1;border:none;border-radius:50%;background:#00a5e0;color:white;box-shadow:0 3px #0066a4;font:700 clamp(38px,8vmin,62px)/.76 Fredoka,sans-serif}
+#close-book{background:#ff534a;box-shadow:0 3px #be3043}
+#picture{position:relative;min-height:0;flex:1;border-radius:3vmin;overflow:hidden;touch-action:none}
+#picture canvas,#stick-ons{position:absolute;inset:0;width:100%;height:100%}
+#picture canvas{object-fit:cover}
+#stick-ons button{position:absolute;transform:translate(-50%,-50%);width:clamp(48px,19vmin,132px);aspect-ratio:1;touch-action:none}
+#stick-ons button:active{filter:brightness(1.1)}
+#decal-tray{flex:1;display:flex;gap:1.7vmin;overflow:auto;padding:1.5vmin 1.4vmin 2vmin;background:#ffde91;border-radius:3vmin}
+#decal-tray button{width:clamp(44px,14vmin,86px);aspect-ratio:1;touch-action:pan-x}
+#decal-tray button[aria-pressed=true]{background:#b5f060;border-color:#53bd48}
+#valley #workshop .helper{position:absolute;bottom:4%;right:8%;width:20%;pointer-events:none;filter:drop-shadow(0 2px 0 #0d64a9)}
+#valley #workshop.built .helper{display:none}
+#valley #hop{animation:none}
+#valley #prize-book::after{content:attr(data-count);position:absolute;right:-15%;bottom:-6%;background:#0a995c;border:2px solid white;color:white;
+  min-width:1.35em;line-height:1.35;border-radius:1em;font:700 clamp(15px,3.5cqmin,28px)/1.35 Fredoka,sans-serif}
+@container (aspect-ratio >= 1.46) {
+  #valley #prize-book{left:auto;right:max(3cqmin,env(safe-area-inset-right))}
 }

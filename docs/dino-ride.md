@@ -8,11 +8,11 @@ Tap the map to pick a ride. Choose the yellow trailer or the small black bike an
 
 Tap a dinosaur portrait at the top during travel to call that friend over. Tap the dinosaur, the bouncing orange arrow or its portrait to say hello. The game waits as long as the child needs. Tap a different portrait during the celebration to choose the next friend and get moving sooner. Every ride visits all three friends. When a dinosaur is waiting, it answers the bell, jumps, pranks and taps on the baby. Three exchanges also count as a greeting.
 
-At the finish, the three friends appear together and a separate row shows the bonus stars. Tap the orange replay button to try again or the green postcard to visit the next destination. After Rainbow Castle the green arrow opens the map. If Oliver is still tapping at the finish, the replay and next buttons wait for a short break. The map remembers completed rides and the best star count on this device.
+At the finish, the three friends appear together and a separate row shows the three stars earned for meeting them. Tap the orange replay button to try again or the green postcard to visit the next destination. After Rainbow Castle the green arrow opens the map. If Oliver is still tapping at the finish, the replay and next buttons wait for a short break. The map remembers completed rides and the best star count on this device.
 
-Each dinosaur shows a picture of what it wants to do. Tap the friend, arrow or picture, or drag the big toy onto the friend. Try feeding a dinosaur in Candy Lane, playing leapfrog at Lily Pond and conducting a musical echo in Crystal Cave. At the finish, tap any portrait to play together again. The matching souvenir appears on that ride’s map tile.
+Tap the friend or arrow, or drag from the project to a friend. Try feeding a dinosaur in Candy Lane, playing leapfrog at Lily Pond and conducting a musical echo in Crystal Cave. At the finish, tap any portrait to play together again and choose who leads the replay. The matching souvenir appears on that ride’s map tile.
 
-Ringing the bell or jumping gives the bikes a burst of speed. After an interruption, press Play to continue from the last stop with the same friends and activity progress. Pause → Home or choosing a map destination starts a fresh ride.
+Ringing the bell or jumping gives the bikes a burst of speed. After an interruption, press Play to continue from the last stop with the same friends and activity progress. Pause → Home keeps the current ride. Use the circular arrow on pause to restart or choose a different destination from the map.
 
 ## Playtime
 
@@ -21,13 +21,15 @@ Ringing the bell or jumping gives the bikes a burst of speed. After an interrupt
 - Oliver, Dad and the dinosaurs dress for each destination by default. Choose a favorite outfit with the shirt button. The map button in the closet restores **Match the ride**.
 - Mute, vehicle and outfit choices stay on this device when storage is available. The voice key is stored separately.
 
-## Bonus stars
+## Stickers
 
-There's one optional star per stop. Tap the picture, or use the matching control when one is pictured. Any part of the project works too. Sweep across groups or tap them individually in any order. For pictures with three dots, hold or tap three times. Earning a star during travel brings the next friend closer. A child can also finish without earning any stars.
+Each greeting earns one gold star. Completing a project step adds a sticker to Oliver’s book and brings the next friend closer. Use the matching bike control, sweep across groups or tap them individually. For pictures with three dots, hold or tap three times. A friend will help finish the project if Oliver skips a step.
+
+Open the pink book at the finish or on the map. Tap the stickers in the tray to put them on the picture or take them off. Drag them wherever you like. The arrows turn the pages. The three friends are always available, and each ride adds up to three collectible stickers.
 
 | Ride | First stop | Second stop | Third stop |
 | --- | --- | --- | --- |
-| Dino Valley | Catch a star | Catch three stars | Launch a rocket |
+| Dino Valley | Jump to the planet | Catch three stars | Launch a rocket |
 | Bubble Bay | Pop bubbles | Free the fish | Grow a giant bubble |
 | Honey Hills | Ring the bell for a bee | Pick flowers | Tap three bees or ring for them |
 | Snowy Peaks | Build a snowman | Catch snowflakes | Build a second snowman |

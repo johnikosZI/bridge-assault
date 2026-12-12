@@ -39,7 +39,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
   }
   const board = puppet.parentElement
   function update() {
-    stage = state.mode === 'win' ? 3 : Math.max(state.hugs, state.index + Number(state.stars[state.index]))
+    stage = state.mode === 'win' ? 3 : Math.max(state.hugs, state.index + Number(state.made[state.index]))
     board.classList.toggle('built', stage > state.index)
     board.dataset.level = level
     puppet.innerHTML = project(level, stage, choice)
@@ -101,10 +101,21 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
       }
     }
   }
-  function play() {
+  function play(reach = false) {
     if (state.mode !== 'ride' && state.mode !== 'win') return
     if (game.canCollect() && state.phase !== 'hello') {
-      game.playToy(challenge(state.level, state.index).kind)
+      const goal = challenge(state.level, state.index)
+      if (!reach && goal.targets > 1) {
+        const box = board.getBoundingClientRect()
+        const slot = Math.min(goal.targets - 1, Math.floor(clamp((x - box.x) / box.width) * goal.targets))
+        if (state.hits.includes(slot)) {
+          const next = board.querySelector('#activity button:enabled')
+          if (!reduce.matches) next?.animate([{ scale: 1 }, { scale: 1.2 }, { scale: 1 }], { duration: 430 })
+          audio.twinkle(slot)
+          return
+        }
+        game.touch(slot)
+      } else game.playToy(goal.kind)
       return
     }
     trigger()
@@ -165,7 +176,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
   function step(dt, time) {
     t = reduce.matches ? 0 : time
     age += dt
-    if (held && age > 0.74) play()
+    if (held && age > 0.74) play(true)
     if (!held) {
       const follow = reduce.matches ? 1 : 1 - Math.exp(-7 * dt)
       x += (homeX - x) * follow
@@ -179,8 +190,14 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
     // Extra lift is shared by both bikes, independently of the jump control.
     if (level === 'sky') return Math.max(steering * 1.31, pulse * 1.13)
     if (level === 'bay') return Math.max(steering * 1.06, pulse * (0.45 + 0.24 * sin(t * 4)))
-    if (level === 'canyon' || level === 'candy' || level === 'pond')
-      return pulse * Math.abs(sin(age * (level === 'candy' ? 6 : 4))) * 0.74
+    if (level === 'valley') return pulse * (stage === 3 ? 1.21 : 0.42)
+    if (level === 'pond') return pulse * Math.abs(sin(age * 4)) * (0.57 + choice * 0.11)
+    if (level === 'castle') return pulse * (0.57 + 0.26 * sin(age * 3))
+    if (level === 'peaks') return pulse * smooth(1 - Math.abs(age - 1.32) * 1.43)
+    if (level === 'cave') return pulse * (0.19 + 0.1 * choice)
+    if (level === 'hills') return pulse * (0.34 + 0.25 * sin(t * 5))
+    if (level === 'canyon') return pulse * Math.abs(sin(t * 9)) * 0.23
+    if (level === 'candy') return pulse * Math.abs(sin(age * 6)) * 0.74
     return 0
   }
 
@@ -204,6 +221,44 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
     ctx.strokeStyle = color
     ctx.lineWidth = weight
     ctx.stroke()
+  }
+  // Keep the wheels in the same world as the toy the child has just built.
+  function path() {
+    const y = road + u * 0.035
+    const width = u * 0.095
+    if (level === 'castle') {
+      for (let i = 0; i < 6; i++) {
+        ctx.beginPath()
+        for (let j = 0; j <= 30; j++) {
+          const px = (j * w) / 30
+          ctx.lineTo(px, y + u * (i * 0.018 - 0.046) - sin((j / 30) * Math.PI) * u * 0.12 * pulse)
+        }
+        line(stripes[i], u * 0.02)
+      }
+    } else if (level === 'canyon') {
+      ctx.fillStyle = '#985137'
+      for (let px = -(t * width * 3) % width; px < w; px += width)
+        ctx.fillRect(px, y - width * 0.65, width * 0.39, width * 1.3)
+      for (const dir of [-1, 1]) {
+        ctx.fillStyle = '#736477'
+        ctx.fillRect(0, y + dir * width * 0.36, w, width * 0.19)
+        ctx.fillStyle = '#fff2c9'
+        ctx.fillRect(0, y + dir * width * 0.36, w, width * 0.06)
+      }
+    } else if (level === 'cave' || level === 'candy') {
+      for (let i = 0; i < 12; i++) {
+        ctx.fillStyle = stripes[i % 6]
+        const lift =
+          level === 'cave' ? 0.6 + (choice === i % 6 ? 0.65 : 0) : 0.58 + 0.36 * Math.abs(sin(t * 6 + i))
+        ctx.beginPath()
+        ctx.roundRect((i * w) / 12, y - width * lift * 0.5, w / 12 - 1, width * lift, width * 0.18)
+        ctx.fill()
+      }
+    } else if (level === 'peaks') {
+      for (let i = 0; i < 24; i++) {
+        dot((i * w) / 23, y + width * 0.24, width * (0.47 + sin(t * 3 + i * 0.5) * 0.13), '#f6fdff')
+      }
+    }
   }
   // Light travels from the child's finger to each part of the landscape.
   function paintScene(kid, dad) {
@@ -386,7 +441,10 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
     }
     if (active && (stage > state.index || state.mode === 'win')) {
       ctx.globalAlpha = reduce.matches ? 0.76 : smooth((4.15 - age) / 1.73)
-      if (age < 4.15 || reduce.matches) paintScene(kid, dad)
+      if (age < 4.15 || reduce.matches) {
+        paintScene(kid, dad)
+        path()
+      }
     }
     ctx.restore()
   }

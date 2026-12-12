@@ -1,4 +1,4 @@
-import { challenge, levels } from './levels.js'
+import { challenge, levels, checkpointFor, readRide } from './levels.js'
 
 // Each ride starts with a fitting joke. Repeated taps still find every prank.
 const openingJoke = { bay: 7, hills: 4, peaks: 6, candy: 7, canyon: 1, pond: 3, sky: 5, cave: 1, castle: 2 }
@@ -13,7 +13,7 @@ const cruising = (level, index) => level.cruise[index] * 0.71
 export const prankDuration = (index) => (index === 2 ? 4.55 : 3.5)
 export function ride(emit, initial = levels[0], saved = null) {
   const state = { mode: 'home' }
-  let nextPrank, replies
+  let nextPrank, replies, leader
   function reset(level) {
     nextPrank = openingJoke[level.id] ?? 0
     Object.assign(state, {
@@ -26,7 +26,7 @@ export function ride(emit, initial = levels[0], saved = null) {
       pedal: 0,
       queued: false,
       hugs: 0,
-      stars: level.stops.map(() => false),
+      made: level.stops.map(() => false),
       hits: [],
       prank: -1,
       prankAge: 0,
@@ -55,10 +55,14 @@ export function ride(emit, initial = levels[0], saved = null) {
       return
     }
     if (!['home', 'win'].includes(state.mode)) return
+    const continuing = saved && level === state.level
+    const again = state.mode === 'win' && level === state.level
     reset(level)
-    if (saved && level === initial) {
+    if (again && leader !== undefined) state.order = [leader, ...state.order.filter((id) => id !== leader)]
+    leader = undefined
+    if (continuing) {
       Object.assign(state, saved)
-      state.travel = state.stars[state.index] ? 1.18 : cruising(level, state.index)
+      state.travel = state.made[state.index] ? 1.18 : cruising(level, state.index)
     }
     saved = null
     mode('ride')
@@ -69,11 +73,18 @@ export function ride(emit, initial = levels[0], saved = null) {
   function pause() {
     if (state.mode === 'ride') mode('paused')
   }
-  function home(level = state.level) {
+  function home(level) {
     if (state.mode === 'ride') return
-    saved = null
-    reset(level)
+    if (state.mode === 'paused' && !level) saved = readRide(state.level, checkpointFor(state))
+    else if (level !== state.level || state.mode !== 'home') saved = null
+    reset(level ?? state.level)
     mode('home')
+  }
+  function restart() {
+    if (state.mode !== 'paused' && state.mode !== 'home') return
+    saved = null
+    home(state.level)
+    play()
   }
   function pedal() {
     if (state.mode !== 'ride' || state.phase !== 'cruise') return
@@ -101,10 +112,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     if (state.mode !== 'ride') return
     pedal()
     emit('bell')
-    const goal = challenge(state.level, state.index)
-    if (goal.kind === 'bee' && goal.targets > 1) {
-      playToy('bee')
-    } else attempt('bell')
+    attempt('bell')
     reply()
   }
   // Friends answer the child's play. Three exchanges count as a greeting
@@ -115,21 +123,25 @@ export function ride(emit, initial = levels[0], saved = null) {
     else emit('answer', friend())
   }
   function canCollect() {
-    return state.mode === 'ride' && state.phase !== 'leave' && !state.stars[state.index]
+    return state.mode === 'ride' && !['leave', 'hello'].includes(state.phase) && !state.made[state.index]
   }
   function attempt(action, target = 0) {
     if (!canCollect()) return
     const goal = challenge(state.level, state.index)
+    if (action === goal.helper) {
+      playToy(goal.kind)
+      return
+    }
     if (action !== goal.action || !Number.isInteger(target) || target < 0 || target >= goal.targets) return
     if (goal.targets > 1 && state.hits.includes(target)) return
     state.hits.push(target)
     if (state.hits.length === goal.steps) {
-      state.stars[state.index] = true
-      // Leave room for the star to fly home before the friend arrives.
+      state.made[state.index] = true
+      // Show the completed toy before the friend arrives.
       if (state.phase === 'cruise') state.travel = Math.min(state.travel, state.age + 1.18)
     }
     emit('hit', target)
-    if (state.stars[state.index]) emit('collect', state.index)
+    if (state.made[state.index]) emit('collect', state.index)
   }
   // Tapping the picture is a shortcut to the same action as the regular controls.
   function touch(target) {
@@ -160,6 +172,7 @@ export function ride(emit, initial = levels[0], saved = null) {
   // can change, so a child can call a favorite without losing any greetings.
   function call(id) {
     if (state.mode === 'win' && state.order.includes(id)) {
+      leader = id
       emit('encore', id)
       return
     }
@@ -225,6 +238,10 @@ export function ride(emit, initial = levels[0], saved = null) {
     play,
     pause,
     home,
+    restart,
+    get continuing() {
+      return Boolean(saved)
+    },
     jump,
     pedal,
     prank,

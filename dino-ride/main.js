@@ -1,3 +1,4 @@
+import { scrapbook } from './scrapbook.js'
 import { ride, prankDuration, arrival, departure, inReach } from './ride.js'
 import { progress } from './levels.js'
 import { closet } from './closet.js'
@@ -67,6 +68,7 @@ if (book.checkpoint) {
 const map = rideMap(game, book)
 const activity = activities($('activity'), game, fx, audio)
 const state = game.state
+const album = scrapbook(state, audio)
 const trail = rainbow($('actors'), game, audio, fx)
 const nest = nursery(scene, state, audio, fx, pitch, game.reply)
 $('nursery').addEventListener('close', () => draw(0))
@@ -97,7 +99,7 @@ const faces = friendBook($('stickers'), $('awards'), game, audio)
 const hint = $('hint')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const show = adventure($('scenery'), $('puppet'), game, audio, fx, reduceMotion)
-const together = playmates($('fx'), $('wish'), state, fx, audio, reduceMotion)
+const together = playmates($('fx'), state, fx, audio, reduceMotion)
 let guest, invitation
 // The bell and prank share thumb positions with replay and next. If the
 // child is still drumming there at the finish, wait for the taps to stop.
@@ -172,7 +174,10 @@ function event(type, i, fresh) {
       )
       if (i === 'home' || (i === 'ride' && fresh)) {
         together.clear()
-        book.remember(state.level)
+        if (i === 'home' && game.continuing) {
+          $('play').classList.add('continue')
+          $('play').setAttribute('aria-label', 'Continue the ride')
+        } else book.remember(state.level)
         map.label()
         nest.label()
         activity.clear()
@@ -204,7 +209,7 @@ function event(type, i, fresh) {
         activity.clear()
         show.build()
         together.clear()
-        book.remember(state.level, state.stars.filter(Boolean).length)
+        book.remember(state.level, state.hugs)
         map.finish()
         faces.finish()
         audio.hooray()
@@ -235,7 +240,7 @@ function event(type, i, fresh) {
       break
     case 'collect':
       show.build()
-      faces.collect(i, activity.origin)
+      album.earn(state.level, i, activity.origin)
       break
     case 'call':
       faces.update()
@@ -274,8 +279,7 @@ function event(type, i, fresh) {
       activity.helped()
       invitation = together.invite(i)
       show.build()
-      faces.update()
-      faces.bounce(i)
+      faces.collect(state.index, greetSpot)
       dadLines.greet(i)
       celebrate(i)
       break
@@ -328,6 +332,7 @@ $('bike').onclick = () => chooseRide(false)
 $('play').onclick = () => game.play()
 $('pause').onclick = game.pause
 $('home').onclick = () => game.home()
+$('restart').onclick = game.restart
 $('prank').onclick = game.prank
 $('bell').onclick = game.bell
 $('hop').onclick = game.jump
@@ -342,11 +347,6 @@ function ringBell() {
 }
 friend.onclick = (e) => {
   const rect = view.getBoundingClientRect()
-  if (state.phase === 'waiting') {
-    const r = $('wish').getBoundingClientRect()
-    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)
-      game.playToy(together.kind)
-  }
   if (state.phase === 'hello' && fx.pop(e.clientX - rect.left, e.clientY - rect.top)) audio.pop()
   else game.greet()
 }
@@ -424,9 +424,8 @@ function draw(dt) {
   distance += dt * speed
   run += dt * (home ? 0.61 : speed)
   const inSky = (mode === 'ride' || mode === 'paused') && phase === 'cruise'
-  $('hop').hidden =
-    !inSky || state.index !== 0 || state.pedal > 0 || age < 1.95 || age > 3.92 || !game.canCollect()
-  const entrance = inSky ? smooth(age / 1.57) * smooth((state.travel - age) / 1.427) : 0
+  $('hop').hidden = state.index === 0 && !state.made[0] && state.phase === 'cruise'
+  const entrance = inSky && state.index > 0 ? smooth(age / 1.57) * smooth((state.travel - age) / 1.427) : 0
   buddy.root.visible = entrance > 0
   if (buddy.root.visible) {
     const k = 0.664 + 0.127 * compact
@@ -513,14 +512,12 @@ function draw(dt) {
     mode === 'ride' && (phase === 'waiting' || phase === 'hello' || (approaching && age >= inReach))
   friend.hidden = !canTap
   hint.hidden = true
-  if (mode === 'ride' && inSky && age > 0.64 && age < 1.85 && game.canCollect()) {
-    const box = document.querySelector('#stickers .next-up')?.getBoundingClientRect()
-    if (box) suggest(box.left + box.width * 0.55, box.top + box.height * 0.68)
-  } else if (mode === 'ride' && inSky && age > 2 && age < 3.6 && game.canCollect()) {
+  if (mode === 'ride' && inSky && age > 0.84 && age < 3.28 && game.canCollect()) {
     const box = $('activity').querySelector('button:enabled')?.getBoundingClientRect()
-    if (box) suggest(box.left + box.width * 0.61, box.top + box.height * 0.68)
-  } else if (mode === 'ride' && inSky && age > 3.9 && age < 5.3 && nest.egg) {
-    suggest(width * 0.5, height * 0.86)
+    if (box) suggest(box.left + box.width * 0.58, box.top + box.height * 0.62)
+  } else if (mode === 'ride' && inSky && state.index > 0 && age > 3.65 && age < 5) {
+    const box = document.querySelector('#stickers .next-up')?.getBoundingClientRect()
+    if (box) suggest(box.left + box.width * 0.58, box.top + box.height * 0.62)
   }
   for (let id = 0; id < pals.length; id++) {
     const pal = pals[id]
@@ -551,7 +548,13 @@ function draw(dt) {
       friend.style.top = y - h * 0.71 - 10 + 'px'
       friend.style.width = unit * (compact ? 3.3 : 3.59) + 'px'
       friend.style.height = h * 1.21 + 16 + 'px'
-      if (phase === 'waiting' && age > 3 && age % 5 > 2) suggest(greetSpot[0], greetSpot[1])
+      if (phase === 'waiting' && age > 3 && age % 5 > 2) {
+        suggest(greetSpot[0], greetSpot[1])
+        if (age > 8 && !reduceMotion.matches) {
+          pal.head.rotation.z += 0.13 * sin(age * 7)
+          pal.body.position.y += 0.16 * Math.abs(sin(age * 5))
+        }
+      }
       friend.classList.toggle('ready', phase === 'waiting')
       friend.setAttribute('aria-label', 'Say hello to ' + names[id])
       friend.setAttribute('aria-description', invitation)

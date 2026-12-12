@@ -43,11 +43,11 @@ test('All ten rides finish without bonuses and introduce the right friends in or
       ])
     }
     assert.equal(game.state.mode, 'win')
-    assert.deepEqual(game.state.stars, [false, false, false])
+    assert.deepEqual(game.state.made, [false, false, false])
   }
 })
 
-test('Each activity awards one star per stop, survives pause and resets on replay', () => {
+test('Each activity awards one sticker per stop, survives pause and resets on replay', () => {
   for (const level of levels) {
     const earned = []
     const game = ride((type, i) => {
@@ -67,11 +67,11 @@ test('Each activity awards one star per stop, survives pause and resets on repla
         game.play(levels[0])
         assert.equal(game.state.level, level)
         assert.equal(game.state.hits.length, n)
-        assert.equal(game.state.stars[i], false)
+        assert.equal(game.state.made[i], false)
         game.touch(target)
         if (targets > 1) game.touch(target)
       }
-      assert.equal(game.state.stars[i], true)
+      assert.equal(game.state.made[i], true)
       game.touch(0)
       sayHello(game)
     }
@@ -79,7 +79,7 @@ test('Each activity awards one star per stop, survives pause and resets on repla
     assert.equal(game.state.mode, 'win')
     game.play()
     assert.equal(game.state.level, level)
-    assert.deepEqual(game.state.stars, [false, false, false])
+    assert.deepEqual(game.state.made, [false, false, false])
     assert.deepEqual(game.state.hits, [])
   }
 })
@@ -92,10 +92,10 @@ test('Rainbow Castle rewards the bell, then a jump, then a prank using the regul
   game.play()
   for (const [i, action] of ['bell', 'jump', 'prank'].entries()) {
     game[i === 0 ? 'jump' : 'bell']()
-    assert.equal(game.state.stars[i], false)
+    assert.equal(game.state.made[i], false)
     waitForFriend(game)
     game[action]()
-    assert.equal(game.state.stars[i], true)
+    assert.equal(game.state.made[i], true)
     sayHello(game)
   }
 })
@@ -188,14 +188,14 @@ test('Calling friends changes only this ride and each friend can be greeted once
   assert.deepEqual(game.state.order, route)
 })
 
-test('An earned star shortens the approach without skipping or timing out a greeting', () => {
+test('An earned sticker shortens the approach without skipping or timing out a greeting', () => {
   for (const level of levels) {
     const game = ride(() => {}, level)
     game.play()
     game.step(0.2)
     const { steps, targets } = challenge(level, 0)
     for (let i = 0; i < steps; i++) game.touch(i % targets)
-    assert.equal(game.state.stars[0], true)
+    assert.equal(game.state.made[0], true)
     assert.ok(game.state.travel < level.cruise[0])
     game.step(1.2)
     assert.equal(game.state.phase, 'arrive')
@@ -210,7 +210,7 @@ test('Bell and jumps shorten travel, and each bell can call another Honey Hills 
   const game = ride(() => {}, levels[2])
   game.play()
   game.bell()
-  assert.equal(game.state.stars[0], true)
+  assert.equal(game.state.made[0], true)
   waitForFriend(game)
   sayHello(game)
   const original = game.state.travel
@@ -271,11 +271,11 @@ test('An interruption restores a changed route, stars and a partially finished t
   next.play()
   assert.equal(next.state.hugs, 1)
   assert.deepEqual(next.state.order, game.state.order)
-  assert.deepEqual(next.state.stars, [true, false, false])
+  assert.deepEqual(next.state.made, [true, false, false])
   assert.deepEqual(next.state.hits, [2])
   next.touch(0)
   next.touch(1)
-  assert.equal(next.state.stars[1], true)
+  assert.equal(next.state.made[1], true)
   next.call(1)
   waitForFriend(next)
   next.greet()
@@ -298,7 +298,7 @@ test('An interruption restores a changed route, stars and a partially finished t
   for (const bad of [
     { index: 3 },
     { order: [1, 2, 2] },
-    { stars: [true, true, true] },
+    { made: [true, true, true] },
     { hits: [8] },
     { phase: 'win' },
     { level: 'pond' },
@@ -328,7 +328,7 @@ test('Matching toys, including the big rocket and the cave gems, count toward a 
         game.playToy(kind)
         assert.equal(game.state.hits.length, j + 1)
       }
-      assert.equal(game.state.stars[i], true)
+      assert.equal(game.state.made[i], true)
       game.playToy(kind)
       assert.deepEqual(events.splice(0), [['collect', i]])
       sayHello(game)
@@ -341,5 +341,54 @@ test('Matching toys, including the big rocket and the cave gems, count toward a 
     )
     assert.equal(game.state.mode, 'win')
     assert.equal(game.state.hugs, 3)
+  }
+})
+
+test('Home keeps an unfinished ride and Restart is an explicit fresh start', () => {
+  const game = ride(() => {})
+  game.play(levels[1])
+  game.call(0)
+  waitForFriend(game)
+  sayHello(game)
+  game.touch(1)
+  game.pause()
+  game.home()
+  assert.equal(game.continuing, true)
+  game.play()
+  assert.equal(game.state.index, 1)
+  assert.equal(game.state.hugs, 1)
+  assert.equal(game.state.order[0], 0)
+  assert.deepEqual(game.state.hits, [1])
+  game.pause()
+  game.restart()
+  assert.equal(game.state.level, levels[1])
+  assert.equal(game.state.mode, 'ride')
+  assert.equal(game.state.hugs, 0)
+  assert.deepEqual(game.state.hits, [])
+})
+
+test('Each bike shortcut completes its own activity without awarding duplicate stickers', () => {
+  for (const level of levels) {
+    const events = []
+    const game = ride((type, id) => {
+      if (type === 'collect') events.push(id)
+    }, level)
+    game.play()
+    for (let i = 0; i < 3; i++) {
+      const { helper, steps, targets } = challenge(level, i)
+      for (let n = 0; n < steps; n++) {
+        if (helper) game[helper]()
+        else game.touch(n % targets)
+        game.step(0.86)
+      }
+      assert.equal(game.state.made[i], true, level.name + ' ' + i)
+      waitForFriend(game)
+      sayHello(game)
+    }
+    assert.deepEqual(events, [0, 1, 2])
+    game.call(2)
+    game.play()
+    assert.equal(game.friend(), 2)
+    assert.equal(new Set(game.state.order).size, 3)
   }
 })

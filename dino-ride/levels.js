@@ -18,7 +18,7 @@ export const levels = [
 const trio = (kind) => ({ kind, targets: 3 })
 const grow = (kind) => ({ kind, steps: 3 })
 const routes = {
-  star: [{ kind: 'star' }, trio('star'), grow('rocket')],
+  star: [{ kind: 'planet', action: 'jump' }, trio('star'), grow('rocket')],
   bubbles: [trio('bubbles'), trio('fish'), grow('bubbles')],
   bee: [{ kind: 'bee', action: 'bell' }, trio('flower'), trio('bee')],
   snowman: [grow('snowman'), trio('flakes'), grow('snowman')],
@@ -30,24 +30,47 @@ const routes = {
   crown: ['bell', 'jump', 'prank'].map((action) => ({ kind: 'crown', action })),
 }
 
+// Other ways to build with Dad. Touching an illustrated piece always works.
+const helpers = {
+  star: [null, 'bell', 'jump'],
+  bubbles: ['bell', 'jump', 'bell'],
+  bee: [null, null, 'bell'],
+  snowman: ['bell', 'jump', 'prank'],
+  candy: [null, 'prank', 'bell'],
+  flower: [null, 'bell', 'jump'],
+  fireflies: ['bell', null, 'jump'],
+  balloon: ['jump', 'bell', 'jump'],
+  crystals: ['bell', 'prank', 'bell'],
+}
 export function challenge(level, index) {
   const { kind, action = 'tap', targets = 1, steps = targets } = routes[level.activity][index]
-  return { kind, action, targets, steps }
+  return { kind, action, targets, steps, helper: helpers[level.activity]?.[index] }
 }
 
 const saveKey = 'dino-ride:levels:v1'
+export function checkpointFor({ level, order, index, made, hits, phase, queued }) {
+  return {
+    level: level.id,
+    order: order.slice(),
+    index,
+    made: made.slice(),
+    hits: hits.slice(),
+    phase,
+    queued,
+  }
+}
 // Resume at the last interaction. Never trust a saved route to index into
 // the character list, or replay a transient gesture, prank or voice line.
-function readRide(level, ride) {
+export function readRide(level, ride) {
   if (!ride || ride.level !== level.id) return null
-  const { order, index, stars, hits, phase, queued } = ride
+  const { order, index, made = ride.stars, hits, phase, queued } = ride
   if (!Number.isInteger(index) || index < 0 || index >= level.stops.length) return null
   if (!Array.isArray(order) || order.length !== 3 || !level.stops.every((id) => order.includes(id)))
     return null
   if (
-    !Array.isArray(stars) ||
-    stars.length !== 3 ||
-    stars.some((v, i) => typeof v !== 'boolean' || (i > index && v))
+    !Array.isArray(made) ||
+    made.length !== 3 ||
+    made.some((v, i) => typeof v !== 'boolean' || (i > index && v))
   )
     return null
   const { targets, steps } = challenge(level, index)
@@ -57,13 +80,13 @@ function readRide(level, ride) {
     hits.some((i) => !Number.isInteger(i) || i < 0 || i >= targets)
   )
     return null
-  if ((targets > 1 && new Set(hits).size !== hits.length) || stars[index] !== (hits.length === steps))
+  if ((targets > 1 && new Set(hits).size !== hits.length) || made[index] !== (hits.length === steps))
     return null
   if (!['cruise', 'arrive', 'waiting', 'hello', 'leave'].includes(phase)) return null
-  if (phase === 'leave') return index < 2 ? { order, stars, index: index + 1, hugs: index + 1 } : null
+  if (phase === 'leave') return index < 2 ? { order, made, index: index + 1, hugs: index + 1 } : null
   return {
     order,
-    stars,
+    made,
     index,
     phase: phase === 'waiting' ? 'arrive' : phase,
     hits,
@@ -95,7 +118,7 @@ export function progress() {
   function remember(level, stars) {
     current = level
     checkpoint = null
-    // Even a ride with zero bonus stars earns a check mark.
+    // Keep the best previous result, including earlier versions' bonus scores.
     if (stars !== undefined) scores.set(level.id, Math.max(stars, scores.get(level.id) ?? 0))
     save()
   }
@@ -117,16 +140,8 @@ export function progress() {
     get checkpoint() {
       return checkpoint
     },
-    saveRide({ level, order, index, stars, hits, phase, queued }) {
-      checkpoint = {
-        level: level.id,
-        order: order.slice(),
-        index,
-        stars: stars.slice(),
-        hits: hits.slice(),
-        phase,
-        queued,
-      }
+    saveRide(state) {
+      checkpoint = checkpointFor(state)
       save()
     },
     remember,

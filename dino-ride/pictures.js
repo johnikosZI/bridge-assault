@@ -2,6 +2,8 @@ const smile = `<g fill="#322252"><circle cx="39" cy="48" r="4"/><circle cx="61" 
   <path d="M43 57Q50 66 57 57" fill="none" stroke="#322252" stroke-width="4" stroke-linecap="round"/></g>`
 const shine = '<path d="M22 2L26 14 38 18 26 22 22 34 18 22 6 18 18 14Z" fill="#fffedb"/>'
 export const drawings = {
+  planet: () => `<circle cx="50" cy="50" r="35" fill="#ffad25" stroke="#e75a27" stroke-width="4"/>
+    ${smile}<path d="M16 48C-35 107 119 48 86 29" stroke="#8654eb" stroke-width="8" stroke-linecap="round" fill="none"/>${shine}`,
   fish: (i, n) => `<path d="M35 47L6 22Q0 47 6 76L35 58" fill="#f77330" stroke="#c05425" stroke-width="4"/>
     <ellipse cx="56" cy="50" rx="39" ry="31" fill="${['#ffb315', '#25cfbb', '#ff61a8'][i]}"/>
     <path d="M40 24Q27 53 42 76" fill="none" stroke="#fff5d5" stroke-width="9"/>
