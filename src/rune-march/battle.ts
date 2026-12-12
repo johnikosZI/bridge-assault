@@ -1,6 +1,6 @@
 import { heroes, type Hero, type Chapter } from './heroes.ts';
-import { equipped, receive, refund, type Item } from './gear.ts';
-import { routes, clamp, maxMages, value } from './campaign.ts';
+import { dropSlot, receive, refund, slots, type Item, type Slot } from './gear.ts';
+import { routes, clamp, maxMages, startingStats } from './campaign.ts';
 import type { Save, Skill } from './campaign.ts';
 
 export const edge = 3.35;
@@ -18,6 +18,7 @@ export interface Unit {
   speed: number;
   hit: number;
   boss: boolean;
+  pack?: { remaining: number };
 }
 export type Reward = { kind: Skill; amount: number };
 export type Row = { d: number; left: Reward; right: Reward };
@@ -80,20 +81,39 @@ const gifts = {
   ],
 } as const;
 
+// Keep a recovery window after a coin trail, especially against fast bats.
+// Warnings resolve 2.1s after spawning, while a gate or barricade travels 28m.
+function schedule(waves: string, speed: number) {
+  let offset = 0;
+  return Array.from(waves, (code, i) => {
+    const prev = waves[i - 1];
+    if (i) {
+      let spacing = 18;
+      if (prev === 'r' && 'BgGHhv'.includes(code)) spacing = 26;
+      if ('abcpr'.includes(prev) && 'ws'.includes(code)) spacing = 28 - speed;
+      if ('abcp'.includes(prev) && 'abcpr'.includes(code)) spacing = 14;
+      offset += spacing;
+    }
+    return offset;
+  });
+}
+
 // Positive d is distance ahead of the party. The bridge stops during the boss duel.
 export class Battle {
   readonly stage: number;
   readonly hero: Hero;
   readonly chapter: Chapter;
   readonly realm: number;
-  readonly weaponLevel: number;
-  readonly armorLevel: number;
+  readonly gear: Record<Slot, number>;
+  readonly move: number;
+  private readonly offsets: number[];
   readonly tutorial: boolean;
   guard: number;
   lesson = 0;
   walls: { x: number; d: number }[] = [];
   coins: { x: number; d: number }[] = [];
   loot: Item[] = [];
+  found: Item[] = [];
   salvage = 0;
   private rotation: number;
 
@@ -142,15 +162,17 @@ export class Battle {
       : routes[this.hero][stage];
     this.realm = heroes[this.hero].realms[Math.floor(Math.max(0, stage) / 4)];
     this.rotation = save.rotation;
-    const stats = equipped(save);
-    this.weaponLevel = save.bag[save.weapon]?.level ?? 0;
-    this.armorLevel = save.bag[save.armor]?.level ?? 0;
+    const stats = startingStats(save);
+    this.gear = Object.fromEntries(slots.map((k) => [k, save.bag[save[k]]?.level ?? 0])) as Record<Slot, number>;
+    this.move = this.tutorial ? 1 : stats.move / 100;
+    this.charge = this.tutorial ? 0 : stats.charge;
     this.guard = stats.guard;
-    this.party = value('mages', save.mages);
-    this.basePower = value('power', save.power) + stats.power;
-    this.baseHaste = value('haste', save.haste) + stats.haste;
+    this.party = stats.allies;
+    this.basePower = stats.power;
+    this.baseHaste = stats.haste;
     this.speed = 5 + stage * 0.1;
-    this.length = this.tutorial ? 6 : 15 + this.chapter.waves.length * 18;
+    this.offsets = schedule(this.chapter.waves, this.speed);
+    this.length = this.tutorial ? 6 : this.offsets[this.offsets.length - 1] + 33;
     if (this.tutorial) {
       this.party = 5;
       this.guard = 0;
@@ -173,12 +195,15 @@ export class Battle {
       save.rotation++;
       if (this.stars)
         this.loot.push({
-          slot: this.stage % 2 ? 'weapon' : 'armor',
+          slot: dropSlot(this.stage, false),
           level: this.stage + 2,
           style: (this.rotation + this.stage + 2) % 3,
         });
     }
-    for (const it of this.loot) if (!receive(save, it)) this.salvage += refund(it);
+    for (const it of this.loot) {
+      if (receive(save, it)) this.found.push(it);
+      else this.salvage += refund(it);
+    }
     this.gold += this.salvage;
     if (this.stars) {
       this.gold += 40 + this.stage * 8 + this.stars * 10;
@@ -212,7 +237,7 @@ export class Battle {
     const boss = kind === 'titan' || kind === 'drake' || kind === 'seer';
     const scale = 1 + tier * 0.2 + tier ** 2 * 0.034;
     const hp = boss
-      ? (810 + tier * 295 + tier ** 2 * 43) * ((tier + 1) % 4 ? 1 : 1.3)
+      ? (810 + tier * 295 + tier ** 2 * 43) * ((tier + 1) % 4 ? 1 : this.hero === 'mage' && tier >= 7 ? 1.18 : 1.3)
       : { chest: 14, imp: 6, brute: 25, bat: 5, thief: 11 }[kind] * scale;
     const speed = kind === 'thief' ? 1 : kind === 'bat' ? 4.5 : kind === 'imp' ? 2.1 : kind === 'brute' ? 1.55 : 0;
     const unit: Unit = { id: ++this.nextId, kind, x, origin: x, d, hp, max: hp, speed, boss, age: 0, hit: 0 };
@@ -237,15 +262,17 @@ export class Battle {
     } else {
       if (code === 'B') this.cue('flap', 0, d);
       if (code === 'v') this.spawn('chest', side * 2.65, d);
-      if (code === 'h' || code === 'H') this.spawn('brute', side * 1.7, d);
+      const brute = code === 'h' || code === 'H';
       const size = code === 'v' ? 3 : code === 'G' ? 10 : code === 'H' ? 8 : 6;
+      const pack = { remaining: size + Number(brute) };
+      if (brute) this.spawn('brute', side * 1.7, d).pack = pack;
       for (let i = 0; i < size; i++) {
         const x = code === 'v' ? -side * (i + 0.65) : side * (((i % 5) - 2) * 1.42 + (i >= 5 ? 0.55 : 0));
         this.spawn(
           code === 'B' || (code === 'g' && i % 2) ? 'bat' : 'imp',
           x,
           d + Math.floor(i / 5) * 1.5 + (i % 2) * 0.6,
-        );
+        ).pack = pack;
       }
     }
   }
@@ -261,15 +288,24 @@ export class Battle {
     if (!delay) this.cue('warning', x, 0);
   }
 
+  private drakeX(age: number) {
+    return Math.sin(age * 0.93) * (this.stage === 0 ? 2.35 : 2.8);
+  }
+
   private bossTurn(unit: Unit) {
     const count = this.attacks++;
     const delay = Math.max(1.06, 1.85 - this.stage * 0.055);
     if (unit.kind === 'drake' && count % 2) {
-      const side = this.x > 0 ? 1 : -1;
-      this.mark(side * 2.1, 2.25, delay, 'fire');
-      this.mark(-side * 2.1, 2.25, 1.35, 'fire', delay);
+      // Sweep in the wake of the dragon. Following its flight gives the player
+      // a chance to keep firing while stepping out of the burning lane.
+      const atImpact = unit.age + delay;
+      const side = this.drakeX(atImpact) > this.drakeX(atImpact + 1.55) ? -1 : 1;
+      this.mark(side * 2.45, 1.85, delay, 'fire');
+      this.mark(-side * 2.45, 1.85, 1.55, 'fire', delay);
     } else if (unit.kind === 'seer' && count % 2) {
-      for (const x of [-3, -1.5, 0, 1.5, 3]) this.spawn('bat', x, unit.d);
+      // Fan out from the seer's side so a player can sweep through the swarm.
+      const side = unit.x > 0 ? 1 : -1;
+      for (let i = 0; i < 5; i++) this.spawn('bat', side * (3 - i * 1.5), unit.d + i * 0.9);
       this.cue('boss', 0, unit.d, 'Night swarm');
     } else if (unit.kind === 'titan' && count % 3 === 1) {
       this.mark(-3, 1.9, delay, 'slam');
@@ -334,6 +370,10 @@ export class Battle {
       return;
     }
     this.gold += u.boss ? 20 : u.kind === 'chest' ? 25 : u.kind === 'brute' ? 5 : 1;
+    if (u.pack && --u.pack.remaining === 0) {
+      this.gold += 5;
+      this.cue('chime', u.x, u.d, 'Pack cleared · +5 gold');
+    }
     if (u.boss) {
       this.status = 'won';
       this.cue('win', u.x, u.d);
@@ -345,7 +385,7 @@ export class Battle {
       this.frost = 8;
       if (!this.tutorial)
         this.loot.push({
-          slot: this.stage % 2 ? 'armor' : 'weapon',
+          slot: dropSlot(this.stage, true),
           level: this.stage + 1,
           style: (this.rotation + 1) % 3,
         });
@@ -469,7 +509,8 @@ export class Battle {
     this.frost = Math.max(0, this.frost - dt);
     this.starTime = Math.max(0, this.starTime - dt);
     this.aim = clamp(this.aim, -edge, edge);
-    this.x += clamp(this.aim - this.x, -14 * dt, 14 * dt);
+    const stride = 14 * dt * this.move;
+    this.x += clamp(this.aim - this.x, -stride, stride);
     if (this.tutorial) this.practice(dt);
     const scroll = this.tutorial
       ? this.lesson === 3
@@ -500,8 +541,8 @@ export class Battle {
     this.coins = this.coins.filter((c) => c.d > 0);
     if (!this.tutorial) this.travel += scroll;
     const plan = this.chapter.waves;
-    while (this.beat < plan.length && this.travel >= this.beat * 18) {
-      const d = this.beat * 18 + (this.beat === 0 ? 19 : 28) - this.travel + scroll;
+    while (this.beat < plan.length && this.travel >= this.offsets[this.beat]) {
+      const d = this.offsets[this.beat] + (this.beat === 0 ? 19 : 28) - this.travel + scroll;
       this.wave(plan[this.beat], d, this.beat);
       this.beat++;
     }
@@ -535,7 +576,7 @@ export class Battle {
       if (u.kind === 'bat') u.x = u.origin + 0.58 * Math.sin(u.age * 4 + u.id);
       if (u.boss && this.travel >= this.length) {
         u.d = Math.max(13, 24 - 8 * u.age);
-        u.x = Math.sin(u.age * (u.kind === 'drake' ? 0.93 : 0.72)) * (u.kind === 'drake' ? 2.8 : 2.35);
+        u.x = u.kind === 'drake' ? this.drakeX(u.age) : Math.sin(u.age * 0.72) * 2.35;
         this.attack -= dt;
         if (this.attack <= 0) this.bossTurn(u);
         this.charge = Math.min(100, this.charge + (this.starTime ? 0 : dt * 4));

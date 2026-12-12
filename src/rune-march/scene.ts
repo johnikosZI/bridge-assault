@@ -1,5 +1,6 @@
 import { heroes, type Hero } from './heroes.ts';
 import * as T from 'three';
+import { flameMaterial } from './fire.ts';
 import { formation } from './battle.ts';
 import type { Battle, Effect, Foe, Reward, Unit } from './battle.ts';
 import { arch, battlements, gateArt, painted, palettes, paving } from './bridge.ts';
@@ -135,6 +136,9 @@ export class Battlefield {
     2,
   );
   private army = this.batch(heroModel(false), paint, 36);
+  private fire = flameMaterial();
+  private flames = this.batch(plane, this.fire, 4);
+  private leaderBoots = this.batch(leg(), paint, 2);
   private boots = this.batch(leg(), paint, 128);
   private wings = [this.batch(wing(-1)), this.batch(wing(1))];
   private monsters = new Map<Foe, Batch>();
@@ -194,12 +198,14 @@ export class Battlefield {
     this.particles.length = 0;
     this.shake = 0;
     const realm = b.realm;
-    const costume = [b.hero, b.weaponLevel, b.armorLevel].join('-');
+    const costume = [b.hero, ...Object.values(b.gear)].join('-');
     if (this.costume !== costume) {
       this.hero = b.hero;
       this.costume = costume;
       this.leader.mesh.geometry.dispose();
-      this.leader.mesh.geometry = heroModel(true, b.hero, b.weaponLevel, b.armorLevel);
+      this.leader.mesh.geometry = heroModel(true, b.hero, b.gear);
+      this.leaderBoots.mesh.geometry.dispose();
+      this.leaderBoots.mesh.geometry = leg(b.gear);
       this.army.mesh.geometry.dispose();
       this.army.mesh.geometry = heroModel(false, b.hero);
     }
@@ -310,7 +316,16 @@ export class Battlefield {
       const bob = 0.053 * Math.abs(Math.sin(stride));
       this.shade.put(x, 0.031, z, 1.63 * n, 1.34 * n, 1, 0x080622, ground);
       for (const s of [-1, 1]) {
-        this.boots.put(x + s * 0.125 * n, (0.36 + bob) * n, z, n, n, n, white, 0.65 * s * Math.cos(stride));
+        (i ? this.boots : this.leaderBoots).put(
+          x + s * 0.125 * n,
+          (0.36 + bob) * n,
+          z,
+          n,
+          n,
+          n,
+          white,
+          0.65 * s * Math.cos(stride),
+        );
       }
       (i ? this.army : this.leader).put(
         x,
@@ -453,7 +468,7 @@ export class Battlefield {
 
   private emit(e: Effect) {
     const { sound, x, d } = e;
-    const impact = sound === 'smash' || sound === 'hurt';
+    const impact = sound === 'smash' || sound === 'hurt' || sound === 'fire';
     if (impact && !this.reduceMotion) this.shake = 0.18;
     if (['cast', 'hammer', 'bow', 'step', 'warning', 'boss', 'lose', 'wall', 'thief', 'flap'].includes(sound)) return;
     const color = impact ? 0xff622f : sound === 'star' || sound === 'chime' || sound === 'win' ? gold : blue;
@@ -508,15 +523,50 @@ export class Battlefield {
         hex = s.type === 'hex';
       this.danger.put(s.x, 0.084, -d / 2, w, d + 0.57, 1, white, ground);
       this.bar.put(s.x, 0.085, 0, w, 0.095, 0.21, 0xff331d);
+      if (fire) {
+        const t = this.reduceMotion ? 0 : b.time;
+        this.fire.uniforms.clock.value = t;
+        const angle = this.angle * 0.87,
+          height = 2.9;
+        this.flames.put(
+          s.x,
+          0.08 + (Math.cos(angle) * height) / 2,
+          -d - (Math.sin(angle) * height) / 2,
+          w,
+          height,
+          1,
+          white,
+          -angle,
+        );
+        for (let i = 0; i < 22; i++) {
+          const age = (t * (0.82 + (i % 5) * 0.085) + i * 0.635) % 1;
+          const x = s.x + w * ((i + 0.5) / 22 - 0.5) + 0.11 * Math.sin(t * 6 + i);
+          if (i % 4 === 0) this.orb.put(x, 0.33, -d, 1.95, 1.48, 1, 0xff5808, -this.angle);
+          const size = (1 - age) * 0.09;
+          this.spark.put(
+            x,
+            0.47 + age * 1.74,
+            -d - age * (1.5 + (i % 3) * 0.4),
+            size,
+            size * 3,
+            size,
+            i % 2 ? 0xffdf4c : 0xff7514,
+            -0.79,
+            0,
+            0.31 * Math.cos(t + i),
+          );
+        }
+        continue;
+      }
       this.bar.put(s.x, 0.21, -d, w, 0.267, 0.243, hex ? 0xcf37ff : 0xff6932);
       const chunks = Math.ceil(w / 0.67);
       for (let i = 0; i < chunks; i++) {
         const x = s.x + ((i + 0.5) / chunks - 0.5) * w;
         const y = 0.559 + 0.18 * Math.sin(b.time * 14 + i);
-        const color = fire ? 0xff8826 : hex ? 0xde44ff : 0xff4128;
+        const color = hex ? 0xde44ff : 0xff4128;
         this.orb.put(x, y, -d, 1.79, 1.79, 1, color, -this.angle);
-        if (fire || hex) {
-          this.gem.put(x, y, -d, 0.56, 1.12, 0.57, hex ? 0xff95ff : 0xffe349, -0.78, b.time * 3);
+        if (hex) {
+          this.gem.put(x, y, -d, 0.56, 1.12, 0.57, 0xff95ff, -0.78, b.time * 3);
           this.spark.put(x, y + 0.42, -d - 0.72, 0.36, 0.5, 2, color, 0.45);
         } else this.bar.put(x, y, -d, 0.597, 0.744, 0.59, 0x8c3c34, b.time * 6, i);
       }

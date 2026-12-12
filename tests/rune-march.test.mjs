@@ -12,9 +12,10 @@ const { Battle, edge, formation } = await server.ssrLoadModule('/src/rune-march/
 const { buy, chapters, maxRank, price, readSave, saveKey, unlocked, upgrades } =
   await server.ssrLoadModule('/src/rune-march/campaign.ts');
 
-const { loadRoster, serialize, routes } = await server.ssrLoadModule('/src/rune-march/campaign.ts');
-const { receive, equip, stock, purchase, refresh, sell, cost, refund } =
+const { loadRoster, serialize, routes, startingStats } = await server.ssrLoadModule('/src/rune-march/campaign.ts');
+const { slots, dropSlot, receive, equip, unequip, stock, purchase, refresh, sell, cost, refund } =
   await server.ssrLoadModule('/src/rune-march/gear.ts');
+const { inventory, reward, character } = await server.ssrLoadModule('/src/rune-march/menus.ts');
 const { classes } = await server.ssrLoadModule('/src/rune-march/heroes.ts');
 
 function play(battle, until, steer = () => {}) {
@@ -92,7 +93,7 @@ test('a failed march keeps earned gold exactly once and leaves the next stage lo
   assert.equal(unlocked(save), 0);
 });
 
-test('all twelve stages can be won in order with earned upgrades, gate choices and dodges', () => {
+test('all twelve stages can be won with the first drop per slot, earned upgrades, gate choices and dodges', () => {
   const save = readSave(null);
   const forms = new Set();
   for (let i = 0; i < chapters.length; i++) {
@@ -125,6 +126,9 @@ test('all twelve stages can be won in order with earned upgrades, gate choices a
     b.bank(save);
     assert.equal(save.gold, gold);
     assert.ok(save.stars[i] > 0);
+    save.bag.forEach((it, j) => {
+      if (save[it.slot] < 0) equip(save, j);
+    });
     while (buy(save, [...upgrades].sort((a, b) => save[a] - save[b])[0])) {
       /* spend only earned gold */
     }
@@ -159,7 +163,7 @@ test('legacy progress belongs to the mage and switching classes preserves separa
   assert.equal(roster.profiles.paladin.stars[0], 0);
 });
 
-test('vendor rotates, scales with wins, rejects repeat buys and equips only empty slots', () => {
+test('stock covers eight slots, rotates, scales with wins and charges once without equipping', () => {
   const s = readSave(null, 'paladin');
   const first = stock(s);
   assert.equal(purchase(s, 0), false);
@@ -168,28 +172,157 @@ test('vendor rotates, scales with wins, rejects repeat buys and equips only empt
   assert.equal(purchase(s, 0), true);
   assert.equal(purchase(s, 0), false);
   assert.equal(s.gold, 500 - cost(first[0]));
-  assert.equal(s.weapon, 0);
   assert.equal(purchase(s, 1), true);
   assert.equal(purchase(s, 2), true);
-  assert.equal(s.weapon, 0);
-  assert.equal(s.armor, 1);
-  const before = new Battle(0, s);
-  assert.ok(before.guard > 2);
-  assert.equal(sell(s, 0), false);
-  assert.equal(equip(s, 2), true);
-  const after = new Battle(0, s);
-  assert.ok(after.basePower > before.basePower && after.baseHaste > before.baseHaste);
-  const gold = s.gold;
-  assert.equal(sell(s, 0), true);
-  assert.equal(s.gold, gold + refund(first[0]));
-  assert.equal(s.weapon, 1);
-  assert.equal(s.armor, 0);
-  assert.deepEqual(s.bag[s.weapon], first[2]);
-  assert.equal(refresh(s), true);
-  assert.notDeepEqual(stock(s), first);
+  for (const slot of slots) assert.equal(s[slot], -1);
+  assert.equal(new Battle(0, s).guard, 2);
+  const seen = new Set(first.map((it) => it.slot));
+  for (let i = 0; i < 2; i++) {
+    const gold = s.gold;
+    assert.equal(refresh(s), true);
+    assert.equal(s.gold, gold - 15);
+    stock(s).forEach((it) => seen.add(it.slot));
+  }
+  assert.deepEqual(seen, new Set(slots));
   s.stars[0] = 1;
   assert.ok(stock(s)[0].level > first[0].level);
   assert.deepEqual(readSave(JSON.stringify(s), s.hero), s);
+});
+
+test('old gear survives loading and Snowtracks rewards are separate from hypothetical equipment changes', () => {
+  const s = readSave(
+    JSON.stringify({
+      gold: 9,
+      weapon: 0,
+      armor: 1,
+      bag: [
+        { slot: 'weapon', level: 1, style: 0 },
+        { slot: 'armor', level: 1, style: 1 },
+      ],
+    }),
+    'ranger',
+  );
+  const before = startingStats(s);
+  const b = new Battle(0, s);
+  b.loot.push({ slot: 'weapon', level: 1, style: 1 });
+  b.status = 'won';
+  b.party = 8;
+  b.losses = 2;
+  b.gold = 71;
+  b.bank(s);
+  assert.equal(b.gold, 156);
+  assert.equal(s.gold, 165);
+  assert.equal(b.found.length, 2);
+  assert.deepEqual(startingStats(s), before);
+  assert.equal(s.weapon, 0);
+  assert.equal(s.armor, 1);
+  const card = reward(s, b.found[0]);
+  assert.match(card, /In bag.*Weapon/s);
+  assert.match(card, /\+4% power · \+3% haste/);
+  assert.doesNotMatch(card, /→|loss|Equipped/);
+  const screen = inventory(s, 'weapon', 2);
+  assert.match(screen, /Now.*If equipped.*107%.*104%.*102%.*105%/s);
+  const next = startingStats(s, s.bag[2]);
+  assert.equal(equip(s, 2), true);
+  assert.deepEqual(startingStats(s), next);
+  assert.equal(equip(s, 3), true);
+  const march = new Battle(1, s);
+  assert.equal(march.guard, 4);
+  assert.equal(march.baseHaste, 103);
+  assert.equal(march.basePower, 104);
+  assert.equal(s.gold, 165);
+  assert.match(reward(s, b.found[0]), /Equipped/);
+  b.bank(s);
+  assert.equal(s.gold, 165);
+});
+
+test('all eight slots give real bonuses, swap for free and stay correctly indexed after a sale', () => {
+  for (const hero of classes) {
+    const s = readSave(null, hero);
+    receive(s, { slot: 'weapon', level: 1, style: 1 });
+    for (const slot of slots) {
+      const before = startingStats(s);
+      const item = { slot, level: 7, style: 0 };
+      assert.ok(receive(s, item));
+      assert.deepEqual(startingStats(s), before);
+      assert.ok(equip(s, s.bag.length - 1));
+      assert.notDeepEqual(startingStats(s), before);
+      assert.equal(sell(s, s[slot]), false);
+    }
+    assert.equal(s.gold, 0);
+    const price = refund(s.bag[0]);
+    assert.equal(sell(s, 0), true);
+    assert.equal(s.gold, price);
+    for (const slot of slots) assert.equal(s.bag[s[slot]].slot, slot);
+    const stats = startingStats(s);
+    const b = new Battle(0, s);
+    assert.ok(b.charge > 0 && b.move > 1 && b.party > 5);
+    assert.equal(b.charge, stats.charge);
+    assert.equal(b.party, stats.allies);
+    assert.equal(b.baseHaste, stats.haste);
+    assert.equal(b.basePower, stats.power);
+    assert.equal(b.guard, stats.guard);
+    assert.equal(b.move, stats.move / 100);
+    assert.equal(character(s).match(/data-do="slot-/g).length, 8);
+    assert.deepEqual(readSave(JSON.stringify(s), hero), s);
+    unequip(s, 'boots');
+    assert.equal(new Battle(0, s).move, 1);
+    assert.equal(s.gold, price);
+  }
+  assert.deepEqual(new Set(slots.map((_, i) => dropSlot(i, false))), new Set(slots));
+});
+
+test('duplicate drops pay once and never appear as new items', () => {
+  const s = readSave(null);
+  const b = new Battle(0, s);
+  const it = { slot: 'head', level: 2, style: 1 };
+  receive(s, it);
+  b.loot.push(it);
+  b.status = 'lost';
+  b.bank(s);
+  b.bank(s);
+  assert.deepEqual(b.found, []);
+  assert.equal(s.gold, refund(it));
+  assert.equal(b.salvage, s.gold);
+  assert.equal(s.bag.length, 1);
+  assert.equal(s.head, -1);
+});
+
+test('Snowtracks leaves time for the coins, gap and full bat pack with human reaction delay and no Volley', () => {
+  for (const delay of [21, 24, 27, 30]) {
+    const b = new Battle(0, readSave(null, 'ranger'));
+    const queued = new Map();
+    let coins = 0,
+      cleared = false,
+      batReward = false,
+      bats = 0;
+    for (let frame = 0; frame < 60 * 17; frame++) {
+      if (frame % 6 === 0) {
+        const wall = b.walls[0],
+          row = b.rows[0];
+        const target = [...b.units].sort((a, c) => a.d - c.d || Math.abs(a.x - b.x) - Math.abs(c.x - b.x))[0];
+        let aim = target?.x ?? b.x;
+        if (row && row.d / b.speed < 1.25) aim = row.right.kind === 'mages' ? 2 : -2;
+        if (wall && wall.d / b.speed < 2.7) aim = wall.x;
+        queued.set(frame + delay, aim);
+      }
+      if (queued.has(frame)) b.aim = queued.get(frame);
+      const chasingBats = cleared ? b.units.filter((u) => u.kind === 'bat') : [];
+      b.step(1 / 60);
+      bats += chasingBats.filter((u) => u.hp <= 0 && u.d > 0).length;
+      for (const e of b.effects) {
+        if (e.sound === 'coin') coins++;
+        if (e.text === 'Clear!') cleared = true;
+        if (cleared && e.text === 'Pack cleared · +5 gold') batReward = true;
+      }
+      b.effects.length = 0;
+    }
+    assert.equal(coins, 4);
+    assert.equal(cleared, true);
+    assert.equal(bats, 6);
+    assert.equal(batReward, true);
+    assert.equal(b.losses, 0);
+  }
 });
 
 test('practice waits for aim, retries mistakes and gives a starter item and gold only once per hero', () => {
@@ -222,7 +355,7 @@ test('practice waits for aim, retries mistakes and gives a starter item and gold
       b.cast();
       play(b, (b) => b.status === 'won');
       b.bank(save);
-      assert.equal(save.weapon, 0);
+      assert.equal(save.weapon, -1);
       assert.equal(save.trained, true);
       assert.equal(save.bag.length, 1);
       assert.equal(save.gold, 60);

@@ -491,11 +491,6 @@ p.error {
 .outcome .stars i:nth-child(2) {
   transform: translateY(-6px) scale(1.17);
 }
-.outcome .sub {
-  margin-top: 18px;
-  padding: 14px;
-  border-block: 1px solid #836137;
-}
 #hud {
   pointer-events: none;
   text-shadow: 0 2px 3px #100a16;
@@ -852,8 +847,7 @@ p.error {
   font-weight: 700;
   color: var(--gold);
 }
-.class-pick.selected,
-.tabs button[aria-pressed='true'] {
+.class-pick.selected {
   border-color: #efc378;
   background: linear-gradient(125deg, #155863, #11253a);
   box-shadow: inset 0 0 0 2px #0e202c;
@@ -901,21 +895,11 @@ p.error {
 .loss {
   color: #ffae90;
 }
-.gear-card .actions {
-  gap: 6px;
-  margin-top: 8px;
-}
-.gear-card .flat,
 .scroll .actions .flat {
   min-height: 41px;
   padding: 8px;
   font-size: 15px;
   letter-spacing: 0;
-}
-.gear-card .buy {
-  margin-top: 6px;
-  padding: 5px 15px;
-  min-width: 110px;
 }
 .flat:disabled {
   color: #b3c1c9;
@@ -992,7 +976,6 @@ p.error {
   .gear-card b {
     font-size: 15px;
   }
-  .gear-card .flat,
   .scroll .actions .flat {
     font-size: 13px;
     padding: 6px;
@@ -1014,5 +997,320 @@ header h2 {
 @media (max-width: 390px) {
   header h2 {
     font-size: 20px;
+  }
+}
+
+/* Character sheet */
+.nav [data-do='gear'] {
+  flex: 1.32;
+}
+.tile.upper,
+.tile.lower {
+  background-size: 300% 300%;
+}
+.tile.upper {
+  background-image: url('../../rune-march/art/upper.webp');
+}
+.tile.lower {
+  background-image: url('../../rune-march/art/lower.webp');
+}
+dialog[data-page='gear'] {
+  width: min(96vw, 63dvh, 470px);
+}
+dialog[data-page='gear'] .scroll {
+  padding: 10px 12px 14px;
+}
+dialog[data-page='gear'] header {
+  margin-bottom: 7px;
+  padding-bottom: 7px;
+}
+.identity {
+  font-size: 18px;
+  margin: 9px 5px;
+}
+.paperdoll {
+  display: grid;
+  grid-template-columns: 1fr 53% 1fr;
+  grid-template-rows: repeat(4, 1fr);
+  grid-auto-flow: column;
+  background: radial-gradient(ellipse, #1a4052, #071421 78%);
+  border: 1px solid #a27743;
+  border-radius: 7px;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.figure {
+  grid-area: 1/2/5/3;
+  background-image: url('../../rune-march/art/heroes.webp');
+  background-size: 300% 100%;
+  box-shadow:
+    inset 0 0 13px 1px #010821,
+    0 0 25px #000a;
+  border-inline: 1px solid #927042;
+  aspect-ratio: 1/2;
+  align-self: center;
+  width: 100%;
+}
+.slot {
+  flex-direction: column;
+  position: relative;
+  gap: 3px;
+  letter-spacing: 0;
+  font-size: clamp(11px, 3.7cqw, 16px);
+  color: #f8e8cb;
+}
+.slot span {
+  position: relative;
+  display: block;
+}
+.slot .tile {
+  display: block;
+  width: clamp(42px, 18.2cqw, 79px);
+  border: 2px solid var(--quality);
+  background-color: #080e1f;
+  border-radius: 6px;
+}
+.slot b {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 3px;
+  font: 800 12px system-ui;
+  color: #112130;
+  background: linear-gradient(#fff2ba, #e5a648);
+  border: 1px solid #ffe5a2;
+  box-shadow: 0 1px 4px black;
+  text-shadow: none;
+  border-radius: 20px;
+}
+.slot em {
+  position: absolute;
+  bottom: 2px;
+  left: 2px;
+  right: 2px;
+  padding: 1px 0;
+  background: #041020cf;
+  border-radius: 0 0 4px 4px;
+  font: 700 clamp(10px, 3.2cqw, 14px) system-ui;
+  color: var(--quality);
+}
+.slot.vacant .tile {
+  filter: grayscale(1) brightness(0.64);
+  border-color: #9cbbcc;
+}
+.slot.vacant:has(b) .tile {
+  filter: grayscale(0.45) brightness(0.9);
+  border-color: var(--gold);
+}
+.slot.vacant em {
+  color: #e2e7ef;
+}
+.slot-hint,
+.loot-hint {
+  font-size: 13px;
+  margin: 8px auto;
+  text-wrap: balance;
+}
+.trait-1 .tile {
+  filter: hue-rotate(25deg) brightness(1.09);
+}
+.trait-2 .tile {
+  filter: hue-rotate(-25deg);
+}
+[data-page='gear'] h3 {
+  margin: 9px 0 7px;
+}
+.attributes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  border: 1px solid #344b5d;
+  border-radius: 6px;
+  background: #294053;
+  overflow: hidden;
+  font: 500 12px system-ui;
+  text-align: center;
+  color: #cbd8e2;
+}
+.attributes div {
+  padding: 4px 2px;
+  background: #0b1e30;
+}
+.attributes strong {
+  display: block;
+  color: #f1e4be;
+  font:
+    bold 18px Georgia,
+    serif;
+}
+.inspect {
+  color: var(--gold);
+  font-size: 28px;
+}
+.quality-0 {
+  --quality: #8de098;
+}
+.take-off {
+  font: 600 14px system-ui;
+  margin: 4px auto;
+  letter-spacing: 0;
+  color: var(--aqua);
+}
+.take-off .wallet {
+  margin-left: 0;
+}
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  background: #071527;
+  border-block: 1px solid #896936;
+  font: 500 14px system-ui;
+  color: #e6edf2;
+  margin: 14px 0;
+}
+.compare th,
+.compare td {
+  padding: 7px 5px;
+  text-align: center;
+}
+.compare th:first-child {
+  text-align: left;
+}
+.compare th {
+  font-size: 13px;
+  font-weight: 600;
+}
+.compare thead {
+  color: var(--gold);
+  background: #183147;
+}
+.compare td:last-child {
+  font-weight: 700;
+}
+.offer {
+  background: #0816228c;
+  border: 1px solid #566577;
+  border-radius: 6px;
+  padding: 8px;
+  margin: 9px 0;
+}
+.offer .gear-card {
+  padding: 0;
+  border: none;
+  margin: 0;
+  background: none;
+}
+.offer .actions {
+  margin-top: 8px;
+}
+.offer .actions .flat {
+  gap: 4px;
+}
+.earnings {
+  display: grid;
+  justify-content: center;
+  gap: 4px;
+  padding: 11px 0;
+  border-block: 1px solid #896936;
+  margin: 14px 0;
+  font: 500 13px system-ui;
+  color: #d4e0e3;
+}
+.earnings strong {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  color: var(--gold);
+  font:
+    bold 21px Georgia,
+    serif;
+}
+.outcome h3 {
+  margin-top: 6px;
+  font-size: 20px;
+}
+.outcome p {
+  margin: 4px 0 0;
+}
+.scroll [data-do='gear'].flat {
+  flex-grow: 1.3;
+}
+@media (max-height: 680px) {
+  dialog[data-page='gear'] {
+    width: min(96vw, 460px);
+  }
+  .outcome > .stars,
+  .outcome > svg {
+    font-size: 29px;
+    margin: 3px auto;
+  }
+  .earnings {
+    margin: 9px 0;
+    padding: 7px 0;
+  }
+  [data-page='result'] .hero {
+    min-height: 48px;
+    margin-top: 13px;
+  }
+}
+@media (max-height: 720px) {
+  dialog[data-page='gear'] .scroll {
+    padding-block: 4px 8px;
+  }
+  dialog[data-page='gear'] header {
+    min-height: 45px;
+    padding: 0;
+    margin-bottom: 4px;
+  }
+  .identity {
+    font-size: 16px;
+    margin: 5px;
+  }
+  .slot-hint {
+    font-size: 12px;
+    margin: 4px auto;
+  }
+  [data-page='gear'] h3 {
+    margin: 4px 0;
+  }
+  .attributes div {
+    padding: 2px;
+  }
+  .attributes strong {
+    font-size: 16px;
+  }
+  [data-page='gear'] .actions {
+    margin-top: 8px;
+  }
+  [data-page='result'] header {
+    min-height: 40px;
+    margin-bottom: 7px;
+    padding-bottom: 6px;
+  }
+  [data-page='result'] .gear-card {
+    padding: 6px;
+    margin: 6px 0;
+  }
+}
+@media (max-height: 610px) and (orientation: portrait) {
+  [data-page='gear'] h3 {
+    font-size: 14px;
+  }
+  [data-page='gear'] .slot-hint {
+    font-size: 11px;
+  }
+  [data-page='gear'] .attributes {
+    font-size: 11px;
+  }
+  [data-page='gear'] .attributes strong {
+    font-size: 14px;
+  }
+  .slot {
+    font-size: 10px;
   }
 }

@@ -1,6 +1,6 @@
 import { classes, heroes } from './heroes.ts';
-import { equip, sell, purchase, refresh, type Slot } from './gear.ts';
-import { classList, face, itemCard, inventory, vendor } from './menus.ts';
+import { equip, unequip, itemName, sell, purchase, refresh, slots, labels, type Slot } from './gear.ts';
+import { classList, face, reward, character, inventory, vendor, offer, confirmSale } from './menus.ts';
 import './style.css';
 import { Battle, edge } from './battle.ts';
 import {
@@ -56,10 +56,19 @@ const roster = load();
 let save = roster.profiles[roster.active];
 let chapters = routes[save.hero];
 let hero = heroes[save.hero];
-let slot: Slot = 'weapon';
-function showGear() {
+function showGear(notice = '') {
   page = 'gear';
-  modal('My Gear', inventory(save, slot));
+  modal('Character', character(save, notice));
+}
+function showSlot(slot: Slot, focus?: number) {
+  page = 'slot';
+  modal(labels[slot], inventory(save, slot, focus));
+}
+function back() {
+  if (page === 'slot' || page === 'sale') showGear();
+  else if (page === 'offer') showVendor();
+  else if (battle && battle.status !== 'playing') results(battle);
+  else titleScreen();
 }
 function showVendor() {
   page = 'vendor';
@@ -104,7 +113,9 @@ function stars(count: number) {
   );
 }
 function modal(title: string, body: string, closable = true) {
-  const focus = panel.open ? (document.activeElement as HTMLElement)?.dataset.do : null;
+  const focus =
+    panel.open && panel.dataset.page === page ? (document.activeElement as HTMLElement)?.dataset.do : null;
+  panel.dataset.page = page;
   panel.innerHTML = `<div class="scroll">
     <header>${icon('cross')}<h2 id="heading">${title}</h2>${closable ? round('close', 'Back') : icon('cross')}</header>
     ${body}
@@ -221,8 +232,9 @@ function help() {
         [
           'bag',
           'Find gear',
-          'Chests and bosses drop equipment. Keep your loot after a defeat. Duplicate gear turns into gold.',
+          'Chests and bosses drop gear. Open Character, tap a slot and equip it for free. Duplicates turn into gold. You keep loot after a defeat.',
         ],
+        ['party', 'Clear a pack', 'Defeat an entire pack before it passes to earn 5 bonus gold.'],
         ['haste', 'Stop soul thieves', 'Target the purple thief. If it escapes, it takes three allies.'],
         [
           'power',
@@ -317,17 +329,17 @@ function results(b: Battle) {
     final = won && b.stage === chapters.length - 1;
   selected = won && !final ? b.stage + 1 : b.stage;
   const heading = b.tutorial ? 'Training complete' : final ? 'Campaign complete' : won ? 'Victory' : 'Defeated';
-  const drops = b.loot.map((it) => itemCard(save, it, '')).join('');
-  if (b.loot.length) slot = b.loot[b.loot.length - 1].slot;
+  const drops = b.found.map((it) => reward(save, it)).join('');
   modal(
     heading,
     `<div class="outcome">
     ${b.tutorial ? face(save.hero) : won ? stars(b.stars) : icon('party')}
     <h3>${b.chapter.name}</h3>
     ${b.tutorial ? '<p>Ready for ' + hero.campaign + '.</p>' : final ? '<p>' + hero.ending + '</p>' : won ? '<p>' + b.chapter.boss + ' has fallen.</p>' : '<p>Evade the red marks and choose gates that add allies to your company.</p>'}
-    <div class="sub">${b.party} allies left <span class="wallet">${icon('coin')}+${b.gold}</span></div>
-    </div>${drops}${b.salvage ? '<p>Duplicates sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
-    <div class="actions">${button('gear', 'Gear')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
+    <div class="earnings"><strong>${icon('coin')}+${b.gold} gold earned</strong>
+    <span>${b.party} ${b.party === 1 ? 'ally' : 'allies'} left · ${save.gold} gold in wallet</span></div>
+    </div>${drops ? '<p class="loot-hint">Loot goes to your bag. Tap to review and equip for free.</p>' + drops : ''}${b.salvage ? '<p>Duplicates sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
+    <div class="actions">${button('gear', 'Character')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
     false,
   );
 }
@@ -386,7 +398,7 @@ function frame(now: number) {
   lastFrame = now;
   const left = keys.has('ArrowLeft') || keys.has('KeyA');
   const right = keys.has('ArrowRight') || keys.has('KeyD');
-  if (left || right) b.aim = b.x + (Number(right) - Number(left)) * dt * 10;
+  if (left || right) b.aim = b.x + (Number(right) - Number(left)) * dt * 10 * b.move;
   const steps = Math.ceil(dt * 60);
   for (let i = 0; i < steps; i++) b.step(dt / steps);
   score.music(!!b.boss);
@@ -429,11 +441,6 @@ document.addEventListener('click', (e) => {
     case 'vendor':
       showVendor();
       break;
-    case 'slot-weapon':
-    case 'slot-armor':
-      slot = action === 'slot-armor' ? 'armor' : 'weapon';
-      showGear();
-      break;
     case 'refresh':
       if (refresh(save)) {
         score.play('shop');
@@ -462,8 +469,7 @@ document.addEventListener('click', (e) => {
       titleScreen();
       break;
     case 'close':
-      if (battle && battle.status !== 'playing') results(battle);
-      else titleScreen();
+      back();
       break;
     case 'sound':
       save.sound = !save.sound;
@@ -483,6 +489,26 @@ document.addEventListener('click', (e) => {
       resume();
       break;
     default:
+      if (action.startsWith('slot-') || action.startsWith('unequip-')) {
+        const slot = slots.find((k) => k === action.split('-')[1]);
+        if (!slot) return;
+        if (action.startsWith('unequip-')) {
+          const removed = save.bag[save[slot]];
+          unequip(save, slot);
+          score.play('equip');
+          persist();
+          showGear(itemName(save.hero, removed) + ' returned to your bag.');
+        } else showSlot(slot);
+      }
+      if (action.startsWith('review-') && save.bag[i]) showSlot(save.bag[i].slot, i);
+      if (action.startsWith('confirm-') && save.bag[i]) {
+        page = 'sale';
+        modal('Sell item?', confirmSale(save, i));
+      }
+      if (action.startsWith('compare-')) {
+        page = 'offer';
+        modal('Compare', offer(save, i));
+      }
       if (action.startsWith('choose-')) {
         const key = classes.find((h) => 'choose-' + h === action);
         if (key) {
@@ -490,14 +516,12 @@ document.addEventListener('click', (e) => {
           save = roster.profiles[key];
           chapters = routes[key];
           hero = heroes[key];
-          slot = 'weapon';
           persist();
           score.play('gate');
           titleScreen();
         }
       }
       if (action.startsWith('purchase-') && purchase(save, i)) {
-        slot = save.bag[save.bag.length - 1].slot;
         score.play('shop');
         persist();
         showVendor();
@@ -505,7 +529,7 @@ document.addEventListener('click', (e) => {
       if (action.startsWith('equip-') && equip(save, i)) {
         score.play('equip');
         persist();
-        showGear();
+        showGear('Equipped ' + itemName(save.hero, save.bag[i]) + '.');
       }
       if (action.startsWith('sell-') && sell(save, i)) {
         score.play('shop');
@@ -525,8 +549,7 @@ document.addEventListener('click', (e) => {
 panel.addEventListener('cancel', (e) => {
   e.preventDefault();
   if (page === 'pause') resume();
-  else if (battle && battle.status !== 'playing') results(battle);
-  else titleScreen();
+  else back();
 });
 game.addEventListener('pointerdown', (e) => {
   if (page !== 'run' || !battle || pointer != null || (e.target as Element).closest('button')) return;
