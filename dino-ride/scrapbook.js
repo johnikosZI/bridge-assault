@@ -57,7 +57,7 @@ export function scrapbook(state, audio) {
   const reduced = matchMedia('(prefers-reduced-motion:reduce)')
   const delivery = $('delivery')
   delivery.innerHTML = $('see-stickers').innerHTML = $('prize-book').innerHTML
-  const games = playground(audio, won)
+  const stage = playground(audio, won)
   function stamps(level) {
     const start = (1 + levels.indexOf(level)) * 3
     return [start, start + 1, start + 2].map((id) => ({ id, found: unlocked.has(id), svg: picture(id) }))
@@ -80,7 +80,7 @@ export function scrapbook(state, audio) {
   }
   function openGame(stop) {
     prizes($('mini-prizes'), stop)
-    games.open(state.level, stop)
+    stage.open(state.level, stop)
   }
   function won(stop, origin) {
     earn(state.level, stop, origin)
