@@ -180,7 +180,7 @@ export const chaseTips = [
   'Shadows copy your path between bursts of twin beams.',
 ];
 export const tactics = {
-  healer: ['Dawnweaver', 'Heals nearby enemies when the amber bar fills.'],
+  healer: ['Dawnweaver', 'Heals nearby enemies if you let her finish casting.'],
   summoner: ['Bell witch', 'Summons bats while her spell goes unchallenged.'],
   shield: ['Ironback', 'Protects enemies directly behind the shield.'],
   assassin: ['Veil stalker', 'Fades into the mist and darts back into your lane.'],

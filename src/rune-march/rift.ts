@@ -9,9 +9,6 @@ export class Rift {
   get prize() {
     return this.score === 3 && this.brilliant > 0;
   }
-  get zone() {
-    return this.window ? 0.65 / this.window : 0;
-  }
   shining(j: Adventure) {
     return this.gold && this.start + this.cueAt + this.window - j.elapsed <= 0.65;
   }

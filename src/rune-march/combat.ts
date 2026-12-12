@@ -8,6 +8,40 @@ type Field = Sight & { armed?: boolean; life: number; type: 'trap' | 'trail' | '
 type Spirit = { life: number; kind: 'shade' | 'skeleton' | 'archer' };
 type Flash = Sight & { life: number; color: number; lightning: boolean; from?: Sight };
 export const alive = (u: Unit) => u.hp > 0 && !u.hidden && u.d > 0 && u.d <= 30;
+export const lateInterrupt = 0.85;
+export const casterWindow = 2.5;
+export function castTime(b: Battle, u: Unit) {
+  if (!alive(u) || b.journey?.segment === 'rift') return 0;
+  // An ambush guardian uses a boss model but keeps its own cast timer.
+  if (u.channel) return u.channel;
+  return u.boss ? (b.journey?.channel ?? 0) : 0;
+}
+
+// The button and the spell must pick the same caster when lanes overlap.
+export function techniqueTarget(b: Battle) {
+  let caster: Unit | undefined;
+  let nearest: Unit | undefined;
+  for (const u of b.units) {
+    if (!alive(u) || !b.inLane(u)) continue;
+    if (castTime(b, u)) {
+      if (!caster || u.d < caster.d) caster = u;
+    } else if (u !== b.journey?.ambush.actor && (!nearest || u.d < nearest.d)) nearest = u;
+  }
+  return caster ?? nearest;
+}
+
+export function interruptCue(b: Battle) {
+  const j = b.journey;
+  if (b.art.cool[0] || b.trial || j?.prompt) return;
+  if (j?.segment === 'rift') {
+    if (!j.rift.gold || !j.rift.aim(b)) return;
+    return j.rift.shining(j) ? 'late' : 'casting';
+  }
+  const target = techniqueTarget(b);
+  const left = target && castTime(b, target);
+  if (left) return left <= lateInterrupt ? 'late' : 'casting';
+}
+
 const object = (u: Unit) =>
   u.kind === 'chest' ||
   u.kind === 'totem' ||
@@ -347,10 +381,7 @@ export class Arts {
     if (b.status !== 'playing' || b.journey?.prompt || this.cool[slot] > 0 || b.trial) return false;
     if (b.tutorial && b.lesson !== 6 + slot) return false;
     const spec = techniques[b.hero][slot];
-    const enemies = b.units
-      .filter((u) => alive(u) && b.inLane(u) && (u !== b.journey?.ambush.actor || !!u.channel))
-      .sort((a, c) => a.d - c.d);
-    const foe = enemies.find((u) => u.channel || (u.boss && b.journey?.channel)) ?? enemies[0];
+    const foe = techniqueTarget(b);
     const counter = b.journey?.counter;
     if (slot === 0 && b.hero === 'ranger' && counter?.ready(b)) {
       const trap = counter.trap(b)!;
@@ -374,7 +405,7 @@ export class Arts {
       b.journey?.bond.onSecond(b);
     }
     const power = this.power(b);
-    if (slot === 0) {
+    if (slot === 0 && foe) {
       const interrupted = b.journey?.interrupt(b, foe);
       if (interrupted && this.legendary.has('hands')) this.recover(2);
       const lightning = b.hero === 'mage';

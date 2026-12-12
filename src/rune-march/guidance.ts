@@ -1,3 +1,4 @@
+import { castTime } from './combat.ts';
 import type { Battle } from './battle.ts';
 import { techniques, runes, echoes, finishingMoves } from './expedition.ts';
 import { orders } from './company.ts';
@@ -26,7 +27,11 @@ export function explain(b: Battle): string {
       : 'Follow the relic. Tap Break to stop one wave, or wait for gold to reflect them all.';
   if (j.ambush.casting || j.channel)
     return (
-      'Line up with ' + b.chapter.boss + ' and tap ' + first.short + ' before time runs out to save a diamond.'
+      'Spikes mean interrupt. Line up with ' +
+      b.chapter.boss +
+      ' and tap ' +
+      first.short +
+      ' to save a diamond. Gold spikes earn Finesse.'
     );
   if (j.sky.egg)
     return 'Tap Hatch under the egg to double the next gate, even while ' + first.short + ' is recharging.';
@@ -57,13 +62,16 @@ export function explain(b: Battle): string {
       : 'Move onto the mark and stay until the lantern reaches you. It clears enemies and gives +1 guard.';
   if (j.company.fighting) return orders[b.hero].detail + ' Win twice to save your squad and improve your loot.';
   if (j.eclipse) return 'Stand on gold. Dodge when the target turns red.';
-  if (j.segment === 'rift') return 'Aim at a gold mirror and tap ' + first.short + '. Two hits open a shortcut.';
+  if (j.segment === 'rift')
+    return 'Aim at the gold mirror with spikes and tap ' + first.short + '. Two hits open a shortcut.';
   if (j.rite.left) return j.rite.spec.text;
   if (j.moth.available(j) && j.moth.away && !j.moth.time) return keysToFlight[j.echo!] + ' to reveal the moth.';
   if (j.moth.available(j) && j.moth.time)
     return j.moth.away
       ? j.moth.order(b)
       : 'Follow the golden moth. Tap ' + second.short + ' to catch it and open a shortcut.';
+  if (b.units.some((u) => castTime(b, u)))
+    return 'Spikes mean interrupt. Line up and tap ' + first.short + ' before the spell lands.';
   if (b.mastery?.star) return b.mastery.vow.text;
   if (b.danger) return 'Dodge the red lane. A last-second dodge can mend a diamond.';
   if (b.walls.length) return 'Follow the coins to the gap in the barricade. Let enemies outside your lane pass.';
