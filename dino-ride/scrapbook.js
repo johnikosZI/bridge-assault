@@ -94,7 +94,7 @@ export function scrapbook(state, audio) {
     if (reduced.matches) return
     const next = $('keepsakes').querySelector('button:not(.found)')
     if (next) {
-      next.animate(
+      next.querySelector('svg').animate(
         [
           { scale: 1 },
           { scale: 1.23, rotate: '-10deg', offset: 0.24 },

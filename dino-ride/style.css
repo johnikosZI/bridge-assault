@@ -593,8 +593,9 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 @keyframes answerMe{0%,54%,100%{scale:1}20%{scale:1.09;filter:drop-shadow(0 0 2.2cqmin #fff758)}}
 #valley[data-cue=call] #stickers .beckon{
-  z-index:1;box-shadow:0 0 0 .9cqmin #ffde21,0 0 0 1.5cqmin white;background:#ffdc3d;animation:beckon .88s ease-in-out infinite
+  z-index:1;box-shadow:0 0 0 .9cqmin #ffde21,0 0 0 1.5cqmin white;background:#ffdc3d
 }
+#valley[data-cue=call] #stickers .beckon svg{animation:beckon .88s ease-in-out infinite}
 @keyframes beckon{0%,100%{translate:0 0;scale:1}45%{translate:0 3.1cqmin;scale:1.27;rotate:8deg}}
 #valley[data-mode=win] #keepsakes button:not(.found):first-child,
 #valley[data-mode=win] #keepsakes button.found + button:not(.found){background:white;border-color:#0a9eea}
