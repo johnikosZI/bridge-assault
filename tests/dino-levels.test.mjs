@@ -19,6 +19,27 @@ function sayHello(game) {
   if (game.state.mode !== 'win') game.step(2.32)
 }
 
+test('Tapping Dad or his wheel before the first activity cannot collect a hidden prize', () => {
+  for (const [id, action] of [
+    ['candy', 'prank'],
+    ['hills', 'bell'],
+  ]) {
+    const events = []
+    const game = ride(
+      (type) => events.push(type),
+      levels.find((level) => level.id === id),
+    )
+    game.play()
+    game[action](false)
+    assert.ok(events.includes(action))
+    assert.equal(game.state.made[0], false)
+    waitForFriend(game)
+    game.greet()
+    game.touch(0)
+    assert.equal(game.state.made[0], true)
+  }
+})
+
 test('All ten rides finish without bonuses and introduce the right friends in order', () => {
   assert.ok(levels.length >= 10)
   for (const key of ['id', 'name', 'activity']) {
@@ -120,9 +141,16 @@ test('Progress remembers completed rides and best stars without touching the fam
   book.setPreference('muted', true)
   book.setPreference('trailer', false)
   book.setPreference('outfit', 'castle')
+  assert.equal(book.preferences.extraButtons, false)
+  book.setPreference('extraButtons', true)
   const restored = progress()
   assert.equal(restored.current, levels[4])
-  assert.deepEqual(restored.preferences, { muted: true, trailer: false, outfit: 'castle' })
+  assert.deepEqual(restored.preferences, {
+    muted: true,
+    trailer: false,
+    outfit: 'castle',
+    extraButtons: true,
+  })
   assert.deepEqual(
     [...restored.scores],
     [
@@ -136,11 +164,11 @@ test('Progress remembers completed rides and best stars without touching the fam
     JSON.stringify({
       current: 'cave',
       scores: { cave: 2 },
-      preferences: { muted: 'false', trailer: 0, outfit: 'missing' },
+      preferences: { muted: 'false', trailer: 0, outfit: 'missing', extraButtons: 'true' },
     }),
   )
   const migrated = progress()
-  assert.deepEqual(migrated.preferences, { muted: false, trailer: true, outfit: null })
+  assert.deepEqual(migrated.preferences, { muted: false, trailer: true, outfit: null, extraButtons: false })
   assert.equal(migrated.scores.get('cave'), 2)
   storage.set('dino-ride:levels:v1', '{')
   assert.equal(progress().current, levels[0])
@@ -745,4 +773,38 @@ test('The last friend receives the completed toy after the handoff, with or with
       assert.equal(game.state.mode, 'win')
       assert.equal(game.state.hugs, 3)
     }
+})
+
+test('Every fork changes the final activity and preserves both current and pre-fork saves', async () => {
+  const { checkpointFor, readRide } = await import('../dino-ride/levels.js')
+  for (const level of levels) {
+    assert.notDeepEqual(challenge(level, 2, 0), challenge(level, 2, 1))
+    for (const path of [0, 1]) {
+      const game = ride(() => {}, level)
+      game.play()
+      waitForFriend(game)
+      sayHello(game)
+      waitForFriend(game)
+      game.choose(path)
+      game.step(5)
+      game.step(1)
+      waitForFriend(game)
+      const goal = challenge(level, 2, path)
+      const old = challenge(level, 2)
+      assert.equal(goal.steps, old.steps)
+      for (let i = 0; i < goal.steps; i++) {
+        game.touch(i % goal.targets)
+        const save = checkpointFor(game.state)
+        const expected = game.state.hits
+        assert.deepEqual(readRide(level, save).hits, expected)
+        delete save.routeToys
+        save.hits = expected.map((_, k) => k % old.targets)
+        assert.deepEqual(readRide(level, save).hits, expected)
+      }
+      assert.equal(game.state.made[2], true)
+      game.step(2)
+      game.step(3)
+      assert.equal(game.state.mode, 'win')
+    }
+  }
 })

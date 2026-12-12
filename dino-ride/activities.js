@@ -4,6 +4,8 @@ import { challenge } from './levels.js'
 // Big picture targets for little fingers. The matching control also works for
 // the bell, prank and jump, including all three legs of the castle ride.
 const labels = {
+  flag: 'Wave the train flag',
+  drums: 'Play the drum',
   fish: 'Free the little fish',
   rocket: 'Launch the rocket',
   flakes: 'Catch a snowflake',
@@ -22,21 +24,12 @@ const labels = {
   notes: 'Play a note',
   iceCream: 'Pick a scoop',
 }
-function badge(action) {
-  if (action === 'tap') return ''
-  const icon =
-    action === 'jump'
-      ? '<path d="M40 11L9 43H28V68H52V43H71Z" fill="#fff"/>'
-      : document.querySelector('#' + action + ' svg').innerHTML
-  return `<svg class="badge" viewBox="0 0 80 80"><circle cx="40" cy="40" r="42" fill="#009ce4" stroke="white" stroke-width="6"/>${icon}</svg>`
-}
-
 export function activities(row, game, fx, audio) {
   const { state } = game
   let origin
   let goal
   function picture(i, n) {
-    const { kind, action, steps, targets } = goal
+    const { kind, steps, targets } = goal
     const grow = steps > 1 && targets === 1
     const scale = grow && ['bubbles', 'candy', 'crystals', 'notes'].includes(kind) ? 0.63 + n * 0.125 : 1
     const part = kind === 'balloon' && targets > 1 ? i : state.index
@@ -51,22 +44,14 @@ export function activities(row, game, fx, audio) {
           .join('')
       : ''
     return `<svg viewBox="0 0 100 100" aria-hidden="true" stroke-linejoin="round">
-      <g transform="translate(50 50) scale(${scale}) translate(-50 -50)">${picture}</g>${dots}</svg>${badge(action)}`
+      <g transform="translate(50 50) scale(${scale}) translate(-50 -50)">${picture}</g>${dots}</svg>`
   }
   function start() {
-    goal = challenge(state.level, state.index)
-    const { kind, action, targets, helper } = goal
+    goal = challenge(state.level, state.index, state.path)
+    const { kind, action, targets } = goal
     row.classList.toggle('earned', state.made[state.index])
     row.dataset.kind = kind
     row.dataset.targets = targets
-    row.parentElement.querySelector('.helper')?.remove()
-    if (helper) {
-      const guide = document.createElement('span')
-      guide.className = 'helper'
-      guide.innerHTML = badge(helper)
-      guide.setAttribute('aria-hidden', 'true')
-      row.after(guide)
-    }
     row.replaceChildren()
     for (let i = 0; i < targets; i++) {
       const button = document.createElement('button')
@@ -78,7 +63,7 @@ export function activities(row, game, fx, audio) {
           ? labels[kind]
           : { jump: 'Jump', bell: 'Ring the bell', prank: 'Prank Dad' }[action] + ' for the ' + kind
       button.setAttribute('aria-label', label + (targets > 1 ? ' ' + (i + 1) : ''))
-      if (targets > 1 && ['candy', 'bee', 'flower', 'star', 'frog'].includes(kind))
+      if (targets > 1 && ['candy', 'bee', 'flower', 'star', 'frog', 'drums'].includes(kind))
         button.style.setProperty('--tint', 'hue-rotate(' + i * 65 + 'deg)')
       if (state.index === 2 && kind === 'snowman') button.dataset.last = 'true'
       button.onclick = (e) => {
@@ -100,7 +85,9 @@ export function activities(row, game, fx, audio) {
     button.innerHTML = picture(i, n)
     if (kind === 'crystals' || kind === 'notes') {
       if (!pianoKey) audio.prize((i + state.index + n - 1) % 5, true)
-    } else if (kind === 'bubbles' || kind === 'fish') audio.pop()
+    } else if (kind === 'drums') audio.drum(i % 2)
+    else if (kind === 'flag') audio.whistle()
+    else if (kind === 'bubbles' || kind === 'fish') audio.pop()
     else if (kind === 'frog') audio.chirp(311 + i * 85)
     else if (kind === 'rocket' && done) audio.jump()
     else audio.prize(state.hits.length - 1)
@@ -115,8 +102,8 @@ export function activities(row, game, fx, audio) {
         crown: 'confetti',
       }[kind] ?? 'star'
     if (kind === 'bubbles' && done) fx.burst(x, y + 70, 'bubble', 6)
-    if (kind === 'candy') fx.burst(window.innerWidth / 2, y, burst, 36)
-    else fx.burst(x, y, burst, burst === 'confetti' ? 26 : burst === 'music' ? 2 : 6)
+    if (kind === 'candy') fx.burst(window.innerWidth / 2, y, burst, 10)
+    else fx.burst(x, y, burst, burst === 'confetti' ? 9 : burst === 'music' ? 2 : 4)
     if (done) {
       origin = [x, y]
       row.classList.add('earned')
@@ -172,7 +159,6 @@ export function activities(row, game, fx, audio) {
   }
   function clear() {
     release()
-    row.parentElement.querySelector('.helper')?.remove()
     row.classList.remove('earned')
     row.replaceChildren()
   }

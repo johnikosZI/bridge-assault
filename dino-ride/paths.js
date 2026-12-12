@@ -55,8 +55,6 @@ const icons = {
     '<path d="M56 7A43 43 0 1 0 94 65Q33 78 56 7" fill="#fff3ab" stroke="white" stroke-width="3"/><path d="M22 48Q29 55 35 47M28 59Q37 68 43 58" fill="none" stroke="#65357d" stroke-width="4" stroke-linecap="round"/><g transform="translate(61 7) scale(.32)">' +
     drawings.star() +
     '</g>',
-  drums:
-    '<path d="M10 37V76Q49 102 90 76V37" fill="#e03768" stroke="#572563" stroke-width="5"/><path d="M15 56L30 78 50 53 67 78 86 52" fill="none" stroke="#ffdf35" stroke-width="7"/><ellipse cx="50" cy="38" rx="41" ry="16" fill="#fffbda" stroke="#44204b" stroke-width="5"/><path d="M14 5L42 34M86 5L60 31" stroke="#2867ba" stroke-linecap="round" stroke-width="9"/>',
 }
 function tile(name) {
   if (name === 'peek')
@@ -66,8 +64,36 @@ function tile(name) {
       '<path d="M3 39L20 49 32 38 45 51 66 39Q61 70 35 70T3 39" fill="#ffc326" stroke="white" stroke-width="4"/></svg>'
     )
   if (name === 'train') return project('canyon', 3)
-  const color = ['pink', 'blue'].includes(name)
-  const body = icons[name] ?? drawings[color ? 'crown' : name](0, 3, 0)
+  if (name === 'pink' || name === 'blue') {
+    const pink = name === 'pink'
+    const shades = pink ? ['#bc1957', '#ef4d91', '#ff9727'] : ['#392db5', '#137ce2', '#00d6ff']
+    const bridge = shades
+      .map(
+        (shade, i) =>
+          '<path d="M' +
+          (7 + 9 * i) +
+          ' 77A' +
+          (43 - 9 * i) +
+          ' ' +
+          (43 - 9 * i) +
+          ' 0 0 1 ' +
+          (93 - 9 * i) +
+          ' 77" stroke="' +
+          shade +
+          '" stroke-width="10" fill="none"/>',
+      )
+      .join('')
+    const marker = pink
+      ? '<path fill="#e2236e" d="M50 36C10 11 43 -2 50 14C57 -2 90 11 50 36Z"/>'
+      : '<g transform="translate(31 -2) scale(.39)">' + drawings.star() + '</g>'
+    return (
+      '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#fffbec"/>' +
+      bridge +
+      marker +
+      '</svg>'
+    )
+  }
+  const body = icons[name] ?? drawings[name](0, 3, 0)
   return '<svg aria-hidden="true" viewBox="-4 -4 108 108" stroke-linejoin="round">' + body + '</svg>'
 }
 export function routes(canvas, game, audio, reduce) {
@@ -264,6 +290,10 @@ export function routes(canvas, game, audio, reduce) {
         ctx.fill()
       }
     }
+    if (state.mode === 'win' || (!fork.hidden && !['moon', 'sun'].includes(selected))) {
+      ctx.restore()
+      return
+    }
     if (selected === 'pink' || selected === 'blue') {
       const palette =
         selected === 'pink' ? ['#e6379a', '#ff7996', '#ffce57'] : ['#545fff', '#16c6ff', '#7dfce3']
@@ -278,9 +308,13 @@ export function routes(canvas, game, audio, reduce) {
         ctx.stroke()
       }
     }
-    const name = { pink: 'crown', blue: 'crown' }[selected] ?? selected
+    if (selected === 'pink' || selected === 'blue') {
+      ctx.restore()
+      return
+    }
+    const name = selected
     const skyObject = ['moon', 'sun'].includes(name)
-    const number = skyObject || name === 'train' ? 1 : 6
+    const number = skyObject || name === 'train' ? 1 : 3
     for (let i = 0; i < number; i++) {
       const img = image ?? sprite(name, i % 3)
       if (!img.naturalWidth) continue
@@ -317,6 +351,36 @@ export function routes(canvas, game, audio, reduce) {
     step,
     paint,
     react,
+    // Give each picture a different way to ride together. The selected
+    // route also determines the toy and the response to each tap.
+    lift() {
+      if (!selected || reduce.matches || state.index !== 2 || state.mode !== 'ride') return 0
+      const t = time - began
+      const n = state.hits.length
+      const bounce = sin(Math.PI * clamp((time - beat) / 0.78))
+      switch (selected) {
+        case 'frog':
+          return 0.89 * Math.max(0, sin(t * 4.1)) + 0.39 * bounce
+        case 'fireflies':
+          return 0.14 * n + 0.17 * (1 + sin(t * 2))
+        case 'moon':
+          return 0.2 * n + 0.62 * bounce
+        case 'kite':
+        case 'balloon':
+          return n * 0.32 + 0.14 * (1 + sin(t * 2.1))
+        case 'fish':
+          return 0.24 + 0.23 * sin(t * 3) + 0.28 * bounce
+        case 'train':
+          return 0.16 * Math.abs(sin(t * 10))
+        case 'drums':
+          return 0.93 * bounce
+        default:
+          return 0.44 * bounce
+      }
+    },
+    pulse() {
+      if (selected) beat = time
+    },
     get active() {
       return !!selected
     },

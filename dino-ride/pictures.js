@@ -3,6 +3,8 @@ const smile = `<g fill="#322252"><circle cx="39" cy="48" r="4"/><circle cx="61" 
 const shine = '<path d="M22 2L26 14 38 18 26 22 22 34 18 22 6 18 18 14Z" fill="#fffedb"/>'
 const paint = ['#ff4079', '#ff9c0e', '#ffe330', '#76e344', '#16d5fd', '#9369f9']
 export const drawings = {
+  drums: () =>
+    '<path d="M10 37V76Q49 102 90 76V37" fill="#e03768" stroke="#572563" stroke-width="5"/><path d="M15 56L30 78 50 53 67 78 86 52" fill="none" stroke="#ffdf35" stroke-width="7"/><ellipse cx="50" cy="38" rx="41" ry="16" fill="#fffbda" stroke="#44204b" stroke-width="5"/><path d="M14 5L42 34M86 5L60 31" stroke="#2867ba" stroke-linecap="round" stroke-width="9"/>',
   flag: (i) => `<path d="M21 94V9" stroke="#7338a1" stroke-width="8" stroke-linecap="round"/>
     <circle cx="21" cy="10" r="9" fill="#ffde17" stroke="#f98c1e" stroke-width="3"/>
     <path d="M25 19Q42 9 58 18T93 16V57Q76 68 58 60T25 62Z" fill="${paint[i * 2]}" stroke="#95385f" stroke-width="4"/>

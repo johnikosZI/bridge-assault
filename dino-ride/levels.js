@@ -46,8 +46,26 @@ const helpers = {
   balloon: ['jump', 'bell', 'jump'],
   crystals: ['bell', 'prank', 'bell'],
 }
-export function challenge(level, index) {
-  const { kind, action = 'tap', targets = 1, steps = targets } = routes[level.activity][index]
+// Choosing a picture changes how the family plays the final leg. A skipped
+// fork keeps the original project. Both paths award the same third sticker.
+const finales = {
+  valley: [trio('star'), grow('rocket')],
+  bay: [trio('fish'), grow('bubbles')],
+  hills: [trio('bee'), trio('flower')],
+  peaks: [grow('snowman'), trio('flakes')],
+  candy: [grow('candy'), trio('iceCream')],
+  canyon: [trio('flag'), grow('cactus')],
+  pond: [trio('frog'), trio('fireflies')],
+  sky: [trio('kite'), grow('balloon')],
+  cave: [trio('drums'), trio('crystals')],
+  castle: [
+    { kind: 'rainbow', action: 'prank' },
+    { kind: 'rainbow', action: 'jump' },
+  ],
+}
+export function challenge(level, index, path = null) {
+  const ending = index === 2 && finales[level.id]?.[path]
+  const { kind, action = 'tap', targets = 1, steps = targets } = ending || routes[level.activity][index]
   return { kind, action, targets, steps, helper: helpers[level.activity]?.[index] }
 }
 
@@ -72,6 +90,7 @@ export function checkpointFor({
     made: made.slice(),
     unfinished: unfinished?.map((row) => row.slice()),
     hits: hits.slice(),
+    routeToys: true,
     phase,
     queued,
     path,
@@ -93,7 +112,8 @@ export function readRide(level, ride) {
     made.some((v, i) => typeof v !== 'boolean' || (i > index && v))
   )
     return null
-  const { targets, steps } = challenge(level, index)
+  const choice = ride.path === 0 || ride.path === 1 ? ride.path : null
+  const { targets, steps } = challenge(level, index, ride.routeToys === true ? choice : null)
   if (
     !Array.isArray(hits) ||
     hits.length > steps ||
@@ -103,9 +123,13 @@ export function readRide(level, ride) {
   if ((targets > 1 && new Set(hits).size !== hits.length) || made[index] !== (hits.length === steps))
     return null
   if (!['cruise', 'arrive', 'waiting', 'hello', 'leave'].includes(phase)) return null
+  // The original last toy had either three separate targets or one that
+  // grew with each press. Carry its count across a change in controls.
+  const nextTargets = challenge(level, index, choice).targets
+  const progress = nextTargets === targets ? hits.slice() : hits.map((_, i) => i % nextTargets)
   const unfinished = made.map((done, j) => {
     if (done || j > index) return []
-    if (j === index) return hits.slice()
+    if (j === index) return progress.slice()
     const row = ride.unfinished?.[j]
     const goal = challenge(level, j)
     if (
@@ -133,7 +157,7 @@ export function readRide(level, ride) {
     unfinished,
     index,
     phase: phase === 'waiting' ? 'arrive' : phase,
-    hits,
+    hits: progress,
     queued: queued === true && index < 2,
     hugs: index + Number(phase === 'hello'),
   }
@@ -143,7 +167,7 @@ export function progress() {
   const rides = new Map()
   const resume = (level) => readRide(level, rides.get(level.id))
   const scores = new Map()
-  const preferences = { muted: false, trailer: true, outfit: null }
+  const preferences = { muted: false, trailer: true, outfit: null, extraButtons: false }
   try {
     const saved = JSON.parse(localStorage.getItem(saveKey))
     current = levels.find((level) => level.id === saved?.current) ?? current
@@ -153,7 +177,7 @@ export function progress() {
       if (readRide(level, entry)) rides.set(level.id, entry)
     }
     preferences.outfit = levels.find((level) => level.id === saved?.preferences?.outfit)?.id ?? null
-    for (const key of ['muted', 'trailer']) {
+    for (const key of ['muted', 'trailer', 'extraButtons']) {
       if (typeof saved?.preferences?.[key] === 'boolean') preferences[key] = saved.preferences[key]
     }
     for (const { id, stops } of levels) {
@@ -206,7 +230,7 @@ export function progress() {
     setPreference(key, value) {
       if (key === 'outfit') {
         if (value !== null && !levels.some((level) => level.id === value)) return
-      } else if (!['trailer', 'muted'].includes(key) || typeof value !== 'boolean') return
+      } else if (!['trailer', 'muted', 'extraButtons'].includes(key) || typeof value !== 'boolean') return
       preferences[key] = value
       save()
     },

@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<main id="valley" data-mode="home" data-vehicle="trailer">
+<main id="valley" class="simple" data-mode="home" data-vehicle="trailer">
   <canvas id="scenery"></canvas>
   <canvas id="actors" aria-label="Oliver’s bike ride with Dad"></canvas>
   <canvas id="fx"></canvas>
@@ -61,10 +61,17 @@
       </svg>
     </button>
     <div id="stickers" role="group" aria-label="Friends found"></div>
+    <button id="extras" type="button" role="switch" aria-checked="false">Extra buttons<span aria-hidden="true"></span></button>
     <button id="update" class="small aqua" aria-label="Check for updates" title="Check for updates">
       <svg viewBox="0 0 64 64" aria-hidden="true" fill="white">
         <path d="M51 26A20 20 0 1 0 51 39" fill="none" stroke="white" stroke-width="8" stroke-linecap="round"/>
         <path d="M55 9 Q59 6 59 12 L58 26 Q58 31 53 31 L37 30 Q31 30 35 26Z"/>
+      </svg>
+    </button>
+    <button id="settings" class="small aqua" type="button" aria-label="Ride settings" aria-expanded="false">
+      <svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="white" stroke-linecap="round">
+        <g stroke-width="10"><circle cx="32" cy="32" r="17"/><path d="M32 6v7m0 38v7M6 32h7m38 0h7M14 14l5 5m26 26 5 5M14 50l5-5m26-26 5-5"/></g>
+        <path stroke-width="9" d="M15 15L49 49M49 15L15 49"/>
       </svg>
     </button>
     <button id="pause" class="small aqua" aria-label="Pause"><svg viewBox="0 0 64 64"><rect x="14" y="10" width="14" height="44" fill="white" rx="5"/><rect x="36" y="10" width="14" height="44" fill="white" rx="5"/></svg></button>
@@ -166,12 +173,15 @@
       <circle cx="48" cy="55" r="5" fill="#ffb614" stroke-width="3"/>
     </svg>
   </button>
+  <div id="shelf" role="group" aria-label="My sticker games">
   <button class="aqua" id="prize-book" aria-label="My sticker book" aria-haspopup="dialog"><svg viewBox="0 0 72 72" aria-hidden="true" stroke-linejoin="round">
       <path d="M11 13Q11 8 19 8H58Q64 8 64 13V60H18Q11 60 11 55Z" fill="#fff4cd" stroke="#942474" stroke-width="4"/>
       <path d="M11 56Q11 51 18 51H63V13Q63 8 58 8H18Q11 8 11 14Z" fill="#ff4484"/>
       <path d="M20 9V49" stroke="#bb2770" stroke-width="5"/>
       <path d="M42 13L48 23 59 25 50 34 52 45 42 39 31 45 33 34 25 25 37 23Z" fill="#ffdc14" stroke="#fff8c6" stroke-width="2"/>
     </svg></button>
+  <div id="slots"></div>
+  </div>
   <div id="awards" role="img"></div>
   <span id="delivery" aria-hidden="true"></span>
   <div id="win">Hooray, Oliver!</div>

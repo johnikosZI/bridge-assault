@@ -23,7 +23,7 @@ function label(id) {
   const level = levels[Math.floor(id / 3) - 1]
   return level.name + ' sticker ' + (1 + (id % 3))
 }
-export function scrapbook(state, audio) {
+export function scrapbook(state, audio, simple) {
   const dialog = $('scrapbook'),
     board = $('stick-ons'),
     tray = $('decal-tray')
@@ -56,11 +56,23 @@ export function scrapbook(state, audio) {
   $('prize-book').dataset.count = unlocked.size - 3
   const reduced = matchMedia('(prefers-reduced-motion:reduce)')
   const delivery = $('delivery')
-  delivery.innerHTML = $('see-stickers').innerHTML = $('prize-book').innerHTML
-  const slots = document.createElement('span')
-  slots.id = 'slots'
-  slots.setAttribute('aria-hidden', 'true')
-  $('prize-book').append(slots)
+  $('see-stickers').innerHTML = $('prize-book').innerHTML
+  // Show the matching space just while the sticker travels, then tuck it
+  // away. There's no extra control to interpret during the ride.
+  function destination(svg, earned) {
+    for (const animation of delivery.getAnimations()) animation.cancel()
+    delivery.innerHTML = '<span class="pocket">' + svg + '</span>' + $('prize-book').innerHTML
+    const pocket = delivery.firstElementChild
+    delivery.classList.toggle('earned', earned)
+    delivery.animate(
+      [{ opacity: 0 }, { opacity: 1, offset: 0.13 }, { opacity: 1, offset: 0.83 }, { opacity: 0 }],
+      { duration: 1700 },
+    )
+    if (earned && !reduced.matches)
+      pocket.animate([{ scale: 1 }, { scale: 1.13 }, { scale: 1 }], { delay: 815, duration: 330 })
+    return pocket
+  }
+  const slots = $('slots')
   const stage = playground(audio, won, (slot) =>
     stamps(state.level)[slot].found ? [] : state.unfinished[slot],
   )
@@ -93,6 +105,7 @@ export function scrapbook(state, audio) {
   }
   function openGame(stop) {
     guide = null
+    audio.quiet()
     prizes($('mini-prizes'), stop)
     stage.open(state.level, stop)
   }
@@ -118,10 +131,15 @@ export function scrapbook(state, audio) {
     )
     for (const [i, item] of list.entries()) {
       const friend = $('stickers').children[state.level.stops.indexOf(state.order[i])]
-      const badge = slots.children[i] ?? document.createElement('span')
+      const badge = slots.children[i] ?? document.createElement('button')
       badge.className = item.found ? 'stamp filled' : 'stamp'
       badge.innerHTML = item.svg
-      badge.setAttribute('aria-hidden', 'true')
+      badge.setAttribute(
+        'aria-label',
+        games[state.level.id][i][1] + (item.found ? ', play again' : ', play for a sticker'),
+      )
+      badge.setAttribute('aria-haspopup', 'dialog')
+      badge.onclick = () => openGame(i)
       friend.setAttribute(
         'aria-description',
         games[state.level.id][i][1] + (item.found ? ' sticker earned' : ' sticker to find'),
@@ -137,6 +155,12 @@ export function scrapbook(state, audio) {
     const stop = complete ? 2 : slot
     const friend = state.order[stop]
     const activity = games[state.level.id][stop][1]
+    present.onclick = () => openGame(stop)
+    if (simple()) {
+      present.setAttribute('aria-label', 'Sticker games. Play ' + activity)
+      present.innerHTML = $('prize-book').innerHTML
+      return false
+    }
     present.setAttribute(
       'aria-label',
       complete ? 'Play again. ' + activity : names[friend] + ' offers a sticker. Play ' + activity,
@@ -150,27 +174,25 @@ export function scrapbook(state, audio) {
       '</span>' +
       dots +
       '<span class="go"><svg viewBox="0 0 50 50"><path fill="white" d="M14 7Q14 3 19 6L42 21Q48 25 42 29L19 44Q14 47 14 41Z"/></svg></span>'
-    present.dataset.slot = stop
-    present.onclick = () => openGame(stop)
     if (!complete && !reduced.matches && !$('playground').open) {
-      send(list[stop].svg, middle(slots.children[stop]), present, $('valley'), 680)
+      slots.children[stop].firstElementChild.animate([{ scale: 1 }, { scale: 1.1 }, { scale: 1 }], {
+        duration: 530,
+        delay: 1170,
+      })
     }
     return !complete
   }
   let guide, guideAge
   function suggest(dt) {
     if (!guide || reduced.matches || document.querySelector('dialog[open]')) return
-    const before = guideAge
     guideAge += dt
-    if (before < 3.3 && guideAge >= 3.3) {
-      const gift = present.querySelector('.gift')
-      send(gift.innerHTML, middle(gift), slots.children[present.dataset.slot], $('valley'))
-    }
+
     if (guideAge > 1.65 && guideAge < 5.6) return middle(present)
     if (guideAge >= 5.6) guide = false
   }
   function finish() {
     const missing = offer()
+    if (simple()) return false
     guide = missing && !reduced.matches
     guideAge = 0
     // Give the three friendship stars the stage, then reveal just one game.
@@ -178,10 +200,10 @@ export function scrapbook(state, audio) {
       for (const [i, badge] of [...slots.children].entries()) {
         if (!state.made[i]) continue
         const portrait = $('stickers').children[state.level.stops.indexOf(state.order[i])]
-        send(badge.innerHTML, middle(portrait), badge, $('valley'), 220 + i * 130)
+        send(badge.innerHTML, middle(portrait), badge, $('valley'), 800 + i * 140)
         badge.firstElementChild.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: 180,
-          delay: 990 + i * 130,
+          delay: 1600 + i * 140,
           fill: 'backwards',
         })
       }
@@ -215,11 +237,7 @@ export function scrapbook(state, audio) {
     if (item.found) return
     const target = $('activity').querySelector('button:enabled')
     if (!target) return
-    delivery.animate(
-      [{ opacity: 0 }, { opacity: 1, offset: 0.23 }, { opacity: 1, offset: 0.77 }, { opacity: 0 }],
-      { duration: 1510 },
-    )
-    send(item.svg, middle(target), delivery, $('valley'))
+    destination(item.svg, false)
   }
   function earn(level, stop, origin) {
     const i = levels.indexOf(level)
@@ -238,18 +256,13 @@ export function scrapbook(state, audio) {
       save()
     }
     const bonus = $('playground').open
-    if (!bonus) {
-      for (const a of delivery.getAnimations()) a.cancel()
-      delivery.animate(
-        [{ opacity: 0 }, { opacity: 1, offset: 0.21 }, { opacity: 1, offset: 0.83 }, { opacity: 0 }],
-        { duration: 1750 },
-      )
-    }
+    if (simple() && !bonus) return
+
     if (bonus && stamps(level).every((s) => s.found)) return
     send(
       picture(id),
       origin,
-      bonus ? $('mini-prizes').children[stop] : delivery,
+      bonus ? $('mini-prizes').children[stop] : destination(picture(id), true),
       bonus ? $('playground') : $('valley'),
     )
   }

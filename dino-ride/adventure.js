@@ -105,7 +105,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce, outing) {
     if (state.mode !== 'ride' && state.mode !== 'win') return
     if (game.join()) return
     if (game.canCollect() && state.phase !== 'hello') {
-      const goal = challenge(state.level, state.index)
+      const goal = challenge(state.level, state.index, state.path)
       if (!reach && goal.targets > 1) {
         const box = board.getBoundingClientRect()
         const slot = Math.min(goal.targets - 1, Math.floor(clamp((x - box.x) / box.width) * goal.targets))
@@ -137,13 +137,14 @@ export function adventure(canvas, puppet, game, audio, fx, reduce, outing) {
     else audio.twinkle((turns + state.index) % 8)
   }
   board.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('#fork, #present')) return
+    // The pieces have their own sweep and hold controls. Do not send a
+    // second tap to a dinosaur standing behind the last piece.
+    if (!puppet.contains(e.target)) return
     if (drag !== undefined) return
     drag = e.pointerId
     held = true
     drift = 0
     steer(e)
-    if (!puppet.contains(e.target)) return
     puppet.setPointerCapture(drag)
     play()
   })
@@ -265,7 +266,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce, outing) {
   // Leave each piece in the world as it is added. The matching full
   // scene takes over once the last piece is in place.
   function building(kid) {
-    const { kind } = challenge(state.level, state.index)
+    const { kind } = challenge(state.level, state.index, state.path)
     const r = u * 0.126
     const hits = state.hits
     let prior
@@ -334,6 +335,13 @@ export function adventure(canvas, puppet, game, audio, fx, reduce, outing) {
               hits.length % 3,
             )
           break
+        case 'fireflies':
+          put(kind, px, py - u * (0.22 + 0.09 * cos(4 * t + id)), r * 1.2, 0, id)
+          break
+        case 'flag':
+          put(kind, px, py - r * 0.9, r * 1.23, 0.18 * sin(t * 6), id)
+          break
+        case 'drums':
         case 'crystals':
         case 'notes':
           put('notes', w * (0.24 + 0.25 * n), py - r * (0.3 + 0.5 * sin(t * 4 + n)), r, 0.23 * sin(t * 3))

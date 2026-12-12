@@ -86,7 +86,7 @@ export function sound(muted = false) {
       lfo.stop(t + duration)
     }
     env.gain.setValueAtTime(0.0001, t)
-    env.gain.linearRampToValueAtTime(volume, t + 0.012)
+    env.gain.linearRampToValueAtTime(volume * (reader?.busy() ? 0.55 : 1), t + 0.012)
     env.gain.exponentialRampToValueAtTime(0.0001, t + duration)
     osc.connect(env).connect(master)
     osc.start(t)
@@ -209,7 +209,7 @@ export function sound(muted = false) {
     ]
     const chord = chords[(beat >> 3) % 4]
     const note = melody[beat % 8]
-    const v = reader?.busy() ? 0.012 : 0.058
+    const v = reader?.busy() ? 0.006 : 0.031
     if (beat % 4 === 0) tone(chord[0] / 2, chord[0] / 2, 0.649, v * 1.716, 'triangle')
     if (beat % 4 === 2 || beat % 8 === 7) chord.forEach((f, n) => chime(f, v * 0.675, 0.022 * n, 0.39))
     if (note !== '-') chime(chord[note] * (beat % 4 === 0 ? 1 : 2), v * 0.552, 0, 0.431)
@@ -217,6 +217,8 @@ export function sound(muted = false) {
   }
   return {
     hasVoice: bank.then(Boolean),
+    dismiss: () => reader?.dismiss(),
+    quiet: () => reader?.clear(),
     expression,
     speaking,
     unlock,
