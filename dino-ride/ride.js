@@ -1,5 +1,7 @@
 // Ride time only advances while active. There is no deadline for a greeting.
 export const cruise = [6.1, 8.8, 9.4]
+// Leave room for the longer rainbow punchline before the bike comes down.
+export const prankDuration = (index) => (index === 2 ? 4.55 : 3.5)
 export function ride(emit) {
   const state = {
     mode: 'home',
@@ -66,7 +68,7 @@ export function ride(emit) {
     // Let a last-second jump land and a prank finish during the celebration.
     state.jumpAge += dt
     state.prankAge += dt
-    if (state.prankAge > 3.5) state.prank = -1
+    if (state.prankAge > prankDuration(state.prank)) state.prank = -1
     if (state.mode === 'win') return
     state.age += dt
     state.elapsed += dt

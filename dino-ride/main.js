@@ -1,5 +1,6 @@
-import { ride, cruise } from './ride.js'
+import { ride, cruise, prankDuration } from './ride.js'
 import { effects, stickers } from './effects.js'
+import { dialogue } from './dialogue.js'
 import { sound } from './sound.js'
 import * as T from 'three'
 import { rider } from './riders.js'
@@ -42,6 +43,7 @@ const pals = [0, 1, 2].map((id) => dinosaur(scene, id))
 
 const fx = effects($('fx'))
 const audio = sound()
+const dadLines = dialogue(audio.say)
 const game = ride(event)
 const state = game.state
 const friend = $('friend')
@@ -51,7 +53,6 @@ let last = 0,
   time = 0,
   distance = 0,
   run = 0,
-  talking = 0,
   joy = 0,
   bellAge = 9
 let skySpot = [0, 0],
@@ -59,13 +60,6 @@ let skySpot = [0, 0],
   kidSpot = [0, 0],
   dadSpot = [0, 0]
 const names = ['T. rex', 'Longneck', 'Triceratops']
-const sounds = [
-  null, // First prank plays Dad’s recording.
-  'Hey! Who put these on my nose?',
-  'Pardon me! Was that you, Oliver?',
-  'Quack quack! I’m a duck!',
-]
-
 function resize() {
   width = view.clientWidth
   height = view.clientHeight
@@ -87,10 +81,6 @@ function resize() {
   fx.resize(width, height, unit, ratio)
   draw(0)
 }
-function say(text, seconds = 2.333) {
-  talking = seconds
-  audio.say(text)
-}
 function event(type, i) {
   switch (type) {
     case 'mode':
@@ -103,7 +93,6 @@ function event(type, i) {
       if (i === 'home') {
         fx.clear()
         joy = 0
-        talking = 0
       }
       if (i === 'ride') {
         audio.unlock()
@@ -112,41 +101,39 @@ function event(type, i) {
           joy = 0
           stickers($('stickers'), 0)
           audio.bell()
-          say("Oliver! Let's ride! Tap the road to jump!", 3.57)
+          dadLines.start()
         }
       }
       if (i === 'win') {
         audio.hooray()
-        say('Hooray, Oliver! Three dinosaur friends! Let’s ride again!', 4.24)
+        dadLines.finish()
         fx.burst(width * 0.5, height * 0.448, 'confetti', 110)
       }
       break
     case 'jump':
       audio.jump()
+      dadLines.jump()
       fx.burst(kidSpot[0], kidSpot[1] + unit * 1.29, 'star', 7)
       break
     case 'prank':
       audio.prank(i)
-      if (sounds[i]) say(sounds[i])
-      else talking = 2.25
+      dadLines.prank(i)
       fx.burst(...dadSpot, 'star', 15)
       $('prank').animate([{ rotate: '-13deg' }, { rotate: '13deg' }, { rotate: '0deg' }], { duration: 322 })
       break
-    case 'waiting':
-      say(
-        [
-          'Can you tap the green dinosaur?',
-          'Tap the purple dinosaur!',
-          'Can you tickle the orange dinosaur?',
-        ][i],
-      )
+    case 'arrive':
+      dadLines.prompt(i)
+      break
+    case 'leave':
+      dadLines.leave()
       break
     case 'hello':
       stickers($('stickers'), state.hugs)
-      say(['Bubbles! Can you pop them?', 'A singing dinosaur!', 'It’s a dinosaur dance party!'][i])
+      dadLines.greet(i)
       celebrate(i)
       break
     case 'again':
+      dadLines.tickle(i)
       celebrate(i)
       break
   }
@@ -177,6 +164,7 @@ $('prank').onclick = game.prank
 $('bell').onclick = () => {
   if (state.mode !== 'ride') return
   audio.bell()
+  dadLines.bell()
   bellAge = 0
   if (buddy.root.visible) fx.burst(...skySpot, 'star', 9)
   if (state.phase === 'waiting') joy = 1.124
@@ -200,6 +188,7 @@ $('actors').addEventListener('pointerdown', (e) => {
   if (fx.pop(x, y)) audio.pop()
   else if (buddy.root.visible && Math.hypot(x - skySpot[0], y - skySpot[1]) < Math.max(47, unit * 1.21)) {
     bellAge = 0
+    dadLines.fly()
     audio.hello(1)
     fx.burst(...skySpot, 'star', 14)
   } else game.jump()
@@ -262,7 +251,7 @@ function draw(dt) {
   }
   const free = 1 - pose
   const jump = 4 * clamp(jumpAge / 0.784) * (1 - clamp(jumpAge / 0.784))
-  const boost = prank === -1 ? 0 : smooth(prankAge / 0.218) * smooth((3.47 - prankAge) / 0.51)
+  const boost = prank === -1 ? 0 : smooth(prankAge / 0.218) * smooth((prankDuration(prank) - prankAge) / 0.51)
   const expression = audio.expression()
   const options = {
     time,
@@ -270,7 +259,7 @@ function draw(dt) {
     pose,
     prank,
     amount: boost,
-    talk: talking > 0,
+    talk: audio.speaking(),
     expression,
     lookBack: towing && prank === 0 ? boost : 0,
   }
@@ -352,7 +341,6 @@ function frame(now) {
   last = now
   if (state.mode === 'paused' || document.hidden) return
   time += dt
-  talking = Math.max(0, talking - dt)
   joy = Math.max(0, joy - dt)
   bellAge += dt
   game.step(dt)
@@ -364,5 +352,5 @@ resize()
 requestAnimationFrame(frame)
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'}).catch(console.warn)
+  navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(console.warn)
 }

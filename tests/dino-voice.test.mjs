@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { dialogue } from '../dino-ride/dialogue.js'
+import { narrator, unpack } from '../dino-ride/narrator.js'
+
+test('Dino Ride reads the recorded clips in order and rejects truncated audio', () => {
+  const table = Buffer.from('{"first":2,"next":1}')
+  const bytes = Buffer.concat([Buffer.from([table.length, 0]), table, Buffer.from([0, 128, 255, 127, 12, 0])])
+  const bank = Uint8Array.from(bytes).buffer
+  const lines = unpack(bank)
+  assert.deepEqual([...lines.get('first')], [-32768, 32767])
+  assert.deepEqual([...lines.get('next')], [12])
+  assert.throws(() => unpack(bank.slice(0, -2)))
+})
+
+test('Dino Ride uses all 29 cues, with specific first pranks and varied extra reactions', () => {
+  const cues = []
+  const dad = dialogue((ids) => cues.push(...ids), () => 0.8)
+  dad.start()
+  for (let i = 0; i < 10; i++) dad.prank(i % 4)
+  assert.deepEqual(cues.slice(0, 7), ['ready', 'find', 'jumpHint', 'banana', 'glasses', 'rainbow', 'duck'])
+  assert.deepEqual(new Set(cues.slice(7)), new Set(['stinker', 'dare', 'again', 'help', 'laugh', 'squeal']))
+  for (let i = 0; i < 3; i++) {
+    dad.prompt(i)
+    dad.greet(i)
+    dad.tickle(i)
+  }
+  dad.jump()
+  dad.jump()
+  dad.fly()
+  dad.leave()
+  dad.bell()
+  dad.finish()
+  assert.deepEqual(cues.slice(13), [
+    'green', 'tickle', 'bubbles', 'roar', 'neck', 'sing', 'laugh', 'orange', 'dance', 'laugh',
+    'whee', 'nice', 'where', 'hold', 'beep', 'highFive', 'best', 'love',
+  ])
+  assert.equal(new Set(cues).size, 29)
+  dad.start()
+  dad.prank(0)
+  assert.equal(cues.at(-1), 'banana')
+})
+
+// Give clips different sample counts to identify playback without using family audio.
+function reader(bank) {
+  const started = []
+  const ctx = {
+    currentTime: 0,
+    createBuffer: (_, length) => ({ length, getChannelData: () => new Float32Array(length) }),
+    createGain: () => ({ gain: { setTargetAtTime() {} }, connect() {}, disconnect() {} }),
+    createBufferSource: () => ({
+      connect: (gain) => gain,
+      disconnect() {},
+      stop() {},
+      start() {
+        started.push(this)
+      },
+    }),
+  }
+  return { ...narrator(ctx, {}, bank), started }
+}
+
+test('Rapid dinosaur taps preserve the greeting and queue just one roar', async () => {
+  const clips = ['green', 'tickle', 'bubbles', 'roar'].map((id, i) => [id, new Int16Array(i + 1)])
+  const voice = reader(Promise.resolve(new Map(clips)))
+  const dad = dialogue(voice.say)
+  dad.prompt(0)
+  await Promise.resolve()
+  dad.greet(0)
+  dad.tickle(0)
+  dad.tickle(0)
+  dad.bell()
+  for (const node of voice.started) node.onended()
+  assert.deepEqual(voice.started.map((node) => node.buffer.length), [1, 3, 4])
+  assert.equal(voice.busy(), false)
+})
+
+test('A new prank supersedes older requests and mute cancels even a pending download', async () => {
+  const clips = new Map(['banana', 'glasses', 'rainbow'].map((id, i) => [id, new Int16Array(i + 1)]))
+  const voice = reader(Promise.resolve(clips))
+  const dad = dialogue(voice.say)
+  dad.prank(0)
+  voice.clear()
+  await Promise.resolve()
+  assert.equal(voice.started.length, 0)
+  dad.prank(0)
+  await Promise.resolve()
+  dad.prank(1)
+  dad.prank(2)
+  assert.equal(voice.started.length, 1)
+  voice.started[0].onended()
+  assert.equal(voice.started[1].buffer.length, 3)
+  voice.clear()
+  voice.started[1].onended()
+  assert.equal(voice.busy(), false)
+  assert.equal(voice.expression(), null)
+})
