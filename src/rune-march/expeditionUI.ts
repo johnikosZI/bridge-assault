@@ -321,6 +321,7 @@ export function expeditionHUD(
     const sky = j?.sky;
     const fury = j?.fury.active ? j.fury : undefined;
     const ship = j?.pirates.active ? j.pirates : undefined;
+    omen.classList.toggle('compact', !!(j?.crossing.drop || (j?.breakout.active && !j.special)));
     omen.classList.toggle('flying', !!(sky?.egg || sky?.flying));
     omen.classList.toggle('frozen', !!frozen);
     omen.hidden =
@@ -473,9 +474,7 @@ export function expeditionHUD(
         : j.sailing && j.crossing.collected < 3
           ? 'Ride the wind · ' + j.crossing.collected + '/3'
           : j.crossing.drop
-            ? j.route === 'village'
-              ? 'Catch the lantern'
-              : 'Catch the idol'
+            ? j.crossing.hint(b.x)
             : j.segment === 'village' && !j.breakout.done && j.elapsed < 3
               ? 'Shoot cages to free allies'
               : j.segment === 'vault' && !j.breakout.done && j.elapsed < 3

@@ -6,6 +6,7 @@ import { legPose, stature } from './motion.ts';
 const parent: Partial<Record<Joint, Joint>> = {
   hood: 'body',
   cape: 'body',
+  hem: 'cape',
   left: 'body',
   right: 'body',
   elbow: 'right',
@@ -72,6 +73,9 @@ export class Captain {
     );
     hood.rotation.set(-body.rotation.x * 0.62, -body.rotation.y * 0.84, -body.rotation.z * 0.54);
     cape.rotation.set(-0.14 * run + 0.105 * pump - 0.07 * attack, -0.19 * pump, -0.22 * turn);
+
+    const wave = Math.sin(motion.phase * 2 * Math.PI - 1.1);
+    this.joints.hem.rotation.set(-0.19 * run + 0.18 * wave * run - 0.11 * attack, 0.24 * turn, 0.15 * turn);
 
     for (const side of [-1, 1]) {
       const leg = legPose(motion, side, mounted);
