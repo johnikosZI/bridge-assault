@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { forestVerge, forestGate } from './scenery';
-import { royalStandard } from '../game/art/regiment';
+import { ForestRun } from './forestRun';
+import { forestVerge, forestGate, sunCourt } from './scenery';
+import { royalStandard, gateCrown } from '../game/art/regiment';
 import { atmosphere } from '../game/art/atmosphere';
 import { FxSprites } from '../game/fxSprites';
 import { buildCastleFinish, buildGateModel, type GateVisual } from '../game/models';
 import { QUALITY, lit } from '../game/perf';
 import { createTrooperMaterial, getEquippedTrooperGeometry, getRaiderGeometry, getRaiderMaterials } from '../game/soldiers';
-import { createBridgeTexture, createRockTexture, createSquadCounterSprite, detailTexturesReady, formatGateLabel } from '../game/textures';
+import { createBridgeTexture, createRockTexture, detailTexturesReady } from '../game/textures';
 import {
   Crowd,
   pushOutOfBoulders,
@@ -63,7 +64,6 @@ interface GateSpec {
 }
 interface Beat {
   at: number;
-  note: string;
   /** `dz` > 0 puts the rock that far in front of the beat line (the swarm meets it first). */
   boulders?: Array<{ x: number; r: number; dz?: number }>;
   gates?: GateSpec[];
@@ -74,13 +74,13 @@ interface Beat {
 const CASTLE_AT = 268;
 const PLAZA_FROM = CASTLE_AT - 30;
 const BEATS: Beat[] = [
-  { at: 18, note: 'Wrap around the boulder', boulders: [{ x: 0.6, r: 1.5 }] },
-  { at: 37, note: 'First clash', clusters: [{ x: 0, n: 36 }] },
-  { at: 64, note: 'Split the flank', boulders: [{ x: -0.5, r: 1.2, dz: 3.5 }], clusters: [{ x: -3.1, n: 24 }, { x: 3.1, n: 34, dz: 4 }] },
-  { at: 104, note: 'Pick a multiplier', boulders: [{ x: -0.8, r: 1.2, dz: 2 }], gates: [{ x: -3.4, w: 3, op: 'mul', v: 3 }, { x: 2.45, w: 4.9, op: 'mul', v: 2 }] },
-  { at: 123, note: 'Reinforce the squad', boulders: [{ x: 0.85, r: 1.25, dz: 2.4 }], gates: [{ x: -2.15, w: 5.1, op: 'add', v: 90 }, { x: 3.4, w: 3, op: 'mul', v: 2 }] },
-  { at: 185, note: 'Wrap and flank', boulders: [{ x: 0, r: 1.7, dz: 4.2 }], clusters: [{ x: -2.4, n: 34 }, { x: 2.6, n: 38, dz: 6 }] },
-  { at: 224, note: 'Last muster', boulders: [{ x: 0, r: 1.0, dz: 2 }], gates: [{ x: -2.85, w: 4.1, op: 'add', v: 55 }, { x: 2.85, w: 4.1, op: 'mul', v: 2 }] },
+  { at: 18, boulders: [{ x: 0.6, r: 1.5 }] },
+  { at: 37, clusters: [{ x: 0, n: 36 }] },
+  { at: 64, boulders: [{ x: -0.5, r: 1.2, dz: 3.5 }], clusters: [{ x: -3.1, n: 24 }, { x: 3.1, n: 34, dz: 4 }] },
+  { at: 104, boulders: [{ x: -0.8, r: 1.2, dz: 2 }], gates: [{ x: -3.4, w: 3, op: 'mul', v: 3 }, { x: 2.45, w: 4.9, op: 'mul', v: 2 }] },
+  { at: 123, boulders: [{ x: 0.85, r: 1.25, dz: 2.4 }], gates: [{ x: -2.15, w: 5.1, op: 'add', v: 90 }, { x: 3.4, w: 3, op: 'mul', v: 2 }] },
+  { at: 185, boulders: [{ x: 0, r: 1.7, dz: 4.2 }], clusters: [{ x: -2.4, n: 34 }, { x: 2.6, n: 38, dz: 6 }] },
+  { at: 224, boulders: [{ x: 0, r: 1.0, dz: 2 }], gates: [{ x: -2.85, w: 4.1, op: 'add', v: 55 }, { x: 2.85, w: 4.1, op: 'mul', v: 2 }] },
 ];
 /** Castle garrison: three clusters on the plaza in front of the gate. */
 const GARRISON: Array<{ x: number; n: number; dz: number }> = [
@@ -145,10 +145,11 @@ class ForestGame implements Game {
   private gateRows: GateRow[] = [];
   private nextGateRow = 0;
   private clusters: Cluster[] = [];
-  private squadLabel = createSquadCounterSprite();
+  private course = new ForestRun();
   private doorLabel = makeLabel('', '#ffd84d', 1.7);
   private door!: THREE.Mesh;
   private standard = royalStandard();
+  private crest = gateCrown();
   private sparks = atmosphere('canyon', T.roadHalf);
 
   private leaderX = 0;
@@ -164,8 +165,9 @@ class ForestGame implements Game {
 
   constructor(private stage: Stage) {
     this.blue = new Crowd(BLUE_CAP, getEquippedTrooperGeometry(stage.settings, QUALITY.mobile), createTrooperMaterial(), BLUE_DRAW_LIMIT);
+    stage.followCount(0, 2, 0);
     this.buildScenery();
-    stage.scene.add(this.blue.mesh, this.red.mesh, this.fx.group, this.squadLabel.sprite);
+    stage.scene.add(this.blue.mesh, this.red.mesh, this.fx.group, this.course.root);
     stage.tune(T);
     this.reset();
   }
@@ -174,6 +176,9 @@ class ForestGame implements Game {
 
   private buildScenery(): void {
     const scene = this.stage.scene;
+    this.crest.position.set(0, 0.18, 0);
+    this.crest.scale.setScalar(0.85);
+    this.standard.add(this.crest);
     scene.add(this.standard, this.sparks);
     const length = CASTLE_AT + 70;
     const midZ = -(length / 2 - 25);
@@ -260,7 +265,9 @@ class ForestGame implements Game {
     const castleZ = -CASTLE_AT;
     const castle = buildCastleFinish(6.4, 'canyon');
     castle.position.set(0, 0, castleZ);
-    scene.add(castle);
+    const court = sunCourt();
+    court.position.z = castleZ;
+    scene.add(castle, court);
     this.door = forestGate();
     this.door.position.set(0, 0, castleZ + 0.2);
     scene.add(this.door);
@@ -298,7 +305,7 @@ class ForestGame implements Game {
     }
     this.stage.setCount(this.blue.count);
     this.stage.setProgress(0);
-    this.stage.setStatus(BEATS[0].note);
+    this.course.reset();
     const specs = [...BEATS.flatMap((b) => b.clusters ?? []), ...GARRISON];
     this.clusters.forEach((c, id) => {
       c.aggro = false;
@@ -336,16 +343,48 @@ class ForestGame implements Game {
 
     const before = this.blue.count;
     const after = selected.op === 'mul' ? Math.round(before * selected.v) : before + selected.v;
+    this.reinforce(after);
+    this.stage.popup(this.leaderX, 2.4, row.z, '+' + (this.blue.count - before), '#7fd0ff');
+    this.stage.sfx.playGateCue('big', 'latch');
+    this.fx.burst(selected.x, 1.4, row.z, 0x4fc3ff, 14, 5);
+  }
+
+  private reinforce(after: number) {
     const edge = this.halfWidth(this.leaderD) - 0.25;
-    for (let i = before; i < after; i++) {
+    for (let i = this.blue.count; i < Math.min(after, BLUE_CAP); i++) {
       const x = THREE.MathUtils.clamp(this.leaderX + sunflowerX(i, T.formationSpacing), -edge, edge);
-      const z = row.z + sunflowerZ(i, T.formationSpacing);
+      const z = -this.leaderD + sunflowerZ(i, T.formationSpacing);
       this.blue.add(x, z, Math.PI);
     }
     this.blue.rebuildHash();
-    this.stage.popup(selected.x, 2.4, row.z, `${before} ${formatGateLabel(selected.op, selected.v)} = ${this.blue.count}`, '#7fd0ff');
-    this.stage.sfx.playGateCue('big', 'latch');
-    this.fx.burst(selected.x, 1.4, row.z, 0x4fc3ff, 14, 5);
+  }
+
+  private runCourse() {
+    const x = this.leaderX, z = -this.leaderD;
+    const event = this.course.contact(this.leaderD, x);
+    if (!event) return;
+    const stage = this.stage;
+    if (event === 'crown') {
+      this.fx.burst(x, 1.25, z, 0xffd644, 24, 6);
+      stage.sfx.playPowerup();
+      return;
+    }
+    if (event === 'smash') {
+      const before = this.blue.count;
+      this.reinforce(before + 12);
+      stage.popup(x, 2.8, z, '+' + (this.blue.count - before), '#ffdc53');
+      this.fx.burst(x, 1, z, 0xffd44b, 38, 9);
+      stage.sfx.playJackpot();
+    } else {
+      const loss = Math.min(this.blue.count, Math.max(12, Math.ceil(this.blue.count * .36)));
+      for (let i = 0; i < loss; i++) this.blue.remove(this.blue.count - 1);
+      stage.popup(x, 2.8, z, '−' + loss, '#ff6655');
+      this.fx.burst(x, 1, z, 0xff5522, 28, 7);
+      stage.sfx.playMaceSlam();
+    }
+    stage.sfx.playAction('rubbleFall');
+    stage.shake(.54);
+    stage.hitstop(52);
   }
 
   update(dt: number): void {
@@ -360,8 +399,9 @@ class ForestGame implements Game {
     if (this.won) this.leaderX *= 1 - Math.min(1, dt * 4);
     const advance = T.runSpeed * (this.engaged > 0 ? T.engagedAdvance : 1);
     this.engaged -= dt;
-    const stopAt = this.won ? CASTLE_AT + 9 : CASTLE_AT - 3.2;
+    const stopAt = this.won ? CASTLE_AT + 11 : CASTLE_AT - 3.2;
     this.leaderD = Math.min(stopAt, this.leaderD + advance * dt);
+    this.runCourse();
     const leaderZ = -this.leaderD;
     const holding = this.leaderD >= stopAt;
     if (!holding && !stage.isEnded) stage.sfx.playAction('stride');
@@ -588,22 +628,14 @@ class ForestGame implements Game {
       stage.shake(0.9);
       stage.hitstop(40);
     } else if (this.won && holding && allInside) {
-      stage.end(true, 'Keep captured', `The gate fell with <b>${blue.count}</b> soldiers standing.`);
+      stage.end(true, 'Keep captured', `<b>${blue.count}</b> survivors · ${this.course.crowns} / 4 crowns · ${this.course.smashes} boulders smashed`);
     } else if (!this.won && blue.count === 0 && !stage.isEnded) {
       stage.end(false, 'DEFEAT', `The swarm fell ${Math.round(this.leaderD)} m down the road`);
     }
 
     // ---- HUD ----
     stage.setCount(blue.count);
-    stage.setProgress(this.won ? 1 : this.leaderD / CASTLE_AT);
-    let beat = 0;
-    while (beat < BEATS.length - 1 && this.leaderD > BEATS[beat].at + 8) beat++;
-    const atCastle = this.leaderD > BEATS[BEATS.length - 1].at + 8;
-    stage.setStatus(
-      this.won ? 'Gate open · March into the keep' : atCastle
-        ? `Castle · garrison <b>${garrisonLeft}</b> · gate <b>${Math.max(0, this.doorHp)}</b>`
-        : `${BEATS[beat].note}`
-    );
+    stage.setProgress(this.leaderD / (CASTLE_AT + 11));
   }
 
   frame(dt: number): void {
@@ -618,14 +650,18 @@ class ForestGame implements Game {
       sx += blue.x[i];
       sz += blue.z[i];
     }
-    this.standard.visible = this.squadLabel.sprite.visible = blue.count > 0;
+    this.course.frame(stage.time, dt, this.leaderD, this.leaderX);
+    this.standard.visible = blue.count > 0;
     this.sparks.position.z = -this.leaderD;
     this.sparks.advance(stage.time, this.leaderD, stage.renderer.domElement.height);
     if (blue.count) {
-      this.standard.position.set(sx / blue.count, 2.45, sz / blue.count - Math.min(4, Math.sqrt(blue.count) * 0.25));
+      this.crest.visible = this.course.charged;
+      const march = this.won || this.leaderD > PLAZA_FROM;
+      // Steer the flag itself. Even the widest swarm has one unambiguous lane.
+      this.standard.position.set(march ? sx / blue.count : this.leaderX, 2.45,
+        march ? sz / blue.count - Math.min(4, Math.sqrt(blue.count) * 0.25) : -this.leaderD - 1.15);
       this.standard.rotation.y = Math.sin(stage.time * 3) * 0.22;
-      this.squadLabel.update(blue.count);
-      this.squadLabel.sprite.position.set(sx / blue.count, 2.5, sz / blue.count);
+      stage.followCount(sx / blue.count, 1.15, sz / blue.count + 1.2);
     }
     // Readable risk: white when the swarm outnumbers a cluster, red when the cluster is stronger
     for (const c of this.clusters) {
@@ -651,7 +687,7 @@ async function boot(): Promise<void> {
   const stage = new Stage({
     title: 'Forest Swarm Clash',
     mission: 'Forest clash',
-    objective: 'Guide your army around the rocks. Surround enemy groups for a flank bonus. Save 25 troops to break the castle gate.',
+    objective: 'Steer your flag through crowns. Smash a boulder on a gold lane for 12 troops. Dodge red lanes. Save 25 troops for the gate.',
     biome: 'canyon',
     background: 0xa9d6ee,
     horizontalFov: 31,

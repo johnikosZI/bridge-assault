@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createGateTexture } from './textures';
+import { stormGiant } from './art/stormGiant';
 import { fortressBasin, shutter } from './art/sluice';
 import { getDistantRaider, getMarchingRaider, getRaiderMaterials, poseBody, poseLegs, SOLDIER_HIP_Y } from './soldiers';
 import type { StageDefinition } from './types';
@@ -12,9 +13,11 @@ export const LINKED_GATE_TRIAL: StageDefinition = {
 
 const MOUTH_Z = -12;
 const HALF_MOUTH = 2.1;
-const ARMY = 640;
-const MAX_PICKUPS = 32;
-const QUEUED_GATES = 10;
+export const RAIDERS = 640;
+const MAX_PICKUPS = 12;
+const QUEUED_GATES = 5;
+export const PICKUP_VALUE = 2;
+const PICKUPS_PER_SECOND = 3.8 / PICKUP_VALUE;
 const PICKUP_WIDTH = 1.65;
 const PICKUP_SPEED = 5.6;
 const lerp = THREE.MathUtils.lerp;
@@ -40,24 +43,30 @@ class FinalGate {
     map.minFilter = THREE.LinearFilter;
     map.colorSpace = THREE.SRGBColorSpace;
     this.label = { canvas, map };
-    const sign = new THREE.Sprite(new THREE.SpriteMaterial({map}));
-    sign.scale.set(2.55, 1.53, 1);
-    sign.position.set(3.18, 2.48, MOUTH_Z + 0.2);
+    // Render in front of the post finials even on narrow phone cameras.
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({
+      map, depthTest: false, depthWrite: false, fog: false, toneMapped: false,
+    }));
+    sign.renderOrder = 26;
+    sign.scale.set(2.62, 1.58, 1);
+    sign.position.set(3.18, 2.81, MOUTH_Z + 0.2);
     root.add(sign);
     this.draw();
   }
 
   get sealed() { return this.amount >= 1; }
 
-  draw() {
+  draw(surge = false) {
     // The shutter parks beside the right post, then covers the whole red channel.
     this.panel.position.x = this.sealed ? 0 : 1.5 * HALF_MOUTH;
     this.panel.scale.x = this.sealed ? 2 : 1;
-    const count = this.sealed ? '✓' : String(Math.ceil(this.strength * (1 - this.amount)));
-    if (count === this.lastLabel) return;
-    this.lastLabel = count;
+    // Keep large saves legible. Only upload when a whole percentage changes.
+    const count = this.sealed ? '100%' : Math.floor(this.amount * 100) + '%';
+    const caption = this.sealed ? 'SEALED' : surge ? '3× LOCK' : 'LOCK';
+    if (count + caption === this.lastLabel) return;
+    this.lastLabel = count + caption;
     const c = this.label.canvas.getContext('2d')!;
-    const tint = this.sealed ? '#67ffd1' : '#ffdd73';
+    const tint = this.sealed ? '#67ffd1' : surge ? '#69ffff' : '#ffdd73';
     c.clearRect(0,0,192,116);
     c.fillStyle = '#151b2a';
     c.beginPath();
@@ -67,38 +76,50 @@ class FinalGate {
     c.lineWidth = 4;
     c.stroke();
     c.fillStyle = '#fff';
-    c.font = '900 61px Inter, system-ui';
+    c.font = '850 55px Inter, system-ui';
     c.textAlign = 'center';
-    c.fillText(count,96,64,176);
+    c.fillText(count,96,61,160);
     c.fillStyle = tint;
     c.font = '800 26px Inter, system-ui';
-    c.fillText(this.sealed ? 'SEALED' : 'LOCK',96,98);
+    c.fillText(caption,96,96);
     this.label.map.needsUpdate = true;
   }
 }
 
 interface Raider { x: number; z: number; file: number; loose: boolean; hp: number; }
 interface RecruitGate { x: number; z: number; missed: boolean; }
-type Impact = 'body' | 'lock' | 'sealed' | 'wall' | null;
+type Impact = 'giant' | 'burst' | 'body' | 'lock' | 'sealed' | 'wall' | null;
 export class GateDefense {
   readonly root = new THREE.Group();
   private readonly finalGate: FinalGate;
   readonly enemies: Raider[] = [];
   private readonly depths: number[] = [];
   private readonly pickups: RecruitGate[] = [];
-  private readonly ranks = new THREE.InstancedMesh(getDistantRaider(), getRaiderMaterials().body, ARMY);
-  private readonly front = new THREE.InstancedMesh(getMarchingRaider().body, getRaiderMaterials().body, ARMY);
-  private readonly legs = new THREE.InstancedMesh(getMarchingRaider().leg, getRaiderMaterials().body, ARMY * 2);
+  private readonly ranks = new THREE.InstancedMesh(getDistantRaider(), getRaiderMaterials().body, RAIDERS);
+  private readonly front = new THREE.InstancedMesh(getMarchingRaider().body, getRaiderMaterials().body, RAIDERS);
+  private readonly legs = new THREE.InstancedMesh(getMarchingRaider().leg, getRaiderMaterials().body, RAIDERS * 2);
   private readonly pickupMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(PICKUP_WIDTH, 0.9, 0.13),
-    new THREE.MeshBasicMaterial({ map: createGateTexture('add', 1, { compact: true, aspect: PICKUP_WIDTH / 0.9 }).texture }),
+    new THREE.BoxGeometry(PICKUP_WIDTH, 1.14, 0.13),
+    new THREE.MeshBasicMaterial({ map: createGateTexture('add', PICKUP_VALUE, { aspect: PICKUP_WIDTH / 1.14 }).texture }),
     MAX_PICKUPS + QUEUED_GATES,
   );
   private readonly raiderMatrix = new THREE.Matrix4().makeScale(.82, .82, .82);
-  private readonly pickupMatrix = new THREE.Matrix4();
+  private readonly pickupMatrix = new THREE.Matrix4().makeRotationX(-.42);
   private readonly liveTint = new THREE.Color(0xffffff);
   private readonly missedTint = new THREE.Color(0x556579);
-  private recruitCredit = 0;
+  private recruitCredit = 0.5;
+  private giant = stormGiant();
+  private nextCharge = 4;
+  private chargeAge = 0;
+  private giantMax = 0;
+  private flash = 0;
+  private surge = 0;
+  giantHp = 0;
+  giantX = 0;
+  giantZ = 0;
+  shattered = 0;
+  slams = 0;
+  chain = 0;
   private releaseCredit = 0;
   private readonly returning: Raider[] = [];
   private readonly breachCost: number;
@@ -107,25 +128,25 @@ export class GateDefense {
   recruits = 0;
   missed = 0;
   kills = 0;
-  get remaining() { return ARMY - this.kills; }
+  get remaining() { return RAIDERS - this.kills; }
   get sealed() { return this.finalGate.sealed; }
   get progress() { return this.finalGate.amount; }
 
-  constructor(dps: number, startingSquad: number) {
+  constructor(private dps: number, private startingSquad: number) {
     // Price breaches from the opening army so catching a recruit always helps.
     this.breachCost = Math.max(2 / 3, startingSquad / 48);
     this.finalGate = new FinalGate(this.root, Math.ceil(dps * 10));
-    this.root.add(fortressBasin(MOUTH_Z, flare));
+    this.root.add(fortressBasin(MOUTH_Z, flare), this.giant.root);
     for (const mesh of [this.ranks, this.front, this.legs, this.pickupMesh]) {
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.root.add(mesh);
     }
     // Increasing numbers of files fit behind the curved walls. A vacated rank closes up from behind.
-    for (let rank = 0; this.depths.length < ARMY; rank++) {
+    for (let rank = 0; this.depths.length < RAIDERS; rank++) {
       const depth = 0.3 + rank * 0.57;
       const files = Math.floor(flare(depth) * 2 / 0.50);
-      for (let file = 0; file < files && this.depths.length < ARMY; file++) {
+      for (let file = 0; file < files && this.depths.length < RAIDERS; file++) {
         const i = this.depths.length;
         this.depths.push(depth);
         const f = ((file + 0.25 + 0.5 * ((rank * 0.618) % 1)) / files);
@@ -145,8 +166,65 @@ export class GateDefense {
     }
   }
 
-  step(dt: number, rearZ: number, touches: (x: number, fromZ: number, toZ: number, halfWidth: number) => boolean) {
+  // The giant is separate from the 640. Its charge punishes a blind sweep, while
+  // shattering it clears the nearest ranks and opens a short window on the lock.
+  private advanceGiant(dt: number, squad: number) {
+    if (this.surge > 0) {
+      this.surge = Math.max(0, this.surge - dt);
+      if (!this.surge) this.finalGate.draw();
+    }
+    if (this.flash > 0) {
+      this.flash = Math.max(0, this.flash - dt);
+      this.giant.explode(this.flash / .42);
+    }
+    if (this.elapsed >= this.nextCharge && !this.giantHp && this.remaining > 25) {
+      this.nextCharge = this.elapsed + 8 + Math.random() * 1.6;
+      this.giantX = Math.random() < .5 ? -1.1 : 1.1;
+      this.giantZ = MOUTH_Z + .7;
+      this.chargeAge = 0;
+      this.giantHp = this.giantMax = this.dps * Math.max(.55, squad / Math.max(12, this.startingSquad)) * .72;
+    }
+    if (!this.giantHp) return false;
+    this.chargeAge += dt;
+    const charging = this.chargeAge > 3.4;
+    this.giantZ += (charging ? 7.8 : 1.7) * dt;
+    if (this.giantZ >= -.5) {
+      this.giantHp = 0;
+      this.slams++;
+      this.giant.root.visible = false;
+      return true;
+    }
+    this.giant.march(this.giantX, this.giantZ, this.chargeAge, this.giantHp / this.giantMax, charging);
+    return false;
+  }
+
+  private discharge() {
+    this.shattered++;
+    this.flash = .42;
+    this.giant.explode(1);
+    this.surge = 3;
+    this.finalGate.draw(true);
+    this.chain = 0;
+    // Clear the charge lane first, then arc back through the mouth. A breach
+    // never scores here unless its raider is actually caught in this blast.
+    for (const loose of [true, false]) {
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || e.loose !== loose || e.z < MOUTH_Z - 4) continue;
+        e.hp = 0;
+        this.kills++;
+        if (++this.chain >= 32) return;
+      }
+    }
+  }
+
+  step(
+    dt: number,
+    squad: number,
+    rearZ: number,
+    touches: (x: number, fromZ: number, toZ: number, halfWidth: number) => boolean,
+  ) {
     this.elapsed += dt;
+    const slam = this.advanceGiant(dt, squad);
     const buildup = Math.min(1, this.elapsed / 20);
     const latePush = THREE.MathUtils.clamp((this.elapsed - 28) / 25, 0, 1);
     const flow = 2 * HALF_MOUTH * (1.0 + 0.65 * buildup + 1.4 * latePush);
@@ -199,7 +277,7 @@ export class GateDefense {
     this.returning.length = 0;
     const losses = Math.floor(this.breachCount * this.breachCost) - Math.floor(priorBreaches * this.breachCost);
 
-    this.recruitCredit += dt * 3.8;
+    this.recruitCredit += dt * PICKUPS_PER_SECOND;
     if (this.recruitCredit >= 1 && this.pickups.length < MAX_PICKUPS) {
       this.recruitCredit--;
       this.pickups.push({ x: -1.5 * HALF_MOUTH, z: MOUTH_Z, missed: false });
@@ -221,7 +299,7 @@ export class GateDefense {
       if (pickup.z > 5) this.pickups.splice(i, 1);
     }
     this.draw();
-    return { losses, caught };
+    return { losses, caught, slam };
   }
 
   hit(x: number, fromZ: number, toZ: number, aim: number | undefined, dmg: number): Impact {
@@ -234,6 +312,13 @@ export class GateDefense {
       if (e.hp <= 0 || e.z > fromZ + 0.24 || e.z < end - 0.24 || Math.abs(e.x - x) > 0.43) continue;
       if (!closest || e.z > closest.z) closest = e;
     }
+    if (this.giantHp > 0 && Math.abs(x - this.giantX) <= 1.03 &&
+        fromZ >= this.giantZ - .5 && end <= this.giantZ + .65 && (!closest || closest.z < this.giantZ + .65)) {
+      this.giantHp = Math.max(0, this.giantHp - dmg);
+      if (this.giantHp > 0) return 'giant';
+      this.discharge();
+      return 'burst';
+    }
     if (closest) {
       closest.hp -= dmg;
       if (closest.hp <= 0) this.kills++;
@@ -241,8 +326,8 @@ export class GateDefense {
     }
     if (!atGate) return wall ? 'wall' : null;
     const gate = this.finalGate;
-    gate.amount = Math.min(1, gate.amount + dmg / gate.strength);
-    gate.draw();
+    gate.amount = Math.min(1, gate.amount + dmg * (this.surge > 0 ? 3 : 1) / gate.strength);
+    gate.draw(this.surge > 0);
     return gate.sealed ? 'sealed' : 'lock';
   }
 
@@ -264,10 +349,10 @@ export class GateDefense {
     this.upload(this.legs, front * 2);
     let cards = 0;
     for (const pickup of this.pickups) {
-      this.placePickup(cards++, pickup.x, pickup.z, 0.52, pickup.missed);
+      this.placePickup(cards++, pickup.x, pickup.z, 0.6, pickup.missed);
     }
     for (let rank = 0; rank < QUEUED_GATES; rank++) {
-      const depth = (rank + 1 - this.recruitCredit) * 1.7;
+      const depth = (rank + 1 - this.recruitCredit) * 3.1;
       this.placePickup(cards++, -flare(depth) - HALF_MOUTH / 2, MOUTH_Z - depth, 0.85);
     }
     this.pickupMesh.count = cards;
