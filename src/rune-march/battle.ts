@@ -237,6 +237,7 @@ export class Battle {
   }
   use(slot: 0 | 1) {
     if (this.journey?.lesson.active || this.journey?.riding) return false;
+    if (slot === 0 && this.journey?.breakout.carrying) return this.journey.breakout.launch(this);
     if (slot === 0 && this.journey?.reversal.active) return this.journey.reversal.throw(this);
     const squad = this.journey?.company;
     if (squad?.fighting && slot === squad.button(this)) return squad.use(this);

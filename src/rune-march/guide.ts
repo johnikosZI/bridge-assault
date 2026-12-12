@@ -1,4 +1,5 @@
 import { awakenings, echoes, chaseTips, detours, routes, runes, tactics, techniques } from './expedition.ts';
+import { breakouts } from './breakout.ts';
 import { rites } from './rites.ts';
 import { vows } from './mastery.ts';
 import { legends, refreshPrice } from './gear.ts';
@@ -25,6 +26,12 @@ const basics = [
     'wings',
     'Skywing',
     'In the first and third chapters of each world, aim at the golden egg and tap your first technique to hatch it. The next gate doubles. Steer your dragon’s breath through foes and fly through both rings for a Finesse mark. Each ring also adds 15 star charge. The dragon returns in the first chapter of each world. Fly through one ring to break the final shield or both to strike back for extra damage and Finesse. Learn to fly above the bridge in chapter one. Later flights also pass through danger.',
+  ],
+  [
+    'haste',
+    'Breakouts',
+    'On the second and fourth chapter of a world, save your first spell for two locks. Collect the local magic, aim at a cage or strongbox and tap Throw. Throw at ★ for 35 gold. Break both to gain a return throw in the duel. The optional six-scout wager replaces this encounter with a moth chase. ' +
+      breakouts.map(([name, , text]) => name + ' · ' + text).join(' '),
   ],
   [
     'haste',

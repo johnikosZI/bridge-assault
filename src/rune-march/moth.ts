@@ -22,6 +22,7 @@ export class Moth {
   readonly span = 4.8;
   bounty: 'off' | 'ready' | 'away' | 'won' | 'lost' = 'off';
   private cover = 0;
+  private grace = 0;
   private trap = 0;
   private trapX = 0;
   get away() {
@@ -52,7 +53,7 @@ export class Moth {
     if (!this.away) return this.x;
     if (b.hero === 'mage') return -this.x;
     if (b.hero === 'ranger')
-      return this.waiting ? this.trapX : this.lane(b.journey!, Math.max(0, this.time - 0.85));
+      return this.waiting ? this.trapX : this.lane(b.journey!, Math.max(0, this.time - 0.48));
     return this.x;
   }
   settle(b: Battle) {
@@ -74,9 +75,22 @@ export class Moth {
     return this.time > 0 && this.time <= 1.35;
   }
   available(j: Adventure) {
-    return j.stage >= 4 && !!j.echo && j.segment === j.route && !j.shortcut && !this.caught && !this.missed;
+    return (
+      !j.breakout.active &&
+      !j.breakout.done &&
+      j.stage >= 4 &&
+      !!j.echo &&
+      j.segment === j.route &&
+      !j.shortcut &&
+      !this.caught &&
+      !this.missed
+    );
   }
   aimed(b: Battle) {
+    // Keep a lit catch valid through a short input delay on the moving marker.
+    return this.aligned(b) || (this.away && !this.waiting && this.grace > 0);
+  }
+  private aligned(b: Battle) {
     if (this.away && (this.waiting || (b.hero === 'paladin' && this.cover < 0.5))) return false;
     return Math.abs(b.x - this.target(b)) < (this.away ? 1.56 : 1.27);
   }
@@ -113,6 +127,7 @@ export class Moth {
     this.x = this.lane(j, this.time);
     if (this.away && b.hero === 'paladin')
       this.cover = Math.abs(b.x - this.x) < 1.56 ? this.cover + dt : Math.max(0, this.cover - dt * 1.5);
+    this.grace = this.away && this.aligned(b) ? 0.125 : Math.max(0, this.grace - dt);
     if (this.waiting) {
       this.trap = Math.max(0, this.trap - dt);
       if (!this.waiting || !this.time) {
@@ -127,7 +142,7 @@ export class Moth {
     if (!this.time || !this.available(j) || !this.aimed(b)) return;
     if (this.away && b.hero === 'ranger') {
       this.trapX = this.target(b);
-      this.trap = Math.min(0.85, this.time);
+      this.trap = Math.min(0.48, this.time);
       this.perfect = this.late;
       return;
     }

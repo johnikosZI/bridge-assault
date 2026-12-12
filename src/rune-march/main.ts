@@ -378,6 +378,7 @@ function showPause() {
     ${battle.journey?.cracked || battle.journey?.mistakes ? '<p>' + (battle.journey.breaks.at(-1) ?? 'Cracked diamond') + ' · Perfect dodges mend cracks. A late interrupt or throw can restore one lost diamond per march.</p>' : ''}
     ${battle.journey && battle.stage >= 2 ? '<p>Block 6 · Tap the party counter in red (R). Dodge to save the six and gain 30 charge. Stay to sacrifice them and block the hit.</p>' : ''}
     ${battle.journey?.segment === 'chase' ? '<p>' + orders[battle.hero].name + ' · Send four allies (F). ' + orders[battle.hero].detail + ' Win two rounds to bring them back with a Starforged drop.</p>' : ''}
+    ${battle.journey?.breakout.active ? '<p>' + battle.journey.breakout.spec[2] + ' Save your first technique to throw at each lock. Two hits unlock a reversal in the duel.</p>' : ''}
     ${battle.journey?.eclipse ? '<p>Lure the meteor onto gold. Dodge after the reticle turns red. Break all three chains for +1 loot level and +3% power on your drop.</p>' : ''}
     ${battle.journey ? '<p>★ Win · ' + (battle.companyStar ? '★' : '☆') + ' 10 allies or 2 surges (' + battle.art.surges + ')' + (battle.journey.route ? ' · ' + (battle.journey.goal.met && battle.feats >= battle.journey.required ? '★ ' : '☆ ') + battle.journey.goal.name : '') + '</p>' : ''}
     ${battle.journey?.liveFork ? routeCards(battle, battle.journey.roadPrompt) : ''}
@@ -473,6 +474,7 @@ function results(b: Battle) {
     ${b.journey?.moon.active && b.journey.moon.round >= 0 ? '<p class="run-recap">Blood Moon · ' + b.journey.moon.cleared + '/3 chains' + (b.journey.moon.prize ? ' · +1 level · +3% power' : '') + '</p>' : ''}
     ${b.journey?.rift.outcome ? '<p class="run-recap">Rift ' + b.journey.rift.outcome + ' · ' + b.journey.rift.score + '/3 mirrors' + (b.journey.rift.prize ? (b.journey.moon.prize && final ? ' · Lv. 34 cap · +3% power' : ' · +1 level · +3% power') : '') + '</p>' : ''}
     ${b.journey?.broodmother ? '<p class="run-recap">Broodmother ' + (b.journey.broodmother === 'escaped' ? 'escaped · No bounty' : 'defeated · +90g') + '</p>' : ''}
+    ${b.journey?.breakout.round ? '<p class="run-recap">' + b.journey.breakout.spec[0] + ' · ' + b.journey.breakout.hits + '/2 locks' + (b.journey.breakout.stars ? ' · ★ +' + 35 * b.journey.breakout.stars + 'g' : '') + '</p>' : ''}
     ${b.journey?.moth.bounty === 'won' ? '<p class="run-recap">Bounty · All six returned · +120g</p>' : b.journey?.moth.bounty === 'lost' ? '<p class="run-recap">Bounty lost · −6 allies</p>' : ''}
     ${b.journey?.moth.caught ? '<p class="run-recap">Moth shortcut' + (b.journey.moth.perfect ? ' · ★ +60g' : '') + '</p>' : ''}
     ${b.journey?.sky.hatched ? '<p class="run-recap">Skywing · ' + b.journey.sky.rings + '/2 rings</p>' : ''}
@@ -555,6 +557,7 @@ function drawHud(b: Battle) {
     if (preview) el('lesson').textContent = 'Practice · ' + jrn.lesson.label;
     else if (el('lesson').textContent) el('lesson').textContent = '';
   }
+  hud.classList.toggle('last-diamond', !!jrn && jrn.limit - jrn.mistakes === 1);
   const danger = b.danger;
   const warning = el('peril');
   warning.hidden = !(jrn && b.stage >= 4 && (preview || danger || jrn.cracked || jrn.mistakes === jrn.limit - 1));
@@ -574,7 +577,7 @@ function drawHud(b: Battle) {
         : jrn.cracked
           ? '◈'
           : jrn.mistakes === jrn.limit - 1
-            ? '1 ◆'
+            ? 'Last ◆'
             : '◆';
   }
   const cache = b.journey?.rite.cache;

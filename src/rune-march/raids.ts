@@ -79,6 +79,33 @@ export class Raids {
     const turn = this.wave++ + (road && !j.stage ? j.realm * 3 : j.variant);
     const pattern = opening ? 0 : turn % formations.length;
     const side = Math.floor(turn / 2) % 2 ? 1 : -1;
+    // The local population has its own movement model. Give it enough
+    // space in the ordinary waves to change a player's steering plan.
+    const home =
+      (road && b.stage > 0 && turn % 3 === 1 && !b.walls.length && !j.sky.flying && !j.sky.egg && !j.liveFork) ||
+      j.breakout.active;
+    if (!opening && home && !depleted) {
+      const pack = { remaining: 4, raid: true };
+      for (let i = 0; i < 4; i++) {
+        const x = [
+          i % 2 ? 2.7 : -2.7,
+          (i - 1.5) * 0.91,
+          i % 2 ? 0 : -side * 2.6,
+          (i - 1.5) * 1.6,
+          (i % 2 ? 1 : -1) * 2.61,
+          (i - 1.5) * 1.48,
+          [3, -3, 0, 2.4][i],
+          i % 2 ? 3.33 : -3.33,
+        ][b.realm];
+        const u = b.spawn('native', x, 18 + (b.realm === 5 ? i * 0.25 : i * 1.08));
+        u.speed = 2.83;
+        u.pack = pack;
+        u.hp = u.max *= 0.68;
+      }
+      this.last = b.time;
+      this.clear = 0;
+      return;
+    }
     const gap = b.walls[0]?.x;
     const row = b.rows[0];
     const leap = !opening && (turn % 3 !== 0 || !!row);

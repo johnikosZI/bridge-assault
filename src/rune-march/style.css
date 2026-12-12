@@ -3470,3 +3470,15 @@ dialog:has(.bounty) .trail-card { padding: 8px 9px; min-height: 66px; }
 .bounty { background: linear-gradient(120deg, #48331c, #27181a); }
 .bounty[aria-pressed='true'] { background: linear-gradient(120deg, #75451b, #532725); }
 .bounty b { color: #ffdc7a; }
+.wagers summary {
+  color: #ffdc8b;
+  margin: 8px 0 4px;
+  padding: 10px;
+  background: #362031;
+  border-radius: 7px;
+  border: 1px solid #966552;
+}
+#hud.last-diamond { box-shadow: inset 0 0 32px #ff104c99; }
+#hud.last-diamond #peril:not(.perfect) { background:#9b142f; color:white; }
+#diamonds.last::after { content:"LAST"; color:#ffc4b9; font:bold 11px system-ui; }
+#diamonds.last .empty { display:none; }
