@@ -117,7 +117,9 @@ export function narrator(ctx, output, bank, speech) {
       if (current?.node && !pending.includes(ids[0])) pending.push(...ids)
       return
     }
-    const follow = mode === 'follow' || (mode === 'prank' && sequence === 'prank')
+    // A new costume needs its own response while that costume is visible.
+    if (mode === 'prank' && sequence === 'prank' && current?.node) clear()
+    const follow = mode === 'follow'
     sequence = mode
     // Device voices can't be faded like the recorded clips. Finish the
     // current line, keeping just the newest reaction during a flurry of taps.
@@ -151,5 +153,11 @@ export function narrator(ctx, output, bank, speech) {
     return a + (b - a) * (t - k)
   }
 
-  return { say, clear, busy, expression, speaking: () => !!current?.utterance }
+  function dismiss() {
+    // Discard any guide for a picture or dinosaur that has gone away.
+    // Let a joke play for as long as Dad is still wearing it.
+    if (sequence !== 'prank') clear()
+    else followUp = null
+  }
+  return { say, clear, dismiss, busy, expression, speaking: () => !!current?.utterance }
 }

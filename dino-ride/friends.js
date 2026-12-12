@@ -23,12 +23,10 @@ const gold = `<path d="${star}" stroke="#cb6508" stroke-width="5" fill="#ffda13"
   <path d="M34 14L28 29 14 31" fill="none" stroke="#fffab2" stroke-linecap="round" stroke-width="4"/>`
 const badge = `<g transform="translate(35 35) scale(.58)">${gold}</g>`
 const emptyBadge = `<g transform="translate(35 35) scale(.58)"><path d="${star}" stroke="#fff" stroke-width="5" fill="#27547b"/></g>`
-const met =
-  '<circle cx="8" cy="55" r="12" fill="#14844d" stroke="white" stroke-width="3"/><path d="M2 54L7 59 15 50" fill="none" stroke="white" stroke-linecap="round" stroke-width="4"/>'
 
 // The row is a set of musical call buttons and a record of whom we met.
 // Keep the buttons themselves stable across taps and keyboard focus.
-export function friendBook(row, awards, game, audio) {
+export function friendBook(row, awards, game) {
   const { state } = game
   const portraits = names.map((name, id) => {
     const button = document.createElement('button')
@@ -51,7 +49,7 @@ export function friendBook(row, awards, game, audio) {
       b.classList.toggle('next-up', index === state.index && !found)
       b.classList.toggle('beckon', index === state.hugs && state.hugs > state.index)
       b.classList.toggle('chosen', state.queued && index === state.index + 1)
-      b.innerHTML = icon(face(id) + (found ? met : '') + (found ? badge : emptyBadge))
+      b.innerHTML = icon(face(id) + (found ? badge : emptyBadge))
     }
   }
   const waveButton = document.getElementById('wave')
@@ -141,7 +139,6 @@ export function friendBook(row, awards, game, audio) {
       bounce(id)
     }
     for (const [i, prize] of [...awards.children].entries()) {
-      audio.prize(i, true, 0.22 + i * 0.22)
       if (reduced()) continue
       const rect = prize.getBoundingClientRect()
       const from = portraits[winners[i]].getBoundingClientRect()

@@ -132,7 +132,7 @@ export function outings(canvas, game, audio, fx, reduce) {
     aimY = clamp(y / innerHeight)
   }
   function tap(x, y, button, workshop = false) {
-    if (!active() || button?.disabled) return
+    if (!active() || button?.disabled || workshop) return
     const u = clamp(x / innerWidth),
       v = clamp(y / innerHeight)
     const key = Math.min(5, Math.floor(u * 6))
@@ -307,11 +307,11 @@ export function outings(canvas, game, audio, fx, reduce) {
       ctx.drawImage(image, -d / 2, -d / 2, d, d)
       ctx.restore()
     }
-    const scroll = (n, i, speed) => w * ((i / n - ((t * speed) % 1) + 1) % 1)
+    const scroll = (n, i, speed) => w * ((i / n - ((t * speed * 0.47) % 1) + 1) % 1)
     const base = road + u * 0.07
     if (['valley', 'pond', 'peaks', 'castle', 'sky'].includes(zone)) {
-      for (let i = 0; i < 50; i++) {
-        const x = scroll(50, i, 0.027),
+      for (let i = 0; i < 24; i++) {
+        const x = scroll(24, i, 0.027),
           y = h * ((i * 0.618) % 1)
         const r = u * (0.002 + 0.0016 * (i % 3) + 0.0009 * cos(t * 5 + i))
         oval(x, y, r * 1.6, r * 0.68, '#fff9c4')
@@ -326,8 +326,6 @@ export function outings(canvas, game, audio, fx, reduce) {
           const x = scroll(7, i, 0.08)
           oval(x, h * 0.82 + u * 0.087 * sin(8 * i), u * 0.19, u * 0.047, '#74df92')
         }
-        for (let i = 0; i < 3; i++)
-          picture('star', scroll(3, i, 0.15), h * (0.45 + 0.13 * sin(i * 12 + t * 2)), u * 0.1, i, t)
         if (flying()) {
           // Oliver's rocket follows his finger. Bend its ribbon back to
           // the horizon, keeping the actors in front of the whole flight.
@@ -382,10 +380,10 @@ export function outings(canvas, game, audio, fx, reduce) {
           )
           oval(x, h * (1 - ((0.13 * t + i * 0.631) % 1)), u * 0.013, u * 0.013, '#c5ffff99')
         }
-        for (let i = 0; i < 6; i++)
+        for (let i = 0; i < (state.made[0] ? 1 : 3); i++)
           picture(
             'fish',
-            scroll(6, i, -0.15),
+            scroll(3, i, -0.15),
             h * (0.56 - 0.22 * altitude + 0.18 * sin(i * 2 + t * 1.6)),
             u * 0.16,
             i,
@@ -395,15 +393,15 @@ export function outings(canvas, game, audio, fx, reduce) {
       }
       case 'hills':
         oval(w * 0.8, h * 0.21, u * 0.14, u * 0.14, '#fff375')
-        for (let i = 0; i < 9; i++) {
-          const x = scroll(9, i, 0.064),
-            y = base - u * (0.24 + 0.17 * sin(i * 4.6 + t))
+        for (let i = 0; i < 5; i++) {
+          const x = scroll(5, i, 0.064),
+            y = base - u * (0.05 + 0.07 * sin(i * 4.6 + t))
           block(x - u * 0.012, y, u * 0.024, h, '#16a453')
           oval(x - u * 0.05, y + u * 0.14, u * 0.08, u * 0.03, '#05b469', 0.59)
           picture('flower', x, y, u * 0.23, i, 0.18 * sin(t * 3 + i))
         }
-        for (let i = 0; i < 3; i++)
-          picture('bee', scroll(3, i, -0.1), h * 0.38 + u * 0.079 * cos(t * 5 + i), u * 0.14, i)
+        for (let i = 0; i < (state.made[0] ? 0 : 2); i++)
+          picture('bee', scroll(2, i, -0.1), h * 0.38 + u * 0.079 * cos(t * 5 + i), u * 0.14, i)
         break
       case 'peaks':
         for (let i = 0; i < 39; i++) {
@@ -454,10 +452,11 @@ export function outings(canvas, game, audio, fx, reduce) {
         for (let i = 0; i < 6; i++) {
           const x = scroll(6, i, 0.098)
           oval(x, base, u * 0.12, u * 0.036, '#81e348')
-          picture('frog', x, base - u * (0.079 + 0.22 * Math.max(0, sin(i + t * 4))), u * 0.16)
+          if (i % 2 === 1 && !state.made[0])
+            picture('frog', x, base - u * (0.079 + 0.095 * Math.max(0, sin(i + t * 4))), u * 0.16)
         }
-        for (let i = 0; i < 16; i++) {
-          const x = scroll(16, i, 0.034),
+        for (let i = 0; i < 7; i++) {
+          const x = scroll(7, i, 0.034),
             y = h * (0.44 + 0.23 * sin(41 * i + t))
           oval(x, y, u * 0.038, u * 0.038, '#fff98538')
           oval(x, y, u * 0.012, u * 0.012, '#fcfb81')
@@ -465,10 +464,10 @@ export function outings(canvas, game, audio, fx, reduce) {
         break
       case 'sky':
         oval(w * 0.79, h * 0.29, u * 0.23, u * 0.23, '#fff3ae')
-        for (let i = 0; i < 6; i++)
+        for (let i = 0; i < (state.made[0] ? 1 : 3); i++)
           picture(
             'balloon',
-            scroll(6, i, 0.05),
+            scroll(3, i, 0.05),
             h * ((i * 0.473 + t * 0.17) % 1),
             u * 0.24,
             i,
@@ -590,6 +589,20 @@ export function outings(canvas, game, audio, fx, reduce) {
     step,
     draw,
     waiting,
+    // Repeated hellos ask the dinosaur to play the highlighted toy with
+    // Oliver. A miss on the scenery never uses this shortcut.
+    help() {
+      if (!waiting()) return false
+      if (state.peek || zone === 'valley') {
+        const b = orbits.querySelector('button:enabled')
+        if (b) play(b)
+      } else if (zone === 'cave') {
+        play(keys.children[Math.max(0, marked)])
+      } else {
+        game.playToy(challenge(state.level, 0).kind)
+      }
+      return true
+    },
     flight,
     get steering() {
       return active() && !state.peek && (flying() || zone === 'bay' || zone === 'sky')

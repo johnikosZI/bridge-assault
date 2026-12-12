@@ -23,7 +23,7 @@ function icon(kind, i) {
     '</svg>'
   )
 }
-export function together(canvas, game, audio, fx, reduce) {
+export function together(canvas, game, audio, fx, reduce, album) {
   const row = document.getElementById('tandem')
   const { state } = game
   let zone, age, turn, actions, held, slot, started, joined, mask, latest, glide, echo, center
@@ -80,6 +80,7 @@ export function together(canvas, game, audio, fx, reduce) {
       mask = 0
       for (const item of row.children) item.classList.remove('lit')
     }
+    const adding = mask !== all
     mask |= 1 << i
     if (!reduce.matches)
       b.firstElementChild.animate([{ scale: 1 }, { scale: 0.73 }, { scale: 1.16 }, { scale: 1 }], {
@@ -119,7 +120,10 @@ export function together(canvas, game, audio, fx, reduce) {
         fx.burst(x, y, 'star', 3)
         break
     }
-    if (mask === all && zone !== 'peaks') fx.burst(x, y, zone === 'castle' ? 'confetti' : 'heart', 7)
+    if (adding && mask === all && zone !== 'peaks') {
+      fx.burst(x, y, zone === 'castle' ? 'confetti' : 'heart', 7)
+      if (zone === 'castle' && !album.stamps(state.level)[2].found) album.earn(state.level, 2, [x, y])
+    }
   }
   row.onpointerdown = (e) => {
     const b = e.target.closest('button')
@@ -167,6 +171,25 @@ export function together(canvas, game, audio, fx, reduce) {
     if (zone === 'canyon') return 0.37 * Math.abs(sin(t * 10)) * smooth((1.91 - t) / 0.65)
     return 0.79 * sin(Math.PI * clamp((t - 0.54) / 0.62))
   }
+  // The rainbow is a bridge under the wheels. Draw it with the scenery.
+  function paintRoad(scenery, w, h) {
+    if (zone !== 'castle' || !active() || !mask) return
+    const ctx = scenery.getContext('2d')
+    const u = Math.min(w, h),
+      x = w * 0.5,
+      y = h * 0.82
+    ctx.save()
+    ctx.scale(scenery.width / w, scenery.height / h)
+    for (let i = 0; i < 6; i++)
+      if (mask & (1 << i)) {
+        ctx.beginPath()
+        ctx.ellipse(x, y, w * (0.54 - i * 0.008), u * (0.145 - i * 0.022), 0, Math.PI, TAU)
+        ctx.lineWidth = u * 0.024
+        ctx.strokeStyle = colors[i]
+        ctx.stroke()
+      }
+    ctx.restore()
+  }
   const ctx = canvas.getContext('2d')
   function paint(w, h, unit) {
     if (!active() || !center || !actions.length) return
@@ -188,18 +211,6 @@ export function together(canvas, game, audio, fx, reduce) {
       ctx.arc(x, y, r, 0, TAU)
       ctx.fillStyle = c
       ctx.fill()
-    }
-    if (zone === 'castle') {
-      const x = w * 0.5,
-        y = h * 0.76
-      for (let i = 0; i < 6; i++)
-        if (mask & (1 << i)) {
-          ctx.beginPath()
-          ctx.ellipse(x, y, w * (0.49 - i * 0.017), u * (0.078 - i * 0.008), 0, Math.PI, TAU)
-          ctx.lineWidth = u * 0.024
-          ctx.strokeStyle = colors[i]
-          ctx.stroke()
-        }
     }
     if (zone === 'canyon') {
       const x = w * (0.39 + 0.4 * smooth((age - latest) / 2.8)),
@@ -304,6 +315,7 @@ export function together(canvas, game, audio, fx, reduce) {
     start,
     step,
     paint,
+    paintRoad,
     release,
     waiting: () => active() && started && !joined,
     hint() {

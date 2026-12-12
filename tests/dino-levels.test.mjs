@@ -746,3 +746,37 @@ test('The last friend receives the completed toy after the handoff, with or with
       assert.equal(game.state.hugs, 3)
     }
 })
+
+test('Every fork changes the final activity and preserves both current and pre-fork saves', async () => {
+  const { checkpointFor, readRide } = await import('../dino-ride/levels.js')
+  for (const level of levels) {
+    assert.notDeepEqual(challenge(level, 2, 0), challenge(level, 2, 1))
+    for (const path of [0, 1]) {
+      const game = ride(() => {}, level)
+      game.play()
+      waitForFriend(game)
+      sayHello(game)
+      waitForFriend(game)
+      game.choose(path)
+      game.step(5)
+      game.step(1)
+      waitForFriend(game)
+      const goal = challenge(level, 2, path)
+      const old = challenge(level, 2)
+      assert.equal(goal.steps, old.steps)
+      for (let i = 0; i < goal.steps; i++) {
+        game.touch(i % goal.targets)
+        const save = checkpointFor(game.state)
+        const expected = game.state.hits
+        assert.deepEqual(readRide(level, save).hits, expected)
+        delete save.routeToys
+        save.hits = expected.map((_, k) => k % old.targets)
+        assert.deepEqual(readRide(level, save).hits, expected)
+      }
+      assert.equal(game.state.made[2], true)
+      game.step(2)
+      game.step(3)
+      assert.equal(game.state.mode, 'win')
+    }
+  }
+})

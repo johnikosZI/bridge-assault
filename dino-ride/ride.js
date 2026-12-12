@@ -159,7 +159,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
   }
   function attempt(action, target = 0) {
     if (!canCollect()) return
-    const goal = challenge(state.level, state.index)
+    const goal = challenge(state.level, state.index, state.path)
     if (action === goal.helper) {
       playToy(goal.kind)
       return
@@ -182,7 +182,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
   // Tapping the picture is a shortcut to the same action as the regular controls.
   function touch(target) {
     if (!canCollect()) return
-    const { action } = challenge(state.level, state.index)
+    const { action } = challenge(state.level, state.index, state.path)
     if (action === 'bell') bell()
     else if (action === 'jump') jump()
     else if (action === 'prank') prank()
@@ -192,7 +192,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
   // tap one favorite repeatedly or pick any remaining picture themselves.
   function playToy(kind) {
     if (!canCollect()) return
-    const goal = challenge(state.level, state.index)
+    const goal = challenge(state.level, state.index, state.path)
     if (goal.kind !== kind) return
     const target = goal.targets === 1 ? 0 : [0, 1, 2].find((i) => !state.hits.includes(i))
     touch(target)
@@ -200,7 +200,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
   // Join a friend's demonstration even if the child was a little late.
   function join() {
     if (state.mode !== 'ride' || state.phase !== 'hello' || state.made[state.index]) return false
-    const { targets, steps } = challenge(state.level, state.index)
+    const { targets, steps } = challenge(state.level, state.index, state.path)
     state.made[state.index] = true
     state.unfinished[state.index] = []
     state.hits = Array.from({ length: steps }, (_, i) => i % targets)

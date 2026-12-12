@@ -10,7 +10,7 @@ const pranks = [
   [null, 'How big can I blow this bubble?'],
 ]
 const prompts = [
-  [['green', 'tickle'], 'Can you tap the green dinosaur?'],
+  [['green'], 'Can you tap the green dinosaur?'],
   [['neck'], 'Tap the purple dinosaur!'],
   [['orange'], 'Can you tickle the orange dinosaur?'],
 ]
@@ -22,14 +22,14 @@ const greetings = [
 const invitations = {
   valley: ['bubbles', 'Pop the space bubbles!'],
   bay: ['whee', 'Slide up and down to swim with Dad!'],
-  hills: ['nice', 'Tap to grow flowers!'],
+  hills: [null, 'Tap a flower!'],
   peaks: ['whee', 'Roll a snowball!'],
   candy: ['laugh', 'Bounce on the jelly!'],
-  canyon: ['beep', 'Tap for a choo-choo!'],
-  pond: ['nice', 'Light up the pond!'],
+  canyon: [null, 'All aboard!'],
+  pond: [null, 'Light up the pond!'],
   sky: ['whee', 'Slide your finger to fly with Dad!'],
-  cave: ['sing', 'Play the rainbow keys! I’ll copy you!'],
-  castle: ['nice', 'Paint a rainbow!'],
+  cave: [null, 'Play the piano!'],
+  castle: [null, 'Paint a rainbow!'],
 }
 const jokes = ['stinker', 'dare', 'again', 'help', 'laugh', 'squeal']
 
@@ -49,9 +49,13 @@ export function dialogue(say, random = Math.random) {
     say([id], '', mode, delay)
   }
   return {
-    start() {
+    start(replay = false) {
       prankCount = jumpCount = 0
-      say(['ready', 'find', 'jumpHint'], 'Oliver! A bike ride with Dad!')
+      if (replay) say(['find'], 'Let’s find some dinosaurs!')
+      else say(['ready'], 'Oliver! A bike ride with Dad!')
+    },
+    jumpHint() {
+      say(['jumpHint'], 'Tap the road to jump!', 'quiet')
     },
     prank(i) {
       const [cue, text] = pranks[i]
@@ -60,13 +64,15 @@ export function dialogue(say, random = Math.random) {
       const id = cue && (first || (prankCount > 5 && random() < 0.4)) ? cue : anotherJoke()
       say([id], text, 'prank', 0.17)
     },
-    prompt(i, question) {
+    // An empty recording list leaves the family game with a visual hint.
+    // Only the public version needs device speech for those instructions.
+    prompt(i, question, short = false) {
       const [ids, text] = prompts[i]
-      say(ids, question || text, 'follow')
+      say(question ? [] : short && i === 0 ? ['tickle'] : ids, question || text, 'quiet')
     },
     greet(i, level, first, peek) {
       if (first && peek) {
-        say(['nice'], 'Peekaboo! Find our friends!', 'follow')
+        say([], 'Peekaboo! Find our friends!', 'follow')
         return
       }
       const [id, text] = first
@@ -74,11 +80,10 @@ export function dialogue(say, random = Math.random) {
         : level && i === 0
           ? ['roar', 'Stomp with me!']
           : greetings[i]
-      say([id], text, 'follow')
+      say(id ? [id] : [], text, 'follow')
     },
-    rideOn(friend) {
-      const [ids] = prompts[friend]
-      say(ids, 'Tap the waving dinosaur to ride on!', 'quiet')
+    rideOn() {
+      say([], 'Tap the green arrow to ride on!', 'quiet')
     },
     tickle(i) {
       line(i === 0 ? 'roar' : 'laugh', 'bonus')
@@ -102,7 +107,7 @@ export function dialogue(say, random = Math.random) {
           ? 'Hooray, Oliver! Tap the big picture for a sticker!'
           : 'Hooray, Oliver! Three dinosaur friends! Let’s ride again!',
         'replace',
-        0.3,
+        0.78,
       )
     },
   }
