@@ -295,3 +295,37 @@ test('Fever flybys stay on the opposite flank and pickup shards expire and reuse
     assert.equal(phoenix.root.visible, false);
   }
 });
+
+test('each crown route offers three distinct choices on the existing campaign bridge', async () => {
+  const { STAGES, TUTORIAL_STAGE, createEndlessBaseStage } = await server.ssrLoadModule('/src/game/levels.ts');
+  const { crownRoute, crownGold } = await server.ssrLoadModule('/src/game/campaign.ts');
+  for (const stage of [TUTORIAL_STAGE, STAGES[0], createEndlessBaseStage()]) assert.equal(crownRoute(stage).size, 0);
+  for (const stage of STAGES.slice(1)) {
+    const gates = [...crownRoute(stage)];
+    assert.equal(gates.length, 3);
+    assert.ok(new Set(gates.map(g => g.lane)).size > 1, 'All crowns share a lane in ' + stage.id);
+    assert.equal(new Set(gates.map(g => g.z)).size, 3);
+    assert.deepEqual([...crownRoute(stage)], gates);
+    for (const gate of gates) {
+      assert.ok(stage.gates.includes(gate) && !gate.compact);
+      assert.ok(gate.shootable || gate.value > 0);
+      assert.ok(stage.gates.some(g => g !== gate && g.z === gate.z && !g.compact));
+    }
+  }
+  assert.deepEqual([0, 1, 2, 3].map(crownGold), [0, 15, 30, 100]);
+});
+
+test('keeps remember independent bests and only send veterans to the next campaign stage', async () => {
+  const { recordKeep, veteranGuard } = await server.ssrLoadModule('/src/game/campaign.ts');
+  const save = { stageStars: { 1: 1 } };
+  assert.equal(veteranGuard(save, 2), 1);
+  assert.equal(veteranGuard(save, 5), 0);
+  for (const [count, veterans] of [[1, 1], [24, 1], [25, 2], [49, 2], [50, 3], [210, 3]]) {
+    recordKeep(save, 4, count, 1);
+    assert.equal(veteranGuard(save, 5), veterans);
+  }
+  recordKeep(save, 4, 8, 3);
+  recordKeep(save, 4, 12, 0);
+  assert.deepEqual(save.keeps[4], { survivors: 210, crowns: 3 });
+  for (const id of [0, 1, 4, 6, 36, 99, 101, 201]) assert.equal(veteranGuard(save, id), 0);
+});

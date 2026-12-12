@@ -9,7 +9,10 @@ export function regimentRank(count: number) {
 }
 
 // Pleated silk, a swallowtail hem and the same sun insignia carried into the keep.
-export function royalStandard() {
+export function royalStandard(crowned = false) {
+  const silk = crowned ? 0xffac18 : 0x075fe4;
+  const folds = crowned ? 0xce4b19 : 0x1245ba;
+  const sun = crowned ? 0x522262 : gold;
   const b = new Facets();
   b.block(0, -1.16, 0, 0.06, 2.48, 0.06, 0x6c4227);
   b.block(0, 0, 0, 1.18, 0.084, 0.09, gold);
@@ -17,11 +20,11 @@ export function royalStandard() {
   for (const s of [-1, 1]) {
     b.gem(s * 0.58, 0, 0, 0.07, 0.19, ivory);
     const x = 0.49 * s;
-    b.triangle([0, 0, 0.12], [x, 0, 0], [x, -1.38, 0.14], 0x075fe4, 1 + s * 0.26);
-    b.triangle([0, 0, 0.12], [0, -1, 0.2], [x, -1.38, 0.14], 0x1245ba, 1 + s * 0.26);
+    b.triangle([0, 0, 0.12], [x, 0, 0], [x, -1.38, 0.14], silk, 1 + s * 0.26);
+    b.triangle([0, 0, 0.12], [0, -1, 0.2], [x, -1.38, 0.14], folds, 1 + s * 0.26);
     b.triangle([x, 0, 0.01], [x * 0.87, 0, 0.04], [x, -1.38, 0.16], gold);
     b.triangle([0, -0.93, 0.24], [x, -1.38, 0.17], [0, -1.07, 0.24], gold);
-    b.triangle([0, -0.16, 0.24], [s * 0.23, -0.54, 0.24], [0, -0.86, 0.24], s > 0 ? gold : ivory);
+    b.triangle([0, -0.16, 0.24], [s * 0.23, -0.54, 0.24], [0, -0.86, 0.24], s > 0 ? sun : ivory);
     b.triangle([s * 0.35, -0.3, 0.21], [s * 0.09, -0.46, 0.25], [s * 0.29, -0.55, 0.22], ivory);
   }
   return painted(b);
@@ -44,10 +47,54 @@ function armor(elite: boolean) {
   return b;
 }
 
+// One mesh per marked fork, attached to the top rail so the number stays clear.
+export function gateCrown() {
+  const b = new Facets(false);
+  b.block(0, 0.08, 0, 1.34, 0.2, 0.22, 0x562543);
+  b.block(0, 0.16, 0, 1.22, 0.16, 0.26, gold);
+  b.block(0, 0.2, 0.14, 1.18, 0.05, 0.04, ivory);
+  for (const s of [-1, 1]) {
+    b.triangle([0, 0.2, 0.1], [s * 0.61, 0.2, 0.1], [s * 0.76, 0.72, 0], gold);
+    b.triangle([0, 0.2, 0.17], [s * 0.41, 0.2, 0.1], [0, 0.93, 0], s === 1 ? 0xff9100 : ivory);
+    b.gem(s * 0.75, 0.71, 0, 0.096, 0.23, ivory);
+    b.triangle([s * 0.62, 0.11, 0], [s * 1.22, 0.4, 0], [s * 0.74, 0.36, 0], gold);
+  }
+  b.gem(0, 0.38, 0.22, 0.145, 0.39, 0xff2058);
+  const crown = painted(b);
+  crown.position.set(0, 2.93, 0.15);
+  return crown;
+}
+
+function honorGuard() {
+  const b = new Facets();
+  // A split crimson mantle, sun clasp and swept gold wings over the shoulders.
+  for (const s of [-1, 1]) {
+    b.triangle([0, .29, .23], [s * .22, .32, .21], [s * .21, -.25, .35], 0xe62137);
+    b.triangle([0, .29, .23], [0, -.13, .33], [s * .21, -.25, .35], 0x9d102c);
+    b.triangle([0, .16, .29], [s * .3, .36, .23], [s * .19, .13, .29], gold);
+    b.block(s * .21, .31, 0, .17, .13, .37, gold, .7);
+  }
+  b.gem(0, .13, .33, .087, .23, ivory);
+  b.loft(0, 0, 6, [
+    [.52, .21, .23, 0xe97815],
+    [.61, .2, .21, gold],
+    [.68, .15, .17, ivory],
+    [.7, .07, .1, gold],
+  ]);
+  b.loft(0, 0, 4, [
+    [.67, .05, .09, 0xc42b32],
+    [.81, .11, .22, 0xff493a, 0, .05],
+    [.89, .04, .15, 0xff9842, 0, .13],
+  ]);
+  return b;
+}
+
 export class Regiment {
   readonly root = new THREE.Group();
   private flags = [royalStandard(), royalStandard(), royalStandard()];
   private mail: THREE.InstancedMesh[];
+  private guard = new THREE.InstancedMesh(honorGuard().geometry(),
+    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 3);
   private carriers = [0, 0, 0];
   private previous = -1;
 
@@ -63,7 +110,11 @@ export class Regiment {
       mesh.visible = false;
       return mesh;
     });
-    this.root.add(...this.flags, ...this.mail);
+    // Borrow the first three soldier transforms. No extra animation or instance uploads.
+    this.guard.instanceMatrix = bodies.instanceMatrix;
+    this.guard.frustumCulled = false;
+    this.guard.visible = false;
+    this.root.add(...this.flags, ...this.mail, this.guard);
     this.flags.forEach((flag) => (flag.visible = false));
   }
 
@@ -77,7 +128,9 @@ export class Regiment {
     return { halfWidth, height };
   }
 
-  update(count: number, time: number) {
+  update(count: number, time: number, veterans = 0) {
+    this.guard.count = veterans;
+    this.guard.visible = veterans > 0;
     const rank = regimentRank(count),
       visible = this.bodies.count;
     for (let i = 0; i < 2; i++) {

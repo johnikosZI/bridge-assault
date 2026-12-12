@@ -1,3 +1,4 @@
+import { crownGold, veteranGuard } from './game/campaign';
 import { LINKED_GATE_TRIAL } from './game/linkedGates';
 import { endlessDay, VETERAN_START_REINFORCEMENTS, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
 import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, nextAfterBoss, crossingAfter, crossingById } from './game/crossings';
@@ -242,6 +243,7 @@ if (!crossingById(save.selectedStage) && save.selectedStage !== 99 && (save.sele
 sound.initialize(save);
 const volumeInput = document.querySelector<HTMLInputElement>('#sfx-volume')!;
 const steeringInput = document.querySelector<HTMLInputElement>('#steering-sensitivity')!;
+const fpsInput = document.querySelector<HTMLInputElement>('#settings-fps')!;
 const turboInput = document.querySelector<HTMLInputElement>('#settings-turbo')!;
 const hapticsInput = document.querySelector<HTMLInputElement>('#settings-haptics')!;
 const diagnosticsInput = document.querySelector<HTMLInputElement>('#settings-diagnostics')!;
@@ -252,6 +254,7 @@ function refreshControls(): void {
   steeringInput.value = String(Math.round((save.steeringSensitivity ?? 1) * 100));
   document.querySelector<HTMLOutputElement>('#sfx-output')!.value = volumeInput.value + '%';
   document.querySelector<HTMLOutputElement>('#steering-output')!.value = steeringInput.value + '%';
+  fpsInput.checked = save.showFps ?? (new URLSearchParams(location.search).get('fps') === '1');
   turboInput.checked = !!save.turboMode;
   hapticsInput.checked = !!save.haptics;
   diagnosticsInput.checked = save.shareDiagnostics !== false;
@@ -271,6 +274,10 @@ steeringInput.oninput = () => {
   refreshControls();
 };
 steeringInput.onchange = () => writeSave(save);
+fpsInput.onchange = () => {
+  save.showFps = fpsInput.checked;
+  writeSave(save);
+};
 turboInput.onchange = () => {
   save.turboMode = turboInput.checked;
   writeSave(save);
@@ -939,6 +946,18 @@ function renderWorldsTab(): void {
     card.className = `world-stage-card${save.selectedStage === s.id ? ' active' : ''}${locked ? ' locked' : ''}`;
     card.style.setProperty('--biome', theme.accentCss);
     card.disabled = locked;
+    const keep = save.keeps?.[s.id];
+    const banner = !locked && earned ? `
+      <div class="keep-record${keep?.crowns === 3 ? ' royal' : ''}">
+        <svg viewBox="0 0 40 34" aria-hidden="true">
+          <path fill="#ffc246" d="M18 1h2v14h-2zM20 2h16l-5 4 5 4H20z"/>
+          <path fill="currentColor" d="M2 14h4v4h3v-4h4v5h2v-7h9v7h3v-5h4v4h3v-4h4v17H2z"/>
+          <path fill="#071c37" d="M16 31v-6a4 4 0 0 1 8 0v6zM6 21h3v5H6zm25 0h3v5h-3z"/>
+          <path fill="white" opacity=".55" d="M2 18h11v2H2zm25 0h11v2H27z"/>
+        </svg>
+        <span>${keep ? 'Best army ' + Number(keep.survivors) : 'Captured'}</span>
+        ${keep?.crowns ? `<b aria-label="${Number(keep.crowns)} of 3 crowns">♛ ${Number(keep.crowns)}/3</b>` : ''}
+      </div>` : '';
     const starsHtml = locked
       ? ''
       : `<div class="wsc-stars"><strong>Best ${earned}/3</strong>${starGoals(earned, save.twoStarGoal?.[s.id])}</div>`;
@@ -949,6 +968,7 @@ function renderWorldsTab(): void {
       </div>
       <div class="wsc-name">${s.name}</div>
       ${s.id === commander.bossStage ? `<small>${commanderEarned ? "✓ Recruited" : "Recruit"} · ${commander.name}</small>` : ""}
+      ${banner}
       ${starsHtml}
     `;
     card.addEventListener('click', () => {
@@ -977,6 +997,11 @@ function renderHome(): void {
   recruitBrief.classList.toggle('hidden', step !== 'training');
   document.getElementById('campaign-picker')!.classList.toggle('hidden', !!step);
   btnEndlessQuick.classList.toggle('hidden', !!step && !save.bestEndlessDistance);
+
+  const guard = document.getElementById('sp-guard')!;
+  const veterans = veteranGuard(save, save.selectedStage);
+  guard.hidden = !veterans;
+  if (veterans) guard.textContent = `+${veterans} veteran${veterans === 1 ? '' : 's'} · ${getStartingSquad(save) + veterans} starting troops`;
 
   // Selected stage card
   const isEndlessSelected = save.selectedStage === 99;
@@ -1396,10 +1421,16 @@ function handleHud(snap: HudSnapshot): void {
     if (showStars) {
       vicStars.innerHTML = starGoals(snap.earnedStars, snap.runBreaches === 0 ? 'defense' : 'squad');
     }
-    vicNote.classList.toggle('hidden', !(snap.isTutorial && snap.graduationBonus > 0));
-    if (snap.isTutorial && snap.graduationBonus > 0) {
-      vicNote.textContent = `+${snap.graduationBonus} G graduation bonus banked`;
+    const honors = [];
+    if (snap.isTutorial && snap.graduationBonus > 0) honors.push(`+${snap.graduationBonus} G graduation bonus banked`);
+    if (showStars) {
+      vicTag.textContent = snap.crowns === 3 ? 'ROYAL CAPTURE' : 'KEEP CAPTURED';
+      if (snap.crowns) honors.push(`♛ ${snap.crowns}/3 · +${crownGold(snap.crowns)} G included`);
+      const guard = veteranGuard(save, snap.stageId + 1);
+      if (guard) honors.push(`+${guard} veteran${guard === 1 ? '' : 's'} for Stage ${snap.stageId + 1}`);
     }
+    vicNote.classList.toggle('hidden', !honors.length);
+    vicNote.textContent = honors.join('\n');
     btnNextStage.textContent = snap.isTutorial
       ? 'PLAY STAGE 1'
       : snap.isEndless
@@ -1420,7 +1451,7 @@ function handleHud(snap: HudSnapshot): void {
       vicNote.textContent = `Spend your ${TUTORIAL_GRADUATION_BONUS} G graduation bonus on three extra starting troops.`;
     } else if (campaignClear && snap.stageId === 1) {
       vicNote.classList.remove('hidden');
-      vicNote.textContent = 'Visit the Market to upgrade your squad before Stage 2.';
+      vicNote.textContent += '\nVisit the Market to upgrade your squad before Stage 2.';
     }
     if (snap.trial) {
       vicTag.textContent = 'LINKED GATES';
@@ -1446,12 +1477,13 @@ function handleHud(snap: HudSnapshot): void {
       if (challenge || rematch) {
         vicNote.classList.remove('hidden');
         vicNote.textContent = [
+          ...honors,
           challenge && 'Cross ' + challenge.name + ' for the ' + challenge.prize.label + ' chest.',
           rematch && rematch.boss + ' contract is open in Worlds.',
-        ].filter(Boolean).join(' ');
+        ].filter(Boolean).join('\n');
       }
       if (snap.uniformReward) {
-        const existing = challenge || rematch ? vicNote.textContent + ' · ' : '';
+        const existing = vicNote.textContent ? vicNote.textContent + '\n' : '';
         vicNote.classList.remove('hidden');
         vicNote.textContent = existing + UNIFORMS[snap.uniformReward].name + ' unlocked! Equip it in Customize squad.';
       }

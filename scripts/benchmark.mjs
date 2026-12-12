@@ -4,7 +4,9 @@ import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { strict as assert } from 'node:assert';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+// BROWSER=webkit runs the 440 × 956, 3× iPhone 16 Pro Max layout in desktop WebKit.
+const useWebKit = process.env.BROWSER === 'webkit';
+const { chromium, webkit } = await import(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const server = await createServer({
   root: fileURLToPath(new URL('..', import.meta.url)),
   server: { host: '127.0.0.1', port: 5197, watch: null },
@@ -18,18 +20,19 @@ const server = await createServer({
     },
   ],
 });
-const browser = await chromium.launch({
+const browser = useWebKit ? await webkit.launch() : await chromium.launch({
   ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }),
   args: ['--enable-gpu'],
 });
 const errors = [];
 try {
   await server.listen();
-  for (const mobile of [true, false]) {
+  for (const mobile of useWebKit ? [true] : [true, false]) {
     const page = await browser.newPage({
-      viewport: mobile ? { width: 440, height: 796 } : { width: 1440, height: 960 },
+      viewport: mobile ? { width: 440, height: 956 } : { width: 1440, height: 960 },
       deviceScaleFactor: mobile ? 3 : 2,
       hasTouch: mobile,
+      isMobile: mobile,
     });
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => {
@@ -47,6 +50,7 @@ try {
       const sample = await page.evaluate(async (stage) => {
         const g = window.game;
         g.save.tutorialCompleted = true;
+        g.save.keeps = { 3: { survivors: 55, crowns: 3 }, 34: { survivors: 55, crowns: 3 } };
         g.loadStage(stage === 'stress' ? 35 : stage, true);
         let boss;
         if (stage === 'stress') {
@@ -96,6 +100,26 @@ try {
       }, stage);
       console.log(JSON.stringify(sample));
     }
+    // The opt-in counter uses measured frame intervals, independent of diagnostics.
+    const readings = await page.evaluate(() => {
+      const g = window.game;
+      const toggle = document.getElementById('settings-fps');
+      const label = document.querySelector('.fps-label');
+      const read = () => {
+        for (let i = 0; i < 90; i++) g.updateResolutionGovernor(1 / 60);
+        return label.hidden ? null : label.textContent;
+      };
+      g.loadStage(4, true);
+      const initial = read();
+      toggle.click();
+      const enabled = read();
+      g.setPaused(true);
+      const paused = read();
+      g.setPaused(false);
+      toggle.click();
+      return [initial, enabled, paused, read()];
+    });
+    assert.deepEqual(readings, [null, '60.0 FPS', null, null]);
     // Exercise the full boss-kill transition, including a Titan effect expiring during the finisher.
     await page.evaluate(() => {
       const g = window.game;
@@ -104,6 +128,16 @@ try {
         if (g.winningSquad || g.playerRoot.position.z || !g.squadCounter.sprite.visible) {
           throw new Error('Victory state leaked into the next run');
         }
+        if (g.veterans !== 3) throw new Error('Missing veteran guard');
+        if (count === 55) {
+          for (const gate of g.crownGates) {
+            if (!g.gates.some(k => k.crowned && k.rowZ === gate.z)) g.spawnGateRows([gate], gate.z - 10);
+            const target = g.gates.find(k => k.crowned && k.rowZ === gate.z);
+            g.triggerGate(target);
+            g.triggerGate(target);
+          }
+          if (g.crowns !== 3) throw new Error('Crown counted incorrectly');
+        } else if (g.crowns) throw new Error('Crown count leaked between runs');
         g.squadCount = count;
         if (count === 210) {
           g.titanTime = 0.2;
@@ -131,6 +165,8 @@ try {
           throw new Error('Last rank did not clear the doorway');
         }
       }
+      const keep = g.save.keeps[4];
+      if (keep.survivors !== 210 || keep.crowns !== 3) throw new Error('Keep records lost on replay');
     });
     if (mobile) {
       const ratios = await page.evaluate(() => {

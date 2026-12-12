@@ -209,6 +209,7 @@ export interface SaveData {
   muted: boolean;
   musicMuted?: boolean;
   turboMode?: boolean;
+  showFps?: boolean;
   sfxVolume?: number;
   steeringSensitivity?: number;
   haptics?: boolean;
@@ -245,6 +246,8 @@ export interface SaveData {
   selectedCommander: CommanderId | null;
   /** Best star rating (1..3) earned per campaign stage ID. */
   stageStars: Record<number, number>;
+  /** Best surviving army and crown haul, independently, for each captured keep. */
+  keeps?: Record<number, { survivors: number; crowns: number }>;
   /** Which bonus star was earned on a stage's best two-star clear. */
   twoStarGoal?: Record<number, 'defense' | 'squad'>;
   /** Star milestone chest thresholds already claimed (e.g. 10, 25, 45, 70, 100). */
@@ -272,6 +275,7 @@ export interface HudSnapshot {
   coach: CoachCard | null;
   /** One-time graduation gold included in `runCoins` on the Boot Camp victory screen (0 on replays). */
   graduationBonus: number;
+  crowns: number;
   endlessWave: number;
   distanceMeters: number;
   bestEndlessDistance: number;
