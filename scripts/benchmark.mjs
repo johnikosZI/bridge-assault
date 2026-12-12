@@ -40,6 +40,25 @@ try {
     });
     await page.goto(server.resolvedUrls.local[0]);
     await page.waitForFunction(() => !!window.game);
+    // Check the app shell in a fresh context, before the gameplay samples.
+    await page.waitForSelector('.campaign-scene svg');
+    const idleFrames = await page.evaluate(async () => {
+      const renderer = window.game.renderer;
+      const before = renderer.info.render.frame;
+      for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame);
+      return renderer.info.render.frame - before;
+    });
+    assert.equal(idleFrames, 0, 'The menu should not render the hidden bridge');
+    for (const tab of ['market', 'worlds', 'play']) {
+      await page.click('#nav-' + tab);
+      await page.waitForSelector('#tab-' + tab + ':visible');
+      assert.ok(await page.evaluate(() => {
+        const shell = document.querySelector('#overlay-title');
+        return shell.scrollWidth <= shell.clientWidth && shell.scrollHeight <= shell.clientHeight;
+      }), 'Menu overflow on ' + tab);
+    }
+    assert.equal(await page.locator('#world-tabs [role=tab]').count(), 5);
+    assert.equal(await page.locator('#armory-grid .upgrade-card').count(), 3);
     const gpu = await page.evaluate(() => {
       const gl = window.game.glContext();
       const info = gl.getExtension('WEBGL_debug_renderer_info');

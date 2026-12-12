@@ -2562,6 +2562,8 @@ export class BridgeGameEngine {
     this.rafId = requestAnimationFrame(this.loop);
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
+    // The illustrated menus are opaque. Keep the clock current without drawing a hidden bridge.
+    if (this.phase === 'title') return;
     const elapsed = Math.min(rawDt, 0.05) * this.runSpeed;
     // Keep collision and steering steps within the same limit at low frame rates in Turbo.
     const steps = elapsed > 0.05 ? 2 : 1;
@@ -2612,8 +2614,6 @@ export class BridgeGameEngine {
       }
     } else if (this.triumph) {
       this.updateTriumph(this.triumph, dt);
-    } else if (this.phase === 'title') {
-      this.updateTitleIdle(dt);
     }
 
     if (this.phase !== 'playing') this.coachMarker.root.visible = false;
@@ -2689,22 +2689,6 @@ export class BridgeGameEngine {
     if (next >= this.pixelRatio) return;
     this.pixelRatio = next;
     this.renderer.setPixelRatio(this.pixelRatio);
-  }
-
-  private updateTitleIdle(dt: number): void {
-    this.updatePlayerSquadVisuals(dt);
-    for (const k of this.knights) {
-      if (k.z < -65) continue;
-      k.animPhase += dt * 3.0;
-      k.visual.rightArm.rotation.x = -0.65 + Math.sin(k.animPhase) * 0.35;
-      k.visual.torso.rotation.x = 0.08 + Math.sin(k.animPhase) * 0.05;
-    }
-    for (const b of this.barrels) {
-      b.visual.rewardPickup.position.y = 2.45 + Math.sin(this.animTime * 3.5) * 0.2;
-      b.visual.rewardModel.rotation.y = this.animTime * 1.8 + b.x;
-    }
-    for (const g of this.gates) this.positionMovingGate(g);
-    for (const o of this.obstacles) this.animateObstacle(o);
   }
 
   private getAnchoredBoss(): KnightEntity | null {
