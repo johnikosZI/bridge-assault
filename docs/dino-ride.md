@@ -10,6 +10,8 @@ Tap a dinosaur portrait at the top during travel to call that friend over. Tap t
 
 At the finish, the three friends appear together and a separate row shows the bonus stars. Tap the orange replay button to try again or the green postcard to visit the next destination. After Rainbow Castle the green arrow opens the map. The map remembers completed rides and the best star count on this device.
 
+Each dinosaur shows a picture of what it wants to do. Tap the friend, arrow or picture, or drag the big toy onto the friend. Try feeding a dinosaur in Candy Lane, playing leapfrog at Lily Pond and conducting a musical echo in Crystal Cave. At the finish, tap any portrait to play together again. The matching souvenir appears on that ride’s map tile.
+
 Ringing the bell or jumping gives the bikes a burst of speed. After an interruption, press Play to continue from the last stop with the same friends and activity progress. Pause → Home or choosing a map destination starts a fresh ride.
 
 ## Playtime
@@ -21,7 +23,7 @@ Ringing the bell or jumping gives the bikes a burst of speed. After an interrupt
 
 ## Bonus stars
 
-There's one optional star per stop. Tap the picture, or use the matching control when one is pictured. Sweep across groups or tap them individually in any order. For pictures with three dots, hold or tap three times. Earning a star during travel brings the next friend closer. A child can also finish without earning any stars.
+There's one optional star per stop. Tap the picture, or use the matching control when one is pictured. The big matching toy works too. Sweep across groups or tap them individually in any order. For pictures with three dots, hold or tap three times. Earning a star during travel brings the next friend closer. A child can also finish without earning any stars.
 
 | Ride | First stop | Second stop | Third stop |
 | --- | --- | --- | --- |

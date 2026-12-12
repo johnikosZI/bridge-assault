@@ -23,6 +23,7 @@ export function nursery(scene, state, audio, fx, pitch) {
     food = 9,
     sleep = 0
   let sleeping = false
+  let reveal = 0
 
   function label() {
     const pet = current()
@@ -55,6 +56,7 @@ export function nursery(scene, state, audio, fx, pitch) {
     $('nap').setAttribute('aria-pressed', String(on))
   }
   function turn(pet) {
+    reveal = 0
     choice = pet
     collection.select(pet)
     sleep = 0
@@ -93,6 +95,7 @@ export function nursery(scene, state, audio, fx, pitch) {
   $('next-pet').onclick = () => another(1)
   function tickle() {
     const pet = current()
+    if (reveal > 0) return
     audio.unlock()
     if (sleeping) night(false)
     age = 0
@@ -101,15 +104,17 @@ export function nursery(scene, state, audio, fx, pitch) {
       collection.tap(pet)
       label()
       if (n === 2) {
+        reveal = 1.25
         audio.hooray()
-        fx.burst(...spot, 'confetti', 54)
+        fx.burst(...spot, 'confetti', 34)
       } else {
         audio.prize(n)
         fx.burst(...spot, 'star', 6)
       }
     } else {
+      reveal = 0.32
       audio.chirp(pet.note)
-      fx.burst(...spot, 'heart', 7)
+      fx.burst(spot[0] + size * 0.32, spot[1] - size * 0.32, 'heart', 4)
     }
   }
   road.onclick = tickle
@@ -161,6 +166,7 @@ export function nursery(scene, state, audio, fx, pitch) {
     root.scale.setScalar(scale)
     spot = [x, y - size * 0.5]
     age += dt
+    reveal = Math.max(0, reveal - dt)
     let chew = 0
     if (visiting) {
       bed ??= cushion(scene)

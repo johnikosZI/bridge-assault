@@ -36,6 +36,7 @@ export function friendBook(row, awards, game, audio) {
   })
   function reset() {
     row.replaceChildren(...state.level.stops.map((id) => portraits[id]))
+    for (const b of portraits) b.removeAttribute('aria-pressed')
     awards.replaceChildren()
     update()
   }
@@ -100,17 +101,23 @@ export function friendBook(row, awards, game, audio) {
     }
     bounce(id)
   }
+  function select(id) {
+    for (const [i, b] of portraits.entries()) b.setAttribute('aria-pressed', String(i === id))
+  }
   function finish() {
-    const count = state.stars.filter(Boolean).length
-    awards.setAttribute('aria-label', 'Three friends and ' + count + ' stars')
-    const empty = '<path d="' + star + '" stroke="#fffde8" stroke-width="5" fill="#32679b66"/>'
-    awards.innerHTML = state.stars.map((won) => icon(won ? gold : empty)).join('')
+    const winners = state.order.filter((_, i) => state.stars[i])
+    awards.setAttribute('aria-label', winners.length + ' bonus stars')
+    awards.innerHTML = winners.map(() => icon(gold)).join('')
+    select(game.friend())
+    for (const [id, b] of portraits.entries()) {
+      b.innerHTML = icon(face(id))
+      bounce(id)
+    }
     for (const [i, prize] of [...awards.children].entries()) {
-      if (!state.stars[i]) continue
       audio.prize(i, true, 0.22 + i * 0.22)
       if (reduced()) continue
       const rect = prize.getBoundingClientRect()
-      const from = portraits[state.order[i]].getBoundingClientRect()
+      const from = portraits[winners[i]].getBoundingClientRect()
       const dx = from.x + from.width / 2 - rect.x - rect.width / 2
       const dy = from.y + from.height / 2 - rect.y - rect.height / 2
       prize.animate(
@@ -123,5 +130,5 @@ export function friendBook(row, awards, game, audio) {
       )
     }
   }
-  return { reset, update, bounce, collect, finish, arrive }
+  return { reset, update, bounce, collect, finish, arrive, select }
 }

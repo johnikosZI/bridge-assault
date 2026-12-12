@@ -59,10 +59,10 @@ export function sound(muted = false) {
     if (!pause || reader?.speaking()) reader?.clear()
     if (ctx) ctx.suspend().catch(() => {})
   }
-  function toggle() {
+  function toggle(paused = false) {
     muted = !muted
     if (muted) stop()
-    else {
+    else if (!paused) {
       unlock(true)
       bell()
     }

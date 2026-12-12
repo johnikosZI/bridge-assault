@@ -100,10 +100,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     emit('bell')
     const goal = challenge(state.level, state.index)
     if (goal.kind === 'bee' && goal.targets > 1) {
-      attempt(
-        'tap',
-        [0, 1, 2].find((i) => !state.hits.includes(i)),
-      )
+      playToy('bee')
     } else attempt('bell')
   }
   function canCollect() {
@@ -132,6 +129,15 @@ export function ride(emit, initial = levels[0], saved = null) {
     else if (action === 'prank') prank()
     else attempt('tap', target)
   }
+  // A matching big toy counts just like its little picture. A child can
+  // tap one favorite repeatedly or pick any remaining picture themselves.
+  function playToy(kind) {
+    if (!canCollect()) return
+    const goal = challenge(state.level, state.index)
+    if (goal.kind !== kind) return
+    const target = goal.targets === 1 ? 0 : [0, 1, 2].find((i) => !state.hits.includes(i))
+    touch(target)
+  }
   function greet() {
     if (state.mode !== 'ride') return
     if (state.phase === 'waiting' || (state.phase === 'arrive' && state.age >= inReach)) {
@@ -142,6 +148,10 @@ export function ride(emit, initial = levels[0], saved = null) {
   // Portraits stay in place. Only the as-yet-unvisited part of the route
   // can change, so a child can call a favorite without losing any greetings.
   function call(id) {
+    if (state.mode === 'win' && state.order.includes(id)) {
+      emit('encore', id)
+      return
+    }
     if (state.mode !== 'ride') return
     const { order, index, phase } = state
     const slot = order.indexOf(id)
@@ -197,5 +207,21 @@ export function ride(emit, initial = levels[0], saved = null) {
         break
     }
   }
-  return { state, friend, call, play, pause, home, jump, pedal, prank, bell, greet, canCollect, touch, step }
+  return {
+    state,
+    friend,
+    call,
+    play,
+    pause,
+    home,
+    jump,
+    pedal,
+    prank,
+    bell,
+    greet,
+    canCollect,
+    touch,
+    playToy,
+    step,
+  }
 }

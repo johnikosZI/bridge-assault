@@ -1,6 +1,6 @@
 import { levels } from './levels.js'
 import { outfit } from './outfits.js'
-import { drawings } from './activities.js'
+import { drawings } from './pictures.js'
 
 const $ = (id) => document.getElementById(id)
 const hex = (n) => '#' + n.toString(16).padStart(6, '0')

@@ -304,3 +304,36 @@ test('An interruption restores a changed route, stars and a partially finished t
   assert.equal(progress().checkpoint, null)
   assert.equal(progress().scores.get('bay'), 2)
 })
+
+test('Matching toys, including the big rocket and the cave gems, count toward a single shared goal', () => {
+  for (const level of levels) {
+    const events = []
+    const game = ride((type, id) => {
+      if (type === 'collect' || type === 'encore') events.push([type, id])
+    }, level)
+    game.play()
+    for (let i = 0; i < 3; i++) {
+      waitForFriend(game)
+      const { kind, steps, targets } = challenge(level, i)
+      game.playToy('other')
+      assert.deepEqual(game.state.hits, [])
+      if (targets > 1) game.touch(1)
+      for (let j = game.state.hits.length; j < steps; j++) {
+        game.playToy(kind)
+        assert.equal(game.state.hits.length, j + 1)
+      }
+      assert.equal(game.state.stars[i], true)
+      game.playToy(kind)
+      assert.deepEqual(events.splice(0), [['collect', i]])
+      sayHello(game)
+    }
+    assert.equal(game.state.mode, 'win')
+    for (const id of level.stops) game.call(id)
+    assert.deepEqual(
+      events,
+      level.stops.map((id) => ['encore', id]),
+    )
+    assert.equal(game.state.mode, 'win')
+    assert.equal(game.state.hugs, 3)
+  }
+})

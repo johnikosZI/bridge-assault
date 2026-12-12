@@ -1,4 +1,4 @@
-import { drawings } from './activities.js'
+import { sprite } from './pictures.js'
 import { sin, cos, TAU, smooth, clamp } from './toys.js'
 
 // The small picture a child touches comes to life at the side of the trail.
@@ -18,24 +18,10 @@ const scenes = {
 }
 const stripes = ['#ff3b77', '#ff9a23', '#ffed42', '#62e849', '#12dbf7', '#9168fa']
 const gems = ['#24eace', '#ff5ab0', '#9e71ff']
-const pictures = new Map()
-function sprite(kind, variant) {
-  const key = kind + variant
-  if (!pictures.has(key)) {
-    const image = new Image()
-    const svg =
-      '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-8 -8 116 116" stroke-linejoin="round">' +
-      drawings[kind](variant, 3, variant) +
-      '</svg>'
-    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
-    pictures.set(key, image)
-  }
-  return pictures.get(key)
-}
-
 export function adventure(canvas, puppet, game, audio, fx, reduce) {
   const ctx = canvas.getContext('2d')
   const { state } = game
+  const toys = []
   let level, kind, age, turns, active, drag, held, drift, key
   let homeX, homeY, x, y, size, w, h, u, road, t, pulse
   function resize(width, height, base) {
@@ -69,6 +55,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
   }
   function reset() {
     release()
+    toys.length = 0
     turns = drift = 0
     age = 9
     key = 0
@@ -95,6 +82,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
     if (state.mode !== 'ride') return
     trigger()
     game.pedal()
+    game.playToy(kind)
     const effect =
       { bay: 'bubble', hills: 'heart', pond: 'music', candy: 'candy', castle: 'confetti', cave: 'music' }[
         level
@@ -125,12 +113,23 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
       play()
     }
   }
-  puppet.onlostpointercapture =
-    puppet.onpointerup =
-    puppet.onpointercancel =
-      (e) => {
-        if (e.pointerId === drag) release()
-      }
+  puppet.onlostpointercapture = puppet.onpointercancel = (e) => {
+    if (e.pointerId === drag) release()
+  }
+  puppet.onpointerup = (e) => {
+    if (e.pointerId !== drag) return
+    release()
+    // Dropping any toy on a waiting friend is another way to say hello.
+    const pal = document.getElementById('friend').getBoundingClientRect()
+    if (
+      pal.width &&
+      e.clientX >= pal.left - 12 &&
+      e.clientX <= pal.right + 12 &&
+      e.clientY >= pal.top - 12 &&
+      e.clientY <= pal.bottom + 12
+    )
+      game.greet()
+  }
   puppet.onclick = (e) => {
     if (!e.detail) play()
   }
@@ -139,7 +138,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
     if (!active) return 0
     t = reduce.matches ? 0 : time
     age += dt
-    if (held && age > 1.15) play()
+    if (held && age > 0.72) play()
     if (!held) {
       const follow = reduce.matches ? 1 : 1 - Math.exp(-7 * dt)
       x += (homeX - x) * follow
@@ -160,6 +159,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
   function put(name, px, py, d, angle = 0, variant = 0) {
     const image = sprite(name, variant)
     if (!image.naturalWidth) return
+    if (ctx.globalAlpha > 0.4) toys.push({ name, px, py, r: Math.max(24, d * 0.55) })
     ctx.save()
     ctx.translate(px, py)
     ctx.rotate(angle)
@@ -294,6 +294,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
         }
         break
       case 'sky':
+        if (state.phase === 'hello') break
         for (const [i, [ax, ay]] of [kid, dad].entries()) {
           const px =
             ax + u * (i ? 0.23 : -0.21) + r * 0.2 * sin(t * 3) + (held ? (focusX - 0.5) * r * 1.5 : 0)
@@ -343,6 +344,7 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
     }
   }
   function paint(kid, dad) {
+    toys.length = 0
     ctx.save()
     ctx.scale(canvas.width / w, canvas.height / h)
     if (state.pedal > 0 && !reduce.matches) {
@@ -380,6 +382,16 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
     release,
     step,
     paint,
+    catchToy(x, y) {
+      if (!game.canCollect()) return false
+      for (const { name, px, py, r } of toys) {
+        if (Math.hypot(x - px, y - py) > r) continue
+        const before = state.hits.length
+        game.playToy(name)
+        if (state.hits.length > before) return true
+      }
+      return false
+    },
     get active() {
       return active
     },

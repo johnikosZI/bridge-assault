@@ -1,5 +1,6 @@
 import { levels } from './levels.js'
 import { valley } from './valley.js'
+import { souvenir } from './playmates.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -40,6 +41,7 @@ export function rideMap(game, book) {
         `Ride ${i + 1}, ${level.name}` + (finished ? `, finished with ${score} of 3 stars` : ''),
       )
       tile.querySelector('.rating').textContent = finished ? '✓ ' + '★'.repeat(score) : ''
+      if (finished) tile.querySelector('b').innerHTML = souvenir(level.id)
     }
     picker.showModal()
     grid.querySelector('[aria-pressed=true]').focus()
