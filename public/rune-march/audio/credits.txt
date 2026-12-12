@@ -1,6 +1,6 @@
 Rune March ambient and combat effects
 
-Except for the credited sledgehammer recording below, these source recordings are available under CC0 1.0.
+Source recordings are CC0 1.0 except where another license is specified below.
 https://creativecommons.org/publicdomain/zero/1.0/
 
 Tesla arcs
@@ -51,3 +51,21 @@ Purchases and chest rewards
 “handful-of-coins-007” by Ilya Shevelev
 https://freesound.org/people/ilyaShevelev/sounds/847350/
 Shortened and equalized.
+
+Ranger shots
+“Archers shooting” by copyc4t (Paolo D'Emilio) from OpenGameArt
+https://opengameart.org/content/archers-shooting
+https://opengameart.org/users/copyc4t
+Licensed under Creative Commons Attribution 3.0 Unported.
+https://creativecommons.org/licenses/by/3.0/
+Mono excerpt, filtered, faded, encoded to MP3 and varied in pitch during play.
+Original mix includes sounds by Anton (CC BY), qubodup (CC0) and Benboncan (CC BY).
+https://freesound.org/people/Anton/sounds/54/
+https://freesound.org/people/qubodup/sounds/60030/
+https://freesound.org/people/Benboncan/sounds/85019/
+
+Volley, equipment clasp, hammer swing and incoming spinning blades
+“Fantasy Sound Effects (Tinysized SFX)” by Vehicle (Jan Schupke), CC0
+https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx
+arrow-grab-from-quiver-01, handcuffs-metal-lock-01, tube-plastic-whoosh-01 and sword-clash-01
+Mono excerpts, filtered, faded and encoded to MP3.

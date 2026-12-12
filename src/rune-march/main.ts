@@ -257,14 +257,19 @@ function help() {
         [
           'bag',
           'Find gear',
-          'Tap an item in your bag to compare it with your gear. Tap a slot on Character to filter the bag. Duplicate drops turn into gold.',
+          'Each boss drops one item. Tap it to compare with your gear. Tap a slot on Character to filter the bag. Duplicate drops turn into gold.',
         ],
         ['party', 'Clear a pack', 'Defeat an entire pack before it passes to earn 5 bonus gold.'],
         ['haste', 'Stop soul thieves', 'Target the purple thief. If it escapes, it takes three allies.'],
         [
           'power',
           'Dodge red marks',
-          'Move your leader out before the attack reaches you. Follow the coins through gaps in the spikes.',
+          'Leave the red path before an attack arrives. Coins mark gaps in the spikes and spinning blades. Watch for a second strike.',
+        ],
+        [
+          'power',
+          'Counter a boss',
+          'Dodge a boss attack aimed at you without using protection. Line up again for a gold shot worth 7% of the boss’s health in bonus damage.',
         ],
         [
           'star',
@@ -355,7 +360,7 @@ function results(b: Battle) {
     final = won && b.stage === chapters.length - 1;
   selected = won && !final ? b.stage + 1 : b.stage;
   const heading = b.tutorial ? 'Training complete' : final ? 'Campaign complete' : won ? 'Victory' : 'Defeated';
-  const drops = b.found.map((it) => reward(save, it)).join('');
+  const drop = b.found ? reward(save, b.found) : '';
   modal(
     heading,
     `<div class="outcome">
@@ -364,7 +369,7 @@ function results(b: Battle) {
     ${b.tutorial ? '<p>Ready for ' + hero.campaign + '.</p>' : final ? '<p>' + hero.ending + '</p>' : won ? '<p>' + b.chapter.boss + ' has fallen.</p>' : ''}
     <div class="earnings"><strong>${icon('coin')}+${b.gold} gold earned</strong>
     <span>${b.party} ${b.party === 1 ? 'ally' : 'allies'} left · ${save.gold} gold in wallet</span></div>
-    </div>${b.tutorial && drops ? '<p class="loot-hint">Loot goes to your bag. Tap an item to compare.</p>' : ''}${drops}${b.salvage ? '<p>Duplicates sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
+    </div>${b.tutorial && drop ? '<p class="loot-hint">Loot goes to your bag. Tap an item to compare.</p>' : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
     <div class="actions">${button('gear', 'Character')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
     false,
   );

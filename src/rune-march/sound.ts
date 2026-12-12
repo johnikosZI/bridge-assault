@@ -13,6 +13,11 @@ const recordings = [
   'rubble',
   'ice_chip',
   'sizzle',
+  'archers',
+  'quiver',
+  'clasp',
+  'rush',
+  'ring',
 ] as const;
 type Recording = (typeof recordings)[number];
 
@@ -147,7 +152,8 @@ export class Score {
   play(sound: Cue) {
     if (!this.enabled || !this.ctx) return;
     const t = this.ctx.currentTime;
-    if (t - (this.last.get(sound) ?? -1) < (sound === 'hit' ? 0.095 : 0.075)) return;
+    const spacing = sound === 'bow' ? 0.158 : sound === 'hit' ? 0.095 : 0.075;
+    if (t - (this.last.get(sound) ?? -1) < spacing) return;
     this.last.set(sound, t);
     const chord = (tones: number[], step = 0.081) =>
       tones.forEach((n, i) => this.note(n, n * 1.002, 0.76, 0.149, 'triangle', i * step));
@@ -161,16 +167,17 @@ export class Score {
         chord([523, 784, 1046]);
         break;
       case 'equip':
-        this.sample('metal_1', 0.52, 1.24);
+        this.sample('clasp', 0.68);
         this.note(740, 1046, 0.45, 0.18, 'triangle');
         break;
       case 'bow':
-        this.sample('swing', 0.28, 1.5);
-        this.note(470, 96, 0.194, 0.195, 'triangle');
-        this.note(3400, 670, 0.151, 0.131, 'noise');
+        // A single recording already contains a group of archers. Rapid
+        // Volley shots share the tail so they don't drown out incoming hazards.
+        this.sample('archers', 0.33, 1.18 + Math.random() * 0.17);
+        this.note(305, 102, 0.108, 0.096, 'triangle');
         break;
       case 'hammer':
-        this.sample('swing', 0.37, 0.79);
+        this.sample('rush', 0.4, 0.7);
         this.sample('metal_1', 0.174, 0.73);
         this.note(169, 66, 0.25, 0.195);
         break;
@@ -213,7 +220,7 @@ export class Score {
         chord([660, 988]);
         break;
       case 'volley':
-        this.sample('swing', 0.5);
+        this.sample('quiver', 0.54);
         chord([587, 740, 880, 1175, 1480], 0.056);
         break;
       case 'shield':
@@ -243,6 +250,11 @@ export class Score {
       case 'star':
         this.note(80, 880, 0.89, 0.18, 'triangle');
         chord([440, 554, 659, 880, 1108, 1318]);
+        break;
+      case 'roll':
+        this.sample('ring', 0.57, 0.79);
+        this.sample('rush', 0.33, 0.72);
+        this.note(420, 1750, 0.47, 0.08, 'noise', 0.09);
         break;
       case 'warning':
         this.note(311, 261, 0.41, 0.17, 'triangle');

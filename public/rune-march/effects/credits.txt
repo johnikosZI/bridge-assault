@@ -1,0 +1,4 @@
+Particle Pack by Kenney Vleugels (Kenney.nl)
+https://opengameart.org/content/particle-pack-80-sprites
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+magic_03.png, slash_02.png and trace_02.png are tinted and animated in game.

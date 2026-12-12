@@ -13,6 +13,9 @@ const ice = 0x7ffffa,
   bone = 0xffedb3,
   rust = 0xb5432e;
 
+type Point = [number, number, number];
+export const arrowTip: Point = [-0.241, 1.124, -1.32];
+
 // Bake the painted facets once. Bodies, legs and wings can then be animated in batches.
 export class Sculpt {
   private parts: T.BufferGeometry[] = [];
@@ -51,6 +54,12 @@ export class Sculpt {
   cone(c: number, x: number, y: number, z: number, bottom: number, top: number, h: number, r = 0, t = 0, sides = 7) {
     this.add(new T.CylinderGeometry(top / 2, bottom / 2, 1, sides), c, x, y, z, 1, h, 1, r, t);
   }
+  link(c: number, a: Point, b: Point, width: number, end = width) {
+    const axis = new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a));
+    const shape = new T.CylinderGeometry(end / 2, width / 2, axis.length(), 6);
+    shape.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), axis.normalize()));
+    this.add(shape, c, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, 1, 1, 1);
+  }
   facet(c: number, ...points: number[]) {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
@@ -67,6 +76,19 @@ export class Sculpt {
 // Expose the mantle, clasp and leg plates on the camera-facing side. These
 // are baked into the existing two meshes, even for a fully equipped captain.
 export function heroModel(leader: boolean, hero: Hero = 'mage', gear: Outfit = {}) {
+  const model = pose(leader, hero, gear, false);
+  if (leader && hero === 'ranger') {
+    // Both poses share vertices. Animate the whole silhouette in one draw
+    // call with no per-shot geometry allocation or separate floating props.
+    const released = pose(leader, hero, gear, true);
+    model.morphAttributes.position = [released.attributes.position];
+    model.morphAttributes.normal = [released.attributes.normal];
+    released.dispose();
+  }
+  return model;
+}
+
+function pose(leader: boolean, hero: Hero, gear: Outfit, released: boolean) {
   const { armor, head, shoulders, hands, neck, weapon, legs } = gear;
   const m = new Sculpt();
   const archer = hero === 'ranger',
@@ -91,11 +113,13 @@ export function heroModel(leader: boolean, hero: Hero = 'mage', gear: Outfit = {
       m.gem(legs.trim, s * 0.282, 0.24, 0.446, 0.16, 0.27, 0.095, s * 0.28);
       if (legs.tier >= 2) m.gem(legs.light, s * 0.346, 0.22, 0.434, 0.12, 0.33, 0.1, s * 0.43);
     }
-    m.rock(leather, s * 0.315, 0.59, 0, 0.19, 0.34, 0.18, s * 0.35);
-    if (hands) {
-      m.rock(hands.enamel, s * 0.431, 0.475, 0.084, 0.261, 0.316, 0.295, s * 0.35);
-      m.cone(hands.trim, s * 0.408, 0.55, 0.083, 0.285, 0.307, 0.083, s * 0.35);
-      m.gem(hands.light, s * 0.446, 0.44, 0.22, 0.155, 0.19, 0.08);
+    if (!archer) {
+      m.rock(leather, s * 0.315, 0.59, 0, 0.19, 0.34, 0.18, s * 0.35);
+      if (hands) {
+        m.rock(hands.enamel, s * 0.431, 0.475, 0.084, 0.261, 0.316, 0.295, s * 0.35);
+        m.cone(hands.trim, s * 0.408, 0.55, 0.083, 0.285, 0.307, 0.083, s * 0.35);
+        m.gem(hands.light, s * 0.446, 0.44, 0.22, 0.155, 0.19, 0.08);
+      }
     }
     if (shoulders) {
       m.rock(shoulders.trim, s * 0.406, 0.762, 0, 0.48, 0.295, 0.57);
@@ -142,19 +166,9 @@ export function heroModel(leader: boolean, hero: Hero = 'mage', gear: Outfit = {
       }
     }
   }
-  if (leader) {
-    // The ranger carries the bow farther out to clear the shoulder plates.
-    m.rock(
-      hands?.enamel ?? leather,
-      archer ? 0.6 : 0.475,
-      archer ? 0.72 : 0.57,
-      -0.062,
-      0.177,
-      archer ? 0.643 : 0.372,
-      0.183,
-      -0.78,
-    );
-    m.rock(hands?.trim ?? leather, archer ? 0.835 : 0.562, archer ? 0.953 : 0.685, -0.098, 0.17, 0.165, 0.184);
+  if (leader && !archer) {
+    m.rock(hands?.enamel ?? leather, 0.475, 0.57, -0.062, 0.177, 0.372, 0.183, -0.78);
+    m.rock(hands?.trim ?? leather, 0.562, 0.685, -0.098, 0.17, 0.165, 0.184);
   }
   const enchanted = weapon && weapon.tier >= 2;
   const reach = weapon ? 1.05 + weapon.level * 0.006 : 0.92;
@@ -182,16 +196,16 @@ export function heroModel(leader: boolean, hero: Hero = 'mage', gear: Outfit = {
       for (let i = 0; i < 4; i++)
         m.rock(0xc9cccb, 0.08 * Math.sin(i * 1.34), 1.167 - i * 0.117, 0.328, 0.13, 0.189, 0.133);
     }
-    m.cone(leather, -0.286, 0.78, 0.303, 0.191, 0.231, 0.742, 0.315);
-    for (const s of [-1, 1]) {
-      m.gem(weapon?.light ?? 0x9ddc28, -0.432 + s * 0.07, 1.238, 0.326, 0.114, 0.401, 0.117, 0.383 + s * 0.44);
-      const y = 0.949 + 0.305 * reach * s;
-      m.cone(weapon?.enamel ?? leather, 0.701, y, -0.101, weapon ? 0.131 : 0.076, 0.09, 0.72 * reach, s * 0.5);
-      m.cone(weapon?.trim ?? brass, 0.62, 0.949 + 0.686 * reach * s, -0.101, 0.08, 0.073, 0.326 * reach, -s * 0.78);
-      if (weapon) m.gem(weapon.light, 0.705, y, -0.054, 0.156, 0.355, 0.173, s * 0.5);
-      if (enchanted) m.gem(weapon.light, 0.711, y + 0.31 * s, -0.115, 0.162, 0.432, 0.201, -s * 0.96);
+    m.cone(leather, 0.266, 0.765, 0.303, 0.191, 0.231, 0.742, -0.315);
+    if (leader) {
+      m.cone(weapon?.trim ?? brass, 0.376, 1.096, 0.303, 0.254, 0.251, 0.068, -0.315);
+      m.cone(weapon?.trim ?? brass, 0.17, 0.47, 0.303, 0.209, 0.211, 0.046, -0.315);
     }
-    m.box(weapon?.light ?? bone, 0.663, 0.949, -0.108, 0.016, 1.62 * reach, 0.017);
+    for (const side of [-1, 1]) {
+      if (leader) m.link(bone, [0.36, 1.075, 0.318], [0.45 + side * 0.092, 1.341, 0.328], 0.034);
+      m.gem(weapon?.light ?? 0x9ddc28, 0.453 + side * 0.087, 1.331, 0.326, 0.101, 0.305, 0.112, -0.34 - side * 0.32);
+    }
+    rangerPose(m, gear, leader, released);
   } else {
     if (!head) m.rock(leader ? cloth : cloak, 0, 1.07, 0, 0.63, 0.65, 0.61);
     m.cone(head?.enamel ?? (leader ? cloth : cloak), 0, 1.334, 0.263, 0.439, 0.018, 0.513, 0, 1.2);
@@ -206,6 +220,87 @@ export function heroModel(leader: boolean, hero: Hero = 'mage', gear: Outfit = {
       if (enchanted) m.gem(weapon.enamel, 0.371, y + 0.115, -0.3, 0.182, 0.469, 0.219, -0.45);
     }
     m.gem(weapon?.light ?? ice, 0.585, y, -0.295, weapon ? 0.282 : 0.15, weapon ? 0.432 : 0.232, 0.238);
+  }
+  return m.finish();
+}
+
+// The bridge camera looks down the lane from behind. A canted silhouette
+// keeps the bow visible ahead of the hood, even with large shoulder plates.
+function rangerPose(m: Sculpt, { hands, weapon }: Outfit, leader: boolean, released: boolean) {
+  const glove = hands?.enamel ?? leather;
+  const trim = weapon?.trim ?? brass;
+  const glow = weapon?.light ?? bone;
+  const grip: Point = [-0.14, released ? 0.94 : 1.02, released ? -1.02 : -0.94];
+  const draw: Point = [released ? -0.11 : 0.105, 1.036, released ? -0.66 : -0.31];
+  const left: Point = [-0.39, 0.836, -0.503];
+  const right: Point = [released ? 0.472 : 0.611, 0.956, released ? -0.415 : 0.05];
+  for (const [elbow, hand, side] of [
+    [left, grip, -1],
+    [right, draw, 1],
+  ] as const) {
+    m.link(leather, [side * 0.31, 0.798, 0], elbow, 0.214, 0.166);
+    m.link(glove, elbow, hand, hands ? 0.24 : 0.175, 0.141);
+    m.rock(glove, ...hand, 0.185, 0.197, 0.192);
+    if (hands) {
+      m.rock(hands.trim, ...elbow, 0.246, 0.23, 0.249);
+      m.gem(hands.light, elbow[0], elbow[1] + 0.099, elbow[2], 0.13, 0.166, 0.18);
+    }
+  }
+
+  const span = leader ? (weapon ? 1.04 + weapon.level * 0.006 : 0.95) : 0.67;
+  for (const side of [-1, 1]) {
+    const bend = (u: number, back: number): Point => [
+      grip[0] + side * span * u,
+      grip[1] + side * span * u * 0.39,
+      grip[2] + back * (released ? 0.78 : 1),
+    ];
+    const base = bend(0.19, -0.021);
+    const curve = bend(0.52, 0.038);
+    const hook = bend(0.88, 0.327);
+    const tip = bend(1, 0.378);
+    m.link(leather, grip, base, 0.103);
+    m.link(weapon?.enamel ?? 0xb47332, base, curve, weapon ? 0.146 : 0.101, 0.093);
+    m.link(trim, curve, hook, 0.097, 0.046);
+    m.link(trim, hook, tip, 0.059, 0.027);
+    m.link(glow, tip, draw, 0.018);
+    if (weapon) {
+      m.rock(trim, ...base, 0.129, 0.123, 0.129);
+      m.gem(glow, ...curve, 0.174, 0.176, 0.18);
+      if (weapon.tier >= 2) {
+        m.link(weapon.enamel, hook, bend(1.074, 0.228), 0.115, 0.012);
+        m.link(glow, base, bend(0.489, -0.123), 0.09, 0.008);
+      }
+    }
+  }
+  if (leader) {
+    // A zero-radius cylinder omits its end caps, breaking vertex correspondence.
+    m.link(bone, draw, arrowTip, released ? 0.0001 : 0.036);
+    const n = released ? 0 : 1;
+    m.gem(glow, ...arrowTip, 0.14 * n, 0.107 * n, 0.319 * n, 0, -0.1);
+  }
+}
+
+export function blade() {
+  const m = new Sculpt();
+  m.cone(ink, 0, 0, 0, 1.43, 1.43, 0.204, 0, 0, 12);
+  m.cone(rust, 0, 0.099, 0, 1.21, 1.21, 0.124, 0, 0, 12);
+  m.cone(brass, 0, 0.185, 0, 0.71, 0.48, 0.114);
+  m.rock(0xff4b18, 0, 0.25, 0, 0.39, 0.32, 0.39);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const point = (offset: number, r: number, y: number): Point => [
+      Math.cos(a + offset) * r,
+      y,
+      Math.sin(a + offset) * r,
+    ];
+    const tip = point(0.38, 1.08, 0);
+    const ridge = point(0.07, 0.72, 0.151);
+    const tail = point(0.37, 0.63, 0.009);
+    const root = point(-0.33, 0.62, 0.015);
+    m.facet(0xffe6b2, ...tip, ...ridge, ...root);
+    m.facet(0xc35727, ...tip, ...ridge, ...tail);
+    m.facet(iron, ...tip, ...tail, ...root);
+    m.rock(gold, ...point(0.07, 0.49, 0.168), 0.094, 0.094, 0.094);
   }
   return m.finish();
 }
