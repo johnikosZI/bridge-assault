@@ -30,7 +30,7 @@ export const worlds = [
     tint: '#ff9c58',
     field: 'Magma toads bound forward in short lunges.',
     rune: 'Wildfire',
-    boon: 'Your attacks hit twice as hard for six seconds.',
+    boon: 'Gain four guard and double your damage for six seconds.',
     duel: 'Each head spits fire in turn. The third breath cuts off both edges.',
   },
   {

@@ -18,6 +18,8 @@ const object = (u: Unit) =>
 export const hostile = (u: Unit) => alive(u) && !object(u);
 const inReach = (a: Sight, v: Unit, w: number, d: number) => Math.abs(a.x - v.x) < w && Math.abs(a.d - v.d) < d;
 
+const starPulsesLeft = (seconds: number) => Math.ceil(seconds * 2 - 1e-9);
+
 export class Arts {
   cool = [0, 0];
   fields: Field[] = [];
@@ -32,6 +34,20 @@ export class Arts {
   private lastSpirit = 0;
   private rain = 0;
   private pulse = 0;
+  starfall(b: Battle, remaining: number) {
+    // Count half-second boundaries crossed, including the last star at expiry.
+    const hits = starPulsesLeft(b.starTime) - starPulsesLeft(remaining);
+    for (let i = 0; i < hits; i++) {
+      // Reacquire on each pulse. Spore children wait for the next pulse.
+      for (const u of b.units.slice()) {
+        if (!hostile(u)) continue;
+        const hp = u.hp;
+        const fraction = u.boss || u.role === 'spider' ? 0.01 : u.role ? 0.08 : 0.25;
+        b.hit(u, u.max * fraction, false, true);
+        if (u.hp < hp) this.spark(u, 0xffcf67);
+      }
+    }
+  }
   awaken(b: Battle) {
     if (b.hero === 'paladin') {
       b.restore(2);

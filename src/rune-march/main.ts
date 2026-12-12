@@ -410,7 +410,7 @@ function results(b: Battle) {
   const unlockedWorld =
     won && !final && isFinale(b.stage) ? worlds[hero.realms[Math.floor(selected / perWorld)]] : undefined;
   const heading = b.tutorial ? 'Training complete' : final ? 'Campaign complete' : won ? 'Victory' : 'Defeated';
-  const drop = b.found ? reward(save, b.found) : '';
+  const drop = b.found ? reward(save, b.found, b.tutorial) : '';
   modal(
     heading,
     `<div class="outcome">
@@ -423,7 +423,7 @@ function results(b: Battle) {
     <span>${b.party} ${b.party === 1 ? 'ally' : 'allies'} left · ${save.gold} gold in wallet</span></div>
     </div>${growthLink(save, b)}
     ${b.tutorial ? `<p class="loot-hint">Take a rune at the fork and pair it by the fire. Break both gold seals at the boss. Interrupt Ruin with ${techniques[b.hero][0].short}.</p><p class="loot-hint">Earn a skill point every 2 levels. Tap Skills to ${available(save) ? 'spend it' : 'see your tree'}.</p>` : ''}
-    ${unlockedWorld ? `<p class="next-world">Next world · ${unlockedWorld.name}</p>` : ''}${b.tutorial && drop ? '<p class="loot-hint">Loot goes to your bag. Tap an item to compare.</p>' : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
+    ${unlockedWorld ? `<p class="next-world">Next world · ${unlockedWorld.name}</p>` : ''}${drop}${b.salvage ? '<p>Duplicate sold for ' + b.salvage + ' gold, included above.</p>' : ''}${button(final ? 'campaign' : 'start', final ? 'View campaign' : won ? 'Next · ' + chapters[selected].name : 'Try again', true)}
     ${won && isFinale(b.stage) ? `<div class="actions">${button('atlas-' + Math.floor(b.stage / perWorld), icon('star') + ' View Crown Trial')}</div>` : ''}
     <div class="actions">${button('gear', 'Character')}${button('vendor', 'Vendor')}${button('home', 'Home')}</div>`,
     false,
@@ -742,7 +742,12 @@ document.addEventListener('click', (e) => {
       if (action.startsWith('equip-') && equip(save, i)) {
         score.play('equip');
         persist();
-        showBag({ ...bag, selected: i });
+        if (page === 'result' && battle) {
+          const scroll = panel.scrollTop;
+          results(battle);
+          panel.scrollTop = scroll;
+          panel.querySelector<HTMLButtonElement>(`[data-do="review-${i}"]`)?.focus({ preventScroll: true });
+        } else showBag({ ...bag, selected: i });
       }
       if (action.startsWith('sell-')) {
         const sold = save.bag[i];

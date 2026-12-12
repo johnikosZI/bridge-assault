@@ -91,8 +91,8 @@ export function itemName(hero: Hero, item: Item) {
   );
 }
 export const rarity = (item: Item) => Math.min(3, Math.floor(item.level / 4));
-export const cost = (it: Item) => 30 + it.level * 17 + it.style * 4;
-export const refund = (it: Item) => Math.floor(cost(it) / 3);
+export const cost = (it: Item) => 420 + it.level * 25 + it.style * 10;
+export const refund = (it: Item) => Math.floor(cost(it) / 5);
 export const statKeys = ['power', 'haste', 'guard', 'allies', 'move', 'charge'] as const;
 export type Stat = (typeof statKeys)[number];
 export function bonus(it?: Item) {
@@ -171,7 +171,7 @@ export function stock(s: Shopper): Item[] {
     style: (turn + i) % 3,
   }));
 }
-export const refreshPrice = 15;
+export const refreshPrice = 75;
 export function refresh(s: Shopper) {
   if (s.gold < refreshPrice) return false;
   s.gold -= refreshPrice;

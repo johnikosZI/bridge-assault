@@ -122,7 +122,7 @@ export class Adventure extends Itinerary {
         break;
       case 2:
         warn(side * 2, 2.13);
-        warn(-side * 2, 2.13, 1.18, 1.48);
+        warn(-side * 2, 2.13, 1.4, 1.48);
         break;
       case 3:
         warn(b.x, 1.79);

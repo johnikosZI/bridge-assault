@@ -10,13 +10,15 @@ Drag across the screen or use A/D or the arrow keys. The leader chooses the gate
 
 Spinning blades lock onto your position when they appear. Paired blades leave a gap marked by a coin. From stage three, a blade can follow the pair and attack your new position. From stage five, some gaps shift to the far side of the bridge. A hit costs allies or guard, and dodged attacks have no impact sound.
 
+The Battlemage’s **Starfall** opens with a blast, then hits enemies in every lane every half second for four seconds. New arrivals take damage too. The rain leaves chests and objectives alone.
+
 When a boss marks your position, dodge clear without an active protection effect to ready a counterattack. Your aim lines turn gold. The next shot you line up on that boss deals an extra 7% of its maximum health. Breaking a guardian’s ward or clearing a seer’s bat swarm also readies a counter. Only one counterattack can be ready at a time.
 
-Each stage awards a star for clearing it, a star for keeping at least ten allies and a star for taking no losses. Replay unlocked stages in Campaign. Clearing a full pack earns five bonus gold, shown as a floating **5g** where the last enemy fell. Forge ranks cost gold when you buy them and apply from the next battle.
+Each stage awards a star for clearing it, a star for keeping at least ten allies and a star for taking no losses. Replay unlocked stages in Campaign. Clearing a regular pack earns five bonus gold, shown as a floating **5g** where the last enemy fell. Forge ranks cost gold when you buy them and apply from the next battle.
 
 ## Expeditions
 
-Raiders attack from the first gate. Redcaps vault over the rails, blue Skimmers cross the center and bronze-helmed Ironbacks sprint the last stretch. Sweep through a diagonal, pierce a column or catch the fliers together. Clearing a raid earns 5 gold and takes 0.75 seconds off both technique cooldowns. Each raider grants 1 XP and counts toward kill-based skills. New squads arrive sooner when the bridge clears. If you have fewer than ten allies and no guard, the next raid waits for the enemies in range to fall or pass.
+Raiders attack from the first gate. Redcaps vault over the rails, blue Skimmers cross the center and bronze-helmed Ironbacks sprint the last stretch. Sweep through a diagonal, pierce a column or catch the fliers together. Clearing a raid earns 1 gold and takes 0.75 seconds off both technique cooldowns. Each raider grants 1 XP and counts toward kill-based skills. New squads arrive sooner when the bridge clears. If you have fewer than ten allies and no guard, the next raid waits for the enemies in range to fall or pass.
 
 Plan on about two to three minutes for a regular stage and four to five for the last stage of a world. Choice screens freeze the fight. Pause opens your current abilities, perks and the searchable Guide. Training and Crown Trials have their own formats.
 
@@ -45,7 +47,7 @@ Enemy kills fill the violet bar beneath the gold counter. Open Pause for exact a
 | Titan, drake or seer | 30 |
 | World guardian | 50 |
 
-Each hero earns one skill point every two levels through level 16, for eight total. The original level 1–12 thresholds and all learned skills are preserved. XP continues to accumulate at the level cap. Hero levels, item levels and Forge ranks are separate. Open **Skills** from home, Character or a result. Pick a rune to inspect it, then tap **Learn**. Start at the top of any branch and work down. Refund the last skill in a branch for free. Changes apply to the next march.
+Each hero earns one skill point every two levels through level 16, for eight total. Training earns level 2. The next levels take longer to match the larger waves. Existing heroes keep their level, progress through that level and learned skills. XP continues to accumulate at the level cap. Hero levels, item levels and Forge ranks are separate. Open **Skills** from home, Character or a result. Pick a rune to inspect it, then tap **Learn**. Start at the top of any branch and work down. Refund the last skill in a branch for free. Changes apply to the next march.
 
 - Aelyra’s Winter, Stars and Aether paths focus on Frost, splash damage and star charge.
 - Kest’s Tracking, Archery and Frost paths reward dodging, piercing and chilling enemies.
@@ -61,7 +63,7 @@ Open **Campaign** and tap a number to see the landscape, enemies, crystal power 
 | --- | --- | --- | --- |
 | Amber Vale | Zigzagging spriggans | Heartwood recruits three allies | Break Old King Bramble’s seed pod to drop his shield. |
 | Frostwild | Skating aurora wisps | Rimeglass gives Frost and two guard | Dodge the charge of Tusk of Winter, then cross the avalanche. |
-| The Cinderlands | Leaping coalhoppers | Wildfire doubles damage for six seconds | The Three Hungers breathe left, right, then down both sides. |
+| The Cinderlands | Leaping coalhoppers | Wildfire grants four guard and doubles damage for six seconds | The Three Hungers breathe left, right, then down both sides. |
 | Gloam Garden | Puffcaps split into spores | Bloom grows five allies over five seconds | Destroy the bud before Duchess Flytrap can heal. |
 | Clockwork Carnival | Wind-up jesters rush together | Stolen Time stops enemy movement for four seconds | Jack O’Clock swings a pendulum and hides behind a clock shield. |
 | Sunken Sky | Bell jellies drift with the tide | Pearl Shell gives six guard | Swap sides between Admiral Ink’s tentacle strikes. |
@@ -72,7 +74,7 @@ After a fourth-stage victory, open that world in **Campaign** and tap **Crown Tr
 
 ## Equipment
 
-Each campaign victory awards one piece of gear, cycling through all eight slots. Chests give 25 gold and imbue shots with Frost for eight seconds. Each hit slows the target for two seconds, including enemies hit by piercing or splash damage. Further hits refresh the chill. Enemies move 65% slower and bosses move 35% slower while chilled. The bridge and attack timers keep their regular pace. The result screen shows your earnings and wallet balance. Each new item appears above the piece you have equipped in that slot. **If equipped** shows the gains and losses for that swap. Tap the reward to see the full comparison in your bag. Exact duplicates convert to gold once and are included in the earned total. Nothing equips or spends gold at the end of a march.
+Each campaign victory awards one piece of gear, cycling through all eight slots. Chests give 25 gold and imbue shots with Frost for eight seconds. Each hit slows the target for two seconds, including enemies hit by piercing or splash damage. Further hits refresh the chill. Enemies move 65% slower and bosses move 35% slower while chilled. The bridge and attack timers keep their regular pace. The result screen shows your earnings and wallet balance. Each new item appears above the piece you have equipped in that slot. **If equipped** shows the gains and losses for that swap. Tap **Equip** on the result to wear it immediately, or tap the item to see the full comparison in your bag. Exact duplicates convert to gold once and are included in the earned total. Gear stays in the bag until you equip it.
 
 Tap the **bag** beside the hero selector or open **Character → Bag**. Each hero keeps their own inventory. The grid shows spare gear, with the item level in the corner and the rarity on the border. Use the menus to filter by slot or sort by newest, level or slot. Use the page buttons to browse larger collections.
 
@@ -88,7 +90,7 @@ Might glows orange, Wind glows turquoise and Balance glows violet. The item bord
 
 Legendary items (level 12+) carry a power based on the slot, including previously saved items. Weapons summon spectral archers, headgear raises fallen allies as skeletons, boots leave a burning trail and the Hourglass Pendant rewinds position, party and guard once on a lethal hit. It cannot duplicate XP, kills or gold. Chest, shoulders, hands and legs reward pack clears, dodges, interrupts and safe crossings. Legendary powers apply to campaign stages. The Guide and item cards list the effects.
 
-**Vendor** offers three items at a time. A win or defeat rotates the stock, and a 15-gold refresh cycles it early. Each new stage cleared raises the stock level for that hero. Compare an offer before buying. Purchases also go to your bag.
+**Vendor** offers three items at a time. A win or defeat rotates the stock, and a 75-gold refresh cycles it early. Each new stage cleared raises the stock level for that hero. Compare an offer before buying. Purchases also go to your bag.
 
 ## Development
 

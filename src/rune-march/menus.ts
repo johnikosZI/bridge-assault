@@ -134,7 +134,7 @@ function statChanges(s: Save, item: Item) {
     });
 }
 
-export function reward(s: Save, item: Item) {
+export function reward(s: Save, item: Item, tutorial = false) {
   const i = s.bag.findIndex((g) => sameItem(g, item));
   if (i < 0) return itemCard(s, item, 'Sold');
   const equipped = s.bag[s[item.slot]];
@@ -145,11 +145,17 @@ export function reward(s: Save, item: Item) {
   const worn = equipped
     ? `<div class="reward-worn quality-${rarity(equipped)}">${itemDetails(s, equipped, 'Equipped')}</div>`
     : '<small class="reward-empty">Nothing equipped in this slot</small>';
-  return `<button class="gear-card reward" data-do="review-${i}">
-    <div class="reward-drop quality-${rarity(item)}">${itemDetails(s, item, 'In bag')}<span class="inspect" aria-hidden="true">›</span></div>
-    ${worn}
-    <div class="reward-change">${changes ? '<span>If equipped</span>' + changes : 'Same starting stats'}</div>
-  </button>`;
+  const hint = tutorial ? '<p class="loot-hint">Tap the item to compare, or Equip to wear it now.</p>' : '';
+  return `${hint}<div class="gear-card reward">
+    <button class="reward-review" data-do="review-${i}">
+      <div class="reward-drop quality-${rarity(item)}">${itemDetails(s, item, 'In bag')}<span class="inspect" aria-hidden="true">›</span></div>
+      ${worn}
+    </button>
+    <div class="reward-actions">
+      <div class="reward-change">${changes ? '<span>If equipped</span>' + changes : 'Same starting stats'}</div>
+      <button class="flat reward-equip" data-do="equip-${i}">Equip</button>
+    </div>
+  </div>`;
 }
 function compare(s: Save, item: Item) {
   const rows = statChanges(s, item)
