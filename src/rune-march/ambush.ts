@@ -11,6 +11,7 @@ export class Ambush {
   private away = 0;
   private shield = false;
   private failed = false;
+  charged = false;
 
   get casting() {
     return !!this.actor && !this.shield && !this.outcome;
@@ -25,7 +26,13 @@ export class Ambush {
     if (this.shield) {
       u.x = 0;
       u.d = 17;
-      j.rite.start(j, b);
+      if (j.finale) {
+        // The guardian pitches the same relic used in the last phase.
+        // Return it here to learn the timing without adding a third round.
+        u.x = j.variant % 2 ? -2.24 : 2.24;
+        u.d = 13;
+        j.reversal.start(b);
+      } else j.rite.start(j, b);
     } else {
       u.d = 11;
       u.x = (j.variant % 2 ? -1 : 1) * 2.34;
@@ -61,7 +68,13 @@ export class Ambush {
       }
       return;
     }
-    if (this.shield) {
+    if (this.shield && j.finale) {
+      j.reversal.step(j, b, dt);
+      if (j.reversal.active) return;
+      if (!j.reversal.returned) this.failed = true;
+      if (j.reversal.perfect) this.charged = true;
+      j.reversal.perfect = false;
+    } else if (this.shield) {
       const result = j.rite.update(j, b, dt);
       if (result === 'waiting') return;
       if (result === 'failed') this.failed = true;
@@ -85,7 +98,7 @@ export class Ambush {
     } else {
       this.outcome = 'repelled';
       b.cue('chime', u.x, u.d, '+1 Finesse');
-      j.announce(b, 'Repelled · Counter saved');
+      j.announce(b, this.charged ? '★ Repelled · Full star' : 'Repelled · Counter saved');
     }
   }
 }

@@ -3482,3 +3482,70 @@ dialog:has(.bounty) .trail-card { padding: 8px 9px; min-height: 66px; }
 #hud.last-diamond #peril:not(.perfect) { background:#9b142f; color:white; }
 #diamonds.last::after { content:"LAST"; color:#ffc4b9; font:bold 11px system-ui; }
 #diamonds.last .empty { display:none; }
+
+/* A timed action gets a single marker, clear of the hand and ability bar. */
+#hud.concentrate :is(#rune-tag,#hint,#finesse),
+#hud.concentrate:not(.last-diamond) #peril:not(.threat) { visibility: hidden; }
+#hud.squad-action #omen {
+  width: 56%;
+  left: clamp(30%, var(--cue-x), 70%);
+  top: clamp(108px, calc(var(--cue-y) - 110px), 50%);
+  translate: -50% 0;
+  box-shadow: 0 3px 7px #170621c2;
+}
+#objective.relic-aim {
+  top: calc(var(--drop-y) - 67px);
+  left: clamp(43px, var(--drop-x), 100% - 43px);
+  border: 1px solid;
+}
+#objective.relic-aim.returned {
+  color: #72ffda;
+  top: max(calc(var(--safe-top) + 125px), var(--drop-y) - 108px);
+}
+#ultimate small { width: 21cqw; white-space: normal; line-height:1.04; }
+#ultimate { width: 22cqw; }
+
+/* Keep replay choices reachable even when loot or more details are open. */
+dialog[open][data-page='result']:has(.next-actions) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+[data-page='result']:has(.next-actions) .scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 8px;
+  border-radius: 5px 5px 0 0;
+}
+[data-page='result'] .next-actions {
+  flex: none;
+  border-radius: 0 0 5px 5px;
+  background: linear-gradient(#2c151a, #1c1019);
+  border-top: 1px solid #926239;
+  padding: 9px 11px 8px;
+  margin-top: 0;
+}
+[data-page='result'] header { margin-bottom: 5px; min-height:38px; padding-bottom:6px; }
+[data-page='result'] .earnings { padding: 6px 0; margin: 7px 0; gap: 2px; }
+[data-page='result'] .run-recap { margin-block:3px; }
+[data-page='result'] .next-world { margin: 6px auto; }
+[data-page='result'] .reward-worn { padding-block:6px; }
+[data-page='result'] .outcome h3 { margin: 3px 0; }
+@media (max-height: 760px) {
+  [data-page='result'] .outcome:has(.stars) { display: block; }
+  [data-page='result'] .outcome > .stars { margin: 1px auto; font-size: 21px; }
+  [data-page='result'] .run-recap, [data-page='result'] .earnings { margin: 3px 0; }
+  [data-page='result'] .outcome h3 { font-size: 16px; margin: 1px 0; }
+  [data-page='result'] .outcome p { font-size: 12px; line-height: 1.25; }
+  [data-page='result'] .next-actions { padding: 5px 8px; }
+  [data-page='result'] .next-actions .hero { font-size: 12px; letter-spacing: 0; }
+}
+@media (max-height: 610px) {
+  [data-page='result'] .outcome:has(.stars) { display: grid; }
+  [data-page='result'] .outcome .battle-recap { grid-column: 1 / -1; }
+  [data-page='result'] .outcome .stars { font-size: 18px; }
+  [data-page='result'] .outcome p { margin: 0; }
+  [data-page='result'] .earnings { padding-block: 4px; }
+  [data-page='result'] header { min-height: 32px; margin-bottom: 4px; padding-bottom: 4px; }
+}

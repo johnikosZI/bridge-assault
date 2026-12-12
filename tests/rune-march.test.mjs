@@ -1109,7 +1109,7 @@ test('each campaign has 32 distinct maps and can finish with earned gold and fou
           else if (b.units.length) b.aim = b.units.reduce((a, u) => (u.d < a.d ? u : a)).x;
           const reversal = b.journey?.reversal;
           if (reversal?.active) {
-            b.aim = reversal.held ? b.boss.x : reversal.x;
+            b.aim = reversal.held ? reversal.target(b).x : reversal.x;
             if (reversal.held) b.use(0);
             return;
           }
@@ -2025,7 +2025,7 @@ test('a vow only pays on a win, once per hero, stage and crest, and preserves le
 
 test('the three vault idols stack risk and treasure, while beacon catches remove the threat', () => {
   for (const route of ['vault', 'village']) {
-    const b = new Battle(1, readSave(null));
+    const b = new Battle(5, readSave(null));
     const j = b.journey;
     j.route = route;
     j.enter('ambush');
@@ -2099,6 +2099,15 @@ test('chapter goals reward specific play and completing a world unlocks wings on
     j.secret = true;
     j.crossing.collected = 2;
     j.interrupts = 1;
+    if (stage === 0 || stage === 2) assert.equal(b.stars, 2, 'a stray interrupt no longer earns the third star');
+    if (stage === 0) j.sky.rings = 2;
+    if (stage === 1) {
+      assert.equal(j.goal.name, 'Break both locks');
+      j.breakout.hits = 1;
+      assert.equal(b.stars, 2);
+      j.breakout.hits = 2;
+    }
+    if (stage === 2) j.crossing.collected = 3;
     assert.equal(b.stars, 3);
     b.bank(save);
   }
@@ -2565,7 +2574,7 @@ test('The first fork slows until chosen and Skywing can be passed without changi
   }
 });
 
-test('all 48 guardian openings pause the road, teach the local seal, and allow one counter without a boss kill', () => {
+test('all 48 guardian openings pause the road, teach the local seal or return throw, and allow one counter without a boss kill', () => {
   for (const hero of classes)
     for (let stage = 1; stage < chapters.length; stage += 2) {
       const b = new Battle(stage, readSave(null, hero));
@@ -2584,7 +2593,10 @@ test('all 48 guardian openings pause the road, teach the local seal, and allow o
         b,
         () => !j.ambushed,
         () => {
-          if (j.ambush.casting) {
+          if (j.reversal.active) {
+            b.x = b.aim = j.reversal.held ? actor.x : j.reversal.x;
+            if (j.reversal.held && !j.reversal.flight) assert.ok(b.use(0));
+          } else if (j.ambush.casting) {
             b.x = b.aim = actor.x;
             b.use(0);
           } else
@@ -3332,4 +3344,60 @@ test('a spent technique cannot throw early and missing both locks leaves a playa
   assert.equal(j.secret, false);
   assert.equal(j.raidBonus, false);
   assert.equal(b.status, 'playing');
+});
+
+test('a timed opening return fills star power once and the final throw still needs a new catch', () => {
+  const b = new Battle(23, readSave(null, 'ranger'));
+  b.ward = 100;
+  const j = b.journey,
+    r = j.reversal;
+  play(b, () => j.ambushed);
+  b.x = b.aim = j.ambush.actor.x;
+  assert.ok(b.use(0));
+  play(
+    b,
+    () => r.held,
+    () => {
+      b.x = b.aim = r.x;
+    },
+  );
+  b.x = b.aim = j.ambush.actor.x;
+  play(b, () => r.late);
+  b.charge = 0;
+  assert.ok(b.use(0));
+  play(b, () => !!j.ambush.outcome);
+  assert.equal(j.ambush.outcome, 'repelled');
+  assert.ok(j.ambush.charged && !r.perfect);
+  assert.equal(b.charge, 100);
+  play(b, () => !j.ambushed);
+  j.enter('boss');
+  j.phase = 2;
+  b.boss = b.spawn(b.chapter.form, -2, 13);
+  b.boss.hp = b.boss.max * 0.34;
+  j.step(b, 1 / 60);
+  assert.ok(r.active && !r.opening && !r.held && !r.returned);
+  assert.ok(!b.use(0));
+});
+
+test('both locks and the class mission together skip the final siege', () => {
+  for (const locks of [1, 2])
+    for (const won of [false, true]) {
+      const b = new Battle(23, readSave(null, 'ranger'));
+      const j = b.journey;
+      j.route = 'vault';
+      j.enter('chase');
+      j.breakout.hits = locks;
+      j.company.state = won ? 'won' : 'lost';
+      j.elapsed = 8;
+      j.step(b, 0.01);
+      assert.equal(!!j.exitAt, won);
+      if (!won) {
+        j.elapsed = 17.5;
+        b.strikes = [];
+        j.step(b, 0.01);
+      }
+      assert.equal(j.breachRun, locks === 2 && won);
+      j.step(b, 1.4);
+      assert.equal(j.segment, j.breachRun ? 'boss' : j.finaleRoad);
+    }
 });

@@ -83,7 +83,9 @@ export class Skywing {
       b.cue('chime', this.x, 16);
     }
     if (this.egg) {
-      this.d = 4 + (12 * (closes - b.time)) / (closes - opens);
+      // In the sky opening the first plaque is already in view. Let the
+      // egg trail it instead of covering its numbers as the gates approach.
+      this.d = opens < 1 ? 6 + (closes - b.time) * 4.8 : 4 + (12 * (closes - b.time)) / (closes - opens);
       if (b.time >= closes) this.egg = false;
     }
     // Clone the gifts. The ordinary rows share immutable chapter templates.

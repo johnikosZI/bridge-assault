@@ -15,6 +15,12 @@ export class Reversal {
   perfect = false;
   x = 0;
   private startX = 0;
+  opening = false;
+  returned = false;
+  target(b: Battle) {
+    return (b.boss ?? b.journey?.ambush.actor)!;
+  }
+
   charge = 0;
   get active() {
     return this.left > 0 || this.flight > 0;
@@ -25,15 +31,19 @@ export class Reversal {
   hint(b: Battle) {
     if (this.flight) return 'Return to sender';
     if (!this.held) return 'Catch the ' + relics[b.realm] + ' in your lane';
-    return (this.late ? '★ ' : '') + (b.inLane(b.boss!) ? 'Tap Throw' : 'Aim at boss + Throw');
+    return (this.late ? '★ ' : '') + (b.inLane(this.target(b)) ? 'Tap Throw' : 'Aim at boss + Throw');
   }
   start(b: Battle) {
+    this.opening = !b.boss;
+    this.charge = 0;
+    this.held = this.returned = this.perfect = false;
     this.left = this.duration;
     this.x = 2.65;
     b.cue('shield', this.x, 9);
   }
   throw(b: Battle) {
-    if (!this.held || !b.boss || !b.inLane(b.boss) || !this.left || b.status !== 'playing') return false;
+    if (!this.held || !this.target(b) || !b.inLane(this.target(b)) || !this.left || b.status !== 'playing')
+      return false;
     this.perfect = this.late;
     this.startX = b.x;
     this.left = 0;
@@ -42,11 +52,17 @@ export class Reversal {
     return true;
   }
   step(j: Adventure, b: Battle, dt: number) {
-    const boss = b.boss!;
+    const boss = this.target(b);
     if (this.flight) {
       this.flight = Math.max(0, this.flight - dt);
       this.x = boss.x + ((this.startX - boss.x) * this.flight) / 0.42;
       if (this.flight) return;
+      this.returned = true;
+      if (this.opening) {
+        if (this.perfect) b.charge = 100;
+        b.cue('smash', boss.x, boss.d);
+        return;
+      }
       b.hit(boss, boss.max * (this.perfect ? 0.18 : 0.08));
       b.cue('smash', boss.x, boss.d);
       j.announce(b, this.perfect ? '★ Reversal · +1 Finesse' : 'Reversal · 8% damage');
@@ -55,7 +71,7 @@ export class Reversal {
     }
     if (!j.bond.freeze) this.left = Math.max(0, this.left - dt);
     if (!this.left) {
-      j.fail(b, false, 'Missed throw');
+      if (!this.opening) j.fail(b, false, 'Missed throw');
       return;
     }
     if (this.held) {

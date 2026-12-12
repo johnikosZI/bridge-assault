@@ -28,7 +28,9 @@ function card(b: Battle, choice: Choice, index: number, kind: Prompt['kind'], pa
       text:
         b.party < 8
           ? 'Take the long path. Squad missions need 8 allies.'
-          : 'Send 4 allies. Win 2 of 3 to bring them back with +2% haste and speed on your loot.',
+          : b.journey!.finale && b.journey!.breakout.cleared
+            ? 'Send 4. Win 2 of 3 to skip the siege and add 2% haste and speed to your loot.'
+            : 'Send 4 allies. Win 2 of 3 to bring them back with +2% haste and speed on your loot.',
     };
   }
   if (kind === 'detour' && index === 3 && b.mastery?.index === 2 && b.mastery.caught < 3)
@@ -172,7 +174,7 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
     const locked = journey?.riding || journey?.lesson.active || (b.tutorial && b.lesson !== 6 + i);
     const value = locked ? '–' : cool ? String(Math.ceil(cool)) : '';
     button.disabled =
-      !!(reverse && (!reverse.held || !b.inLane(b.boss!) || reverse.flight)) ||
+      !!(reverse && (!reverse.held || !b.inLane(reverse.target(b)) || reverse.flight)) ||
       !!(breakout && !breakout.aimed(b)) ||
       !!order?.waiting ||
       locked ||
@@ -194,24 +196,24 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
     );
     button.classList.toggle('winter', !!freeze);
     button.classList.toggle('surge', !!charged);
-    const tag = breakout
-      ? breakout.late
-        ? '★'
-        : 'Throw'
-      : reverse
-        ? reverse.late
+    const tag = order
+      ? ''
+      : breakout
+        ? breakout.late
           ? '★'
-          : ''
-        : !i && journey?.gates.siege && b.boss && !cool
-          ? 'Siege'
-          : catching
-            ? 'Catch'
-            : parry
-              ? 'Parry'
-              : !i && egg
-                ? 'Hatch'
-                : order?.ready(b)
-                  ? 'Now'
+          : 'Throw'
+        : reverse
+          ? reverse.late
+            ? '★'
+            : ''
+          : !i && journey?.gates.siege && b.boss && !cool
+            ? 'Siege'
+            : catching
+              ? 'Catch'
+              : parry
+                ? 'Parry'
+                : !i && egg
+                  ? 'Hatch'
                   : freeze
                     ? 'Freeze'
                     : charged === 'power'
@@ -393,9 +395,13 @@ export function expeditionHUD(
     } else if (j?.reversal.active) {
       labelText.textContent =
         j.reversal.held && !j.reversal.flight
-          ? j.reversal.late
-            ? '★ Throw now · 18%'
-            : 'Throw for 8% · Wait for ★ 18%'
+          ? j.reversal.opening
+            ? j.reversal.late
+              ? '★ Throw now · Full star'
+              : 'Throw now or ★ for full star'
+            : j.reversal.late
+              ? '★ Throw now · 18%'
+              : 'Throw for 8% · Wait for ★ 18%'
           : j.reversal.hint(b);
       fill.style.width = (100 * j.reversal.left) / j.reversal.duration + '%';
     } else if (j?.moth.available(j)) {
@@ -415,7 +421,7 @@ export function expeditionHUD(
             ? action + ' to hatch!'
             : 'Aim at egg + ' + action
           : j?.riding
-            ? 'Fly through rings · ' + sky.rings + '/2'
+            ? '☆ Fly through both · ' + sky.rings + '/2'
             : sky.left > 6.4
               ? 'Skywing · Next gate ×2'
               : 'Sky rings · ' + sky.rings + '/2';
@@ -474,44 +480,58 @@ export function expeditionHUD(
       objective.classList.toggle('returned', stolen.active && stolen.held);
       objective.classList.toggle('treasure', cache);
       if (cache) objective.style.setProperty('--hold', 360 * j.rite.charge + 'deg');
-      const text = j.breakout.active
-        ? (j.route === 'village' ? 'Cages' : 'Vault') + ' · ' + j.breakout.hits + '/2'
-        : stolen.active
-          ? stolen.flight
-            ? ''
-            : stolen.held
-              ? b.inLane(b.boss!)
-                ? 'Throw'
-                : 'Aim'
-              : 'Catch'
-          : sky?.dueling
-            ? '1 breaks shield · 2 strike back'
-            : !send.hidden || j.company.fighting
+      const teach =
+        j.segment === 'road' &&
+        b.stage < 3 &&
+        !j.liveFork &&
+        !j.ambushed &&
+        !sky?.egg &&
+        !sky?.flying &&
+        b.time < 4;
+      const text = teach
+        ? '☆ ' + (b.stage === 1 ? 'Break both locks' : j.goal.name)
+        : j.breakout.active
+          ? (j.route === 'village' ? 'Cages' : 'Vault') + ' · ' + j.breakout.hits + '/2'
+          : stolen.active
+            ? stolen.flight
               ? ''
-              : j.eclipse
+              : stolen.held
+                ? b.inLane(stolen.target(b))
+                  ? 'Throw'
+                  : 'Aim'
+                : 'Catch'
+            : sky?.dueling
+              ? '1 breaks shield · 2 strike back'
+              : !send.hidden || j.company.fighting
                 ? ''
-                : b.mastery?.star
-                  ? b.mastery.label(b) + ' · ' + b.mastery.star.time.toFixed(1) + 's'
-                  : cache
-                    ? '35g'
-                    : j.sailing
-                      ? 'Tailwind · ' + j.crossing.collected + '/3 · +' + 8 * j.crossing.collected + '% power'
-                      : j.segment === 'ambush'
-                        ? j.route === 'vault'
-                          ? 'Idols · ' +
-                            j.crossing.collected +
-                            '/3' +
-                            (j.crossing.collected < 3
-                              ? ' · Next +' + 10 * (1 + j.crossing.collected) + 'g'
-                              : ' · +60g')
-                          : 'Beacons · ' + j.crossing.collected + '/3'
-                        : j.segment === 'village'
-                          ? 'Cages · ' + j.rescued / 2 + '/3'
-                          : j.segment === 'vault' && j.secret
-                            ? 'Vault key ◆'
-                            : j.segment === 'vault' && b.stage % 4 === 0
-                              ? '☆ Catch the goblin'
-                              : (b.mastery?.label(b) ?? '');
+                : j.eclipse
+                  ? ''
+                  : b.mastery?.star
+                    ? b.mastery.label(b) + ' · ' + b.mastery.star.time.toFixed(1) + 's'
+                    : cache
+                      ? '35g'
+                      : j.sailing
+                        ? (b.stage === 2 ? '☆ Tailwind · ' : 'Tailwind · ') +
+                          j.crossing.collected +
+                          '/3 · +' +
+                          8 * j.crossing.collected +
+                          '% power'
+                        : j.segment === 'ambush'
+                          ? j.route === 'vault'
+                            ? 'Idols · ' +
+                              j.crossing.collected +
+                              '/3' +
+                              (j.crossing.collected < 3
+                                ? ' · Next +' + 10 * (1 + j.crossing.collected) + 'g'
+                                : ' · +60g')
+                            : 'Beacons · ' + j.crossing.collected + '/3'
+                          : j.segment === 'village'
+                            ? 'Cages · ' + j.rescued / 2 + '/3'
+                            : j.segment === 'vault' && j.secret
+                              ? 'Vault key ◆'
+                              : j.segment === 'vault' && b.stage % 4 === 0
+                                ? '☆ Catch the goblin'
+                                : (b.mastery?.label(b) ?? '');
       if (text !== lastText) {
         objective.textContent = lastText = text;
         objective.hidden = !text;

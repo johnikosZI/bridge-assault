@@ -174,12 +174,12 @@ function decide(b, player, rand) {
   const reversal = b.journey?.reversal;
   if (reversal?.active) {
     return {
-      aim: (reversal.held ? b.boss.x : reversal.x) + (rand() * 2 - 1) * player.spread,
+      aim: (reversal.held ? reversal.target(b).x : reversal.x) + (rand() * 2 - 1) * player.spread,
       cast: false,
       first:
         args.techniques &&
         reversal.held &&
-        b.inLane(b.boss) &&
+        b.inLane(reversal.target(b)) &&
         (!args.late || reversal.late) &&
         rand() >= player.miss,
       second: false,
@@ -401,6 +401,7 @@ function play(b, player, rand, repeat) {
     gates: b.journey?.gates.picks,
     flanks: b.journey?.vanguard.saves,
     sacrifices: b.journey?.vanguard.spent,
+    breached: b.journey?.breachRun,
     locks: b.journey?.breakout.round ? b.journey.breakout.hits : undefined,
     throw: b.journey?.reversal.held,
     riposte: b.journey?.reversal.perfect,
