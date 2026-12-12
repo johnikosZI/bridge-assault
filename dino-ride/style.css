@@ -860,7 +860,11 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 
 /* Play on the picture itself. There is only one persistent control. */
 #valley.simple:is([data-mode=ride],[data-mode=win]) :is(#stickers,#sound,#companion,#hop,#prank,#bell,#shelf,.keepsake),
-#valley.simple.approaching-first[data-mode=ride] #workshop{display:none}
+#valley.simple.exploring[data-mode=ride] #workshop{display:none}
+/* Keep toys clear of Dad's helmet as the bikes crest the bridge on tablets. */
+@container (.61 <= aspect-ratio < 1.46) {
+  #valley.simple.traveling[data-mode=ride] #workshop{left:60%;top:16%;width:min(41cqw,30cqh)}
+}
 #valley.simple #pause{margin-left:auto;background:#07557899;border:0;box-shadow:none}
 #valley.simple #pause svg{width:62%;filter:none}
 #valley.simple[data-mode=ride] #activity:not([data-kind=crystals]) button{

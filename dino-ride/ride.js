@@ -10,8 +10,18 @@ export const inReach = 0.44
 // overrides any remaining play time. Keep the route editable for one greeting.
 export const outingTime = 4.6
 const playWindow = 6
-const cruising = (level, index) =>
-  index === 0 ? Math.max(4.32, level.cruise[index] * 0.54) : 2.6 + (level.cruise[index] - 6) * 0.055
+export const flightTime = 4.6
+const expressTime = 0.18
+
+export function onJourney(state) {
+  return state.phase === 'cruise' && state.index > 0 && state.travel !== expressTime
+}
+
+// Cruise age measures distance along the road in seconds at normal speed.
+// Pedalling can speed up the wheels and scenery but never skip a stretch.
+export function cruiseRate(pedal) {
+  return 1 + 0.25 * Math.min(1, pedal) ** 2
+}
 
 // Ride time only advances while active. There is no deadline for a greeting.
 // Leave room for the longer rainbow punchline before the bike comes down.
@@ -29,7 +39,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
       age: 0,
       index: 0,
       order: level.stops.slice(),
-      travel: cruising(level, 0),
+      travel: level.cruise[0],
       pedal: 0,
       queued: false,
       path: null,
@@ -84,7 +94,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     leader = undefined
     if (checkpoint) {
       Object.assign(state, checkpoint)
-      state.travel = state.made[state.index] ? 1.18 : cruising(level, state.index)
+      state.travel = level.cruise[state.index]
     }
     saved = null
     mode('ride')
@@ -110,7 +120,6 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
   }
   function pedal() {
     if (state.mode !== 'ride' || state.phase !== 'cruise') return
-    state.travel = Math.min(state.travel, Math.max(state.age + 0.55, state.travel - 1.65))
     state.pedal = 1.12
   }
   function jump(onRoad = false) {
@@ -171,8 +180,6 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     if (state.hits.length === goal.steps) {
       state.made[state.index] = true
       received = 0
-      // Show the completed toy before the friend arrives.
-      if (state.phase === 'cruise') state.travel = Math.min(state.travel, state.age + 1.18)
     }
     // Stay longer when there are still pieces to play with.
     stay()
@@ -252,6 +259,13 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
       enter('hello')
     } else if (state.phase === 'hello') emit('again', friend())
   }
+  // The green arrow leaves the activity. Only a deliberate portrait tap
+  // calls a friend directly, bypassing the road.
+  function rideOn() {
+    if (state.mode !== 'ride' || state.phase !== 'hello' || state.queued || state.index >= 2) return
+    enter('leave')
+    emit('rideOn')
+  }
   // Portraits stay in place. Only the as-yet-unvisited part of the route
   // can change, so a child can call a favorite without losing any greetings.
   function call(id) {
@@ -287,7 +301,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     state.prankAge += dt
     if (state.prankAge > prankDuration(state.prank)) state.prank = -1
     if (state.mode === 'win') return
-    state.age += dt
+    state.age += state.phase === 'cruise' ? dt * cruiseRate(state.pedal) : dt
     state.elapsed += dt
     state.pedal = Math.max(0, state.pedal - dt)
     switch (state.phase) {
@@ -317,7 +331,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
       case 'leave':
         if (state.age >= departure) {
           state.index++
-          state.travel = state.queued ? 0.18 : cruising(state.level, state.index)
+          state.travel = state.queued ? expressTime : state.level.cruise[state.index]
           state.queued = false
           state.hits = []
           enter('cruise')
@@ -329,6 +343,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     state,
     friend,
     call,
+    rideOn,
     play,
     pause,
     home,

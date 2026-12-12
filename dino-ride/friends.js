@@ -75,7 +75,7 @@ export function friendBook(row, awards, game, simple) {
     arrow.innerHTML =
       '<svg viewBox="0 0 80 44" aria-hidden="true"><path d="M7 22H68M49 6L68 22L49 38" fill="none" stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M29 7L43 22L29 37" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="#ecff91" stroke-width="8"/></svg>'
     waveButton.append(arrow)
-    waveButton.onclick = () => game.call(id)
+    waveButton.onclick = game.rideOn
   }
   function bounce(id) {
     if (simple()) return

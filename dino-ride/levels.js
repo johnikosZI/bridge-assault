@@ -1,16 +1,16 @@
 // Each entry is a whole ride. Stops index the same friends as the recorded
 // prompts, so a different route never changes what a dinosaur sounds like.
 export const levels = [
-  { id: 'valley', name: 'Dino Valley', activity: 'star', stops: [0, 1, 2], cruise: [6.1, 8.8, 9.4] },
-  { id: 'bay', name: 'Bubble Bay', activity: 'bubbles', stops: [1, 2, 0], cruise: [7, 6, 9] },
-  { id: 'hills', name: 'Honey Hills', activity: 'bee', stops: [2, 0, 1], cruise: [8, 7, 7] },
-  { id: 'peaks', name: 'Snowy Peaks', activity: 'snowman', stops: [0, 2, 1], cruise: [7, 9, 6] },
-  { id: 'candy', name: 'Candy Lane', activity: 'candy', stops: [2, 1, 0], cruise: [6.5, 7, 8] },
-  { id: 'canyon', name: 'Cactus Canyon', activity: 'flower', stops: [1, 0, 2], cruise: [8, 6, 8] },
-  { id: 'pond', name: 'Lily Pond', activity: 'fireflies', stops: [0, 1, 2], cruise: [7.5, 8, 6] },
-  { id: 'sky', name: 'Balloon Park', activity: 'balloon', stops: [2, 0, 1], cruise: [9, 6, 7] },
-  { id: 'cave', name: 'Crystal Cave', activity: 'crystals', stops: [1, 2, 0], cruise: [7, 8, 8] },
-  { id: 'castle', name: 'Rainbow Castle', activity: 'crown', stops: [0, 2, 1], cruise: [8, 7, 9] },
+  { id: 'valley', name: 'Dino Valley', activity: 'star', stops: [0, 1, 2], cruise: [6.5, 11, 12] },
+  { id: 'bay', name: 'Bubble Bay', activity: 'bubbles', stops: [1, 2, 0], cruise: [7, 10, 12] },
+  { id: 'hills', name: 'Honey Hills', activity: 'bee', stops: [2, 0, 1], cruise: [7, 11, 11] },
+  { id: 'peaks', name: 'Snowy Peaks', activity: 'snowman', stops: [0, 2, 1], cruise: [7, 12, 10] },
+  { id: 'candy', name: 'Candy Lane', activity: 'candy', stops: [2, 1, 0], cruise: [6.5, 10, 11] },
+  { id: 'canyon', name: 'Cactus Canyon', activity: 'flower', stops: [1, 0, 2], cruise: [7, 11, 12] },
+  { id: 'pond', name: 'Lily Pond', activity: 'fireflies', stops: [0, 1, 2], cruise: [7.5, 12, 11] },
+  { id: 'sky', name: 'Balloon Park', activity: 'balloon', stops: [2, 0, 1], cruise: [7.5, 11, 12] },
+  { id: 'cave', name: 'Crystal Cave', activity: 'crystals', stops: [1, 2, 0], cruise: [7, 11, 11] },
+  { id: 'castle', name: 'Rainbow Castle', activity: 'crown', stops: [0, 2, 1], cruise: [7, 11, 12] },
 ]
 
 // A first encounter teaches the signature action. Each following stop adds
@@ -77,6 +77,7 @@ export function checkpointFor({
   made,
   hits,
   phase,
+  age,
   queued,
   unfinished,
   path,
@@ -91,6 +92,7 @@ export function checkpointFor({
     unfinished: unfinished?.map((row) => row.slice()),
     hits: hits.slice(),
     routeToys: true,
+    cruiseAge: phase === 'cruise' ? age : undefined,
     phase,
     queued,
     path,
@@ -156,6 +158,9 @@ export function readRide(level, ride) {
     made,
     unfinished,
     index,
+    age: phase === 'cruise' && Number.isFinite(ride.cruiseAge)
+      ? Math.min(level.cruise[index], Math.max(0, ride.cruiseAge))
+      : 0,
     phase: phase === 'waiting' ? 'arrive' : phase,
     hits: progress,
     queued: queued === true && index < 2,

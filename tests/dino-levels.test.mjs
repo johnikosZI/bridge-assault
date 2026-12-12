@@ -217,7 +217,7 @@ test('Calling friends changes only this ride and each friend can be greeted once
   assert.deepEqual(game.state.order, route)
 })
 
-test('An earned sticker shortens the approach without skipping or timing out a greeting', () => {
+test('Finishing a toy early leaves time to ride and never times out a greeting', () => {
   for (const level of levels) {
     const game = ride(() => {}, level)
     game.play()
@@ -225,8 +225,10 @@ test('An earned sticker shortens the approach without skipping or timing out a g
     const { steps, targets } = challenge(level, 0)
     for (let i = 0; i < steps; i++) game.touch(i % targets)
     assert.equal(game.state.made[0], true)
-    assert.ok(game.state.travel < level.cruise[0])
+    assert.equal(game.state.travel, level.cruise[0])
     game.step(1.2)
+    assert.equal(game.state.phase, 'cruise')
+    game.step(level.cruise[0])
     assert.equal(game.state.phase, 'arrive')
     game.step(2)
     game.step(100)
@@ -235,7 +237,7 @@ test('An earned sticker shortens the approach without skipping or timing out a g
   }
 })
 
-test('Bell and jumps shorten travel, and each bell can call another Honey Hills bee', () => {
+test('Bell and jumps boost pedalling, and each bell can call another Honey Hills bee', () => {
   const game = ride(() => {}, levels[2])
   game.play()
   game.bell()
@@ -244,9 +246,12 @@ test('Bell and jumps shorten travel, and each bell can call another Honey Hills 
   sayHello(game)
   const original = game.state.travel
   game.jump()
-  assert.ok(game.state.travel < original)
+  game.step(0.1)
+  assert.ok(game.state.age > 0.1)
   game.bell()
-  assert.ok(game.state.travel < original - 2)
+  game.step(0.1)
+  assert.ok(game.state.age > 0.2 && game.state.age <= 0.25)
+  assert.equal(game.state.travel, original)
   assert.deepEqual(game.state.hits, [])
   waitForFriend(game)
   sayHello(game)
@@ -537,6 +542,28 @@ test('Friends copy rapid jokes and wait for a reply before awarding a friendship
   game.prank()
   assert.equal(game.state.hugs, 1)
 })
+test('Riding on without picking a path still takes the full ride to the last friend', () => {
+  const game = ride(() => {})
+  game.play()
+  waitForFriend(game)
+  game.greet()
+  game.rideOn()
+  game.step(1)
+  waitForFriend(game)
+  game.greet()
+  game.step(9)
+  assert.ok(game.awaitingChoice())
+  game.rideOn()
+  game.step(1)
+  assert.equal(game.state.path, null)
+  assert.equal(game.state.index, 2)
+  assert.equal(game.state.phase, 'cruise')
+  assert.equal(game.state.travel, game.state.level.cruise[2])
+  waitForFriend(game)
+  sayHello(game)
+  assert.equal(game.state.mode, 'win')
+})
+
 test('A beckoning portrait brings the next dinosaur into reach within two seconds', () => {
   const game = ride(() => {})
   game.play()

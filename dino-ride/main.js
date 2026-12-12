@@ -1,6 +1,7 @@
 import { isolateDialogs } from './dialogs.js'
 import { scrapbook } from './scrapbook.js'
-import { ride, prankDuration, arrival, departure, inReach } from './ride.js'
+import { ride, prankDuration, arrival, departure, inReach, cruiseRate, flightTime, onJourney } from './ride.js'
+import { crossing, paintCrossing } from './crossing.js'
 import { progress } from './levels.js'
 import { closet } from './closet.js'
 import { rainbow } from './rainbow.js'
@@ -378,6 +379,9 @@ function event(type, i, fresh) {
       invitation = together.invite(i)
       faces.arrive(i)
       break
+    case 'rideOn':
+      dadLines.leave(state.index === 0)
+      break
     case 'leave':
       trail.clear()
       acts.clear()
@@ -536,16 +540,24 @@ function touchTrick(x, y) {
   game.stay()
   return true
 }
+// Make space for the flying guide before offering the next toy.
+function followingFlyer() {
+  return (
+    onJourney(state) &&
+    state.age < flightTime &&
+    (!simple() || (!state.hits.length && !state.made[state.index]))
+  )
+}
 function tapRider(x, y) {
   // In the uncluttered layout the riders and bike are their own controls.
   if (simple() && !outing.active()) {
     const near = ([cx, cy], radius) => Math.hypot(x - cx, y - cy) < Math.max(24, unit * radius)
     if (near(point(dad.face, 0), 0.71)) {
-      game.prank(state.index > 0)
+      game.prank(state.index > 0 && !followingFlyer())
       return true
     }
     if (near(point(dad.frontWheel, 0), 0.72)) {
-      game.bell(state.index > 0)
+      game.bell(state.index > 0 && !followingFlyer())
       return true
     }
   }
@@ -581,7 +593,7 @@ $('actors').addEventListener('pointerdown', (e) => {
     const near = [kidSpot, dadSpot].some(([px, py]) => Math.hypot(x - px, y - py) < 1.61 * unit)
     const hop = $('hop').getBoundingClientRect()
     const arrow = hop.width && Math.hypot(x - hop.x - hop.width / 2, y - hop.y - hop.height / 2) < hop.width
-    game.jump((simple() && state.index === 0) || (!near && !arrow))
+    game.jump((simple() && (state.index === 0 || followingFlyer())) || (!near && !arrow))
   }
 })
 // Touch activation can arrive on release. Retry there if iOS interrupted audio.
@@ -648,6 +660,7 @@ function draw(dt) {
             ? 0
             : 1
   cast.visible = !nest.open
+  cast.rotation.z = 0
   nest.draw({
     dt,
     time,
@@ -672,18 +685,26 @@ function draw(dt) {
   cast.scale.setScalar(portraitWin ? 0.94 - 0.19 * shelf : 1 - side * 0.22)
   cast.position.x = W * 0.105 * side
   cast.position.y = portraitWin ? 0.092 * H : 0
+  const bridge = mode === 'ride' || mode === 'paused' ? crossing(state, W, H, reduceMotion.matches) : null
+  if (bridge) {
+    cast.position.y += bridge.lift
+    cast.rotation.z = bridge.tilt
+  }
   const costume = outfits.current()
   const speed = home
     ? 0.48
     : outing.visible() && !reduceMotion.matches
       ? 2.86
-      : (2.15 + 2.91 * smooth(state.pedal)) * (1 - pose)
+      : (bridge?.speed ?? 2.15) * cruiseRate(state.pedal) * (1 - pose)
   distance += dt * speed
   run += dt * (home ? 0.61 : speed)
   const inSky = (mode === 'ride' || mode === 'paused') && phase === 'cruise'
   const firstApproach = state.index === 0 && phase !== 'hello' && $('fork').hidden
-  view.classList.toggle('approaching-first', firstApproach)
-  const aiming = inSky && game.canCollect() && !(simple() && firstApproach)
+  view.classList.toggle('traveling', !!bridge)
+  const guiding = followingFlyer()
+  const exploring = firstApproach || guiding
+  view.classList.toggle('exploring', exploring)
+  const aiming = inSky && game.canCollect() && !(simple() && exploring)
   const offerToy =
     mode === 'ride' && phase === 'waiting' && state.index > 0 && game.canCollect() && age % 8 < 4.25
   const opening = aiming && state.index === 0 && state.hits.length === 0
@@ -700,18 +721,23 @@ function draw(dt) {
   if (view.dataset.outing !== outingId) view.dataset.outing = outingId
   if (view.dataset.cue !== cue) view.dataset.cue = cue
   $('hop').hidden = !aiming || view.dataset.helper !== 'hop' || !state.hits.length
-  const entrance = inSky && state.index > 0 ? smooth(age / 1.57) * smooth((state.travel - age) / 1.427) : 0
-  buddy.root.visible = entrance > 0 && (!simple() || !aiming)
+  buddy.root.visible = inSky && guiding
   if (buddy.root.visible) {
-    const k = 0.664 + 0.127 * compact
-    // Swoop down on the right so the bonus pictures on the left stay clear.
-    const x = (0.268 + 0.041 * sin(time * 1.551)) * W + (age < 1.57 ? 0 : (1 - entrance) * W)
+    const calm = reduceMotion.matches
+    const enter = smooth(age / 1.14)
+    const exit = smooth((age - flightTime + 1.05) / 1.05)
+    const k = (0.7 + 0.11 * compact) * (calm ? 1 : enter * (1 - exit))
+    // Fly in over the trailer, coast ahead and peel away before the toy appears.
+    const across = calm ? 0.21 : simple()
+      ? -0.42 + 0.6 * smooth(age / 2.6) + 0.47 * exit
+      : 0.23 + 0.4 * (1 - enter + exit)
     const z = -4.31
-    const screenY = 0.242 * H + 0.275 * sin(time * 2.023) - (age < 1.57 ? (1 - entrance) * H * 0.52 : 0)
+    const screenY = (compact ? 0.27 : 0.22) * H +
+      (calm ? 0 : 0.34 * sin(age * 2.28) - (1 - enter + exit) * 1.26)
     buddy.root.scale.setScalar(k)
-    buddy.root.position.set(x, (base * H - screenY + z * sin(pitch)) / cos(pitch), z)
-    buddy.root.rotation.y = 0.837
-    buddy.update(time, smooth(bellAge / 0.976))
+    buddy.root.position.set(across * W, (base * H - screenY + z * sin(pitch)) / cos(pitch), z)
+    buddy.root.rotation.y = 0.45 - 0.98 * smooth(age / 2.2) + exit
+    buddy.update(time, calm ? 0 : smooth(bellAge / 0.976))
     skySpot = point(buddy.root, 0.118)
   }
   const free = 1 - pose
@@ -914,9 +940,13 @@ function draw(dt) {
       outing.visible() ||
       path.active ||
       (state.hits.length > 0 && game.canCollect()))
+  if (bridge) {
+    path.paint(width, height, base * height)
+    paintCrossing($('scenery'), state, bridge, W, H, base * H, reduceMotion.matches ? 0 : time)
+  }
   if (paintedShow && $('fork').hidden) show.paint(kidSpot, dadSpot)
   family.paintRoad($('scenery'), width, height)
-  if (paintedShow) path.paint(width, height, base * height)
+  if (paintedShow && !bridge) path.paint(width, height, base * height)
   renderer.render(scene, camera)
   fx.paint(dt, region, time, outing.steering ? null : trail, [
     oliverFace,

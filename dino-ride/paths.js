@@ -1,5 +1,5 @@
 import { face } from './friends.js'
-import { outingTime } from './ride.js'
+import { outingTime, flightTime } from './ride.js'
 import { challenge } from './levels.js'
 import { drawings, sprite } from './pictures.js'
 import { project } from './projects.js'
@@ -290,10 +290,14 @@ export function routes(canvas, game, audio, reduce) {
         ctx.fill()
       }
     }
-    if (state.mode === 'win' || (!fork.hidden && !['moon', 'sun'].includes(selected))) {
+    // Keep route scenery behind the bridge and clear of the flying guide.
+    const skyObject = selected === 'moon' || selected === 'sun'
+    const crossing = state.phase === 'cruise' && (!skyObject || state.age < flightTime)
+    if (state.mode === 'win' || crossing || (!fork.hidden && !skyObject)) {
       ctx.restore()
       return
     }
+    if (state.phase === 'cruise' && !reduce.matches) ctx.globalAlpha *= smooth((state.age - flightTime) / 0.6)
     if (selected === 'pink' || selected === 'blue') {
       const palette =
         selected === 'pink' ? ['#e6379a', '#ff7996', '#ffce57'] : ['#545fff', '#16c6ff', '#7dfce3']
@@ -313,7 +317,6 @@ export function routes(canvas, game, audio, reduce) {
       return
     }
     const name = selected
-    const skyObject = ['moon', 'sun'].includes(name)
     const number = skyObject || name === 'train' ? 1 : 3
     for (let i = 0; i < number; i++) {
       const img = image ?? sprite(name, i % 3)
