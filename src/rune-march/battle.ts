@@ -1,3 +1,4 @@
+import { Motion } from './motion.ts';
 import { advanceRaider, isRaider, type Raider } from './raids.ts';
 import { Adventure } from './adventure.ts';
 import { Mastery, vows } from './mastery.ts';
@@ -225,7 +226,7 @@ export class Battle {
     return this.awakened ? awakenings[this.hero].name : heroes[this.hero].ability;
   }
   get distance() {
-    return this.travel + (this.journey?.distance ?? 0);
+    return this.tutorial ? this.trainingDistance : this.travel + (this.journey?.distance ?? 0);
   }
   get progress() {
     return (
@@ -253,7 +254,9 @@ export class Battle {
     if (squad?.fighting && slot === squad.button(this)) return squad.use(this);
     if (this.journey?.segment === 'rift' && slot === 0)
       return this.status === 'playing' && this.journey.rift.challenge(this.journey, this);
-    return this.art.use(this, slot);
+    const used = this.art.use(this, slot);
+    if (used && !slot) this.motion.strike(this.hero, this.time);
+    return used;
   }
   restore(count: number) {
     const amount = Math.min(count, this.losses - this.restored, maxMages - this.party);
@@ -287,7 +290,8 @@ export class Battle {
   salvage = 0;
   private rotation: number;
 
-  private steps = 0;
+  readonly motion = new Motion();
+  private trainingDistance = 0;
   private dodged = false;
   perfects = 0;
   private lastSlip = -Infinity;
@@ -390,7 +394,7 @@ export class Battle {
     this.baseHaste = stats.haste;
     this.speed = 5 + Math.min(stage, 11) * 0.1 + Math.max(0, stage - 11) * 0.026;
     if (this.trial) {
-      // The rematch begins at the portal. No additional gates, loot rolls
+      // The rematch begins at the duel. No additional gates, loot rolls
       // or campaign unlocks can be earned from this short encounter.
       this.chapter = { ...this.chapter, waves: '' };
       this.length = 0;
@@ -518,6 +522,7 @@ export class Battle {
       return;
     this.charge = 0;
     if (this.art.alt.has('neck')) this.restore(4);
+    this.motion.strike(this.hero, this.time);
     this.starTime = this.hero === 'mage' ? 4 : 5;
     this.cue(
       this.hero === 'mage' ? 'star' : this.hero === 'ranger' ? 'volley' : 'shield',
@@ -1114,13 +1119,14 @@ export class Battle {
       (this.blessing && this.realm === 6 ? 2 : 1) /
       (this.starTime ? (this.hero === 'ranger' ? 2.5 : 1.55) : 1);
     this.shotInterval = this.cooldown;
+    if (targets.length) this.motion.strike(this.hero, this.time);
     this.cue(this.hero === 'ranger' ? 'bow' : this.hero === 'paladin' ? 'hammer' : 'cast', this.x, 0);
   }
 
   get instruction() {
     const spell = heroes[this.hero].ability;
     return [
-      'Drag left through the blue gate to recruit allies.',
+      'Drag left onto the blue gate to recruit allies.',
       'Aim right at the chest. Frost slows enemies your shots hit.',
       'Dodge the fire! Move out of the red lane.',
       'Follow the coins through the gap in the spikes.',
@@ -1136,6 +1142,14 @@ export class Battle {
     ][this.lesson];
   }
 
+  // Training can wait at a gate indefinitely. Move the deck by the same
+  // amount as the lesson prop, without advancing the lesson progress bar.
+  private approach(prop: { d: number }, speed: number, stop: number, dt: number) {
+    const step = Math.min(speed * dt, Math.max(0, prop.d - stop));
+    prop.d -= step;
+    this.trainingDistance += step;
+  }
+
   private practice(dt: number) {
     const next = () => {
       this.lesson++;
@@ -1144,7 +1158,7 @@ export class Battle {
     if (this.lesson === 0) {
       if (this.rows.length) {
         const row = this.rows[0];
-        row.d = Math.max(this.x < -0.95 ? 0 : 3, row.d - dt * 5);
+        this.approach(row, 5, this.x < -0.95 ? 0 : 3, dt);
         if (!row.d) {
           this.reward(row.left);
           this.rows = [];
@@ -1155,7 +1169,7 @@ export class Battle {
       }
     } else if (this.lesson === 1) {
       const chest = this.units[0];
-      if (chest) chest.d = Math.max(8, chest.d - dt * 4);
+      if (chest) this.approach(chest, 4, 8, dt);
       else {
         next();
         this.mark(this.x, 1.65, 3.2, 'fire');
@@ -1186,7 +1200,7 @@ export class Battle {
       }
     } else if (this.lesson === 5) {
       const crystal = this.relics[0];
-      if (crystal) crystal.d = Math.max(Math.abs(crystal.x - this.x) < 1.08 ? 0 : 3, crystal.d - dt * 5);
+      if (crystal) this.approach(crystal, 5, Math.abs(crystal.x - this.x) < 1.08 ? 0 : 3, dt);
       else {
         next();
         this.charge = 0;
@@ -1260,8 +1274,11 @@ export class Battle {
   step(dt: number) {
     if (this.status !== 'playing' || this.journey?.prompt) return;
     if (this.journey?.intro && this.journey.liveFork) dt *= 0.52;
+    const beforeX = this.x;
+    const beforeDistance = this.distance;
     if (this.journey?.lesson.active) {
       this.steer(dt);
+      this.motion.advance(dt, 0, this.x - beforeX, this.time);
       this.journey.lesson.step(this, dt);
       return;
     }
@@ -1276,6 +1293,7 @@ export class Battle {
       const j = this.journey;
       this.steer(dt);
       j.distance += dt * this.speed;
+      this.motion.advance(dt, 0, 0, this.time);
       j.sky.step(j, this, dt);
       if (!j.riding) {
         this.ward = Math.max(this.ward, 1.8);
@@ -1314,10 +1332,7 @@ export class Battle {
           : Math.min(this.length - this.travel, dt * this.speed);
     this.mastery?.step(this, dt);
     this.relicStep(dt, scroll);
-    if (scroll > 0 && (this.steps -= dt) <= 0) {
-      this.steps = 0.39;
-      this.cue('step', 0, 0);
-    }
+    if (this.tutorial && this.lesson >= 2 && this.lesson <= 4) this.trainingDistance += dt * 5;
     for (const wall of this.walls) {
       wall.d -= scroll;
       if (wall.d <= 0) {
@@ -1350,6 +1365,9 @@ export class Battle {
     }
     this.coins = this.coins.filter((c) => c.d > 0);
     if (!this.tutorial && !extension) this.travel += scroll;
+    if (this.motion.advance(dt, this.distance - beforeDistance, this.x - beforeX, this.time)) {
+      this.cue('step', this.x, 0);
+    }
     const plan = this.chapter.waves;
     while (this.beat < plan.length && this.travel >= this.offsets[this.beat]) {
       const d = this.offsets[this.beat] + (this.beat === 0 ? 19 : 28) - this.travel + scroll;

@@ -34,7 +34,9 @@ const {
 } = await server.ssrLoadModule('/src/rune-march/gear.ts');
 const { battleHint, inventory, reward, character, offer } = await server.ssrLoadModule('/src/rune-march/menus.ts');
 const { portrait } = await server.ssrLoadModule('/src/rune-march/portrait.ts');
-const { heroModel, leg } = await server.ssrLoadModule('/src/rune-march/models.ts');
+const { Captain } = await server.ssrLoadModule('/src/rune-march/captain.ts');
+const { Motion, stride } = await server.ssrLoadModule('/src/rune-march/motion.ts');
+const { heroModel } = await server.ssrLoadModule('/src/rune-march/models.ts');
 const { worlds, trialLimit, crownLives } = await server.ssrLoadModule('/src/rune-march/worlds.ts');
 const { guardianTurn } = await server.ssrLoadModule('/src/rune-march/encounters.ts');
 const { classes, heroes } = await server.ssrLoadModule('/src/rune-march/heroes.ts');
@@ -742,7 +744,7 @@ test('each hero wears only equipped items in both the portrait and the marching 
     const save = readSave(null, hero);
     const starter = portrait(save);
     for (const slot of slots) {
-      const model = (battle) => (slot === 'boots' ? leg(battle.gear) : heroModel(true, hero, battle.gear));
+      const model = (battle) => heroModel(true, hero, battle.gear);
       const plain = model(new Battle(0, save));
       const item = { slot, level: 1, style: 0 };
       receive(save, item);
@@ -899,6 +901,124 @@ test('a boss counter needs an active dodge and only empowers the next aimed shot
     b.step(0.26);
     assert.equal(b.counterReady, false);
   }
+});
+
+test('training scenery follows the gate, chest and spikes continuously and waits at a stopped lesson', () => {
+  const b = new Battle(-1, readSave(null));
+  const advance = (frames) => {
+    for (let i = 0; i < frames; i++) {
+      const before = b.distance;
+      b.step(1 / 60);
+      assert.ok(b.distance >= before && b.distance - before <= 5 / 60 + 1e-9);
+    }
+  };
+  advance(60);
+  assert.ok(Math.abs(b.distance - 5) < 1e-9);
+  assert.equal(b.progress, 0);
+  assert.ok(Math.abs(b.rows[0].d + b.distance - 14) < 1e-9);
+  advance(180);
+  const hold = b.distance;
+  b.effects.length = 0;
+  advance(60);
+  assert.equal(b.distance, hold);
+  assert.ok(b.motion.run < 0.001);
+  assert.ok(!b.effects.some((e) => e.sound === 'step'));
+  b.aim = -2.6;
+  advance(90);
+  assert.equal(b.lesson, 1);
+  assert.ok(Math.abs(b.distance + b.units[0].d - 30) < 1e-9);
+  advance(150);
+  assert.ok(Math.abs(b.distance - 22) < 1e-9);
+  b.aim = 2.6;
+  play(b, (b) => b.lesson === 2);
+  b.aim = -2.6;
+  play(b, (b) => b.lesson === 3);
+  const wall = b.distance + b.walls[0].d;
+  advance(60);
+  assert.ok(Math.abs(b.distance + b.walls[0].d - wall) < 1e-9);
+  b.aim = 2.6;
+  play(b, (b) => b.lesson === 4);
+  b.aim = -2.6;
+  play(b, (b) => b.lesson === 5);
+  advance(180);
+  assert.equal(b.relics[0].d, 3);
+  const crystal = b.distance;
+  advance(90);
+  assert.equal(b.distance, crystal);
+  assert.equal(b.lesson, 5);
+});
+
+test('stance tracks the paving, alternating knees bend and the hero plants both feet at rest', () => {
+  const b = new Battle(0, readSave(null));
+  const captain = new Captain();
+  const sample = (phase, joint) => {
+    b.motion.phase = phase;
+    captain.pose(b, 0, 0xffffff);
+    const foot = captain.joints[joint];
+    return foot.localToWorld(foot.position.clone().set(0, -0.105, 0));
+  };
+  b.motion.run = 1;
+  for (const [start, foot, other] of [
+    [0, 'rightAnkle', 'leftAnkle'],
+    [0.5, 'leftAnkle', 'rightAnkle'],
+  ]) {
+    const a = sample(start + 0.035, foot);
+    const c = sample(start + 0.235, foot);
+    assert.ok(Math.abs(c.z - a.z - stride * 0.2) < 0.01);
+    assert.ok(Math.abs(a.y) < 0.01 && Math.abs(c.y) < 0.01);
+    assert.ok(sample(start + 0.1, other).y > 0.24);
+  }
+  b.motion.run = 0;
+  assert.ok(sample(0, 'rightAnkle').distanceTo(sample(0.78, 'rightAnkle')) < 1e-8);
+  assert.ok(Math.abs(sample(0, 'leftAnkle').y) < 0.01);
+  captain.mesh.geometry.dispose();
+  captain.mesh.skeleton.dispose();
+  captain.mesh.material.dispose();
+});
+
+test('all three equipped heroes attack on a real volley, with grounded feet and a recoverable pose', () => {
+  const captain = new Captain();
+  for (const hero of classes) {
+    const s = readSave(null, hero);
+    slots.forEach((slot, i) => {
+      receive(s, { slot, level: 21, style: i % 3 });
+      equip(s, i);
+    });
+    const b = new Battle(0, s);
+    captain.dress(b);
+    const mesh = captain.mesh;
+    const { skinIndex, skinWeight, position } = mesh.geometry.attributes;
+    assert.equal(skinIndex.count, position.count);
+    assert.ok(skinIndex.array.every((j) => j < mesh.skeleton.bones.length));
+    assert.equal(skinWeight.count, position.count);
+    b.spawn('chest', 0, 20);
+    b.step(1 / 60);
+    assert.ok(b.bolts.length);
+    const tip = () => {
+      captain.pose(b, 0, 0xffffff);
+      return captain.tip(b).clone();
+    };
+    const idle = tip();
+    b.units = [];
+    b.time += 0.078;
+    const strike = tip();
+    assert.ok(idle.distanceTo(strike) > 0.12, hero);
+    b.time += 0.6;
+    assert.ok(idle.distanceTo(tip()) < 0.001, hero);
+  }
+  captain.mesh.geometry.dispose();
+  captain.mesh.skeleton.dispose();
+  captain.mesh.material.dispose();
+});
+
+test('rapid volleys finish one attack gesture without lowering the bow between shots', () => {
+  const motion = new Motion();
+  motion.strike('ranger', 0);
+  motion.strike('ranger', 0.07);
+  assert.ok(motion.attack('ranger', 0.07) > 0.8);
+  motion.strike('ranger', 0.245);
+  assert.equal(motion.aiming(0.245), 1);
+  assert.equal(motion.aiming(0.8), 0);
 });
 
 test('the Ranger bow animates in sync with a shot and recovers before the next one', () => {

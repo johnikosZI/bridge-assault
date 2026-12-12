@@ -311,55 +311,45 @@ const colors = { mages: '#38fff0', power: '#ffbe48', haste: '#d59aff' };
 export function gateArt(gift: Reward, party: string) {
   const { kind, amount } = gift;
   const color = colors[kind];
-  return painted(512, 258, (c) => {
-    const edge = new Path2D();
-    edge.roundRect(16, 24, 480, 216, 38);
-    const grad = c.createLinearGradient(0, 24, 0, 240);
-    grad.addColorStop(0, '#233147');
-    grad.addColorStop(1, '#111523');
+  // The entire carving lies on the paving. Its long axis is foreshortened
+  // by the bridge camera, so leave the largest lettering at the far edge.
+  const texture = painted(512, 512, (c) => {
+    const edge = new Path2D('M12 68 L69 11 H443 L500 68 V444 L443 501 H69 L12 444 Z');
+    const grad = c.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, '#081024');
+    grad.addColorStop(0.78, '#182339');
+    grad.addColorStop(1, '#263446');
     c.fillStyle = grad;
     c.fill(edge);
-    c.strokeStyle = '#111523';
-    c.lineWidth = 16;
+    c.strokeStyle = '#101623';
+    c.lineWidth = 21;
     c.stroke(edge);
     c.strokeStyle = color;
-    c.lineWidth = 6;
+    c.lineWidth = 8;
     c.stroke(edge);
+    c.shadowColor = color;
+    c.shadowBlur = 16;
+    for (const x of [45, 467]) {
+      c.fillStyle = color;
+      c.beginPath();
+      c.moveTo(x, 148);
+      c.lineTo(x + 11, 251);
+      c.lineTo(x, 354);
+      c.lineTo(x - 11, 251);
+      c.fill();
+    }
+    c.fill(new Path2D('M122 455 L256 412 L390 455 L256 438 Z'));
+    c.shadowBlur = 0;
     c.textAlign = 'center';
-    c.font = '800 100px system-ui, sans-serif';
+    c.scale(1, 1.85);
+    c.font = '800 102px system-ui, sans-serif';
     c.fillStyle = '#fffbea';
-    c.fillText('+' + amount + (kind === 'mages' ? '' : '%'), 256, 139);
-    c.font = '650 54px system-ui, sans-serif';
+    c.fillText('+' + amount + (kind === 'mages' ? '' : '%'), 256, 126);
+    c.font = '700 59px system-ui, sans-serif';
     c.fillStyle = color;
     const label = kind === 'mages' ? party : kind;
-    c.fillText(label[0].toUpperCase() + label.slice(1), 256, 205, 415);
+    c.fillText(label[0].toUpperCase() + label.slice(1), 256, 199, 373);
   });
-}
-
-// The masonry behind the portal hides the seam between the moving road and the valley.
-export function arch() {
-  const m = new Sculpt();
-  const dark = 0x242039,
-    slate = 0x454365,
-    trim = 0xb58852;
-  m.box(dark, 0, 2.06, -0.357, 9.8, 4.5, 1);
-  m.box(0x110e29, 0, 1.42, 0.27, 6.2, 3.3, 0.46);
-  for (let i = 0; i <= 14; i++) {
-    const a = (i * Math.PI) / 14;
-    m.box(i % 2 ? slate : dark, 3.66 * Math.cos(a), 1.5 + 3.66 * Math.sin(a), 0.23, 0.87, 0.79, 0.87, a);
-    m.box(trim, 3.19 * Math.cos(a), 1.5 + 3.19 * Math.sin(a), 0.29, 0.14, 0.745, 0.88, a);
-  }
-  for (const s of [-1, 1]) {
-    const x = s * 4.55;
-    m.cone(dark, x, 2.1, 0, 2.57, 2.3, 5.8);
-    m.cone(slate, x, 5, 0, 2.66, 2.69, 0.95);
-    m.cone(trim, x, 5.43, 0, 2.72, 2.72, 0.176);
-    m.cone(0x1d2751, x, 6.78, 0, 3.08, 0.21, 2.78);
-    m.gem(trim, x, 8.37, 0, 0.48, 1, 0.48);
-    m.box(trim, x, 4.24, 1.17, 0.245, 1.1, 0.175);
-    m.box(0xffe889, x, 4.24, 1.25, 0.135, 0.94, 0.1);
-  }
-  m.gem(trim, 0, 5.29, 0.73, 1.43, 2.06, 0.34);
-  m.gem(0x81fff6, 0, 5.29, 0.92, 0.83, 1.32, 0.28);
-  return m.finish();
+  texture.anisotropy = 4;
+  return texture;
 }
