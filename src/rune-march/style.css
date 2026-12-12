@@ -3563,3 +3563,12 @@ dialog[open][data-page='result']:has(.next-actions) {
 
 .squad-effect { display:block; color:#ffdf80; font-weight:700; }
 #hud:has(#send:not([hidden])) :is(#rune-tag,#objective), #hud.squad-action #callout:not(.damage) { visibility:hidden; }
+.other-power{
+  width:100%;min-height:44px;padding:6px 9px;display:grid;gap:2px;text-align:left;
+  border:1px solid #cead6999;border-radius:5px;background:linear-gradient(110deg,#532d28,#27202a);
+  color:#ffd579;font-size:clamp(13px,3.6cqw,16px);line-height:1.15;
+}
+.other-power span{font:500 .89em/1.22 system-ui,sans-serif;color:#ffead1}
+.reward .other-power{border-radius:0;border-inline:0;}
+#deploy small{white-space:nowrap;}
+#hud:has(#deploy small:not(:empty)) #diamonds{translate:0 -9px;}

@@ -32,6 +32,8 @@ const { values: args } = parseArgs({
     json: { type: 'boolean' },
     compare: { type: 'boolean' },
     cycle: { type: 'boolean' },
+    reserve: { type: 'boolean' },
+    flank: { type: 'boolean' },
     techniques: { type: 'boolean', default: true },
     dodge: { type: 'boolean', default: true },
     late: { type: 'boolean', default: false },
@@ -192,6 +194,16 @@ function decide(b, player, rand) {
       second: false,
       cast: false,
     };
+  const move = b.journey?.signature;
+  if (move?.active)
+    return {
+      aim:
+        (move.escape ? (move.x > 0 ? -2.65 : 2.65) : move.x) +
+        (move.realm === 3 ? 0 : (rand() * 2 - 1) * player.spread),
+      first: args.techniques && move.canAct(b) && rand() > player.miss,
+      second: false,
+      cast: false,
+    };
   const reversal = b.journey?.reversal;
   if (reversal?.active) {
     return {
@@ -296,6 +308,12 @@ function play(b, player, rand, repeat, cycle = false) {
     breakFrames = 0;
   const segments = {};
   for (let i = 0; i < limit * 60 && b.status === 'playing'; i++) {
+    if (
+      (args.reserve || args.flank) &&
+      b.journey?.reserve.available(b) &&
+      (!b.journey.reserve.ready || args.flank)
+    )
+      b.journey.deploy(b);
     if (args.squad && b.journey?.pirates.canCrew(b)) b.journey.deploy(b);
     if (args.squad && b.journey?.company.available(b.journey, b) && b.journey.elapsed > 5.1) {
       b.journey.send(b);
@@ -432,10 +450,12 @@ function play(b, player, rand, repeat, cycle = false) {
     gates: b.journey?.gates.picks,
     flanks: b.journey?.vanguard.saves,
     sacrifices: b.journey?.vanguard.spent,
+    reserve: b.journey?.reserve.state,
     breached: b.journey?.breachRun,
     locks: b.journey?.breakout.round ? b.journey.breakout.hits : undefined,
     throw: b.journey?.reversal.held,
     riposte: b.journey?.reversal.perfect,
+    signature: b.journey?.signature.hits,
     pursued: b.journey?.pursued,
     moments,
     route: b.journey?.route,

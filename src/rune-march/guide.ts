@@ -4,8 +4,9 @@ import { counters } from './counters.ts';
 import { breakouts } from './breakout.ts';
 import { rites } from './rites.ts';
 import { vows } from './mastery.ts';
-import { legends, refreshPrice } from './gear.ts';
+import { alternates, legends, refreshPrice } from './gear.ts';
 import { classes, heroes, type Hero } from './heroes.ts';
+import { signatures } from './signature.ts';
 import { worlds, trialLimit } from './worlds.ts';
 import { worldArt } from './worldArt.ts';
 import { icon } from './icons.ts';
@@ -22,17 +23,17 @@ const basics = [
   [
     'map',
     'Expeditions',
-    'The first clear of chapter one takes you from a rescue or heist straight to the duel. Chapter two adds the crossing. Detours and Blood Moon open on chapter three or a replay. Choose a route and its first rune on the bridge. At camp, matching runes boost your first spell. Unpaired Stormcaller adds 1.5s to a seal once by crossing both rails, Ricochet can grant guard up to starting guard +3, Fireworks doubles blast damage to seals and poison adds 22% against bosses. Necromancy spends three shades to block a strike every 12s. Tap a sign or steer to choose as its bar runs out. Rescue all three cages or catch the goblin for an early exit. Pick your second rune by the fire, steal idols to risk closing lanes in the vault or catch lanterns to clear enemies and earn guard in the village, then take a detour or continue. Breach a guardian’s first seal during the siege or gauntlet for a shortcut and a Finesse mark. Its pattern changes in the duel. If you repelled the guardian on the bridge, catch the glowing relic in your lane at its last shield. Aim at the boss and tap Throw. Wait for the star to deal 18% instead of 8% and earn Finesse. The third chapter of each world takes you to the clouds. From world two you can earn a direct duel for 80 gold and 200 XP on victory. Winning after a successful mirror shortcut earns 120 XP. In chapter one, catch the golden moth late. In two, repel the opening ambush. In three, fly through both rings. In four, repel the ambush and either open both locks or catch the moth.',
+    'The first clear of chapter one takes you from a rescue or heist straight to the duel. Chapter two adds the crossing. Detours and Blood Moon open on chapter three or a replay. Choose a route and its first rune on the bridge. At camp, matching runes boost your first spell. Unpaired Stormcaller adds 1.5s to a seal once by crossing both rails, Ricochet can grant guard up to starting guard +3, Fireworks doubles blast damage to seals and poison adds 22% against bosses. Necromancy spends three shades to block a strike every 12s. Tap a sign or steer to choose as its bar runs out. Rescue all three cages or catch the goblin for an early exit. Pick your second rune by the fire, steal idols to risk closing lanes in the vault or catch lanterns to clear enemies and earn guard in the village, then take a detour or continue. Breach a guardian’s first seal during the siege or gauntlet for a shortcut and a Finesse mark. Its pattern changes in the duel. In chapter two, if you repelled the guardian on the bridge, catch the glowing relic in your lane at its last shield. Aim at the boss and tap Throw. Wait for the star to deal 18% instead of 8% and earn Finesse. The third chapter of each world takes you to the clouds. From world two you can earn a direct duel for 80 gold and 200 XP on victory. Winning after a successful mirror shortcut earns 120 XP. In chapter one, catch the golden moth late. In two, repel the opening ambush. In three, fly through both rings. In four, repel the ambush and either open both locks or catch the moth.',
   ],
   [
     'wings',
     'Skywing',
-    'In the first and third chapters of each world, aim at the golden egg and tap your first technique to hatch it. The next gate doubles. Steer your dragon’s breath through foes and fly through both rings for a Finesse mark. Each ring also adds 15 star charge. The dragon returns in the first chapter of each world. Fly through one ring to break the final shield or both to strike back for extra damage and Finesse. Learn to fly above the bridge in chapter one. Later flights also pass through danger.',
+    'In the first and third chapters of each world, line up with the golden egg and tap Hatch. This works even during cooldown. The next gate doubles. Steer your dragon’s breath through foes and fly through both rings for a Finesse mark. Each ring also adds 15 star charge. The dragon returns in the first chapter of each world. Fly through one ring to break the final shield or both to strike back for extra damage and Finesse. Learn to fly above the bridge in chapter one. Later flights also pass through danger.',
   ],
   [
     'haste',
     'Breakouts',
-    'On the second and fourth chapter of a world, save your first spell for two locks. Collect the local magic, aim at a cage or strongbox and tap Throw. Throw at ★ for 35 gold. Break both to gain a return throw in the duel. The optional six-scout wager replaces this encounter with a moth chase. ' +
+    'On the second and fourth chapter of a world, save your first spell for two locks. Collect the local magic, aim at a cage or strongbox and tap Throw. Throw at ★ for 35 gold. Break both for the raid bonus. In chapter two this also earns a return throw. The optional six-scout wager replaces this encounter with a moth chase. ' +
       breakouts.map(([name, , text]) => name + ' · ' + text).join(' '),
   ],
   [
@@ -62,8 +63,18 @@ const basics = [
   ],
   [
     'haste',
+    'Reserve and flank',
+    'From chapter four, tap Reserve at 32 allies or more (R). Eight allies leave to save the next diamond. Once the boss is exposed, tap Flank to spend them for up to 16% damage instead. Unused reserves rejoin at victory. Rally once per march.',
+  ],
+  [
+    'banner',
+    'Legendary powers',
+    'Each legendary has two powers. Switch them on the victory screen or in your bag at any time between marches. Your choice stays with the item. A tactical win can awaken the second power first.',
+  ],
+  [
+    'haste',
     'Guardian ambush',
-    'In the second and fourth chapters the guardian intercepts you. Break its seal and stop its amber cast with your first technique. In a finale, interrupt first, catch its relic, then aim back and tap Throw. Wait for ★ for a full star. Repel both to earn Finesse and a counter for the duel. A missed challenge costs one diamond.',
+    'In the second and fourth chapters the guardian intercepts you. Break its seal and stop its amber cast with your first technique. In a finale, interrupt first and learn the guardian’s move. Succeed at both for a full star and an echo that can save a missed round in phase three. Beat both rounds unaided for 22% damage and Finesse. Jack has one round. Wait to throw at ★ for 18% damage. Repel both to earn Finesse and a counter for the duel. A missed challenge costs one diamond.',
   ],
   [
     'haste',
@@ -267,7 +278,7 @@ export function fieldGuide(active: Hero, paused: boolean) {
       Object.values(runes)
         .map((c) => entry(c.icon, 'Rune · ' + c.name, c.text))
         .join('') +
-      Object.values(legends)
+      [...Object.values(legends), ...Object.values(alternates)]
         .map((c) => entry(c.icon, 'Legendary · ' + c.name, c.text))
         .join(''),
     order
@@ -291,7 +302,7 @@ export function fieldGuide(active: Hero, paused: boolean) {
         const w = worlds[realm];
         return `<article class="guide-world" style="--realm:${w.tint}"><div style="background-image:linear-gradient(transparent,#031225ed),url('${worldArt[realm]}')">${i + 1} · ${w.name}</div>
       <p><b>${w.enemy}</b> · ${w.field}</p><p><b>${w.rune}</b> · ${w.boon}</p>
-      <p><b>Chase</b> · ${chaseTips[realm]}</p><p><b>${w.boss}</b> · ${w.duel}</p><p><b>${rites[realm].name}</b> · ${rites[realm].text}</p></article>`;
+      <p><b>Chase</b> · ${chaseTips[realm]}</p><p><b>${w.boss}</b> · ${w.duel}</p><p><b>${signatures[realm][0]}</b> · ${signatures[realm][1]}</p><p><b>${rites[realm].name}</b> · ${rites[realm].text}</p></article>`;
       })
       .join(''),
   ];

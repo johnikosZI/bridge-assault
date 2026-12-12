@@ -1107,6 +1107,10 @@ test('each campaign has 32 distinct maps and can finish with earned gold and fou
           else if (objective) b.aim = objective.x;
           else if (b.boss) b.aim = b.boss.x;
           else if (b.units.length) b.aim = b.units.reduce((a, u) => (u.d < a.d ? u : a)).x;
+          if (b.journey?.signature.active) {
+            answerSignature(b);
+            return;
+          }
           const reversal = b.journey?.reversal;
           if (reversal?.active) {
             b.aim = reversal.held ? reversal.target(b).x : reversal.x;
@@ -2574,7 +2578,7 @@ test('The first fork slows until chosen and Skywing can be passed without changi
   }
 });
 
-test('all 48 guardian openings pause the road, teach the local seal or return throw, and allow one counter without a boss kill', () => {
+test('all 48 guardian openings pause the road, teach the local seal or signature move, and allow one counter without a boss kill', () => {
   for (const hero of classes)
     for (let stage = 1; stage < chapters.length; stage += 2) {
       const b = new Battle(stage, readSave(null, hero));
@@ -2593,7 +2597,8 @@ test('all 48 guardian openings pause the road, teach the local seal or return th
         b,
         () => !j.ambushed,
         () => {
-          if (j.reversal.active) {
+          if (j.signature.active) answerSignature(b);
+          else if (j.reversal.active) {
             b.x = b.aim = j.reversal.held ? actor.x : j.reversal.x;
             if (j.reversal.held && !j.reversal.flight) assert.ok(b.use(0));
           } else if (j.ambush.casting) {
@@ -3347,7 +3352,7 @@ test('a spent technique cannot throw early and missing both locks leaves a playa
 });
 
 test('a timed opening return fills star power once and the final throw still needs a new catch', () => {
-  const b = new Battle(23, readSave(null, 'ranger'));
+  const b = new Battle(19, readSave(null, 'ranger'));
   b.ward = 100;
   const j = b.journey,
     r = j.reversal;
@@ -3636,4 +3641,148 @@ test('the squad leaves room for a dodge, awards its prize once and returns for s
   assert.equal(next.bolts.filter((p) => p.target === enemy && Math.abs(p.x) > 3.5).length, 4);
   next.starTime = 0;
   assert.ok(!next.art.escort(next));
+});
+
+test('Hatch reserves the first button even over a charged trap and respects the underlying cooldown', () => {
+  for (const hero of classes) {
+    const b = new Battle(0, readSave(null, hero)),
+      j = b.journey;
+    b.ward = 100;
+    play(b, () => j.sky.egg);
+    b.aim = b.x = -j.sky.x;
+    b.art.fields.push({ type: 'trap', x: b.x, d: 4, armed: true, life: 4 });
+    b.art.cool[0] = 0;
+    assert.equal(j.counter.ready(b), false);
+    assert.equal(b.use(0), false);
+    assert.equal(j.counter.count, 0);
+    assert.equal(b.art.cool[0], 0);
+    b.art.cool[0] = 5;
+    b.x = j.sky.x;
+    assert.ok(b.use(0));
+    assert.ok(j.sky.hatched);
+    assert.equal(b.art.cool[0], 5);
+  }
+});
+function answerSignature(b) {
+  const m = b.journey.signature;
+  b.aim = m.escape ? (m.x > 0 ? -2.7 : 2.7) : m.x;
+  if (m.canAct(b)) assert.ok(b.use(0));
+}
+test('the seven new finales teach, change sides and repay mastery with 22%, independent of weapon and cooldown', () => {
+  const visited = new Set();
+  for (const hero of classes)
+    for (let n = 3; n < 32; n += 4) {
+      const b = new Battle(n, readSave(null, hero)),
+        j = b.journey,
+        m = j.signature;
+      if (!j.special) continue;
+      visited.add(m.name);
+      j.segment = 'boss';
+      j.phase = 2;
+      b.boss = b.spawn(b.chapter.form, 0, 13);
+      b.boss.hp = b.boss.max * 0.34;
+      b.art.cool[0] = 50;
+      b.ward = 100;
+      b.travel = b.length;
+      b.beat = b.chapter.waves.length;
+      b.rolls = [];
+      j.step(b, 1 / 60);
+      assert.ok(j.sealed && m.active);
+      play(
+        b,
+        () => m.done,
+        () => answerSignature(b),
+      );
+      assert.equal(m.hits, 2, m.name);
+      assert.ok(m.perfect && !j.mistakes && !j.sealed);
+      assert.ok(Math.abs(b.boss.hp / b.boss.max - 0.12) < 0.01);
+      assert.ok(b.art.cool[0] > 0);
+    }
+  assert.equal(visited.size, 7);
+});
+
+test('the reserve can rescue, flank or return but cannot pay twice, and never replaces a strike order', () => {
+  for (const tactic of ['rescue', 'flank', 'return']) {
+    const b = new Battle(19, readSave(null)),
+      j = b.journey,
+      r = j.reserve;
+    b.party = 31;
+    assert.ok(!j.deploy(b));
+    b.party = 32;
+    assert.ok(j.deploy(b));
+    assert.ok(r.ready && b.party === 24);
+    assert.ok(!j.deploy(b));
+    j.segment = 'boss';
+    b.boss = b.spawn('sovereign', 1, 13);
+    const hp = b.boss.max;
+    if (tactic === 'rescue') {
+      j.fail(b);
+      assert.equal(j.mistakes, 0);
+      assert.equal(r.state, 'rescued');
+      assert.equal(b.party, 24); // The next failure still costs ceil(24 × .38) allies.
+      j.fail(b);
+      assert.equal(j.mistakes, 1);
+    } else if (tactic === 'flank') {
+      assert.ok(j.deploy(b));
+      assert.equal(r.state, 'flanked');
+      assert.ok(Math.abs(b.boss.hp / hp - 0.84) < 0.001);
+      assert.ok(!j.deploy(b));
+    }
+    j.phase = 3;
+    b.hit(b.boss, hp * 3);
+    assert.equal(b.status, 'won');
+    assert.equal(b.party, tactic === 'return' ? 32 : tactic === 'rescue' ? 14 : 24);
+  }
+});
+test('both legendary powers survive a save with one item per slot and the same equipment indices', async () => {
+  const { changePower } = await server.ssrLoadModule('/src/rune-march/gear.ts');
+  const s = readSave(null);
+  for (const slot of slots) {
+    const g = { slot, level: 19, style: 0 };
+    receive(s, g);
+    equip(s, s.bag.length - 1);
+    const old = legend(g);
+    assert.ok(changePower(g));
+    assert.notEqual(legend(g).name, old.name);
+    assert.equal(receive(s, { slot, level: 19, style: 0 }), false);
+  }
+  const saved = readSave(JSON.stringify(s));
+  const b = new Battle(22, saved);
+  assert.equal(b.art.alt.size, 8);
+  assert.equal(b.art.legendary.size, 0);
+  assert.equal(saved.bag.length, 8);
+  b.party = 36;
+  assert.ok(b.journey.deploy(b));
+  assert.equal(b.party, 32);
+  b.x = 2.6;
+  b.art.step(b, 0.1);
+  b.x = -2.6;
+  b.art.step(b, 0.1);
+  assert.equal(b.art.volley(b), 1.6);
+  b.art.step(b, 1.1);
+  assert.equal(b.art.volley(b), 2);
+  b.boss = b.spawn('seer', 1, 13);
+  b.journey.segment = 'boss';
+  assert.ok(b.journey.deploy(b));
+  assert.equal(b.journey.reserve.percent, 23);
+  for (const slot of slots) assert.ok(changePower(saved.bag[saved[slot]]));
+  assert.equal(new Battle(22, saved).art.legendary.size, 8);
+  assert.equal(changePower({ level: 1, slot: 'head', style: 2 }), false);
+});
+test('an echo from a perfect ambush protects one missed meteor without awarding a perfect duel', () => {
+  const b = new Battle(27, readSave(null)),
+    j = b.journey,
+    m = j.signature;
+  j.segment = 'boss';
+  j.phase = 3;
+  j.ambush.charged = true;
+  b.boss = b.spawn('sovereign', 2, 13);
+  m.start(b);
+  for (let i = 0; i < 800 && !m.done; i++) {
+    b.x = 0;
+    m.step(j, b, 1 / 60);
+  }
+  assert.ok(m.done && m.rescued && !m.perfect);
+  assert.equal(m.hits, 1);
+  assert.equal(j.mistakes, 1);
 });

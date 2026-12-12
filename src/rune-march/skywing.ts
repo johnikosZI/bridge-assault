@@ -55,6 +55,8 @@ export class Skywing {
   }
 
   hatch(b: Battle) {
+    if (!this.ready(b) || b.status !== 'playing' || b.journey?.prompt) return false;
+    b.art.spark(this, 0xffce73, { x: b.x, d: 0 });
     this.egg = false;
     this.left = duration;
     this.charged = true;
@@ -68,6 +70,7 @@ export class Skywing {
       b.coins = b.coins.filter((c) => c.d > 2 * b.speed);
     }
     b.cue('relic', this.x, this.d, 'Skywing!');
+    return true;
   }
 
   step(j: Adventure, b: Battle, dt: number) {
@@ -79,7 +82,7 @@ export class Skywing {
       if (b.time >= closes) return;
       this.egg = true;
       this.x = b.walls[0]?.x ?? (j.variant % 2 ? 2.46 : -2.46);
-      b.art.cool[0] = 0;
+
       b.cue('chime', this.x, 16);
     }
     if (this.egg) {

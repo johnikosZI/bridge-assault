@@ -213,6 +213,17 @@ export class Arts {
       this.pulse = 0.55;
     }
   }
+  readonly alt = new Set<Slot>();
+  private lastRail = 0;
+  private anchorX = 0;
+  private rest = 0;
+  surgeUntil = 0;
+  get anchored() {
+    return this.rest >= 1;
+  }
+  volley(b: Battle) {
+    return 1 + (this.surgeUntil > b.time ? 0.6 : 0) + (this.anchored ? 0.4 : 0);
+  }
   readonly legendary = new Set<Slot>();
   readonly starforged: boolean;
   private nextSalvo = 0;
@@ -248,7 +259,11 @@ export class Arts {
   trained = [false, false];
   constructor(save?: Kit) {
     this.starforged = !!save && slots.some((k) => save.bag[save[k]]?.enchanted);
-    if (save) for (const k of slots) if (legend(save.bag[save[k]])) this.legendary.add(k);
+    if (save)
+      for (const k of slots) {
+        const it = save.bag[save[k]];
+        if (legend(it)) (it.alternate ? this.alt : this.legendary).add(k);
+      }
   }
   spark(u: Sight, color: number, from?: Sight) {
     if (this.flashes.length < 26)
@@ -329,15 +344,6 @@ export class Arts {
       .filter((u) => alive(u) && b.inLane(u) && (u !== b.journey?.ambush.actor || !!u.channel))
       .sort((a, c) => a.d - c.d);
     const foe = enemies.find((u) => u.channel || (u.boss && b.journey?.channel)) ?? enemies[0];
-    if (slot === 0 && b.journey?.sky.ready(b)) {
-      const sky = b.journey.sky;
-      this.spark(sky, 0xffce73, { x: b.x, d: 0 });
-      sky.hatch(b);
-      this.cool[0] = spec.seconds;
-      this.trained[0] = true;
-      b.cue(b.hero === 'mage' ? 'chain' : b.hero === 'ranger' ? 'burst' : 'smash', sky.x, sky.d);
-      return true;
-    }
     const counter = b.journey?.counter;
     if (slot === 0 && b.hero === 'ranger' && counter?.ready(b)) {
       const trap = counter.trap(b)!;
@@ -526,6 +532,20 @@ export class Arts {
   }
 
   step(b: Battle, dt: number) {
+    if (this.alt.has('boots')) {
+      if (Math.abs(b.x - this.anchorX) > 0.27) {
+        this.rest = 0;
+        this.anchorX = b.x;
+      } else this.rest += dt;
+    }
+    if (this.alt.has('weapon') && Math.abs(b.x) > 2.42) {
+      const side = Math.sign(b.x);
+      if (this.lastRail === -side) {
+        this.surgeUntil = b.time + 2;
+        b.cue('chain', b.x, 0);
+      }
+      this.lastRail = side;
+    }
     this.parry = Math.max(0, this.parry - dt);
     if (b.journey?.echo) this.footwork(b, dt);
     if (b.status !== 'playing') return;

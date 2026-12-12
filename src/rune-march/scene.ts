@@ -603,6 +603,9 @@ export class Battlefield {
     this.leader.visible = b.party > 0;
     if (!this.leader.visible) return;
     const lift = this.drawSkywing(b);
+    if (b.art.anchored || b.art.surgeUntil > b.time) {
+      this.sigil.put(b.x, 0.15, 0, 3.4, 3.4, 1, b.art.anchored ? 0x57ebff : gold, ground, 0, t * 2);
+    }
     const critical = b.journey && b.journey.limit - b.journey.mistakes === 1;
     if (critical) {
       const hue = b.journey!.cracked ? 0xff103d : 0xfd7188;
@@ -1306,6 +1309,121 @@ export class Battlefield {
     }
   }
 
+  private drawSignature(b: Battle, t: number) {
+    const m = b.journey!.signature;
+    const x = m.x,
+      ice = 0x65eaff,
+      red = 0xff4025;
+    const col = m.escape ? red : m.canAct(b) ? gold : m.aligned(b) ? 0x76ffcd : 0xffdb75;
+    if (m.finish) {
+      const k = 1 - m.finish / 0.72;
+      const px = m.realm === 6 ? m.locked! : x;
+      for (let i = 0; i < 16; i++) {
+        const a = (i * Math.PI) / 8;
+        this.gem.put(
+          px + 3 * k * Math.sin(a),
+          1.8 + Math.sin(k * 3.14) * 2,
+          -5 + 3 * k * Math.cos(a),
+          0.28,
+          0.62,
+          0.27,
+          m.landed ? gold : red,
+          a,
+          t + k * 6,
+        );
+      }
+      this.arc.put(px, 1, -5, 2 + 5 * k, 2 + 5 * k, 1, m.landed ? ice : red, ground, 0, -t);
+      return;
+    }
+    const d = m.realm === 1 ? 2 + (1 - m.phase) * 10 : 5.4;
+    const px = m.realm === 6 && m.locked !== undefined ? m.locked : x;
+    if (m.escape) this.danger.put(px, 0.07, -3, 3.62, 6.6, 1, white, ground);
+    for (const side of [-1, 1]) {
+      this.bar.put(px + side * (m.escape ? 1.8 : 1.18), 0.12, -d / 2, 0.07, 0.13, d, col);
+    }
+    this.sigil.put(px, 0.12, -d, 3.2, 3.2, 1, col, ground, 0, t);
+    if (m.realm === 6) {
+      const a = m.locked ?? b.x;
+      const h = m.locked === undefined ? 5.1 : Math.max(0.4, (5.1 * m.remaining) / m.span);
+      this.seal.put(x, 1.45, -d, 3.24, 3.24, 1, m.refuge || m.aligned(b) ? ice : gold, -this.angle, 0, t);
+      this.gem.put(x, 1.45, -d, 1.4, 2, 1.4, 0x9977ff, 0, t);
+      this.fire.uniforms.clock.value = t;
+      this.flames.put(a, h + 1.24, -d - 0.63, 2.68, 4.1, 1, white, -this.angle);
+      this.orb.put(a, h, -d + 0.64, 4, 4, 1, red, -this.angle);
+      this.gem.put(a, h, -d + 0.92, 1.7, 1.7, 1.7, 0xffad42, t * 2, t * 3);
+      this.arc.put(a, h, -d + 0.51, 2.6, 2.6, 1, 0xffd974, -this.angle, 0, t);
+      this.arc.put(a, 0.25, -2.4, 2.3, 2.3, 1, red, ground, 0, t);
+      return;
+    }
+    if (m.realm === 0) {
+      for (let i = -5; i <= 5; i++) {
+        const dx = i * 0.8;
+        const h = 1.4 + 0.45 * Math.cos(i * 5 + t);
+        if (Math.abs(x - dx) > 1.2)
+          this.gem.put(dx, h * 0.5, -d, 0.68, h, 0.68, 0x46a842, 0, t, 0.24 * Math.sin(i));
+      }
+    } else if (m.realm === 1) {
+      for (const side of [-1, 1]) {
+        this.gem.put(x + side * 1.1, 1.1, -d + 0.7, 0.49, 2.4, 0.53, white, 1.1, 0, side * 0.28);
+        for (let i = 0; i < 5; i++)
+          this.bar.put(x + side * (0.5 + 0.19 * i), 0.12, -d - 1 - i * 0.4, 0.16, 0.16, 1.85, ice);
+      }
+    } else if (m.realm === 2) {
+      this.fire.uniforms.clock.value = t;
+      this.flames.put(m.anchor, 1.57, -d, 3.6, 4.6, 1, white, -this.angle);
+      if (m.loaded) this.orb.put(b.x, 2.34, -1, 2.7, 2.7, 1, ice, -this.angle);
+      else {
+        this.gem.put(x, 1.3, -d, 1.33, 1.86, 1.31, ice, 0, t);
+        this.arc.put(x, 1.27, -d, 2.8, 2.8, 1, ice, -this.angle, 0, t);
+        return;
+      }
+    } else if (m.realm === 3) {
+      for (let i = 0; i < 10; i++) {
+        const a = (i * Math.PI) / 5;
+        const r = m.loaded ? 1.6 * Math.min(1, m.remaining) : 1.6;
+        this.gem.put(
+          x + Math.cos(a) * r,
+          1 + Math.sin(a) * r,
+          -d,
+          0.39,
+          1,
+          0.37,
+          m.loaded ? red : 0xff80ee,
+          0,
+          0,
+          a - 1.57,
+        );
+      }
+    } else if (m.realm === 5) {
+      for (let i = 0; i < 20; i++)
+        this.orb.put(
+          (i - 10) * 0.45,
+          0.52 + 0.42 * Math.cos(i * 0.8 + 5 * t),
+          -d - 1,
+          1.4,
+          1.54,
+          1,
+          0x19abcc,
+          -this.angle,
+        );
+    } else if (m.realm === 7 && !m.refuge) {
+      for (const side of [-1, 1]) {
+        const w = 4 - side * x - 1.2;
+        this.danger.put(side * (4 - w / 2), 0.12, -3, w, 6.7, 1, white, ground);
+        for (let i = 0; i < Math.ceil(w); i++) {
+          const n = side * (4 - (w * (i + 0.5)) / Math.ceil(w));
+          this.orb.put(n, 0.2, -3, 1.45, 6, 1, 0xff8c32, ground);
+          this.gem.put(n, 0.7 + 0.42 * Math.sin(t * 4 + i), -6.5, 0.53, 1.58, 0.5, gold, 0, t);
+        }
+      }
+      this.orb.put(x, 0.21, -3, 3.1, 6.1, 1, 0x4f16f5, ground);
+    }
+    this.drawRelic(b, x, 1.36, d, t);
+    const size = 2.96 - 1.13 * m.power;
+    this.arc.put(x, 1.36, -d + 0.3, size, size, 1, col, -this.angle, 0, t * 2);
+    this.orb.put(x, 1.36, -d, 3.67, 3.67, 1, col, -this.angle);
+  }
+
   private drawEclipse(b: Battle, t: number) {
     const m = b.journey!.moon;
     if (m.round < 0) return;
@@ -1565,6 +1683,19 @@ export class Battlefield {
         for (const s of [-1, 1]) this.bar.put(x, 1.4 + 0.66 * s, -d, 1, 0.22, 1, 0x983931, 0, t);
       }
     }
+    const squad = j.reserve;
+    if (squad.ready || squad.flash) {
+      const impact = squad.state === 'flanked' && b.boss;
+      const p = impact ? Math.min(1, (1 - squad.flash) * 1.48) : 0;
+      const target = impact || { x: 0, d: 1 };
+      for (let i = 0; i < squad.size; i++) {
+        const x = (i % 2 ? -3.73 : 3.73) * (1 - p) + p * target.x;
+        const d = 1.8 + Math.floor(i / 2) * 0.65 + p * (target.d - 3);
+        this.army.put(x, 0.08, -d, 0.55, 0.55, 0.55, gold);
+        this.orb.put(x, 0.38, -d, 1.24, 1.3, 1, p ? gold : 0x58e3ff, -this.angle);
+      }
+      if (squad.state === 'rescued') this.seal.put(b.x, 1.4, -0.7, 4.5, 4.5, 1, 0x89fffd, -this.angle, 0, t);
+    }
     const v = j.vanguard;
     if (v.line) {
       const x = Math.max(-2.9, Math.min(2.9, v.x));
@@ -1585,6 +1716,7 @@ export class Battlefield {
       }
     }
     if (j.heroStar.armed) this.orb.put(b.x, 3.27, -0.3, 2.72, 2.72, 1, 0x90ccff, -this.angle);
+    if (j.signature.active) this.drawSignature(b, t);
     if (j.fury.active && b.boss) {
       const f = j.fury;
       const p = f.returnTime ? 1 - f.returnTime / 0.58 : 0;
