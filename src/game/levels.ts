@@ -1884,50 +1884,39 @@ export const TUTORIAL_STAGE: StageDefinition = new StageBuilder({
   name: 'Boot Camp',
   biome: 'canyon',
   laneCount: 2,
-  subtitle: 'Training Bridge • 9 Guided Lessons',
+  subtitle: 'Training Bridge • 10 Guided Lessons',
   length: 608,
   scrollSpeed: 7.6,
   clearBonusCoins: 40,
   killCoins: 60,
   slam: 0.1,
 })
-  // Each card appears while its object is still ~50-74m out. Anything shootable sits just beyond bullet
-  // range (70m) at that moment, so the coaching always lands BEFORE the squad starts hitting it.
-  // 1. Steering & blue +1 gates: one cascade in each lane so the recruit has to cross the bridge
-  .lesson(0, 48, 'DRAG LEFT / RIGHT', 'Collect blue +1 gates to grow your squad!', ['cascade'])
+  .lesson(0, 48, 'Drag to steer', 'Your squad fires automatically. Catch the blue +1 gates on both sides.', ['cascade'])
   .cascade(14, 'right', 6)
   .cascade(32, 'left', 6)
-  // 2. Shootable charge gate (red -5 in the lane the squad just finished in) next to a plain +2
-  .lesson(50, 118, 'HOLD LANE & SHOOT', 'Turn red gates blue and charge them up!', ['charge'])
+  .lesson(50, 120, 'Charge the red gate', 'Stay in the left lane. Each hit brings the gate closer to blue.', ['charge'])
   .charge(120, 'left', -5, 4, 22)
   .plus(120, 'right', 2)
-  // 3. Giant Red Knight: stays up long enough to clearly show its telegraphed red slam ring
-  .lesson(124, 186, 'DODGE THE RED RING', "Sidestep before the knight's mace slams!", ['knight'])
+  .lesson(124, 191, 'Dodge the slam', 'Move outside the red ring before the knight lands.', ['knight'])
   .knight(192, 'left', 950, 2.0)
-  // 4. Defense line: a pack in the OTHER lane — explicitly teaches that breaches cost troops!
-  .lesson(192, 252, 'HOLD THE CYAN LINE', 'Kill enemies before they cross—or you lose troops!', ['line'])
+  .lesson(192, 252, 'Defend the cyan line', 'Aim at the raiders on the right. Each breach costs troops.', ['line'])
   .horde(258, 'right', 14, 16)
-  // 5. Solid lane blocker
-  .lesson(258, 304, 'SOLID BARRIER', "Steer around! Bullets can't break it.", ['obstacle'])
-  .block(308, 'right')
-  // 6. Nuke keg parked 9m in front of a meaty horde (95 HP pops reliably even with a small squad!)
-  .lesson(310, 382, 'SHOOT THE NUKE KEG', 'Detonate it to wipe the whole horde!', ['keg'])
-  .keg(384, 'left', 95, 2200)
-  .horde(393, 'left', 28, 30)
-  // 7. Weapon barrel cache (130 HP breaks reliably so every recruit gets the Chopper!)
-  .lesson(394, 452, 'SHOOT BARRELS TO 0 HP', "Unlock Super-Weapons (don't ram them!)", ['barrel'])
+  .lesson(258, 290, 'Go around the barrier', 'Move left. Your shots cannot break this wall.', ['obstacle'])
+  .block(291, 'right')
+  .lesson(292, 344, 'Choose a boost', 'Left for faster fire, right for more damage. Tap either icon above for details.', ['upgrade'])
+  .rate(319, 'left', 25)
+  .dmg(319, 'right', 25)
+  .lesson(344, 388, 'Blow up the keg', 'Aim left to clear the crowd in one blast.', ['keg'])
+  .keg(388, 'left', 95, 2200)
+  .horde(397, 'left', 28, 30)
+  .lesson(398, 459, 'Open the cache', 'Shoot the barrels on the right, then steer into the pickup.', ['barrel'])
   .cache(456, 'right', 130, 'helicopter', 6.5, true)
-  // 8. Curb Tesla turret (105 HP flips blue quickly so you see it zap the horde), then a full-deck `?` gate
-  .lesson(460, 534, 'CAPTURE TURRETS & ? GATES', 'Shoot red turrets blue & spin mystery gates!', [
-    'turret',
-    'mystery',
-  ])
+  .lesson(460, 535, 'Capture the turret', 'Shoot the turret on the left until it turns blue and fights for you.', ['turret', 'mystery'])
   .turret(502, 'left', 105)
   .horde(514, 'right', 14, 20)
   .mystery(532, 'center', 'titan')
-  // 9. OVERDRIVE: Training Warlord lasts long enough to tap OVERDRIVE and watch the War Mech smash it!
-  .lesson(548, Number.POSITIVE_INFINITY, 'OVERDRIVE READY', 'Tap bottom-right to call in the War Mech!', ['boss'])
-  .boss(4200, 'Training Warlord', 1.35)
+  .lesson(548, Number.POSITIVE_INFINITY, 'Overdrive ready', 'Tap the glowing button at the bottom right to call in the mech.', ['boss'])
+  .boss(2600, 'Training Warlord', 1.35)
   .build();
 
 /** All 35 campaign stages in order: Stage 1 is handcrafted, 2-35 are composed from their recipes. */

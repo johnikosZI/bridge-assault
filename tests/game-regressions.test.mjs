@@ -8,8 +8,21 @@ const server = await createServer({
 after(() => server.close());
 
 const { betterDailyBest, endlessDay, getEndlessDifficultyWave } = await server.ssrLoadModule('/src/game/endless.ts');
-const { createEndlessChunk } = await server.ssrLoadModule('/src/game/levels.ts');
+const { createEndlessChunk, TUTORIAL_STAGE } = await server.ssrLoadModule('/src/game/levels.ts');
 const { COMMANDER_CATALOG, getPaladinDomeDuration } = await server.ssrLoadModule('/src/game/progression.ts');
+
+test('Boot Camp offers both run boosts during the upgrade lesson and a fixed Titan gate after the turret', () => {
+  const { tutorial, gates, turrets } = TUTORIAL_STAGE;
+  const lesson = tutorial.find(l => l.focus.includes('upgrade'));
+  const pair = gates.filter(g => g.z > lesson.from && g.z < lesson.to);
+  assert.deepEqual(pair.map(g => [g.lane, g.op]), [['left', 'firerate'], ['right', 'damage']]);
+  assert.equal(pair[0].z, pair[1].z);
+  assert.ok(pair[0].z - lesson.from >= TUTORIAL_STAGE.scrollSpeed * 3);
+  assert.ok(lesson.to - pair[0].z >= TUTORIAL_STAGE.scrollSpeed * 3);
+  const titan = gates.find(g => g.op === 'mystery');
+  assert.equal(titan.mystery, 'titan');
+  assert.ok(titan.z > turrets[0].z && titan.z < tutorial.at(-1).from);
+});
 
 test('Paladin’s Aegis Dome scales up to five seconds at max level', () => {
   const paladin = COMMANDER_CATALOG.find(commander => commander.id === 'paladin');

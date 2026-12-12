@@ -67,6 +67,63 @@ export function createGameRenderer(): THREE.WebGLRenderer {
   return renderer;
 }
 
+/**
+ * Adaptive resolution: if a device cannot hold ~58 fps the canvas steps down through
+ * QUALITY.pixelRatioSteps (desktop 2x -> 1.75x -> 1.5x, phones 1.35x -> 1.15x -> 1.0x -> 0.88x device pixels).
+ * It never steps back up mid-session, so there is no oscillation.
+ */
+const SLOW_FRAME_SECONDS = 1 / 58;
+const PERF_WINDOW_FRAMES = 90;
+
+export class ResolutionGovernor {
+  step = 0;
+  private frames = 0;
+  private time = 0;
+  private misses = 0;
+  private slowWindows = 0;
+
+  reset() {
+    this.frames = this.time = this.misses = this.slowWindows = 0;
+  }
+
+  /**
+   * On phones react within two 45-frame windows. A few isolated long frames
+   * shouldn't blur a whole run. Repeated missed refreshes warrant less work
+   * even if quicker frames on a high-refresh display bring the average up.
+   */
+  sample(rawDt: number, renderer: THREE.WebGLRenderer, label: HTMLElement | null): void {
+    if (rawDt > 0.25 || rawDt <= 0) return;
+    this.frames += 1;
+    this.time += rawDt;
+    if (rawDt > 0.024) this.misses++;
+    if (this.frames < (QUALITY.mobile ? 45 : PERF_WINDOW_FRAMES)) return;
+
+    const average = this.time / this.frames;
+    const misses = this.misses;
+    this.misses = 0;
+    if (label) label.textContent = (1 / average).toFixed(1) + ' FPS';
+    this.frames = 0;
+    this.time = 0;
+    const steps = QUALITY.pixelRatioSteps;
+    const nextStep = steps[this.step + 1];
+    if (nextStep === undefined) return;
+    // Reserve sub-1x rendering for sustained misses even at 1x. Keep the HUD at native resolution.
+    const fallback = nextStep < 1;
+    const threshold = fallback ? 1 / 55 : SLOW_FRAME_SECONDS;
+    const slow = QUALITY.mobile
+      ? average > threshold || misses >= (fallback ? 5 : 3)
+      : average > threshold;
+    this.slowWindows = slow ? this.slowWindows + 1 : 0;
+    if (this.slowWindows < (fallback ? 3 : 2)) return;
+
+    this.slowWindows = 0;
+    this.step += 1;
+    // Never above what the screen can show (a 1x laptop panel gains nothing from the upper steps)
+    const next = Math.min(window.devicePixelRatio || 1, nextStep);
+    if (next < renderer.getPixelRatio()) renderer.setPixelRatio(next);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Lit material factory
 // ---------------------------------------------------------------------------

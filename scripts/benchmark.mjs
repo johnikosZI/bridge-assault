@@ -17,6 +17,9 @@ const server = await createServer({
       name: 'benchmark-game',
       enforce: 'pre',
       transform(code, id) {
+        if (id.endsWith('/src/proto/kit.ts')) {
+          return code.replace('this.game = game;', 'this.game = game; window.bonus = this;');
+        }
         if (id.endsWith('/src/main.ts')) return code + '\nwindow.game = engine; window.audio = sound;';
       },
     },
@@ -69,7 +72,7 @@ try {
       return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     });
     console.log(mobile ? 'Touch profile' : 'Desktop profile', gpu);
-    for (const stage of [1, 3, 4, 7, 8, 15, 22, 29, 'fork', 'retreat', 'stress']) {
+    for (const stage of [0, -1, 1, 3, 4, 7, 8, 15, 22, 29, 'fork', 'retreat', 'stress']) {
       const sample = await page.evaluate(async (stage) => {
         const g = window.game;
         g.save.tutorialCompleted = true;
@@ -269,16 +272,49 @@ try {
       const ratios = await page.evaluate(() => {
         const g = window.game;
         g.loadStage(4, true);
-        g.pixelRatioStep = 2;
-        g.pixelRatio = 1;
+        g.resolution.step = 2;
         g.renderer.setPixelRatio(1);
-        g.perfFrames = g.perfTime = g.perfSlowWindows = 0;
+        g.resolution.reset();
         return [48, 48, 60, 48, 48, 48].map((fps) => {
           for (let i = 0; i < 45; i++) g.updateResolutionGovernor(1 / fps);
           return g.renderer.getPixelRatio();
         });
       });
       assert.deepEqual(ratios, [1, 1, 1, 1, 1, 0.88]);
+      await page.evaluate(() => document.getElementById('settings-fps').click());
+      for (const name of ['forest', 'ramp']) {
+        await page.goto(new URL('proto/' + name + '.html', server.resolvedUrls.local[0]).href);
+        await page.waitForSelector('[data-state="brief"]');
+        const idleFrames = () => page.evaluate(async () => {
+          const frame = () => new Promise(requestAnimationFrame);
+          await frame();
+          const info = window.bonus.renderer.info.render;
+          const before = info.frame;
+          for (let i = 0; i < 6; i++) await frame();
+          return info.frame - before;
+        });
+        assert.equal(await idleFrames(), 0, name + ' should rest during its briefing');
+        await page.tap('.pk-end .btn-primary');
+        await page.waitForSelector('.fps-label:visible');
+        const sample = await page.evaluate(async (stage) => {
+          const frame = () => new Promise(requestAnimationFrame);
+          const start = await frame();
+          const times = [];
+          let last = start;
+          for (let i = 0; i < 300; i++) {
+            const now = await frame();
+            times.push(now - last);
+            last = now;
+          }
+          times.sort((a, b) => a - b);
+          return { stage, fps: +(300000 / (last - start)).toFixed(2), p95ms: times[284], over20ms: times.filter(t => t > 20).length };
+        }, name);
+        console.log(JSON.stringify(sample));
+        await page.tap('[aria-label="Pause"]');
+        assert.equal(await idleFrames(), 0, name + ' should rest on pause');
+        await page.tap('.pk-end .btn-primary');
+        await page.waitForSelector('[data-state="playing"] .fps-label:visible');
+      }
     }
     await page.close();
   }

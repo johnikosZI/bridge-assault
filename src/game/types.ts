@@ -135,6 +135,7 @@ export interface TurretSpec {
 export type TutorialFocus =
   | 'cascade'
   | 'charge'
+  | 'upgrade'
   | 'knight'
   | 'horde'
   | 'line'
@@ -161,12 +162,8 @@ export interface CoachCard {
   total: number;
   title: string;
   text: string;
-  /** True while the card is pointing at the bottom-right OVERDRIVE button. */
   spotUltimate: boolean;
-  /** True when the lesson teaches the defense line: the card floats above it with an arrow. */
-  pointLine?: boolean;
-  /** Screen Y (px from the top of the game) of the defense line, when pointLine is set. */
-  lineY?: number;
+  spotUpgrades?: boolean;
 }
 
 export interface WorldDefinition {

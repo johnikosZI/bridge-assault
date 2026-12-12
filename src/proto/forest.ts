@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { forestVerge, forestGate } from './scenery';
+import { royalStandard } from '../game/art/regiment';
+import { atmosphere } from '../game/art/atmosphere';
 import { FxSprites } from '../game/fxSprites';
 import { buildCastleFinish, buildGateModel, type GateVisual } from '../game/models';
-import { QUALITY, lit, paint } from '../game/perf';
+import { QUALITY, lit } from '../game/perf';
 import { createTrooperMaterial, getEquippedTrooperGeometry, getRaiderGeometry, getRaiderMaterials } from '../game/soldiers';
 import { createBridgeTexture, createRockTexture, createSquadCounterSprite, detailTexturesReady, formatGateLabel } from '../game/textures';
 import {
@@ -93,26 +95,9 @@ const BLUE_CAP = BEATS.reduce((count, beat) => Math.max(count,
 const BLUE_DRAW_LIMIT = QUALITY.mobile ? 300 : 450;
 const RED_CAP = BEATS.reduce((count, beat) => count + (beat.clusters ?? []).reduce((sum, cluster) => sum + cluster.n, 0),
   GARRISON.reduce((sum, cluster) => sum + cluster.n, 0));
-const TREE_COUNT = 300;
 const DOOR_HALF = 1.55;
 const WALL_STANDOFF = 0.45;
 const RED_SPACING = 0.4;
-
-// ---------------------------------------------------------------------------
-// Procedural ground
-// ---------------------------------------------------------------------------
-
-function pineGeometry(): THREE.BufferGeometry {
-  const parts = [
-    paint(new THREE.CylinderGeometry(0.16, 0.24, 1.1, 5).translate(0, 0.55, 0), 0x5b4027),
-    paint(new THREE.ConeGeometry(1.15, 1.9, 7).translate(0, 1.85, 0), 0x2f6b3a),
-    paint(new THREE.ConeGeometry(0.9, 1.6, 7).translate(0, 2.8, 0), 0x3a7d44),
-    paint(new THREE.ConeGeometry(0.6, 1.3, 7).translate(0, 3.65, 0), 0x4a9152),
-  ];
-  const merged = mergeGeometries(parts)!;
-  for (const p of parts) p.dispose();
-  return merged;
-}
 
 // ---------------------------------------------------------------------------
 // Run state
@@ -163,6 +148,8 @@ class ForestGame implements Game {
   private squadLabel = createSquadCounterSprite();
   private doorLabel = makeLabel('', '#ffd84d', 1.7);
   private door!: THREE.Mesh;
+  private standard = royalStandard();
+  private sparks = atmosphere('canyon', T.roadHalf);
 
   private leaderX = 0;
   private leaderD = 0;
@@ -176,7 +163,7 @@ class ForestGame implements Game {
   private pos = { x: 0, z: 0 };
 
   constructor(private stage: Stage) {
-    this.blue = new Crowd(BLUE_CAP, getEquippedTrooperGeometry(stage.settings), createTrooperMaterial(), BLUE_DRAW_LIMIT);
+    this.blue = new Crowd(BLUE_CAP, getEquippedTrooperGeometry(stage.settings, QUALITY.mobile), createTrooperMaterial(), BLUE_DRAW_LIMIT);
     this.buildScenery();
     stage.scene.add(this.blue.mesh, this.red.mesh, this.fx.group, this.squadLabel.sprite);
     stage.tune(T);
@@ -187,13 +174,14 @@ class ForestGame implements Game {
 
   private buildScenery(): void {
     const scene = this.stage.scene;
+    scene.add(this.standard, this.sparks);
     const length = CASTLE_AT + 70;
     const midZ = -(length / 2 - 25);
 
     const groundTexture = createRockTexture('canyon');
     groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping;
     groundTexture.repeat.set(28, length / 6);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, length + 60), lit({ map: groundTexture, color: 0x668353, roughness: 1 }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, length + 60), lit({ map: groundTexture, color: 0x86c48b, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.02, midZ);
     ground.receiveShadow = true;
@@ -201,7 +189,7 @@ class ForestGame implements Game {
 
     const deck = createBridgeTexture('canyon');
     deck.repeat.set(1, length / 14);
-    const roadMat = lit({ map: deck, roughness: 0.88 });
+    const roadMat = lit({ map: deck, color: 0xe1efc9, roughness: 0.88 });
     const road = new THREE.Mesh(new THREE.PlaneGeometry(T.roadHalf * 2 + 1, length), roadMat);
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0, midZ);
@@ -266,45 +254,15 @@ class ForestGame implements Game {
     deco.receiveShadow = true;
     scene.add(deco);
 
-    // Pines: one instanced draw
-    const pines = new THREE.InstancedMesh(pineGeometry(), lit({ vertexColors: true, flatShading: true, roughness: 0.95 }), TREE_COUNT);
-    const tint = new THREE.Color();
-    dummy.rotation.set(0, 0, 0);
-    for (let i = 0; i < TREE_COUNT; i++) {
-      const side = i % 2 ? -1 : 1;
-      const d = rand() * (length + 20) - 22;
-      const nearCastle = d > PLAZA_FROM - 3 && d < CASTLE_AT + 4;
-      const edge = (nearCastle ? T.plazaHalf : T.roadHalf) + 1.9;
-      // Dense along the verge, thinning toward the horizon
-      const out = edge + Math.pow(rand(), 1.6) * 30;
-      const s = 0.85 + rand() * 0.95;
-      dummy.position.set(side * out, 0, -d);
-      dummy.scale.set(s, s * (0.9 + rand() * 0.4), s);
-      dummy.rotation.y = rand() * Math.PI * 2;
-      dummy.updateMatrix();
-      pines.setMatrixAt(i, dummy.matrix);
-      pines.setColorAt(i, tint.setHSL(0.31 + rand() * 0.05, 0.25, 0.42 + rand() * 0.2));
-    }
-    pines.castShadow = QUALITY.shadows;
-    scene.add(pines);
+    scene.add(forestVerge(T.roadHalf, T.plazaHalf, PLAZA_FROM, CASTLE_AT, this.boulders));
 
     // Castle: finish gate from the main game, a curtain wall and a wooden door to batter down
     const castleZ = -CASTLE_AT;
     const castle = buildCastleFinish(6.4, 'canyon');
     castle.position.set(0, 0, castleZ);
     scene.add(castle);
-    const stone = lit({ color: 0x69645c, roughness: 0.9 });
-    for (const side of [-1, 1]) {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(22, 4.6, 1.4), stone);
-      wall.position.set(side * 15.4, 2.3, castleZ);
-      wall.castShadow = QUALITY.shadows;
-      scene.add(wall);
-    }
-    this.door = new THREE.Mesh(
-      new THREE.BoxGeometry(3.7, 4.3, 0.5),
-      lit({ color: 0x7a4a22, roughness: 0.8, emissive: 0x2a1405, emissiveIntensity: 0.4 })
-    );
-    this.door.position.set(0, 2.15, castleZ + 0.2);
+    this.door = forestGate();
+    this.door.position.set(0, 0, castleZ + 0.2);
     scene.add(this.door);
     this.doorLabel.sprite.position.set(0, 3.1, castleZ + 1.1);
     scene.add(this.doorLabel.sprite);
@@ -339,6 +297,7 @@ class ForestGame implements Game {
       this.blue.add(sunflowerX(i, T.formationSpacing), sunflowerZ(i, T.formationSpacing), Math.PI);
     }
     this.stage.setCount(this.blue.count);
+    this.stage.setProgress(0);
     this.stage.setStatus(BEATS[0].note);
     const specs = [...BEATS.flatMap((b) => b.clusters ?? []), ...GARRISON];
     this.clusters.forEach((c, id) => {
@@ -395,7 +354,8 @@ class ForestGame implements Game {
 
     // Leader: relative drag + keys, always advancing (slowed while the swarm fights)
     const half = this.halfWidth(this.leaderD);
-    this.leaderX += stage.consumeDrag() * T.dragWidths * half * 2 + stage.keyAxis * T.keySpeed * dt;
+    const drag = stage.consumeDrag();
+    if (!this.won) this.leaderX += drag * T.dragWidths * half * 2 + stage.keyAxis * T.keySpeed * dt;
     this.leaderX = THREE.MathUtils.clamp(this.leaderX, -(half - 0.7), half - 0.7);
     if (this.won) this.leaderX *= 1 - Math.min(1, dt * 4);
     const advance = T.runSpeed * (this.engaged > 0 ? T.engagedAdvance : 1);
@@ -448,6 +408,7 @@ class ForestGame implements Game {
     // ---- Blue soldiers ----
     const follow = Math.min(1, dt * 12);
     const doorOpen = this.doorHp <= 0;
+    let allInside = true;
     const siege = !doorOpen && garrisonLeft === 0 && this.leaderD > CASTLE_AT - 16;
     const v = this.v;
     const pos = this.pos;
@@ -498,17 +459,20 @@ class ForestGame implements Game {
       blue.vz[i] += (v.z - blue.vz[i]) * follow;
 
       blue.hash.separation(i, T.separationRadius, this.sep);
-      pos.x = x + blue.vx[i] * dt + this.sep.x * 0.7;
-      pos.z = z + blue.vz[i] * dt + this.sep.z * 0.7;
+      // Let the rear ranks close up at the bottleneck as the front fans out inside.
+      const spacing = this.won && holding && z > castleZ - 1 ? 0 : 0.7;
+      pos.x = x + blue.vx[i] * dt + this.sep.x * spacing;
+      pos.z = z + blue.vz[i] * dt + this.sep.z * spacing;
       pushOutOfBoulders(pos, this.boulders);
       const d = -pos.z;
       const edge = this.halfWidth(d) - 0.25;
       pos.x = THREE.MathUtils.clamp(pos.x, -edge, edge);
       // Castle wall: only the doorway opens, and only once the door is down
-      if (pos.z < castleZ + WALL_STANDOFF && (!doorOpen || Math.abs(pos.x) > DOOR_HALF)) {
+      if (pos.z < castleZ + WALL_STANDOFF && (!doorOpen || (pos.z > castleZ - 1 && Math.abs(pos.x) > DOOR_HALF))) {
         if (z >= castleZ + WALL_STANDOFF || !doorOpen) pos.z = castleZ + WALL_STANDOFF;
         else pos.x = THREE.MathUtils.clamp(pos.x, -DOOR_HALF, DOOR_HALF);
       }
+      if (pos.z > castleZ - 1) allInside = false;
       blue.x[i] = pos.x;
       blue.z[i] = pos.z;
     }
@@ -623,20 +587,22 @@ class ForestGame implements Game {
       stage.sfx.playAction('rubbleFall');
       stage.shake(0.9);
       stage.hitstop(40);
-      stage.end(true, 'VICTORY', `The gate is down with <b>${blue.count}</b> soldiers standing`);
+    } else if (this.won && holding && allInside) {
+      stage.end(true, 'Keep captured', `The gate fell with <b>${blue.count}</b> soldiers standing.`);
     } else if (!this.won && blue.count === 0 && !stage.isEnded) {
       stage.end(false, 'DEFEAT', `The swarm fell ${Math.round(this.leaderD)} m down the road`);
     }
 
     // ---- HUD ----
     stage.setCount(blue.count);
+    stage.setProgress(this.won ? 1 : this.leaderD / CASTLE_AT);
     let beat = 0;
     while (beat < BEATS.length - 1 && this.leaderD > BEATS[beat].at + 8) beat++;
     const atCastle = this.leaderD > BEATS[BEATS.length - 1].at + 8;
     stage.setStatus(
-      atCastle
+      this.won ? 'Gate open · March into the keep' : atCastle
         ? `Castle · garrison <b>${garrisonLeft}</b> · gate <b>${Math.max(0, this.doorHp)}</b>`
-        : `Beat ${beat + 1}/${BEATS.length} · ${BEATS[beat].note}`
+        : `${BEATS[beat].note}`
     );
   }
 
@@ -652,8 +618,12 @@ class ForestGame implements Game {
       sx += blue.x[i];
       sz += blue.z[i];
     }
-    this.squadLabel.sprite.visible = blue.count > 0;
+    this.standard.visible = this.squadLabel.sprite.visible = blue.count > 0;
+    this.sparks.position.z = -this.leaderD;
+    this.sparks.advance(stage.time, this.leaderD, stage.renderer.domElement.height);
     if (blue.count) {
+      this.standard.position.set(sx / blue.count, 2.45, sz / blue.count - Math.min(4, Math.sqrt(blue.count) * 0.25));
+      this.standard.rotation.y = Math.sin(stage.time * 3) * 0.22;
       this.squadLabel.update(blue.count);
       this.squadLabel.sprite.position.set(sx / blue.count, 2.5, sz / blue.count);
     }
@@ -680,6 +650,8 @@ class ForestGame implements Game {
 async function boot(): Promise<void> {
   const stage = new Stage({
     title: 'Forest Swarm Clash',
+    mission: 'Forest clash',
+    objective: 'Guide your army around the rocks. Surround enemy groups for a flank bonus. Save 25 troops to break the castle gate.',
     biome: 'canyon',
     background: 0xa9d6ee,
     horizontalFov: 31,

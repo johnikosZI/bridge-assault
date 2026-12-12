@@ -1068,7 +1068,7 @@ function renderCoach(snap: HudSnapshot): void {
     lastCoachSignature = signature;
     coachCard.classList.toggle('hidden', !coach);
     if (coach) {
-      coachStep.textContent = snap.trial ? 'BONUS DEFENSE' : `LESSON ${coach.step} / ${coach.total}`;
+      coachStep.textContent = snap.trial ? 'DEFENSE' : `LESSON ${coach.step} / ${coach.total}`;
       coachTitle.textContent = coach.title;
       coachText.textContent = coach.text;
       // Web Animations restart on their own: no class toggle + forced reflow to re-trigger the pop-in
@@ -1084,10 +1084,7 @@ function renderCoach(snap: HudSnapshot): void {
     }
   }
   btnUltimate.classList.toggle('coach-spot', Boolean(coach?.spotUltimate) && snap.ultimateReady);
-  // Defense-line lesson: float the card just above the cyan line with an arrow pointing down at it.
-  const lineY = coach?.pointLine ? coach.lineY : undefined;
-  coachCard.classList.toggle('point-line', lineY !== undefined);
-  coachCard.style.bottom = lineY !== undefined ? `${Math.max(0, canvasHost.clientHeight - lineY) + 20}px` : '';
+  hudTop.classList.toggle('teach-upgrades', !!coach?.spotUpgrades);
 }
 
 const FLASH_DEFAULT: Keyframe[] = [{ opacity: 0.5 }, { opacity: 0 }];

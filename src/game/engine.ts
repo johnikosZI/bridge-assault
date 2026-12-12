@@ -23,7 +23,7 @@ import { FORK } from './fork';
 import { CrossingBattle } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
-import { albedoScale, BattleScene, createGameRenderer, QUALITY, type LitMaterial } from './perf';
+import { albedoScale, BattleScene, createGameRenderer, ResolutionGovernor, QUALITY, type LitMaterial } from './perf';
 import { FxSprites } from './fxSprites';
 import {
   buildAegisDomeModel,
@@ -517,13 +517,6 @@ const HORDE_VIS_CAP = QUALITY.hordeVisCap;
 /** Raiders a horde shows on the full-detail profile: lower caps space out to fill the same footprint. */
 const HORDE_FULL_VIS = 50;
 const HORDE_POOL_MAX = 8;
-/**
- * Adaptive resolution: if a device cannot hold ~58 fps the canvas steps down through
- * QUALITY.pixelRatioSteps (desktop 2x -> 1.75x -> 1.5x, phones 1.35x -> 1.15x -> 1.0x -> 0.88x device pixels).
- * It never steps back up mid-session, so there is no oscillation.
- */
-const SLOW_FRAME_SECONDS = 1 / 58;
-const PERF_WINDOW_FRAMES = 90;
 /** Boot Camp: the squad can never drop below this, and the meter waits for the final lesson. */
 const TUTORIAL_MIN_SQUAD = 5;
 const TUTORIAL_OVERDRIVE_CAP = 85;
@@ -752,13 +745,8 @@ export class BridgeGameEngine {
   // Adaptive resolution governor
   private readonly fpsLabel = document.createElement('span');
   private readonly debugFps = new URLSearchParams(location.search).get('fps') === '1';
-  private pixelRatio = 1;
-  private pixelRatioStep = 0;
+  private readonly resolution = new ResolutionGovernor();
   private stillFrame = false;
-  private perfFrames = 0;
-  private perfTime = 0;
-  private perfSlowWindows = 0;
-  private perfMisses = 0;
   private shadowSize = 0;
   private shadowSlots = 0;
   private viewport = new THREE.Vector2();
@@ -799,7 +787,6 @@ export class BridgeGameEngine {
   // Boot Camp (tutorial) state
   private isTutorial = false;
   private coachMarker = buildCoachMarker();
-  private coachLesson = -1;
   private coachCard: CoachCard | null = null;
   private coachTarget = { x: 0, z: 0, rx: 1, rz: 1, arrowY: 0 };
   private tutorialUltGranted = false;
@@ -1026,7 +1013,6 @@ export class BridgeGameEngine {
     this.onFx = onFx;
 
     this.renderer = createGameRenderer();
-    this.pixelRatio = this.renderer.getPixelRatio();
     this.renderer.setSize(container.clientWidth || 393, container.clientHeight || 852);
     this.renderer.getSize(this.viewport);
     container.appendChild(this.renderer.domElement);
@@ -1340,6 +1326,11 @@ export class BridgeGameEngine {
     this.refreshCameraTargets(true);
   };
 
+  // Keep the defense line and the rear rank visible above the phone's bottom inset.
+  private get bridgeLookZ(): number {
+    return CAM_LOOK_Z + (this.isTutorial || this.isGateTrial ? 3 : 0);
+  }
+
   /**
    * Picks camera height / distance for the current bridge width and solves the FOV so the whole deck,
    * every lane and BOTH curbs stay on screen at the squad's row, even on 360-393px portrait phones.
@@ -1355,7 +1346,7 @@ export class BridgeGameEngine {
     this.camFollow = three ? 0.06 : 0.1;
 
     const dy = CAM_LOOK_Y - this.camTargetY;
-    const dz = CAM_LOOK_Z - this.camTargetZ;
+    const dz = this.bridgeLookZ - this.camTargetZ;
     const len = Math.hypot(dy, dz);
     // View-space depth of the squad row at (0, 0, 0)
     const depth = (-this.camTargetY * dy - this.camTargetZ * dz) / len;
@@ -1483,7 +1474,7 @@ export class BridgeGameEngine {
   /** Renderer numbers for diagnostics (last frame's draw calls and triangles, current resolution step). */
   renderStats(): { calls: number; triangles: number; pixelRatio: number } {
     const info = this.renderer.info.render;
-    return { calls: info.calls, triangles: info.triangles, pixelRatio: this.pixelRatio };
+    return { calls: info.calls, triangles: info.triangles, pixelRatio: this.renderer.getPixelRatio() };
   }
 
   /** The WebGL context, for diagnostics to read the GPU name. */
@@ -1557,8 +1548,14 @@ export class BridgeGameEngine {
     }
     const biome = this.isEndless ? getEndlessBiome(this.endlessRun.firstWave) : this.stage.biome;
     const laneCount = this.isEndless ? getEndlessLaneCount(this.endlessRun.firstWave) : this.stage.laneCount;
-    if (!this.applyEnvironment(biome, laneCount, course)) this.battlefield.reset();
-    for (const span of this.env.propChunks) span.reset();
+    if (!this.applyEnvironment(biome, laneCount, course)) {
+      this.battlefield.reset();
+      this.refreshCameraTargets(false);
+    }
+    for (const span of this.env.propChunks) {
+      span.reset();
+      span.scale.x = 1;
+    }
     this.playerRoot.position.z = 0;
     this.squadCounter.sprite.position.z = 1.8;
     this.squadCounter.sprite.visible = this.defenseLine.root.visible = true;
@@ -1581,7 +1578,7 @@ export class BridgeGameEngine {
     this.squadCount = course?.start ?? (this.isTutorial ? 10 : getStartingSquad(this.save) + this.veterans);
     this.stillFrame = false;
     this.fpsLabel.textContent = '';
-    this.perfTime = this.perfFrames = this.perfSlowWindows = this.perfMisses = 0;
+    this.resolution.reset();
     if (this.isEndless && this.endlessRun.mode === 'veteran') this.squadCount += VETERAN_START_REINFORCEMENTS;
     this.runCoins = 0;
     this.kills = 0;
@@ -1598,7 +1595,6 @@ export class BridgeGameEngine {
     this.cascadeStreakTimer = 0;
 
     // Boot Camp state
-    this.coachLesson = -1;
     this.coachCard = null;
     this.coachMarker.root.visible = false;
     this.tutorialUltGranted = false;
@@ -1666,6 +1662,7 @@ export class BridgeGameEngine {
     this.spawnInstant = true;
     if (this.isGateTrial) {
       this.gateDefense = new GateDefense(this.squadDps(), this.squadCount);
+      this.gateDefense.frameBasin(this.env.propChunks, this.env.chunkLength, this.layout.bridgeWidth);
       this.stageRoot.add(this.gateDefense.root);
     }
     if (this.crossing) this.stageRoot.add(this.crossing.root);
@@ -2565,7 +2562,8 @@ export class BridgeGameEngine {
   }
 
   private applyTroopDamage(amount: number): number {
-    const loss = Math.min(amount, this.squadCount);
+    // Enforce Boot Camp's safety net before a final volley can resolve in this frame.
+    const loss = Math.min(amount, this.squadCount - (this.isTutorial ? TUTORIAL_MIN_SQUAD : 0));
     if (loss <= 0 || this.victoryTimer >= 0 || this.absorbHit()) return 0;
     this.squadCount -= loss;
     return loss;
@@ -2608,7 +2606,7 @@ export class BridgeGameEngine {
   private animateAtmosphere(env: BridgeEnvironment): void {
     if (QUALITY.mobile) {
       // Finite crossings translate the entire environment. Cull in camera space on both legs.
-      const horizon = this.pixelRatioStep === 0 ? -105 : this.pixelRatioStep === 1 ? -87 : -72;
+      const horizon = this.resolution.step === 0 ? -105 : this.resolution.step === 1 ? -87 : -72;
       for (const span of env.propChunks) {
         const z = span.position.z + this.env.root.position.z;
         span.visible = z > horizon && z < env.chunkLength + 14;
@@ -2667,7 +2665,7 @@ export class BridgeGameEngine {
   private cullDistantEntities(): void {
     // Keep the full preview distance for gate choices. Even the shortest mobile
     // range gives enemies time to fade in before they start moving at 62 m.
-    const far = QUALITY.mobile ? -(MOBILE_DRAW_DISTANCE[this.pixelRatioStep] ?? 69) : -DRAW_DISTANCE;
+    const far = QUALITY.mobile ? -(MOBILE_DRAW_DISTANCE[this.resolution.step] ?? 69) : -DRAW_DISTANCE;
     for (const g of this.gates) if (!g.triggered) this.setDrawn(g, g.visual.root, g.z > -DRAW_DISTANCE);
     for (const k of this.knights) {
       if (k.dead) continue;
@@ -2695,46 +2693,11 @@ export class BridgeGameEngine {
     }
   }
 
-  /**
-   * On phones react within two 45-frame windows. A few isolated long frames
-   * shouldn't blur a whole run. Repeated missed refreshes warrant less work
-   * even if quicker frames on a high-refresh display bring the average up.
-   */
   private updateResolutionGovernor(rawDt: number): void {
-    // Only judge real gameplay frames, and ignore tab switches / lock-screen stalls
-    const showFps = (this.save.showFps ?? this.debugFps) && this.phase === 'playing' && !this.perkDraft;
-    if (this.fpsLabel.hidden === showFps) this.fpsLabel.hidden = !showFps;
-    if (this.phase !== 'playing' || this.perkDraft || rawDt > 0.25 || rawDt <= 0) return;
-    this.perfFrames += 1;
-    this.perfTime += rawDt;
-    if (rawDt > 0.024) this.perfMisses++;
-    if (this.perfFrames < (QUALITY.mobile ? 45 : PERF_WINDOW_FRAMES)) return;
-
-    const average = this.perfTime / this.perfFrames;
-    const misses = this.perfMisses;
-    this.perfMisses = 0;
-    if (showFps) this.fpsLabel.textContent = (1 / average).toFixed(1) + ' FPS';
-    this.perfFrames = 0;
-    this.perfTime = 0;
-    const steps = QUALITY.pixelRatioSteps;
-    const nextStep = steps[this.pixelRatioStep + 1];
-    if (nextStep === undefined) return;
-    // Reserve sub-1x rendering for sustained misses even at 1x. Keep the HUD at native resolution.
-    const fallback = nextStep < 1;
-    const threshold = fallback ? 1 / 55 : SLOW_FRAME_SECONDS;
-    const slow = QUALITY.mobile
-      ? average > threshold || misses >= (fallback ? 5 : 3)
-      : average > threshold;
-    this.perfSlowWindows = slow ? this.perfSlowWindows + 1 : 0;
-    if (this.perfSlowWindows < (fallback ? 3 : 2)) return;
-
-    this.perfSlowWindows = 0;
-    this.pixelRatioStep += 1;
-    // Never above what the screen can show (a 1x laptop panel gains nothing from the upper steps)
-    const next = Math.min(window.devicePixelRatio || 1, nextStep);
-    if (next >= this.pixelRatio) return;
-    this.pixelRatio = next;
-    this.renderer.setPixelRatio(this.pixelRatio);
+    const playing = this.phase === 'playing' && !this.perkDraft;
+    const show = playing && (this.save.showFps ?? this.debugFps);
+    if (this.fpsLabel.hidden === show) this.fpsLabel.hidden = !show;
+    if (playing) this.resolution.sample(rawDt, this.renderer, show ? this.fpsLabel : null);
   }
 
   private getAnchoredBoss(): KnightEntity | null {
@@ -4695,8 +4658,8 @@ export class BridgeGameEngine {
     const vis = Math.max(0, Math.min(Math.ceil(h.count), h.offsets.length));
     // Raiders only break into their run once the horde has activated and is closing on the squad
     const marching = this.phase === 'playing' && h.z > ACTIVATION_Z;
-    const distant = QUALITY.mobile && h.z < -(this.pixelRatioStep ? 25 : 36);
-    const middle = QUALITY.mobile && h.z < -(this.pixelRatioStep ? 10 : 16);
+    const distant = QUALITY.mobile && h.z < -(this.resolution.step ? 25 : 36);
+    const middle = QUALITY.mobile && h.z < -(this.resolution.step ? 10 : 16);
     const geometry = middle ? getMarchingRaider() : getRaiderGeometry();
     h.bodyInst.geometry = distant ? getDistantRaider() : geometry.body;
     h.legInst.geometry = geometry.leg;
@@ -6651,29 +6614,43 @@ export class BridgeGameEngine {
     if (finalTutorialLesson && !this.tutorialUltGranted) index = -1;
     if (this.victoryTimer >= 0 || this.finisher) index = -1;
 
-    const ultSpot = finalTutorialLesson && !this.tutorialUltUsed;
-    const signature = index * 4 + (finalTutorialLesson ? (this.tutorialUltUsed ? 2 : 1) : 0);
-    if (signature !== this.coachLesson) {
-      this.coachLesson = signature;
-      if (index < 0) {
+    const lesson = lessons[index];
+    this.updateCoachMarker(lesson?.focus ?? null);
+    if (!lesson) {
+      if (this.coachCard) {
         this.coachCard = null;
-      } else {
-        const lesson = lessons[index];
-        const mechOut = finalTutorialLesson && this.tutorialUltUsed;
-        this.coachCard = {
-          step: index + 1,
-          total: lessons.length,
-          title: mechOut ? 'WAR MECH ONLINE' : lesson.title,
-          text: mechOut ? 'Finish the Training Warlord to graduate!' : lesson.text,
-          spotUltimate: ultSpot,
-          pointLine: !mechOut && lesson.focus.includes('line'),
-        };
-        if (!mechOut) sound.playGateCue('small');
+        this.emitHud();
       }
-      this.emitHud();
+      return;
     }
 
-    this.updateCoachMarker(index >= 0 ? lessons[index].focus : null);
+    // React to the actual gate or pickup. A missed item never earns a success prompt.
+    const focus = lesson.focus[0];
+    let { title, text } = lesson;
+    const spotUltimate = finalTutorialLesson && !this.tutorialUltUsed;
+    if (focus === 'upgrade' && (this.fireRateBonus > 1 || this.damageBonus > 1)) {
+      const speed = this.fireRateBonus > 1;
+      const gain = Math.round(((speed ? this.fireRateBonus : this.damageBonus) - 1) * 100);
+      title = (speed ? 'Fire rate' : 'Shot damage') + ' +' + gain + '%';
+      text = 'Gate boosts add up for this run. Market upgrades stay between runs.';
+    } else if (focus === 'charge' && this.gates.some(g => g.shootable && g.value > 0 && !g.triggered)) {
+      title = 'Gate charged';
+      text = 'Cross the blue gate to collect the troops shown on it.';
+    } else if (focus === 'barrel' && this.barrels.some(b => b.broken && !b.collected)) {
+      title = 'Collect the pickup';
+      text = 'Steer through the glowing pickup. The timer above shows how long it lasts.';
+    } else if (focus === 'turret' && (this.turrets.every(t => t.captured || t.gone || t.z >= 0))) {
+      title = 'Titan squad';
+      text = 'This gate doubles damage. Shoot unlocked ? gates to change the prize.';
+    } else if (finalTutorialLesson && this.tutorialUltUsed) {
+      const shielded = this.getAnchoredBoss()?.bossState === 'shielded';
+      title = shielded ? 'Dodge the red circles' : 'Finish the Warlord';
+      text = shielded ? 'Keep moving while the shield is up.' : 'Stay in line with the boss. Dodge the slam, then move back to attack.';
+    }
+    if (this.coachCard?.step === index + 1 && this.coachCard.title === title) return;
+    if (this.coachCard?.step !== index + 1) sound.playGateCue('small');
+    this.coachCard = { step: index + 1, total: lessons.length, title, text, spotUltimate, spotUpgrades: focus === 'upgrade' };
+    this.emitHud();
   }
 
   /** Nearest live object of a lesson's focus kind that is in view ahead of the squad (or null). */
@@ -6697,6 +6674,12 @@ export class BridgeGameEngine {
       case 'cascade':
         for (const g of this.gates) {
           if (!g.triggered && g.compact) take(g.x, g.z, g.width / 2 + 0.25, 0.95, 2.7);
+        }
+        break;
+      case 'upgrade':
+        // Mark both choices equally so the player can pick either lane.
+        for (const g of this.gates) {
+          if (!g.triggered && (g.op === 'damage' || g.op === 'firerate')) take(0, g.z, this.layout.bridgeWidth / 2, 1.15, 0);
         }
         break;
       case 'charge':
@@ -6736,7 +6719,7 @@ export class BridgeGameEngine {
         break;
       case 'barrel':
         for (const b of this.barrels) {
-          if (!b.broken && !b.collected) take(b.x, b.z, 2.3, 1.35, 4.1);
+          if (!b.collected) take(b.x, b.z, 2.3, 1.35, 4.1);
         }
         break;
       case 'turret':
@@ -6904,7 +6887,7 @@ export class BridgeGameEngine {
 
   private spawnBurst(x: number, y: number, z: number, color: number, amount: number, speed: number): void {
     // Lighter profiles throw less debris per blast (keep small hits visible)
-    const scale = QUALITY.mobile && this.pixelRatioStep >= 2 ? 0.35 : QUALITY.burstScale;
+    const scale = QUALITY.mobile && this.resolution.step >= 2 ? 0.35 : QUALITY.burstScale;
     const count = scale < 1 ? Math.min(amount, Math.max(2, Math.round(amount * scale))) : amount;
     this.fxSprites.burst(x, y, z, color, amount, speed);
     let spawned = 0;
@@ -7000,7 +6983,7 @@ export class BridgeGameEngine {
     this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, 5.7 * keepScale, sweep);
     this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, closeZ, sweep);
     this.env.sky.scale.setScalar(1 + sweep);
-    this.camera.lookAt(camX * 0.35, THREE.MathUtils.lerp(CAM_LOOK_Y, 4.04 * keepScale, sweep), CAM_LOOK_Z + 11 * this.retreatFraming + sweep * 5.5);
+    this.camera.lookAt(camX * 0.35, THREE.MathUtils.lerp(CAM_LOOK_Y, 4.04 * keepScale, sweep), this.bridgeLookZ + 11 * this.retreatFraming + sweep * 5.5);
   }
 
   // -------------------------------------------------------------------------
@@ -7243,10 +7226,8 @@ export class BridgeGameEngine {
         sealed: this.gateDefense.sealed, progress: this.gateDefense.progress,
       } : null,
       coach: this.phase !== 'playing' ? null : this.gateDefense && this.gateDefense.elapsed < 5 && !this.gateDefense.recruits
-        ? { step: 1, total: 1, title: 'HOLD THE LINE', text: 'Catch +1 gates on the left, clear raiders in the middle, then shoot the right lock.', spotUltimate: false }
-        : this.coachCard?.pointLine
-          ? { ...this.coachCard, lineY: Math.round(this.projectToScreen(0, 0, DEFENSE_LINE_Z).sy) }
-          : this.coachCard,
+        ? { step: 1, total: 1, title: 'Hold the bridge', text: 'Catch recruits on the left. Clear the middle or shoot the right lock to seal the gate.', spotUltimate: false }
+        : this.coachCard,
       graduationBonus: this.graduationBonus,
       crowns: this.crowns,
       endlessWave: this.endlessCurrentWave,
