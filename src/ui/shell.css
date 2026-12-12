@@ -638,3 +638,41 @@ button:active:enabled { transform: scale(.98); }
 .weapon-card:nth-child(3n + 2) .wpn-icon svg { color: #feb18e; }
 .weapon-card:nth-child(3n) .wpn-icon svg { color: #c1abff; }
 #overlay-title.sheet-open #btn-update { position: static; margin: 0 var(--edge) 8px; flex-shrink: 0; }
+
+/* Campaign records share the existing victory stats and never appear in side modes. */
+#vic-stats:not(.keep-stats) small, #vic-stats small:empty { display: none; }
+#overlay-victory .stats-row.keep-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: row;
+  margin: 14px 0;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.keep-stats:not(.has-crowns) .keep-score { grid-column: 1 / -1; }
+.keep-stats .stat-box { justify-content: center; padding: 8px 4px; }
+.keep-stats .stat-lbl { order: -1; }
+.keep-stats .keep-score .stat-val { font-size: 24px; }
+#vic-crowns .stat-val { color: var(--gold); }
+.keep-stats small { font-size: 12px; line-height: 1.3; color: var(--secondary); }
+.keep-stats .new-best { color: var(--accent); font-weight: 660; }
+#vic-veterans {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #c0fa680c;
+  text-align: left;
+  font-size: 14px;
+}
+#vic-veterans svg { grid-row: span 2; width: 23px; color: var(--accent); }
+#vic-veterans b { color: var(--accent); }
+@media (max-height: 700px) {
+  .modal-card.victory { padding: 16px; }
+  #overlay-victory .stats-row.keep-stats { margin: 10px 0; }
+  .keep-stats + .modal-actions { display: grid; grid-template-columns: 1.2fr 1fr; }
+  .keep-stats + .modal-actions button { min-height: 44px; padding: 8px; font-size: 14px; }
+  .keep-stats + .modal-actions :is(#btn-next-stage, #equip-prize) { grid-column: 1 / -1; }
+}

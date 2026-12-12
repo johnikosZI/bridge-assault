@@ -1,4 +1,5 @@
-import { crownGold, veteranGuard } from './game/campaign';
+import { veteranGuard } from './game/campaign';
+import { renderKeepResult, type KeepRecord } from './ui/keepResult';
 import { LINKED_GATE_TRIAL } from './game/linkedGates';
 import { endlessDay, VETERAN_START_REINFORCEMENTS, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
 import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, nextAfterBoss, crossingAfter, crossingById } from './game/crossings';
@@ -305,6 +306,8 @@ let selectedWorldId = 1;
 
 let hintTimeout = 0;
 let lastSnap: HudSnapshot | null = null;
+// recordKeep replaces this entry before the victory snapshot reaches the HUD.
+let previousKeep: KeepRecord | undefined;
 let lastBuffSignature = '';
 let lastUltSignature = '';
 let lastComboSignature = '';
@@ -1286,10 +1289,11 @@ function buildRunLoadout(snap: HudSnapshot) {
   };
 }
 
-/** Diagnostics follow the run lifecycle: start, pause, finish or quit. */
+/** Record the starting keep and report diagnostics once per phase change. */
 function trackRun(prev: HudSnapshot['phase'] | undefined, snap: HudSnapshot): void {
   if (prev === snap.phase) return;
   if (snap.phase === 'playing' && (prev === 'title' || prev === undefined || prev === 'victory' || prev === 'defeat')) {
+    previousKeep = save.keeps?.[snap.stageId];
     telemetry.runStart({stageId: snap.stageId, endless: snap.isEndless, tutorial: !!snap.isTutorial});
   } else if (snap.phase === 'playing' || snap.phase === 'paused') {
     telemetry.setPlaying(snap.phase === 'playing');
@@ -1425,7 +1429,6 @@ function handleHud(snap: HudSnapshot): void {
   }
 
   if (snap.phase === 'victory') {
-    vicSquadLabel.textContent = 'SQUAD';
     vicKillsLabel.textContent = 'KILLS';
     vicSquad.textContent = String(snap.squadCount);
     vicKills.textContent = String(snap.kills);
@@ -1452,20 +1455,15 @@ function handleHud(snap: HudSnapshot): void {
       }
     }
     const showStars = !gateTrial && !contract && !crossing && !snap.isTutorial && !snap.isEndless;
+    vicSquadLabel.textContent = showStars ? 'SURVIVORS' : 'SQUAD';
+    renderKeepResult(save, snap, previousKeep, showStars);
     vicStars.classList.toggle('hidden', !showStars);
     if (showStars) {
       vicStars.innerHTML = starGoals(snap.earnedStars, snap.runBreaches === 0 ? 'defense' : 'squad');
+      vicTag.textContent = `STAGE ${snap.stageId} · ${snap.crowns === 3 ? 'ROYAL CAPTURE' : 'KEEP CAPTURED'}`;
     }
-    const honors = [];
-    if (snap.isTutorial && snap.graduationBonus > 0) honors.push(`+${snap.graduationBonus} G graduation bonus banked`);
-    if (showStars) {
-      vicTag.textContent = snap.crowns === 3 ? 'ROYAL CAPTURE' : 'KEEP CAPTURED';
-      if (snap.crowns) honors.push(`♛ ${snap.crowns}/3 · +${crownGold(snap.crowns)} G included`);
-      const guard = veteranGuard(save, snap.stageId + 1);
-      if (guard) honors.push(`+${guard} veteran${guard === 1 ? '' : 's'} for Stage ${snap.stageId + 1}`);
-    }
-    vicNote.classList.toggle('hidden', !honors.length);
-    vicNote.textContent = honors.join('\n');
+    vicNote.textContent = snap.isTutorial && snap.graduationBonus > 0 ? `+${snap.graduationBonus} G graduation bonus banked` : '';
+    vicNote.classList.toggle('hidden', !vicNote.textContent);
     btnNextStage.textContent = snap.isTutorial
       ? 'Play stage 1'
       : snap.isEndless
@@ -1485,7 +1483,7 @@ function handleHud(snap: HudSnapshot): void {
       vicNote.textContent = `Spend your ${TUTORIAL_GRADUATION_BONUS} G graduation bonus on three extra starting troops.`;
     } else if (showStars && snap.stageId === 1) {
       vicNote.classList.remove('hidden');
-      vicNote.textContent += '\nVisit the Market to upgrade your squad before Stage 2.';
+      vicNote.textContent = 'Visit the Market to upgrade your squad before Stage 2.';
     }
     if (snap.trial) {
       vicTag.textContent = 'LINKED GATES';
@@ -1511,7 +1509,6 @@ function handleHud(snap: HudSnapshot): void {
       if (challenge || rematch) {
         vicNote.classList.remove('hidden');
         vicNote.textContent = [
-          ...honors,
           challenge && 'Cross ' + challenge.name + ' for the ' + challenge.prize.label + ' chest.',
           rematch && rematch.boss + ' contract is open in Worlds.',
         ].filter(Boolean).join('\n');
