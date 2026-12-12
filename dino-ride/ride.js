@@ -19,7 +19,8 @@ export const prankDuration = (index) => (index === 2 ? 4.55 : 3.5)
 export function ride(emit, initial = levels[0], saved = null, scores = new Map()) {
   const state = { mode: 'home' }
   let nextPrank, replies, leader, lastJoke
-  let extraTime = 0
+  let extraTime = 0,
+    received = 0
   function reset(level) {
     nextPrank = openingJoke[level.id] ?? 0
     Object.assign(state, {
@@ -51,6 +52,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
   function enter(phase) {
     extraTime = 0
     if (phase === 'waiting') {
+      received = 0
       replies = 0
       lastJoke = -Infinity
     }
@@ -168,6 +170,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     state.unfinished[state.index] = state.hits.length === goal.steps ? [] : state.hits.slice()
     if (state.hits.length === goal.steps) {
       state.made[state.index] = true
+      received = 0
       // Show the completed toy before the friend arrives.
       if (state.phase === 'cruise') state.travel = Math.min(state.travel, state.age + 1.18)
     }
@@ -295,6 +298,12 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
         if (state.age >= arrival) enter('waiting')
         break
       case 'waiting':
+        // The finished toy is Oliver's greeting to the last friend.
+        // Give it time to land, even if it was built on the approach.
+        if (state.index === 2 && state.made[2]) {
+          received += dt
+          if (received >= 1.92) greet()
+        }
         break
       case 'hello':
         extraTime = Math.max(0, extraTime - dt)

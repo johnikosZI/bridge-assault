@@ -71,11 +71,12 @@ export function friendBook(row, awards, game, audio) {
       '<g class="paws"><path d="M52 49Q39 26 48 31L52 35Q51 19 57 26L59 33Q65 20 66 29L65 36Q75 30 70 41L63 50Z" fill="' +
       colors[id] +
       '" stroke="#fff" stroke-linejoin="round" stroke-width="3"/></g>'
-    waveButton.innerHTML = icon(
-      face(id) +
-        hand +
-        '<path d="M21 59H42V51L57 62L42 73V66H21Z" fill="#ffc80b" stroke="#824410" stroke-width="2"/>',
-    )
+    waveButton.innerHTML = icon(face(id) + hand)
+    const arrow = document.createElement('span')
+    arrow.className = 'ride-on'
+    arrow.innerHTML =
+      '<svg viewBox="0 0 80 44" aria-hidden="true"><path d="M7 22H68M49 6L68 22L49 38" fill="none" stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M29 7L43 22L29 37" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="#ecff91" stroke-width="8"/></svg>'
+    waveButton.append(arrow)
     waveButton.onclick = () => game.call(id)
   }
   function bounce(id) {

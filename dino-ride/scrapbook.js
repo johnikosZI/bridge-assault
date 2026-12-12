@@ -57,6 +57,10 @@ export function scrapbook(state, audio) {
   const reduced = matchMedia('(prefers-reduced-motion:reduce)')
   const delivery = $('delivery')
   delivery.innerHTML = $('see-stickers').innerHTML = $('prize-book').innerHTML
+  const slots = document.createElement('span')
+  slots.id = 'slots'
+  slots.setAttribute('aria-hidden', 'true')
+  $('prize-book').append(slots)
   const stage = playground(audio, won, (slot) =>
     stamps(state.level)[slot].found ? [] : state.unfinished[slot],
   )
@@ -108,9 +112,13 @@ export function scrapbook(state, audio) {
   const present = $('present')
   function offer() {
     const list = stamps(state.level)
+    $('prize-book').setAttribute(
+      'aria-description',
+      list.filter((item) => item.found).length + ' of 3 stickers in ' + state.level.name,
+    )
     for (const [i, item] of list.entries()) {
       const friend = $('stickers').children[state.level.stops.indexOf(state.order[i])]
-      const badge = friend.querySelector('.stamp') ?? document.createElement('span')
+      const badge = slots.children[i] ?? document.createElement('span')
       badge.className = item.found ? 'stamp filled' : 'stamp'
       badge.innerHTML = item.svg
       badge.setAttribute('aria-hidden', 'true')
@@ -118,7 +126,7 @@ export function scrapbook(state, audio) {
         'aria-description',
         games[state.level.id][i][1] + (item.found ? ' sticker earned' : ' sticker to find'),
       )
-      friend.append(badge)
+      if (!badge.parentElement) slots.append(badge)
     }
     // Prefer the activity the player actually started.
     const next = list.findIndex(({ found }, i) => !found && state.unfinished[i].length)
@@ -142,10 +150,10 @@ export function scrapbook(state, audio) {
       '</span>' +
       dots +
       '<span class="go"><svg viewBox="0 0 50 50"><path fill="white" d="M14 7Q14 3 19 6L42 21Q48 25 42 29L19 44Q14 47 14 41Z"/></svg></span>'
+    present.dataset.slot = stop
     present.onclick = () => openGame(stop)
     if (!complete && !reduced.matches && !$('playground').open) {
-      const giver = $('stickers').children[state.level.stops.indexOf(friend)]
-      send(list[stop].svg, middle(giver.querySelector('.stamp')), present, $('valley'), 580)
+      send(list[stop].svg, middle(slots.children[stop]), present, $('valley'), 680)
     }
     return !complete
   }
@@ -156,7 +164,7 @@ export function scrapbook(state, audio) {
     guideAge += dt
     if (before < 3.3 && guideAge >= 3.3) {
       const gift = present.querySelector('.gift')
-      send(gift.innerHTML, middle(gift), $('prize-book'), $('valley'))
+      send(gift.innerHTML, middle(gift), slots.children[present.dataset.slot], $('valley'))
     }
     if (guideAge > 1.65 && guideAge < 5.6) return middle(present)
     if (guideAge >= 5.6) guide = false
@@ -167,6 +175,16 @@ export function scrapbook(state, audio) {
     guideAge = 0
     // Give the three friendship stars the stage, then reveal just one game.
     if (!reduced.matches) {
+      for (const [i, badge] of [...slots.children].entries()) {
+        if (!state.made[i]) continue
+        const portrait = $('stickers').children[state.level.stops.indexOf(state.order[i])]
+        send(badge.innerHTML, middle(portrait), badge, $('valley'), 220 + i * 130)
+        badge.firstElementChild.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 180,
+          delay: 990 + i * 130,
+          fill: 'backwards',
+        })
+      }
       for (const child of present.children)
         child.animate(
           [
@@ -228,7 +246,12 @@ export function scrapbook(state, audio) {
       )
     }
     if (bonus && stamps(level).every((s) => s.found)) return
-    send(picture(id), origin, bonus ? $('see-stickers') : delivery, bonus ? $('playground') : $('valley'))
+    send(
+      picture(id),
+      origin,
+      bonus ? $('mini-prizes').children[stop] : delivery,
+      bonus ? $('playground') : $('valley'),
+    )
   }
   function send(svg, origin, destination, container, delay = 0) {
     const sticker = document.createElement('span')
@@ -354,7 +377,7 @@ export function scrapbook(state, audio) {
     tray.replaceChildren()
     const page = pages[current]
     const level = levels[current]
-    $('album-count').textContent = unlocked.size - 3 + ' / ' + levels.length * 3
+    $('album-count').textContent = unlocked.size === 3 ? '' : unlocked.size - 3 + ' / ' + levels.length * 3
     board.setAttribute('aria-label', level.name)
     landscape ??= valley($('picture').querySelector('canvas'))
     landscape.resize(960, 620, 84, 0.73, level.id)
@@ -364,6 +387,7 @@ export function scrapbook(state, audio) {
     for (const id of order) {
       const b = document.createElement('button')
       b.innerHTML = picture(id)
+      if (id < 3) b.className = 'friend-sticker'
       b.setAttribute('aria-label', label(id))
       b.setAttribute('aria-pressed', String(page.has(id)))
       b.onclick = () => {

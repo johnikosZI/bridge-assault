@@ -92,7 +92,7 @@ export function routes(canvas, game, audio, reduce) {
   }
   function question() {
     if (state.index === 0 && state.peek) return 'Go for a ride or play peekaboo?'
-    if (state.index !== 1 || (state.phase !== 'hello' && !state.made[1] && state.hits.length)) return
+    if (state.index !== 1 || (state.phase !== 'hello' && !state.made[1])) return
     const [a, b] = current()
     return 'Tap a picture! ' + a[0] + ' or ' + b[0].toLowerCase() + '?'
   }

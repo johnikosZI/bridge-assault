@@ -748,10 +748,71 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley[data-cue=sticker] #workshop :is(.helper,.badge){visibility:hidden;animation:none}
 #valley[data-cue=sticker] #workshop #puppet{opacity:.12}
 #valley[data-cue=sticker] #workshop #activity button{animation:none;border-color:#ffeb54}
-#valley #stickers .stamp{display:grid;place-items:center;position:absolute;right:-9%;bottom:-5%;width:55%;aspect-ratio:1;pointer-events:none;
+/* The three stars belong to friends. The three stickers go in the book. */
+#valley[data-mode=win] #prize-book{display:flex;aspect-ratio:auto;align-items:center;justify-content:center;gap:1%;padding:1cqmin;
+  width:clamp(127px,37cqh,250px);height:clamp(44px,12cqh,80px);border-radius:99px}
+#valley[data-mode=win] #prize-book::after{display:none}
+#valley #prize-book>svg{width:27%}
+#valley #slots{display:flex;align-items:center;gap:2%;flex:1}
+#valley #slots .stamp{display:grid;place-items:center;width:32%;aspect-ratio:1;pointer-events:none;
   border:2px dashed white;background:#25618f;border-radius:50%;box-shadow:0 2px #12468c}
-#valley #stickers .stamp svg{width:92%;filter:brightness(0) invert();opacity:.85}
-#valley #stickers .stamp.filled{background:white;border:2px solid #35c751}
-#valley #stickers .stamp.filled svg{opacity:1;filter:none}
+#valley #slots .stamp svg{width:94%;filter:brightness(0) invert();opacity:.85}
+#valley #slots .stamp.filled{background:white;border:2px solid #35c751}
+#valley #slots .stamp.filled svg{opacity:1;filter:none}
+#decal-tray .friend-sticker{background-color:#c6f5ff;border-color:#0786d2}
+#decal-tray :not(.friend-sticker)+.friend-sticker{margin-left:4vmin}
+@container (aspect-ratio < .81){
+  #valley[data-mode=win] #prize-book{width:46cqw;height:clamp(44px,13cqw,10cqh);top:76.4%;left:5.2%;transform:translateY(-50%)}
+  #valley[data-mode=win] #workshop{top:76.4%;left:74%;width:min(41cqw,21cqh)}
+}
+@container (aspect-ratio >= .81){
+  #valley[data-mode=win] #workshop{top:56%;left:14%;width:min(25cqw,42cqh)}
+}
 #playground .key.listen,#playground .key.follow{filter:drop-shadow(0 0 1vmin white) drop-shadow(0 0 3vmin #ffec32);outline:solid 1vmin white}
 #playground .key.follow::after{content:'★';color:#ffe52c;position:absolute;inset:0;display:grid;place-items:center;font:700 8vmin/1 Fredoka,sans-serif;-webkit-text-stroke:.4vmin #885108}
+
+/* One invitation at a time. Keep everyday controls within reach. */
+#valley[data-mode=ride]:not([data-outing=""]) :is(#bell,#prank,#companion,#stickers){opacity:.8}
+#valley[data-mode=ride]:not([data-outing=""]) #stickers .beckon{background:none;box-shadow:none}
+#valley #wave .ride-on{position:absolute;bottom:-10%;background:#178b39;border:.6cqmin solid white;border-radius:30cqmin;box-shadow:0 .6cqmin #125533;width:74%;padding:3% 8%}
+#valley #wave .ride-on svg{animation:rideOn .83s ease-in-out alternate infinite}
+@keyframes rideOn{from{translate:-9%}to{translate:10%}}
+#valley[data-mode=ride] #tandem:not([hidden]){
+  position:absolute;display:flex;align-items:center;justify-content:center;top:21%;left:43%;gap:2.5cqmin;transform:translate(-50%,-50%);pointer-events:none;z-index:1
+}
+#valley #tandem button{position:relative;flex:none;width:clamp(46px,20cqmin,140px);background:none;border:none;box-shadow:none;pointer-events:auto;touch-action:none}
+#valley #tandem button svg{width:100%;filter:drop-shadow(0 2px 0 #31266677) drop-shadow(0 0 4px white)}
+#valley #tandem button.lit{background:#fffcaf;box-shadow:0 0 0 .78cqmin white,0 0 3cqmin #ffe329}
+#valley:not([data-mode=ride]) #tandem,#valley #tandem[hidden]{display:none}
+@container (aspect-ratio < .81){
+  #valley[data-mode=ride][data-outing=castle] #tandem:not([hidden]){gap:1cqmin;left:50%}
+  #valley[data-mode=ride][data-outing=castle] #delivery{right:2%;top:29%}
+}
+#valley[data-outing=castle] #tandem button{width:clamp(44px,12cqmin,92px);background:var(--tint);border:2px solid white}
+#valley[data-outing=castle] #tandem button svg{width:90%;opacity:.45}
+#valley[data-outing=castle] #tandem button.lit svg{opacity:1}
+#valley[data-outing=canyon] #tandem button.lit{opacity:.56}
+#valley[data-outing=pond] #tandem button{background:linear-gradient(transparent 69%,#a1f047 70% 80%,#26a651 82% 90%,transparent 92%)}
+#valley[data-outing=peaks] #tandem button{background:#eaffff;box-shadow:inset 0 -1.6cqmin #92e3ff,0 1cqmin #2d7bba}
+#valley[data-outing=peaks] #tandem button svg{width:85%}
+@container (.50 <= aspect-ratio < .81){
+  #valley[data-mode=ride] #tandem:not([hidden]){left:45%;top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 12cqmin)}
+  #valley #tandem button{width:clamp(44px,18cqmin,108px)}
+}
+@container (aspect-ratio >= .81){
+  #valley[data-mode=ride] #tandem:not([hidden]){left:max(14.35%,73px);top:39%;gap:.5cqmin}
+  #valley #tandem button{width:clamp(44px,14cqmin,90px)}
+  #valley[data-mode=ride][data-outing=castle] #tandem:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr);gap:1.5cqmin}
+}
+@container (.81 <= aspect-ratio < 1.46){
+  #valley[data-mode=ride] #tandem:not([hidden]){left:30%;top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 8.4cqmin)}
+  #valley[data-mode=ride][data-outing=castle] #tandem:not([hidden]){display:flex;left:max(143px,40%);gap:.8cqmin}
+}
+@container (.81 <= aspect-ratio < 1.46) and (width < 370px){
+  #valley[data-outing=castle] #wave{top:35%}
+}
+@container (.81 <= aspect-ratio < 1.2){
+  #valley[data-mode=win] #prize-book{width:29cqh;top:max(17cqh,71px);height:max(44px,10cqh)}
+  #valley[data-mode=win] #win{left:60%;font-size:5.7cqh;top:24%}
+  #valley[data-mode=win] #workshop{top:50%;width:24cqw;left:14%}
+}

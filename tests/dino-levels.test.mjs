@@ -5,9 +5,9 @@ import { ride } from '../dino-ride/ride.js'
 
 function waitForFriend(game) {
   const { level, index } = game.state
-  game.step(level.cruise[index] + 0.01)
-  game.step(2.26)
-  game.step(90)
+  if (game.state.phase === 'cruise') game.step(level.cruise[index] + 0.01)
+  if (game.state.phase === 'arrive') game.step(2.26)
+  if (index !== 2 || !game.state.made[2]) game.step(90)
   assert.equal(game.state.phase, 'waiting')
 }
 
@@ -228,7 +228,7 @@ test('Bell and jumps shorten travel, and each bell can call another Honey Hills 
   assert.deepEqual(game.state.hits, [1, 0, 2])
   game.step(10)
   game.step(10)
-  game.step(120)
+  game.step(1)
   game.bell()
   game.bell()
   assert.equal(game.state.phase, 'waiting')
@@ -718,4 +718,31 @@ test('The dinosaur and bell leave both routes open until Oliver chooses a pictur
   game.step(5)
   game.choose(1 - pick)
   assert.equal(game.state.path, pick)
+})
+
+test('The last friend receives the completed toy after the handoff, with or without a tap', () => {
+  for (const level of levels)
+    for (const early of [true, false]) {
+      const game = ride(() => {}, level)
+      game.play()
+      for (let i = 0; i < 2; i++) {
+        waitForFriend(game)
+        sayHello(game)
+      }
+      const { steps, targets } = challenge(level, 2)
+      if (!early) waitForFriend(game)
+      for (let n = 0; n < steps; n++) game.touch(n % targets)
+      if (early) waitForFriend(game)
+      game.step(1.2)
+      game.pause()
+      game.step(20)
+      assert.equal(game.state.hugs, 2)
+      game.play()
+      game.step(0.8)
+      assert.equal(game.state.hugs, 3)
+      game.greet()
+      game.step(3)
+      assert.equal(game.state.mode, 'win')
+      assert.equal(game.state.hugs, 3)
+    }
 })
