@@ -22,8 +22,10 @@ import * as T from 'three';
 import { flameMaterial } from './fire.ts';
 import { formation } from './battle.ts';
 import type { Battle, Effect, Foe, Reward, Unit } from './battle.ts';
-import { arch, battlements, gateArt, painted, palettes, paving } from './bridge.ts';
-import { leg, heroModel, monster, wing, spike, blade, arrowTip } from './models.ts';
+import { battlements, gateArt, painted, palettes, paving } from './bridge.ts';
+import { Captain } from './captain.ts';
+import { stature } from './motion.ts';
+import { leg, heroModel, monster, wing, spike, blade } from './models.ts';
 
 const halfPi = Math.PI / 2;
 const ground = -halfPi;
@@ -152,13 +154,9 @@ export class Battlefield {
     this.batches.push(b);
     return b;
   }
-  private rail = this.batch(battlements(0), paint, 6);
-  private arch = this.batch(
-    arch(),
-    new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, fog: false }),
-    1,
-  );
-  private leader = new T.Mesh(heroModel(true), paint.clone());
+  private rail = this.batch(battlements(0), paint, 7);
+  private lastGrate?: { x: number; distance: number };
+  private leader = new Captain();
   private blades = this.batch(blade(), paint, 4);
   private sigil = this.batch(plane, particle('magic_03'), 24);
   private arc = this.batch(plane, particle('slash_02'), 8);
@@ -175,7 +173,6 @@ export class Battlefield {
   private army = this.batch(heroModel(false), paint, 60);
   private fire = flameMaterial();
   private flames = this.batch(plane, this.fire, 4);
-  private leaderBoots = this.batch(leg(), paint, 2);
   private boots = this.batch(leg(), paint, 128);
   private wings = [this.batch(wing(-1)), this.batch(wing(1))];
   private monsters = new Map<Foe, Batch>();
@@ -231,7 +228,7 @@ export class Battlefield {
     rim.position.set(5, 5, 4);
     this.deck.rotation.x = ground;
     this.deck.position.z = -19;
-    this.scene.add(new T.HemisphereLight(0xfff3ff, 0xaaa7df, 1.43), rim, this.sun, this.deck, this.leader);
+    this.scene.add(new T.HemisphereLight(0xfff3ff, 0xaaa7df, 1.43), rim, this.sun, this.deck, this.leader.mesh);
     this.resize();
   }
 
@@ -250,10 +247,16 @@ export class Battlefield {
     this.camera.updateProjectionMatrix();
     this.camera.projectionMatrix.elements[9] = 0.503 - T.MathUtils.clamp((800 - h) / 1300, 0, 0.12);
     this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
+    // Blend the far paving into the painted valley at the same world
+    // distance on a short phone and on a tall one.
+    this.camera.updateMatrixWorld();
+    const horizon = new T.Vector3(0, 0, -44).project(this.camera);
+    this.renderer.domElement.style.setProperty('--horizon', 50 * (1 - horizon.y) + '%');
   }
 
   reset(b: Battle) {
     this.particles.length = 0;
+    this.lastGrate = undefined;
     this.shake = 0;
     const realm = b.realm;
     const costume = JSON.stringify([b.hero, b.gear]);
@@ -264,11 +267,7 @@ export class Battlefield {
         this.army.mesh.geometry = heroModel(false, b.hero);
       }
       this.costume = costume;
-      this.leader.geometry.dispose();
-      this.leader.geometry = heroModel(true, b.hero, b.gear);
-      this.leader.updateMorphTargets();
-      this.leaderBoots.mesh.geometry.dispose();
-      this.leaderBoots.mesh.geometry = leg(b.gear);
+      this.leader.dress(b);
     }
     if (this.realm === realm) return;
     this.realm = realm;
@@ -342,14 +341,12 @@ export class Battlefield {
       this.interior(place, b);
       return;
     }
-    this.arch.put(0, 0, -34);
     if (!this.reduceMotion) weather(this.realm, b.time, b.distance, this.angle, this.drift, this.flock);
-    this.seal.put(0, 2.317, -33.3, 5.45, 5.45, 1, p.lamp, 0, 0, b.time * 0.267);
-    this.orb.put(0, 2.317, -33.1, 6.74, 6.74, 1, p.lamp);
-    for (let j = 0; j < 6; j++) {
+    for (let j = 0; j < 7; j++) {
       const z = (b.distance % 9.36) - j * 9.36;
-      if (z < -38.67) continue;
+      if (z < -50) continue;
       this.rail.put(0, 0, z);
+      if (z < -36) continue;
       for (const side of [-1, 1]) {
         const x = side * 4.65;
         const t = b.time * 8 + j * 31 + side;
@@ -515,14 +512,35 @@ export class Battlefield {
       );
       this.gates.set(key, plaque);
     }
-    this.orb.put(x, 0.02, -d, 5, 2.55, 1, color, ground);
-    this.bar.put(x, 0.052, -d, 4.08, 0.052, 0.129, color);
-    const post = x + Math.sign(x) * 1.972;
-    this.bar.put(post, 0.97, -d, 0.139, 1.93, 0.17, 0xad7138);
-    this.gem.put(post, 1.98, -d, 0.35, 0.79, 0.35, color);
-    this.orb.put(post, 1.92, -d, 1.32, 1.32, 1, color, -this.angle);
-    plaque.put(x, 1.66, -d, 4.07, 2.05, 1, chosen ? white : 0xd8d2d8, -this.angle);
-    if (chosen) this.gem.put(x, 2.95, -d, 0.45, 0.64, 0.45, color);
+    // The stripe marks the pickup edge. Ground projection keeps the
+    // far edge, the carvings and the surrounding stone moving together.
+    plaque.put(x, 0.052, -d - 1.83, 4.07, 4.05, 1, chosen ? white : 0xe5e1e6, ground);
+    if (chosen) {
+      this.orb.put(x, 0.072, -d, 5.34, 1.52, 1, color, ground);
+      this.bar.put(x, 0.077, -d + 0.04, 3.04, 0.045, 0.105, color);
+    }
+  }
+
+  private grate(gap: number, distance: number) {
+    // Make the open part match the collision window exactly, even on
+    // the short side of a gap against a rail.
+    for (const side of [-1, 1]) {
+      const start = gap + side * 1.24;
+      const length = 4.25 - side * start;
+      const count = Math.ceil(length / 0.65);
+      const width = length / count;
+      for (let i = 0; i < count; i++) {
+        const x = start + side * (i + 0.5) * width;
+        this.stakes.put(x, 0.013, -distance, width, Math.max(0.06, Math.min(1, 1 + distance * 2)), 1);
+      }
+      if (distance > 0)
+        this.orb.put(start + (side * length) / 2, 0.14, -distance, length * 1.25, 2, 1, 0xff4518, ground);
+    }
+    if (distance > 0) {
+      this.orb.put(gap, 0.063, -distance, 2.88, 2.18, 1, 0x51ffc5, ground);
+      for (const side of [-1, 1])
+        this.bar.put(gap + side * 0.38, 0.068, -distance, 0.88, 0.035, 0.135, 0x8effd7, 0, -side * 0.51);
+    }
   }
 
   private drawSkywing(b: Battle) {
@@ -595,13 +613,13 @@ export class Battlefield {
   }
   private drawParty(b: Battle) {
     const t = b.time;
-    const aim = (b.aim - b.x) * 0.121;
+    const aim = b.motion.strafe * 0.22;
     const style = heroes[b.hero];
     const tint = b.starTime || b.counterReady ? gold : style.color;
     for (const side of [-1, 1]) this.aim.put(b.x + side * style.width, 0.047, -8.3, 0.054, 16.6, 1, tint, ground);
     // Keep the steering target visible between strikes, even at low frame rates.
-    this.leader.visible = b.party > 0;
-    if (!this.leader.visible) return;
+    this.leader.mesh.visible = b.party > 0;
+    if (!this.leader.mesh.visible) return;
     const lift = this.drawSkywing(b);
     if (b.art.anchored || b.art.surgeUntil > b.time) {
       this.sigil.put(b.x, 0.15, 0, 3.4, 3.4, 1, b.art.anchored ? 0x57ebff : gold, ground, 0, t * 2);
@@ -632,24 +650,9 @@ export class Battlefield {
       const pos = formation(wing ? 0 : i, split ? b.party - 4 : b.party, b.x);
       const x = wing ? -b.x + (i % 2 ? 0.47 : -0.47) : b.x + pos.x,
         // Leave room to see the captain's stride, without moving the lane target.
-        z = wing ? (i >= b.party - 2 ? 0.9 : -0.19) : i ? -pos.d + 0.42 : -0.24,
-        n = i ? (b.party > 20 ? 0.55 : 0.66) : 1.36;
-      const stride = t * 11 + i * 1.92;
-      const bob = !i && lift ? lift : 0.053 * Math.abs(Math.sin(stride));
-      this.shade.put(x, 0.031, z, 1.63 * n, 1.34 * n, 1, 0x080622, ground);
-      for (const s of [-1, 1]) {
-        (i ? this.boots : this.leaderBoots).put(
-          x + s * (!i && lift ? 0.26 : 0.125) * n,
-          0.36 * n + bob,
-          z,
-          n,
-          n,
-          n,
-          white,
-          !i && lift ? 0.56 : 0.65 * s * Math.cos(stride),
-        );
-      }
-      const lean = -aim * 0.35 + 0.041 * Math.sin(stride);
+        z = wing ? (i >= b.party - 2 ? 0.9 : -0.19) : i ? -pos.d + 0.68 : -0.24,
+        n = i ? (b.party > 20 ? 0.55 : 0.66) : stature;
+      if (!lift) this.shade.put(x, 0.031, z, 1.63 * n, 1.34 * n, 1, 0x080622, ground);
       const color = b.starTime
         ? 0xffe190
         : critical
@@ -659,38 +662,62 @@ export class Battlefield {
           : b.ward > 0.35
             ? 0xffb8ad
             : white;
-      if (i) this.army.put(x, bob, z, n, n, n, wing ? 0x80eaff : color, 0, wing ? aim : -aim, lean);
-      else {
-        this.leader.position.set(x, bob, z);
-        this.leader.rotation.set(0, -aim, lean);
-        this.leader.scale.setScalar(n);
-        this.leader.material.color.setHex(color);
-        if (b.hero === 'ranger') this.leader.morphTargetInfluences![0] = b.recoil;
-      }
-      const weapon = i ? undefined : b.gear.weapon;
-      const glow = weapon ? 1.18 + 0.15 * weapon.tier : 0.68;
-      const light = b.starTime ? gold : (weapon?.light ?? tint);
-      if (b.hero === 'ranger') {
-        if (!i) {
-          const tip = this.leader.localToWorld(temp.position.fromArray(arrowTip));
-          const size = glow * (1 - b.recoil);
-          this.orb.put(tip.x, tip.y, tip.z, size, size, 1, light, -this.angle);
-        }
-      } else
-        this.orb.put(
-          x + 0.7 * n,
-          (weapon ? 1.76 : 1.36) * n + bob,
-          z + (b.hero === 'paladin' ? 0.11 : -0.19) * n,
-          glow * n,
-          glow * n,
-          1,
-          light,
-          -this.angle,
-        );
-      if (!i && b.gear.boots) {
+      if (i) {
+        const stride = b.motion.phase * Math.PI * 2 + i * 1.92;
+        const step = b.motion.run * Math.cos(stride);
+        const bob = 0.04 * b.motion.run * Math.abs(Math.sin(stride));
         for (const side of [-1, 1]) {
-          const step = side * Math.sin(stride);
-          this.orb.put(x + side * 0.28, 0.06, z + 0.52 + step * 0.16, 0.61, 1.31, 1, b.gear.boots.light, ground);
+          this.boots.put(x + side * 0.125 * n, 0.36 * n + bob, z, n, n, n, white, side * 0.76 * step);
+        }
+        this.army.put(
+          x,
+          bob,
+          z,
+          n,
+          n,
+          n,
+          wing ? 0x80eaff : color,
+          -0.1 * b.motion.run,
+          wing ? aim : -aim,
+          -aim * 0.45,
+        );
+        if (b.hero !== 'ranger')
+          this.orb.put(x + 0.66 * n, 1.36 * n + bob, z - 0.22 * n, 0.68 * n, 0.68 * n, 1, tint, -this.angle);
+        continue;
+      }
+      this.leader.pose(b, lift, color);
+      const weapon = b.gear.weapon;
+      const attack = b.motion.attack(b.hero, t);
+      const glow =
+        (weapon ? 1.18 + 0.15 * weapon.tier : 0.68) * (b.hero === 'ranger' ? 1 - b.recoil : n + attack * 0.48);
+      const tip = this.leader.tip(b);
+      const magic = b.starTime ? gold : (weapon?.light ?? tint);
+      this.orb.put(tip.x, tip.y + 0.135, tip.z + 0.12, glow, glow, 1, magic, -this.angle);
+      if (!lift && attack > 0.05 && !this.reduceMotion) {
+        if (b.hero === 'paladin') {
+          this.arc.put(
+            tip.x,
+            tip.y + 0.17,
+            tip.z,
+            2.1 * attack,
+            1.54 * attack,
+            1,
+            magic,
+            -this.angle,
+            0,
+            -0.75 + 1.7 * attack,
+          );
+        } else if (b.hero === 'mage') {
+          const palm = this.leader.joints.left.localToWorld(temp.position.set(-0.21, -0.19, -0.2));
+          this.orb.put(palm.x, palm.y + 0.1, palm.z, 1.45 * attack, 1.45 * attack, 1, magic, -this.angle);
+        }
+      }
+      if (!lift) {
+        for (const ankle of [this.leader.joints.leftAnkle, this.leader.joints.rightAnkle]) {
+          const foot = ankle.getWorldPosition(temp.position);
+          if (foot.y > 0.255) continue;
+          this.shade.put(foot.x, 0.035, foot.z, 0.61, 0.84, 1, 0x080622, ground);
+          if (b.gear.boots) this.orb.put(foot.x, 0.06, foot.z, 0.61, 0.93, 1, b.gear.boots.light, ground);
         }
       }
     }
@@ -2064,17 +2091,19 @@ export class Battlefield {
     for (const row of b.rows) {
       if (b.journey?.sky.gate === row) {
         for (const side of [-1, 1])
-          this.seal.put(side * 2.09, 1.68, -row.d - 0.72, 4.5, 4.5, 1, 0x7dffbb, -this.angle, 0, side * b.time);
+          this.seal.put(side * 2.09, 0.036, -row.d - 1.83, 4.56, 4.56, 1, 0x7dffbb, ground, 0, side * b.time);
       }
       this.gate(row.left, -2.099, row.d, b.x <= 0);
       this.gate(row.right, 2.099, row.d, b.x > 0);
     }
+    if (this.lastGrate) {
+      const d = this.lastGrate.distance - b.distance;
+      if (d < -8) this.lastGrate = undefined;
+      else if (d <= 0) this.grate(this.lastGrate.x, d);
+    }
     for (const wall of b.walls) {
-      for (let i = 0; i < 16; i++) {
-        const x = (i - 7.5) * 0.54;
-        if (Math.abs(x - wall.x) > 1.24) this.stakes.put(x, 0, -wall.d);
-      }
-      this.bar.put(wall.x, 0.053, -wall.d, 2.48, 0.058, 0.224, 0x60ffa5);
+      this.grate(wall.x, wall.d);
+      if (wall.d < 1) this.lastGrate = { x: wall.x, distance: b.distance + wall.d };
     }
     const accent = realmColors[b.realm];
     for (const crystal of b.relics) {

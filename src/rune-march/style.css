@@ -140,7 +140,7 @@ svg {
     #15465e;
 }
 #world {
-  mask-image: linear-gradient(to bottom, transparent 10%, #000 21%);
+  mask-image: linear-gradient(to bottom, transparent var(--horizon, 15%), #000 calc(var(--horizon, 15%) + 10%));
 }
 #cover {
   background:

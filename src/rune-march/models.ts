@@ -14,11 +14,36 @@ const ice = 0x7ffffa,
   rust = 0xb5432e;
 
 type Point = [number, number, number];
+// Rest positions in hero space. A facet is rigidly attached to one joint,
+// so even the top-tier gear uses the same skeleton and the same draw call.
+export const pivots = {
+  body: [0, 0.36, 0],
+  hood: [0, 0.91, 0],
+  cape: [0, 0.82, 0.15],
+  left: [-0.32, 0.78, 0],
+  right: [0.32, 0.78, 0],
+  elbow: [0.46, 0.51, 0.08],
+  bow: [0, 0.8, 0],
+  leftHip: [-0.145, 0.36, 0],
+  leftKnee: [-0.145, 0.02, 0],
+  leftAnkle: [-0.145, -0.32, 0],
+  rightHip: [0.145, 0.36, 0],
+  rightKnee: [0.145, 0.02, 0],
+  rightAnkle: [0.145, -0.32, 0],
+} satisfies Record<string, Point>;
+export type Joint = keyof typeof pivots;
+export const jointNames = Object.keys(pivots) as Joint[];
 export const arrowTip: Point = [-0.241, 1.124, -1.32];
 
 // Bake the painted facets once. Bodies, legs and wings can then be animated in batches.
 export class Sculpt {
   private parts: T.BufferGeometry[] = [];
+  private joints: number[] = [];
+  joint: Joint = 'body';
+  private rigged: boolean;
+  constructor(rigged = false) {
+    this.rigged = rigged;
+  }
   private add(
     shape: T.BufferGeometry,
     c: number,
@@ -41,6 +66,7 @@ export class Sculpt {
     g.deleteAttribute('uv');
     g.deleteAttribute('normal');
     this.parts.push(g);
+    if (this.rigged) this.joints.push(jointNames.indexOf(this.joint));
   }
   box(c: number, x: number, y: number, z: number, w: number, h: number, d: number, r = 0, t = 0, a = 0) {
     this.add(new T.BoxGeometry(), c, x, y, z, w, h, d, r, t, a);
@@ -51,7 +77,18 @@ export class Sculpt {
   rock(c: number, x: number, y: number, z: number, w: number, h: number, d: number, r = 0, t = 0) {
     this.add(new T.DodecahedronGeometry(0.54), c, x, y, z, w, h, d, r, t);
   }
-  cone(c: number, x: number, y: number, z: number, bottom: number, top: number, h: number, r = 0, t = 0, sides = 7) {
+  cone(
+    c: number,
+    x: number,
+    y: number,
+    z: number,
+    bottom: number,
+    top: number,
+    h: number,
+    r = 0,
+    t = 0,
+    sides = 7,
+  ) {
     this.add(new T.CylinderGeometry(top / 2, bottom / 2, 1, sides), c, x, y, z, 1, h, 1, r, t);
   }
   link(c: number, a: Point, b: Point, width: number, end = width) {
@@ -68,13 +105,27 @@ export class Sculpt {
   finish() {
     const geo = mergeGeometries(this.parts);
     geo.computeVertexNormals();
+    if (this.rigged) {
+      const n = geo.attributes.position.count;
+      const joint = new Uint8Array(n * 4);
+      const weight = new Float32Array(n * 4);
+      let vertex = 0;
+      for (let i = 0; i < this.parts.length; i++) {
+        const end = vertex + this.parts[i].attributes.position.count;
+        for (; vertex < end; vertex++) {
+          joint[vertex * 4] = this.joints[i];
+          weight[vertex * 4] = 1;
+        }
+      }
+      geo.setAttribute('skinIndex', new T.BufferAttribute(joint, 4));
+      geo.setAttribute('skinWeight', new T.BufferAttribute(weight, 4));
+    }
     for (const p of this.parts) p.dispose();
     return geo;
   }
 }
 
-// Expose the mantle, clasp and leg plates on the camera-facing side. These
-// are baked into the existing two meshes, even for a fully equipped captain.
+// The hero is rigged. Recruits keep a lightweight instanced mesh.
 export function heroModel(leader: boolean, hero: Hero = 'mage', gear: Outfit = {}) {
   const model = pose(leader, hero, gear, false);
   if (leader && hero === 'ranger') {
@@ -90,7 +141,7 @@ export function heroModel(leader: boolean, hero: Hero = 'mage', gear: Outfit = {
 
 function pose(leader: boolean, hero: Hero, gear: Outfit, released: boolean) {
   const { armor, head, shoulders, hands, neck, weapon, legs } = gear;
-  const m = new Sculpt();
+  const m = new Sculpt(leader);
   const archer = hero === 'ranger',
     knight = hero === 'paladin';
   const cloth = archer ? 0x358342 : knight ? 0xbe242b : 0x00988d;
@@ -101,26 +152,56 @@ function pose(leader: boolean, hero: Hero, gear: Outfit, released: boolean) {
   m.rock(cloak, 0, 0.68, 0, 0.52, 0.51, 0.38);
 
   for (const s of [-1, 1]) {
+    m.joint = 'cape';
     const hem = s * (armor && armor.tier >= 2 ? 0.42 : 0.33);
-    m.facet(cloak, 0, 0.82, 0.18, hem, 0.32, 0.4, s * 0.27, 0.82, 0.12, 0, 0.82, 0.18, 0, 0.26, 0.45, hem, 0.32, 0.4);
+    m.facet(
+      cloak,
+      0,
+      0.82,
+      0.18,
+      hem,
+      0.32,
+      0.4,
+      s * 0.27,
+      0.82,
+      0.12,
+      0,
+      0.82,
+      0.18,
+      0,
+      0.26,
+      0.45,
+      hem,
+      0.32,
+      0.4,
+    );
     m.facet(edge, s * 0.27, 0.82, 0.13, hem, 0.32, 0.41, hem * 0.78, 0.31, 0.43);
+    if (leader && !armor) {
+      // A stitched chevron gives the moving hem a readable silhouette.
+      m.facet(brass, 0, 0.345, 0.429, hem, 0.375, 0.383, 0, 0.3, 0.447);
+    }
     if (armor) {
       m.facet(armor.trim, 0, 0.26, 0.46, hem, 0.32, 0.42, 0, 0.34, 0.44);
       if (armor.tier >= 2) m.gem(armor.light, s * 0.215, 0.51, 0.354, 0.085, 0.34, 0.065, -s * 0.34, -0.35);
     }
-    if (legs) {
-      m.rock(legs.enamel, s * 0.257, 0.234, 0.307, 0.261, 0.294, 0.306);
-      m.gem(legs.trim, s * 0.282, 0.24, 0.446, 0.16, 0.27, 0.095, s * 0.28);
-      if (legs.tier >= 2) m.gem(legs.light, s * 0.346, 0.22, 0.434, 0.12, 0.33, 0.1, s * 0.43);
-    }
+    if (leader) runningLeg(m, gear, s);
     if (!archer) {
-      m.rock(leather, s * 0.315, 0.59, 0, 0.19, 0.34, 0.18, s * 0.35);
-      if (hands) {
-        m.rock(hands.enamel, s * 0.431, 0.475, 0.084, 0.261, 0.316, 0.295, s * 0.35);
-        m.cone(hands.trim, s * 0.408, 0.55, 0.083, 0.285, 0.307, 0.083, s * 0.35);
-        m.gem(hands.light, s * 0.446, 0.44, 0.22, 0.155, 0.19, 0.08);
-      }
+      m.joint = s > 0 ? 'right' : 'left';
+      if (leader) {
+        const elbow: Point = [s * 0.46, 0.51, 0.08];
+        const palm: Point = s < 0 ? [-0.53, 0.59, -0.2] : [0.58, 0.68, -0.086];
+        m.link(leather, [s * 0.32, 0.78, 0], elbow, 0.232, 0.192);
+        if (s > 0) m.joint = 'elbow';
+        m.link(hands?.enamel ?? leather, elbow, palm, 0.201, 0.157);
+        m.rock(hands?.trim ?? leather, ...palm, 0.214, 0.2, 0.213);
+        if (hands) {
+          m.rock(hands.enamel, ...elbow, 0.255, 0.292, 0.273);
+          m.cone(hands.trim, s * 0.46, 0.56, 0.08, 0.278, 0.3, 0.083, s * 0.35);
+          m.gem(hands.light, s * 0.46, 0.49, 0.206, 0.155, 0.19, 0.08);
+        }
+      } else m.rock(leather, s * 0.315, 0.59, 0, 0.19, 0.34, 0.18, s * 0.35);
     }
+    m.joint = 'body';
     if (shoulders) {
       m.rock(shoulders.trim, s * 0.406, 0.762, 0, 0.48, 0.295, 0.57);
       m.rock(shoulders.enamel, s * 0.417, 0.853, 0, 0.457, 0.34, 0.55);
@@ -141,17 +222,23 @@ function pose(leader: boolean, hero: Hero, gear: Outfit, released: boolean) {
     } else {
       m.rock(leader ? (knight ? iron : cloth) : gold, s * 0.306, 0.788, 0, knight ? 0.4 : 0.32, 0.254, 0.403);
     }
+    m.joint = 'hood';
     if (hero === 'mage') {
       m.cone(0xffb26a, s * 0.287, 1.02, 0, 0.14, 0, 0.3, -s * 1.2);
       if (leader) m.rock(0xe4611d, s * 0.235, 0.91, 0.284, 0.139, 0.46, 0.175, -s * 0.34);
     }
   }
+  m.joint = 'cape';
   if (neck) {
     m.gem(neck.trim, 0, 0.59, 0.403, 0.366, 0.431, 0.115, 0, -0.4);
     m.gem(neck.enamel, 0, 0.59, 0.452, 0.28, 0.345, 0.123, 0, -0.4);
     m.gem(neck.light, 0, 0.616, 0.493, 0.15, 0.21, 0.115, 0, -0.4);
-  } else if (armor) m.gem(armor.trim, 0, 0.554, 0.364, 0.152, 0.251, 0.09, 0, -0.37);
+  } else if (leader) {
+    m.gem(armor?.trim ?? gold, 0, 0.554, 0.348, 0.173, 0.264, 0.091, 0, -0.37);
+    m.gem(cloak, 0, 0.554, 0.378, 0.096, 0.182, 0.07, 0, -0.37);
+  }
 
+  m.joint = 'hood';
   if (head) {
     m.rock(head.enamel, 0, 1.139, 0.022, knight ? 0.82 : 0.703, 0.682, 0.715);
     m.cone(head.trim, 0, 1.184, 0.027, 0.731, 0.681, 0.107);
@@ -166,10 +253,6 @@ function pose(leader: boolean, hero: Hero, gear: Outfit, released: boolean) {
       }
     }
   }
-  if (leader && !archer) {
-    m.rock(hands?.enamel ?? leather, 0.475, 0.57, -0.062, 0.177, 0.372, 0.183, -0.78);
-    m.rock(hands?.trim ?? leather, 0.562, 0.685, -0.098, 0.17, 0.165, 0.184);
-  }
   const enchanted = weapon && weapon.tier >= 2;
   const reach = weapon ? 1.05 + weapon.level * 0.006 : 0.92;
   if (knight) {
@@ -177,14 +260,25 @@ function pose(leader: boolean, hero: Hero, gear: Outfit, released: boolean) {
       m.rock(leader ? 0xce521c : iron, 0, 1.065, 0, 0.72, 0.592, 0.637);
       m.rock(leader ? 0xff8731 : brass, 0, 1.294, 0.014, 0.431, 0.228, 0.466);
     }
+    m.joint = 'left';
     m.rock(armor?.trim ?? leather, -0.558, 0.65, 0.157, 0.464, 0.776, 0.25);
     m.gem(cloak, -0.558, 0.65, 0.305, 0.398, 0.618, 0.115);
+    m.joint = 'elbow';
     m.cone(weapon?.enamel ?? leather, 0.625, 0.877, -0.092, 0.094, 0.094, 1.34 * reach, -0.207);
     const y = 1.41 * reach;
     m.box(weapon?.enamel ?? iron, 0.74, y, -0.08, 0.597 * reach, 0.358 * reach, 0.404 * reach, 0.13);
     if (weapon) {
       for (const s of [-1, 1]) {
-        m.box(weapon.trim, 0.74 + s * 0.253 * reach, y + s * 0.036, -0.08, 0.107, 0.452 * reach, 0.476 * reach, 0.13);
+        m.box(
+          weapon.trim,
+          0.74 + s * 0.253 * reach,
+          y + s * 0.036,
+          -0.08,
+          0.107,
+          0.452 * reach,
+          0.476 * reach,
+          0.13,
+        );
         if (enchanted) m.gem(weapon.light, 0.74 + s * 0.372, y + s * 0.036, -0.08, 0.258, 0.42, 0.391);
       }
       m.gem(weapon.light, 0.74, y + 0.14, 0.104, 0.292, 0.317, 0.263);
@@ -196,6 +290,7 @@ function pose(leader: boolean, hero: Hero, gear: Outfit, released: boolean) {
       for (let i = 0; i < 4; i++)
         m.rock(0xc9cccb, 0.08 * Math.sin(i * 1.34), 1.167 - i * 0.117, 0.328, 0.13, 0.189, 0.133);
     }
+    m.joint = 'body';
     m.cone(leather, 0.266, 0.765, 0.303, 0.191, 0.231, 0.742, -0.315);
     if (leader) {
       m.cone(weapon?.trim ?? brass, 0.376, 1.096, 0.303, 0.254, 0.251, 0.068, -0.315);
@@ -203,14 +298,25 @@ function pose(leader: boolean, hero: Hero, gear: Outfit, released: boolean) {
     }
     for (const side of [-1, 1]) {
       if (leader) m.link(bone, [0.36, 1.075, 0.318], [0.45 + side * 0.092, 1.341, 0.328], 0.034);
-      m.gem(weapon?.light ?? 0x9ddc28, 0.453 + side * 0.087, 1.331, 0.326, 0.101, 0.305, 0.112, -0.34 - side * 0.32);
+      m.gem(
+        weapon?.light ?? 0x9ddc28,
+        0.453 + side * 0.087,
+        1.331,
+        0.326,
+        0.101,
+        0.305,
+        0.112,
+        -0.34 - side * 0.32,
+      );
     }
+    m.joint = 'bow';
     rangerPose(m, gear, leader, released);
   } else {
     if (!head) m.rock(leader ? cloth : cloak, 0, 1.07, 0, 0.63, 0.65, 0.61);
     m.cone(head?.enamel ?? (leader ? cloth : cloak), 0, 1.334, 0.263, 0.439, 0.018, 0.513, 0, 1.2);
     if (head) m.gem(head.light, 0, 1.428, 0.49, 0.153, 0.188, 0.171);
     m.rock(ink, 0, 1.04, -0.19, 0.47, 0.37, 0.28);
+    m.joint = 'elbow';
     m.cone(weapon?.enamel ?? leather, 0.585, 0.824, -0.114, 0.085, 0.081, 1.382 * reach, 0, -0.21);
     const y = 1.527 * reach;
     m.cone(weapon?.trim ?? leather, 0.585, y - 0.225, -0.243, 0.092, 0.194, 0.254, 0, -0.21);
@@ -305,12 +411,30 @@ export function blade() {
   return m.finish();
 }
 
-export function leg({ legs, boots }: Outfit = {}) {
+function runningLeg(m: Sculpt, { legs, boots }: Outfit, side: number) {
+  const x = side * 0.145;
+  m.joint = side < 0 ? 'leftHip' : 'rightHip';
+  m.cone(legs?.enamel ?? iron, x, 0.19, 0, 0.189, 0.238, 0.37);
+  if (legs) {
+    m.rock(legs.enamel, x, 0.096, 0, 0.266, 0.305, 0.263);
+    m.gem(legs.trim, x, 0.092, 0.114, 0.175, 0.228, 0.091);
+    if (legs.tier >= 2) m.gem(legs.light, x + side * 0.092, 0.134, 0.098, 0.088, 0.26, 0.105);
+  }
+  m.joint = side < 0 ? 'leftKnee' : 'rightKnee';
+  m.rock(legs?.trim ?? iron, x, 0.02, 0, 0.212, 0.217, 0.228);
+  m.cone(boots?.enamel ?? leather, x, -0.15, 0, 0.157, 0.209, 0.34);
+  m.cone(boots?.trim ?? brass, x, -0.086, 0, 0.219, 0.229, 0.058);
+  if (boots) m.gem(boots.light, x, -0.169, 0.106, 0.142, 0.198, 0.092);
+  m.joint = side < 0 ? 'leftAnkle' : 'rightAnkle';
+  m.rock(boots?.enamel ?? 0x553540, x, -0.311, -0.049, 0.241, 0.204, 0.383);
+  m.box(boots?.trim ?? ink, x, -0.395, -0.057, 0.213, 0.06, 0.337);
+}
+
+export function leg() {
   const m = new Sculpt();
-  m.box(legs?.enamel ?? iron, 0, -0.112, 0, 0.145, 0.24, 0.16);
-  m.rock(boots?.enamel ?? 0x352638, 0, -0.26, -0.025, boots ? 0.248 : 0.2, 0.21, boots ? 0.36 : 0.265);
-  m.cone(boots?.trim ?? leather, 0, -0.19, 0, 0.197, 0.211, 0.05);
-  if (boots) m.gem(boots.light, 0, -0.204, 0.137, 0.202, 0.217, 0.146, 0, 0.456);
+  m.box(iron, 0, -0.112, 0, 0.145, 0.24, 0.16);
+  m.rock(0x352638, 0, -0.26, -0.025, 0.2, 0.21, 0.265);
+  m.cone(leather, 0, -0.19, 0, 0.197, 0.211, 0.05);
   return m.finish();
 }
 
@@ -414,12 +538,16 @@ export function wing(side: number) {
   return m.finish();
 }
 
+// Individual stone sockets, flush with the bridge. The points retract
+// after contact and leave a dark inset behind the party.
 export function spike() {
   const m = new Sculpt();
-  m.box(0x3d2731, 0, 0.331, 0, 0.56, 0.65, 0.72);
-  m.box(0xdf4119, 0, 0.32, 0.368, 0.56, 0.13, 0.078);
-  m.cone(0x752721, 0, 0.682, 0, 0.567, 0.521, 0.178);
-  m.cone(0xf9ce9d, 0, 1.159, 0, 0.419, 0, 0.935, 0, 0.19, 5);
-  m.gem(0xff5a1c, 0, 0.798, 0.269, 0.24, 0.36, 0.14);
+  m.box(ink, 0, 0.021, 0, 0.96, 0.042, 1.05);
+  m.box(0x943128, 0, 0.047, 0, 0.81, 0.026, 0.91);
+  for (const s of [-1, 1]) {
+    m.box(0xff6322, 0, 0.071, s * 0.433, 0.89, 0.034, 0.079);
+    m.cone(0x431e24, s * 0.13, 0.08, s * 0.173, 0.47, 0.42, 0.099);
+    m.cone(s > 0 ? 0xffc073 : 0xff7042, s * 0.13, 0.501, s * 0.173, 0.417, 0, s > 0 ? 0.84 : 1.01, 0, 0, 5);
+  }
   return m.finish();
 }
