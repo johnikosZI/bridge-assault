@@ -87,9 +87,9 @@ export function activities(row, game, fx, audio) {
       row.append(button)
     }
   }
-  function hit(i) {
+  function hit(i, pianoKey) {
     const button = row.children[i]
-    const box = button.getBoundingClientRect()
+    const box = (pianoKey ?? button).getBoundingClientRect()
     const x = box.left + box.width / 2,
       y = box.top + box.height / 2
     const { kind, targets, steps } = goal
@@ -98,8 +98,9 @@ export function activities(row, game, fx, audio) {
     // Pointer capture stays on the row even when a bubble disappears.
     if (targets > 1 || done) button.disabled = true
     button.innerHTML = picture(i, n)
-    if (kind === 'crystals' || kind === 'notes') audio.prize((i + state.index + n - 1) % 5, true)
-    else if (kind === 'bubbles' || kind === 'fish') audio.pop()
+    if (kind === 'crystals' || kind === 'notes') {
+      if (!pianoKey) audio.prize((i + state.index + n - 1) % 5, true)
+    } else if (kind === 'bubbles' || kind === 'fish') audio.pop()
     else if (kind === 'frog') audio.chirp(311 + i * 85)
     else if (kind === 'rocket' && done) audio.jump()
     else audio.prize(state.hits.length - 1)

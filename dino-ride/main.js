@@ -241,6 +241,7 @@ function event(type, i, fresh) {
       }
       break
     case 'cruise':
+      friend.querySelector('.keepsake')?.remove()
       demonstrated = false
       activity.start()
       view.dataset.helper = activity.helper === 'jump' ? 'hop' : activity.helper
@@ -260,9 +261,10 @@ function event(type, i, fresh) {
       audio.chirp([330, 440, 523][i])
       fx.burst(...greetSpot, 'heart', 4)
       break
-    case 'hit':
+    case 'hit': {
       path.react()
-      activity.hit(i)
+      const key = outing.active() && state.level.id === 'cave' && !state.peek
+      activity.hit(i, key ? $('keys').children[outing.note] : null)
       show.trigger(i)
       show.update()
       if (
@@ -273,14 +275,19 @@ function event(type, i, fresh) {
       )
         together.start(i)
       break
+    }
     case 'join':
       activity.join()
       audio.prize(i)
       show.trigger(i)
       if (!outing.active() && state.index !== 1) together.start(i)
       break
+    case 'waiting':
+      showKeepsake()
+      break
     case 'collect':
       show.build()
+      showKeepsake()
       album.earn(state.level, i, activity.origin)
       break
     case 'switch':
@@ -324,6 +331,7 @@ function event(type, i, fresh) {
       )
       break
     case 'leave':
+      trail.clear()
       acts.clear()
       together.clear()
       activity.clear()
@@ -337,11 +345,21 @@ function event(type, i, fresh) {
       if (outing.active()) outing.start()
       else if (!game.awaitingChoice() && !state.made[state.index] && $('fork').hidden)
         faces.help(i, aboveFriend())
-      if (game.awaitingChoice()) dadLines.prompt(i, path.question())
-      else dadLines.greet(i, state.level.id, outing.active(), state.peek)
-      celebrate(i)
+      if (game.awaitingChoice()) {
+        acts.clear()
+        audio.hello(i)
+        dadLines.prompt(i, path.question())
+      } else {
+        dadLines.greet(i, state.level.id, outing.active(), state.peek)
+        celebrate(i)
+      }
       break
     case 'again':
+      if (game.awaitingChoice()) {
+        audio.chirp(311)
+        path.invite(greetSpot)
+        break
+      }
       dadLines.tickle(i)
       if (joy < 1.62) celebrate(i, 'tap')
       break
@@ -354,6 +372,29 @@ function event(type, i, fresh) {
       together.invite(i)
       celebrate(i)
       break
+  }
+}
+// The earned picture stays beside the greeting arrow until the child
+// taps the friend. It travels with the dinosaur even after a resize.
+function showKeepsake() {
+  if (state.phase !== 'waiting' || state.index === 1 || !state.made[state.index]) return
+  const tip = friend.querySelector('.tip')
+  const token = document.createElement('span')
+  token.className = 'keepsake'
+  token.innerHTML = album.stamps(state.level)[state.index].svg
+  tip.append(token)
+  if (!reduceMotion.matches) {
+    const source = $('workshop').getBoundingClientRect()
+    const x = source.x + source.width / 2 - greetSpot[0] + unit * 1.35
+    const y = source.y + source.height / 2 - greetSpot[1] + unit * 2
+    token.animate(
+      [
+        { translate: x + 'px ' + y + 'px', scale: 0.55 },
+        { translate: x * 0.4 + 'px ' + (y * 0.5 - unit * 0.72) + 'px', scale: 1.42, offset: 0.54 },
+        { translate: '0 0', scale: 1 },
+      ],
+      { duration: 830, easing: 'ease-in-out' },
+    )
   }
 }
 function aboveFriend() {
@@ -654,20 +695,15 @@ function draw(dt) {
   if (win) {
     const target = album.suggest(dt)
     if (target) suggest(...target)
-  } else if (!$('fork').hidden) {
-    if (age > 1.45 && (phase === 'waiting' || game.awaitingChoice())) {
-      const option = $('fork').children[Math.floor((age - 1.45) / 2.25) % 2].getBoundingClientRect()
-      suggest(option.left + option.width * 0.6, option.top + option.height * 0.63)
-    }
   } else if (outing.active()) {
-    if (!state.queued && age >= 6.5 && age - dt < 6.5) dadLines.rideOn(state.order[1])
-    if (outing.inviteKey && age > 1.32 && age % 6 < 4) {
-      const key = $('keys').children[2].getBoundingClientRect()
+    if (!state.queued && age >= 6.5 && age - dt < 6.5 && !outing.waiting()) dadLines.rideOn(state.order[1])
+    if (outing.inviteKey >= 0 && (age < 5 || outing.waiting())) {
+      const key = $('keys').children[outing.inviteKey].getBoundingClientRect()
       suggest(key.left + key.width * 0.5, key.top + key.height * 0.4)
-    } else if (!$('wave').hidden && age > 4.4 && (age % 6 >= 4 || !outing.waiting()) && !escort.held) {
+    } else if (!$('wave').hidden && (!outing.waiting() || (age > 7 && age % 6 >= 4)) && !escort.held) {
       const box = $('wave').getBoundingClientRect()
       suggest(box.left + box.width * 0.55, box.top + box.height * 0.65)
-    } else if (age > 1.22 && age % 6 < 3.6 && !escort.held) {
+    } else if ((region !== 'cave' || state.peek) && age > 1.22 && age % 6 < 3.6 && !escort.held) {
       const box = $(region === 'valley' || state.peek ? 'orbits' : 'activity')
         .querySelector('button:enabled')
         ?.getBoundingClientRect()
@@ -680,7 +716,14 @@ function draw(dt) {
     }
     const box = $('activity').querySelector('button:enabled')?.getBoundingClientRect()
     if (box) suggest(box.left + box.width * 0.58, box.top + box.height * 0.62)
-  } else if (mode === 'ride' && phase === 'hello' && !state.made[state.index] && age > 1.03 && age < 1.82) {
+  } else if (
+    mode === 'ride' &&
+    phase === 'hello' &&
+    $('fork').hidden &&
+    !state.made[state.index] &&
+    age > 1.03 &&
+    age < 1.82
+  ) {
     const box = ($('activity').querySelector('button:enabled') ?? $('puppet')).getBoundingClientRect()
     suggest(box.left + box.width * 0.59, box.top + box.height * 0.57)
   }
@@ -710,6 +753,7 @@ function draw(dt) {
     acts.pose(id)
     greetSpot = point(pal.head, -0.115, 1.099)
     if (canTap) {
+      path.guide(pal, greetSpot, suggest)
       // A forgiving hit area includes the snout, head and belly.
       const [x, y] = point(pal.root, id === 1 ? 2.128 : 1.754, 0.326)
       friend.style.left = x + 'px'
@@ -719,7 +763,12 @@ function draw(dt) {
       friend.style.top = y - h * 0.71 - 10 + 'px'
       friend.style.width = unit * (compact ? 3.3 : 3.59) + 'px'
       friend.style.height = h * 1.21 + 16 + 'px'
-      if (phase === 'waiting' && !offerToy && $('fork').hidden && age > 2.5 && age % 5 > 2) {
+      if (
+        phase === 'waiting' &&
+        !offerToy &&
+        $('fork').hidden &&
+        ((state.made[state.index] && age > 0.94) || (age > 2.5 && age % 5 > 2))
+      ) {
         suggest(greetSpot[0], greetSpot[1])
         if (age > 8 && !reduceMotion.matches) {
           pal.head.rotation.z += 0.13 * sin(age * 7)
@@ -743,7 +792,11 @@ function draw(dt) {
   if (paintedShow && $('fork').hidden) show.paint(kidSpot, dadSpot)
   if (paintedShow) path.paint(width, height, base * height)
   renderer.render(scene, camera)
-  fx.paint(dt, region, time, trail, [oliverFace, point(dad.face, 0), ...(canTap || win ? [greetSpot] : [])])
+  fx.paint(dt, region, time, outing.steering ? null : trail, [
+    oliverFace,
+    point(dad.face, 0),
+    ...(canTap || win ? [greetSpot] : []),
+  ])
   if (mode === 'ride' || win) together.paint(unit, oliverFace, point(dad.face, 0), greetSpot)
 }
 function frame(now) {
@@ -759,7 +812,7 @@ function frame(now) {
     activity.step(dt)
     game.step(dt, escort.held, outing.waiting())
   }
-  if (state.mode === 'ride') audio.music(region)
+  if (state.mode === 'ride' && !(outing.active() && region === 'cave')) audio.music(region)
   draw(dt)
 }
 new ResizeObserver(resize).observe(view)

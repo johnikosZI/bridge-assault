@@ -52,6 +52,8 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley #win{position:absolute;top:max(14.6cqh,50px);left:50%;white-space:nowrap;transform:translateX(-50%) rotate(-3deg);font-size:min(9.1cqw,8.1cqh);color:#fff59a;paint-order:stroke;-webkit-text-stroke:1.66cqmin #064075;text-shadow:0 1cqmin 0 #064075;pointer-events:none}
 #valley #friend{background:none!important;box-shadow:none!important;border:none;transform:translateX(-50%);pointer-events:auto;border-radius:0}
 #valley .tip{pointer-events:none;position:absolute;top:10px;width:clamp(40px,10cqmin,83px);filter:drop-shadow(0 .6cqmin 0 #ba5b0a);animation:point 1s ease-in-out infinite}
+#valley .tip .keepsake{width:100%;aspect-ratio:1;display:grid;place-items:center;position:absolute;left:-94%;top:0;background:#fff7be;border-radius:50%;border:.65cqmin solid white;box-shadow:0 0 0 .55cqmin #ffaa05}
+#valley .tip .keepsake svg{width:91%;filter:none}
 #valley #shade{background:#00325367;pointer-events:auto}
 #valley #home,#valley #restart{width:clamp(58px,14cqmin,115px);left:calc(50% - max(21cqmin,80px));top:50%;transform:translate(-50%,-50%)}
 #valley #restart{left:calc(50% + max(21cqmin,80px))}
@@ -643,6 +645,9 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley[data-outing=peek] #orbits button:disabled{opacity:1;background:#ffce33;box-shadow:0 .8cqmin #ff9113}
 #valley[data-outing=peek] .eyes{animation:peek 2.1s ease-in-out infinite;transform-origin:center}
 @keyframes peek{30%,60%{translate:4px 1px}38%{scale:1 .16}45%{scale:1}}
+#valley #fork .spark{position:absolute;width:46%;pointer-events:none}
+#valley #fork [aria-pressed] .spark{display:none}
+#valley #fork button.offered{border-color:#ffff92;box-shadow:0 1.1cqmin #0d5685,0 0 0 1cqmin white,0 0 3cqmin 1.5cqmin #ffe141}
 #valley #fork button[aria-pressed=true]{outline:.88cqmin solid #ffdb14}
 #valley #fork button[aria-pressed=true]::after{content:'✓';position:absolute;right:0;bottom:-4%;display:grid;place-items:center;color:white;
   width:34%;aspect-ratio:1;border:.45cqmin solid white;border-radius:50%;font:700 clamp(18px,5cqmin,42px)/1 Fredoka,sans-serif;background:#099759}
@@ -726,13 +731,13 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   #valley[data-outing=cave] #wave{bottom:auto;top:21%}
 }
 
-/* When space bubbles pop, the next dinosaur peeks into the empty spot. */
-#valley[data-outing=valley] #wave.beside{top:22%;bottom:auto;right:auto;left:calc(50% + var(--slot) * (clamp(49px,22cqmin,160px) + 3cqmin));transform:translate(-50%,-50%)}
-@container (aspect-ratio >= .61) {
-  #valley[data-outing=valley] #wave.beside{width:clamp(44px,14cqmin,125px);top:29%;left:calc(29% + var(--slot) * (clamp(44px,14cqmin,125px) + 1.9cqmin))}
-}
-@container (aspect-ratio >= 1.46) {
-  #valley[data-outing=valley] #wave.beside{top:40%;left:calc(17% + var(--slot) * (clamp(44px,14.8cqmin,125px) + 1.2cqmin))}
+/* Keep the keyboard clear, and leave a separate lane for the book. */
+#valley[data-mode=ride][data-outing=cave] #workshop{visibility:hidden}
+#valley[data-mode=ride][data-outing=cave] #delivery{top:21%;left:6%;right:auto}
+#valley #keys .follow::after{content:'★';color:#fff720;position:absolute;inset:28% 0 0;display:grid;place-items:center;font:700 12cqmin/1 Fredoka,sans-serif;-webkit-text-stroke:.7cqmin #78380a;filter:drop-shadow(0 .6cqmin white)}
+#valley #keys .follow{box-shadow:inset 0 0 0 1cqmin white}
+@container (aspect-ratio >= .81) {
+  #valley[data-mode=ride]:has(#wave:not([hidden])) #delivery{left:auto;right:6cqmin;top:48%}
 }
 @container (.5 <= aspect-ratio < .81) {
   #valley[data-mode=ride]:not([data-outing=""]) #activity[data-targets="3"] button{top:0}

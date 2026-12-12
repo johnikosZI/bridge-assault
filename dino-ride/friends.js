@@ -62,14 +62,7 @@ export function friendBook(row, awards, game, audio) {
       state.phase === 'hello' &&
       !state.queued &&
       id !== undefined &&
-      !game.awaitingChoice() &&
-      state.age > 2.65
-    const popped =
-      show && state.index === 0 && state.level.id === 'valley' && !state.peek && state.revealed.length > 0
-    if (waveButton.classList.contains('beside') !== !!popped) {
-      waveButton.classList.toggle('beside', !!popped)
-      if (popped) waveButton.style.setProperty('--slot', state.revealed[0] - 1)
-    }
+      state.age > (game.awaitingChoice() ? 8.8 : 2.65)
     if (show === !waveButton.hidden) return
     waveButton.hidden = !show
     if (!show) return
@@ -87,7 +80,8 @@ export function friendBook(row, awards, game, audio) {
   }
   function bounce(id) {
     const b = portraits[id]
-    if (!reduced()) b.animate([{ scale: 0.84 }, { scale: 1.19 }, { scale: 1 }], { duration: 400 })
+    if (!reduced())
+      b.firstElementChild.animate([{ scale: 0.84 }, { scale: 1.19 }, { scale: 1 }], { duration: 400 })
   }
   function arrive(id) {
     update()

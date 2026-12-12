@@ -94,7 +94,7 @@ export function routes(canvas, game, audio, reduce) {
     if (state.index === 0 && state.peek) return 'Go for a ride or play peekaboo?'
     if (state.index !== 1 || (state.phase !== 'hello' && !state.made[1] && state.hits.length)) return
     const [a, b] = current()
-    return 'Which way? ' + a[0] + ' or ' + b[0].toLowerCase() + '?'
+    return 'Tap a picture! ' + a[0] + ' or ' + b[0].toLowerCase() + '?'
   }
   function update([x, y]) {
     const secondChance =
@@ -142,11 +142,54 @@ export function routes(canvas, game, audio, reduce) {
       )
     }
   }
+  // The friend looks up and sends the hand to each picture in turn.
+  // Follow the live screen positions through a rotation or a change of bikes.
+  function guide(pal, [x, y], suggest) {
+    if (fork.hidden || state.path !== null || reduce.matches) return
+    const t = state.age - (game.awaitingChoice() ? 0.26 : 0.96)
+    if (t < 0) return
+    const beat = t % 2.86
+    const i = Math.floor(t / 2.86) % 2
+    const option = fork.children[i]
+    const box = option.getBoundingClientRect()
+    pal.point(smooth(beat / 0.47) * smooth((2.85 - beat) / 0.68))
+    const at = smooth(beat / 0.88)
+    const rise = Math.min(innerHeight, innerWidth) * 0.13 * sin(Math.PI * at)
+    const xx = x + (box.left + box.width * 0.59 - x) * at
+    const yy = y + (box.top + box.height * 0.61 - y) * at
+    if (beat < 2.56) suggest(xx, yy - rise)
+    option.classList.toggle('offered', beat > 0.65 && beat < 2.54)
+    fork.children[1 - i].classList.remove('offered')
+  }
+  function invite([x, y]) {
+    if (fork.hidden || reduce.matches || fork.querySelector('.spark')) return
+    for (const [i, b] of [...fork.children].entries()) {
+      const r = b.getBoundingClientRect()
+      const star = document.createElement('span')
+      star.className = 'spark'
+      star.setAttribute('aria-hidden', 'true')
+      star.innerHTML = tile('star')
+      b.append(star)
+      const dx = x - r.left - r.width * 0.5,
+        dy = y - r.top - r.height * 0.5
+      const flight = star.animate(
+        [
+          { translate: dx + 'px ' + dy + 'px', scale: 0.25, opacity: 0 },
+          { translate: dx * 0.57 + 'px ' + (dy * 0.42 - r.height * 0.27) + 'px', scale: 1.2, opacity: 1 },
+          { translate: '0 0', scale: 0.4, opacity: 0 },
+        ],
+        { duration: 780, delay: i * 220, fill: 'both', easing: 'ease-out' },
+      )
+      flight.onfinish = () => star.remove()
+    }
+  }
   function showPick() {
     if (state.path === null) return
     if (fork.children[state.path]?.getAttribute('aria-pressed') === 'true') return
-    for (const [i, b] of [...fork.children].entries())
+    for (const [i, b] of [...fork.children].entries()) {
+      b.classList.remove('offered')
       b.setAttribute('aria-pressed', String(state.path === i))
+    }
   }
   function restart() {
     selected = null
@@ -269,6 +312,8 @@ export function routes(canvas, game, audio, reduce) {
   return {
     restart,
     question,
+    guide,
+    invite,
     step,
     paint,
     react,

@@ -3,6 +3,7 @@ import { drawings, sprite } from './pictures.js'
 import { challenge } from './levels.js'
 import { face, names } from './friends.js'
 import { departure } from './ride.js'
+import { duet } from './duet.js'
 
 // At the first stop the whole landscape becomes a shared toy. Keep it
 // behind the moving riders, with the same tap targets as the approach.
@@ -34,7 +35,7 @@ export function outings(canvas, game, audio, fx, reduce) {
     keys.append(key)
   }
   let age, time, taps, zone, last, pressed, depth, altitude
-  let playedKey, phrase, nextNote, echoed, lit
+  let song, marked, launch, rocketX, rocketY, aimX, aimY
   const active = () => state.mode === 'ride' && state.index === 0 && state.phase === 'hello'
   const visible = () =>
     zone === state.level.id &&
@@ -45,12 +46,14 @@ export function outings(canvas, game, audio, fx, reduce) {
     zone = state.level.id
     taps = []
     age = time = 0
-    last = echoed = -1
+    last = -1
     altitude = depth = 0.4
-    playedKey = false
-    phrase = []
-    nextNote = 1.55
-    lit = -1
+    song = duet()
+    launch = state.revealed.length === 3 ? 0 : Infinity
+    rocketX = aimX = 0.48
+    rocketY = aimY = 0.25
+    keys.children[marked]?.classList.remove('follow')
+    marked = -1
     pressed = undefined
     orbits.replaceChildren()
     if (zone !== 'valley' && !state.peek) return
@@ -86,7 +89,7 @@ export function outings(canvas, game, audio, fx, reduce) {
   function waiting() {
     if (!active()) return false
     if (state.peek || zone === 'valley') return state.revealed.length < 3
-    return !state.made[0] || (zone === 'cave' && !playedKey)
+    return !state.made[0] || (zone === 'cave' && !song.played)
   }
   function play(button) {
     const r = button.getBoundingClientRect()
@@ -107,24 +110,26 @@ export function outings(canvas, game, audio, fx, reduce) {
     }
     if (!nearest?.disabled) return nearest
   }
-  function piano(key) {
-    if (age >= nextNote) phrase = []
-    phrase.push(key)
-    if (phrase.length > 4) phrase.shift()
-    playedKey = true
-    lit = key
-    nextNote = age + 0.86
-    game.stay()
-    game.playToy('crystals')
-  }
   function answer(dad) {
-    if (age < nextNote || state.queued) return
-    if (playedKey && !phrase.length) return
-    lit = playedKey ? phrase.shift() : 2
-    nextNote = age + (playedKey ? 0.43 : 5.2)
-    echoed = age
-    audio.twinkle(lit)
-    fx.burst(dad[0], dad[1] - Math.min(innerWidth, innerHeight) * 0.18, 'music', 2)
+    if (state.queued) return
+    const note = song.step(age)
+    if (note !== undefined) {
+      audio.twinkle(note)
+      fx.burst(dad[0], dad[1] - Math.min(innerWidth, innerHeight) * 0.18, 'music', 2)
+    }
+    const next = song.prompt(age)
+    if (next !== marked) {
+      keys.children[marked]?.classList.remove('follow')
+      keys.children[next]?.classList.add('follow')
+      marked = next
+    }
+  }
+  function flying() {
+    return zone === 'valley' && !state.peek && state.revealed.length === 3
+  }
+  function aim(x, y) {
+    aimX = clamp(x / innerWidth)
+    aimY = clamp(y / innerHeight)
   }
   function tap(x, y, button, workshop = false) {
     if (!active() || button?.disabled) return
@@ -132,6 +137,10 @@ export function outings(canvas, game, audio, fx, reduce) {
       v = clamp(y / innerHeight)
     const key = Math.min(5, Math.floor(u * 6))
     if (zone === 'valley' || state.peek) {
+      if (flying()) {
+        aim(x, y)
+        game.stay()
+      }
       const target = button ?? nearby(orbits, x, y)
       if (target) {
         const i = [...orbits.children].indexOf(target)
@@ -145,12 +154,28 @@ export function outings(canvas, game, audio, fx, reduce) {
             target.firstElementChild.animate([{ scale: 0.35 }, { scale: 1.14 }, { scale: 1 }], {
               duration: 440,
             })
-        } else game.playToy('planet')
+        } else {
+          game.playToy('planet')
+          if (flying()) {
+            launch = age
+            rocketX = u
+            rocketY = v
+            audio.jump()
+          }
+        }
         const rect = target.getBoundingClientRect()
         fx.burst(rect.x + rect.width / 2, rect.y + rect.height / 2, 'star', 6)
       }
-    } else if (zone === 'cave' && (button || y >= keys.getBoundingClientRect().top)) {
-      piano(key)
+    } else if (zone === 'cave') {
+      if (button || y >= keys.getBoundingClientRect().top) {
+        song.press(key, age)
+        game.stay()
+        game.playToy('crystals')
+        if (song.cheer === age) {
+          audio.chirp(390)
+          fx.burst(x, y, 'heart', 8)
+        }
+      }
     } else if (!workshop && game.canCollect()) {
       const row = $('activity')
       const hit = nearby(row, x, y)
@@ -193,6 +218,7 @@ export function outings(canvas, game, audio, fx, reduce) {
     'pointermove',
     (e) => {
       if (e.pointerId !== pressed || !active() || !e.buttons) return
+      if (flying()) aim(e.clientX, e.clientY)
       if (!state.peek && (zone === 'bay' || zone === 'sky'))
         depth = clamp((0.79 - e.clientY / innerHeight) / 0.58)
       if (zone !== 'cave' && age - last < 0.11) return
@@ -215,14 +241,21 @@ export function outings(canvas, game, audio, fx, reduce) {
     return smooth(age / duration) * (state.phase === 'hello' ? 1 : 1 - smooth(state.age / departure))
   }
   function flight() {
-    if (reduce.matches || !visible() || state.peek || (zone !== 'bay' && zone !== 'sky')) return 0
-    return blend(0.5) * (altitude - 0.48)
+    if (reduce.matches || !visible() || state.peek) return 0
+    if (flying()) return blend(0.5) * (0.57 - rocketY) * 0.8
+    if (zone === 'bay' || zone === 'sky') return blend(0.5) * (altitude - 0.48)
+    return 0
   }
   function step(dt, dad) {
     if (!visible()) return 0
     age += dt
     time = reduce.matches ? 0 : age
     if (active() && !state.peek && zone === 'cave' && dt) answer(dad)
+    if (flying()) {
+      const follow = reduce.matches ? 1 : 1 - Math.exp(-dt * 6)
+      rocketX += (aimX - rocketX) * follow
+      rocketY += (aimY - rocketY) * follow
+    }
     if (reduce.matches) return 0
     const k = blend(0.44)
     altitude += (depth - altitude) * (1 - Math.exp(-dt * 7))
@@ -231,7 +264,12 @@ export function outings(canvas, game, audio, fx, reduce) {
     if (zone === 'pond') return k * (0.82 * Math.max(0, sin(time * 4)) + 0.65 * bounce)
     if (zone === 'canyon') return k * 0.13 * Math.abs(sin(time * 10))
     if (zone === 'cave')
-      return k * (0.15 + 0.48 * Math.max(bounce, sin(Math.PI * clamp((age - echoed) / 0.42))))
+      return (
+        k *
+        (0.15 +
+          0.48 * sin(Math.PI * clamp((age - song.last) / 0.42)) +
+          0.49 * sin(Math.PI * clamp((age - song.cheer) / 0.85)))
+      )
     if (zone === 'sky' || zone === 'bay') return k * (0.49 + 0.13 * sin(time * 3) + 0.21 * bounce)
     if (zone === 'valley') return k * (0.63 + 0.23 * sin(time * 3) + 0.52 * bounce)
     return k * (0.19 + 0.77 * bounce)
@@ -290,6 +328,32 @@ export function outings(canvas, game, audio, fx, reduce) {
         }
         for (let i = 0; i < 3; i++)
           picture('star', scroll(3, i, 0.15), h * (0.45 + 0.13 * sin(i * 12 + t * 2)), u * 0.1, i, t)
+        if (flying()) {
+          // Oliver's rocket follows his finger. Bend its ribbon back to
+          // the horizon, keeping the actors in front of the whole flight.
+          const d = Math.min(w, h) * 0.28
+          const x = Math.max(d * 0.48, Math.min(w - d * 0.48, w * rocketX))
+          const y = Math.max(d * 0.62, Math.min(h - d * 0.48, h * rocketY)) + sin(t * 4) * d * 0.08
+          const size = reduce.matches ? 1 : smooth((t - launch) / 0.52)
+          ctx.lineCap = 'round'
+          for (const [i, c] of paint.entries()) {
+            const offset = d * (i - 2.5) * 0.053
+            ctx.strokeStyle = c
+            ctx.lineWidth = d * 0.063
+            ctx.beginPath()
+            ctx.moveTo(-d, y + offset + 0.16 * h)
+            ctx.bezierCurveTo(
+              x * 0.48,
+              y + offset - 0.27 * u,
+              x * 0.59,
+              y + offset + 0.27 * u,
+              x,
+              y + offset * 0.39,
+            )
+            ctx.stroke()
+          }
+          picture('rocket', x, y, d * size, 0, 0.75 + (rocketY - aimY) * -0.82)
+        }
         break
       case 'bay': {
         const light = ctx.createLinearGradient(0, 0, 0, road)
@@ -419,10 +483,11 @@ export function outings(canvas, game, audio, fx, reduce) {
       case 'cave':
         for (let i = 0; i < 6; i++) {
           const x = ((i + 0.5) * w) / 6,
-            selected = lit === i && age - Math.max(last, echoed) < 0.38
+            selected = song.key(age) === i
           if (!state.peek)
             block(x - w * 0.079, road, w * 0.158, h - road, selected ? '#fff' : paint[i], u * 0.02)
-          const d = u * (selected ? 0.35 : 0.2)
+          if (!selected) continue
+          const d = u * 0.24
           oval(x, road - d * 0.63, d * 0.46, d, paint[i] + '44')
           picture('crystals', x, road - d * 0.51, d, i)
         }
@@ -454,7 +519,7 @@ export function outings(canvas, game, audio, fx, reduce) {
       ctx.globalAlpha = opacity * smooth((1.85 - life) / 0.35)
       switch (zone) {
         case 'valley':
-          picture('rocket', x + a * u * 0.34, y - a * h, r * 1.45)
+          if (!flying()) picture('rocket', x + a * u * 0.34, y - a * h, r * 1.45)
           break
         case 'bay':
           picture('fish', x + a * u * 0.21, y - u * 0.38 * sin(a * Math.PI), r * 1.31, p.key, a - 0.52)
@@ -526,8 +591,14 @@ export function outings(canvas, game, audio, fx, reduce) {
     draw,
     waiting,
     flight,
+    get steering() {
+      return active() && !state.peek && (flying() || zone === 'bay' || zone === 'sky')
+    },
+    get note() {
+      return song?.key(age)
+    },
     get inviteKey() {
-      return zone === 'cave' && !state.peek && !playedKey
+      return zone === 'cave' && !state.peek ? marked : -1
     },
   }
 }
