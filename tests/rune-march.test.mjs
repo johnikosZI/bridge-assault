@@ -11,7 +11,8 @@ const server = await createServer({
 });
 after(() => server.close());
 const { Battle, edge, formation } = await server.ssrLoadModule('/src/rune-march/battle.ts');
-const { hostile } = await server.ssrLoadModule('/src/rune-march/combat.ts');
+const { hostile, castTime, interruptCue, techniqueTarget } =
+  await server.ssrLoadModule('/src/rune-march/combat.ts');
 const { isRaider, advanceRaider, leapTime } = await server.ssrLoadModule('/src/rune-march/raids.ts');
 const { buy, chapters, maxRank, price, readSave, saveKey, unlocked, upgrades } = await server.ssrLoadModule(
   '/src/rune-march/campaign.ts',
@@ -1854,6 +1855,32 @@ test('all four rune pairs are reachable, choices freeze combat and travel stays 
   assert.equal(seen.size, 4);
 });
 
+test('interrupt flares follow live casters and the first technique targets the nearest one in lane', () => {
+  for (const hero of classes) {
+    const b = new Battle(1, readSave(null, hero));
+    const j = b.journey;
+    const caster = j.spawn(b, 'healer', 2.6, 16);
+    const near = j.spawn(b, 'summoner', 2.6, 13);
+    b.spawn('imp', 2.6, 6);
+    assert.equal(castTime(b, near), 2.5);
+    assert.equal(interruptCue(b), undefined);
+    b.x = b.aim = 2.6;
+    near.channel = 0.85;
+    assert.equal(interruptCue(b), 'late');
+    near.hidden = true;
+    assert.equal(castTime(b, near), 0);
+    assert.equal(interruptCue(b), 'casting');
+    near.hidden = false;
+    assert.equal(techniqueTarget(b), near);
+    assert.ok(b.use(0));
+    assert.equal(castTime(b, near), 0);
+    assert.equal(interruptCue(b), undefined);
+    assert.equal(j.precision, 1);
+    caster.hp = 0;
+    assert.equal(castTime(b, caster), 0);
+  }
+});
+
 test('techniques need aim, interrupt a real cast once and honor their cooldowns', () => {
   for (const hero of classes) {
     const b = new Battle(1, readSave(null, hero));
@@ -2332,6 +2359,7 @@ test('mirror shortcut ignores ordinary damage, punishes decoys and gives a singl
       j.step(b, 0.03);
       assert.ok(r.ready && !r.gold);
       b.x = r.lane;
+      assert.equal(interruptCue(b), undefined);
       if (step >= interrupts) {
         assert.ok(b.use(0));
         assert.ok(!r.ready && !b.use(0));
@@ -2341,8 +2369,11 @@ test('mirror shortcut ignores ordinary damage, punishes decoys and gives a singl
         assert.ok(r.gold);
         b.x = r.lane < 0 ? 3 : -3;
         assert.equal(b.use(0), false);
+        assert.equal(interruptCue(b), undefined);
         b.x = r.lane;
+        assert.equal(interruptCue(b), r.shining(j) ? 'late' : 'casting');
         assert.ok(b.use(0));
+        assert.equal(interruptCue(b), undefined);
         assert.ok(!b.use(0));
       }
       j.step(b, 1.905);
@@ -2800,7 +2831,14 @@ test('all 48 guardian openings pause the road, teach the local seal or signature
             if (j.reversal.held && !j.reversal.flight) assert.ok(b.use(0));
           } else if (j.ambush.casting) {
             b.x = b.aim = actor.x;
-            b.use(0);
+            assert.equal(castTime(b, actor), j.ambush.left);
+            const late = j.ambush.left <= 0.85;
+            assert.equal(interruptCue(b), late ? 'late' : 'casting');
+            if (stage === 3 && !late) return;
+            const previous = j.precision;
+            assert.ok(b.use(0));
+            assert.equal(j.precision, previous + Number(late));
+            assert.equal(castTime(b, actor), 0);
           } else
             for (const u of b.units)
               if (u.role === 'anchor') {

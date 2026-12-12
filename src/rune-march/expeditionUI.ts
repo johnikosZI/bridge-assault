@@ -1,3 +1,4 @@
+import { interruptCue } from './combat.ts';
 import { options, type Preferences } from './guidance.ts';
 import { orders } from './company.ts';
 import type { Battle } from './battle.ts';
@@ -117,9 +118,7 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
   const journey = b.journey;
   const mirror = journey?.segment === 'rift' ? journey.rift : undefined;
   const egg = journey?.sky.ready(b);
-  const channel = mirror
-    ? mirror.gold && mirror.aim(b)
-    : b.units.some((u) => (u.channel || (u.boss && journey?.channel)) && !u.hidden && b.inLane(u));
+  const cue = interruptCue(b);
   buttons.forEach((button, i) => {
     const order = journey?.company.fighting && journey.company.button(b) === i ? journey.company : undefined;
     const reverse = !i && journey?.reversal.active ? journey.reversal : undefined;
@@ -218,6 +217,10 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
     const parry = i === 1 && b.art.canParry(b) && !order;
     const charged =
       !special && !hatch && !volley && !breakout && !reverse && !order && i === 0 && !mirror && b.art.charges[0];
+    const interrupt =
+      !i && !button.disabled && !special && !hatch && !volley && !breakout && !reverse && !order && cue;
+    button.classList.toggle('interrupt', !!interrupt);
+    button.classList.toggle('last-chance', interrupt === 'late');
     button.classList.toggle(
       'lit',
       !button.disabled &&
@@ -227,13 +230,12 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
             ? volley.gold
             : breakout || reverse || order
               ? !!breakout || !!reverse || order!.ready(b)
-              : b.tutorial || combo || capture || !!catching || parry || (!i && (!!channel || !!egg))),
+              : b.tutorial || combo || capture || !!catching || parry || !!interrupt || (!i && !!egg)),
     );
     const timing =
       (volley?.gold && volley.aimed(b)) ||
       (reverse?.late && reverse.held && b.inLane(reverse.target(b))) ||
       (breakout?.late && breakout.aimed(b)) ||
-      (!i && mirror?.gold && mirror.aim(b) && mirror.shining(journey!)) ||
       (order?.ready(b) && b.hero === 'paladin');
     button.classList.toggle('winter', !!reply || !!timing || !!freeze || !!combo);
     button.classList.toggle('surge', !!charged);
@@ -272,7 +274,6 @@ export function expeditionHUD(
   const gems = document.getElementById('diamonds')!;
   gems.hidden = !initial.journey;
   let lastDiamonds = '';
-  const action = techniques[initial.hero][0].short;
 
   return (b: Battle) => {
     drawActions(b, buttons);
@@ -316,7 +317,7 @@ export function expeditionHUD(
       if (titleBar.textContent !== title) titleBar.textContent = title;
     }
 
-    const rift = j?.segment === 'rift' ? j.rift : undefined;
+    const casting = j?.segment === 'rift' || j?.ambush.casting || j?.channel;
     const frozen = j?.bond.freeze ?? 0;
     const sky = j?.sky;
     const fury = j?.fury.active ? j.fury : undefined;
@@ -333,11 +334,8 @@ export function expeditionHUD(
         ship ||
         j.breakout.active ||
         (j.moth.available(j) && (j.moth.time || j.moth.away)) ||
-        j.channel ||
-        j.ambush.casting ||
         j.sealed ||
         j.target ||
-        rift ||
         j.eclipse ||
         j.company.fighting ||
         frozen ||
@@ -361,16 +359,9 @@ export function expeditionHUD(
               ? 1.15 / j.reversal.duration
               : j?.moth.time
                 ? 1.35 / j.moth.span
-                : rift?.gold
-                  ? rift.zone
-                  : j?.channel
-                    ? 0.85 / j.castWindow
-                    : j?.ambush.casting
-                      ? 0.85 / (j.castWindow + 0.6)
-                      : 0;
+                : 0;
     omen.classList.toggle('timing', !!zone);
     if (zone) omen.style.setProperty('--perfect', 100 * zone + '%');
-    omen.classList.toggle('decoy', !!rift && !rift.gold);
     omen.classList.toggle(
       'shining',
       !!move?.canAct(b) ||
@@ -379,9 +370,7 @@ export function expeditionHUD(
         !!(j?.breakout.active && j.breakout.late) ||
         !!j?.reversal.late ||
         !!j?.moth.late ||
-        !!sky?.ready(b) ||
-        !!(j?.ambush.casting && j.ambush.left <= 0.85) ||
-        !!(j && (rift?.shining(j) || (j.channel && j.channel <= 0.85))),
+        !!sky?.ready(b),
     );
     if (move) {
       labelText.textContent = move.hint(b);
@@ -424,11 +413,6 @@ export function expeditionHUD(
             ? 'Tap ' + techniques[b.hero][1].short + ' to catch it'
             : 'Follow the golden moth';
       fill.style.width = (j.moth.time ? (100 * j.moth.time) / j.moth.span : 100 * (1 - j.elapsed / 6.7)) + '%';
-    } else if (j?.ambush.casting || j?.channel) {
-      const target = j.ambush.casting ? j.ambush.actor! : b.boss!;
-      const left = j.ambush.casting ? j.ambush.left : j.channel;
-      labelText.textContent = b.inLane(target) ? 'Tap ' + action + ' to interrupt' : 'Aim at the caster';
-      fill.style.width = (100 * left) / (j.castWindow + (j.ambush.casting ? 0.6 : 0)) + '%';
     } else if (sky?.egg || sky?.flying) {
       labelText.textContent = sky.egg
         ? sky.ready(b)
@@ -451,15 +435,6 @@ export function expeditionHUD(
     } else if (j?.eclipse) {
       labelText.textContent = j.moon.label + ' · ' + j.moon.cleared + '/3';
       fill.style.width = 100 * Math.max(0, j.moon.left / j.moon.duration) + '%';
-    } else if (rift && j) {
-      labelText.textContent = !rift.ready
-        ? 'Mirrors · ' + rift.score + '/3'
-        : !rift.gold
-          ? 'Wait for gold'
-          : rift.aim(b)
-            ? 'Tap ' + action + ' to break it'
-            : 'Aim at the gold mirror';
-      fill.style.width = (rift.gold ? rift.fraction(j) * 100 : 0) + '%';
     } else if (j && !omen.hidden) {
       const target = j.target;
       labelText.textContent = target ? 'Defeat the Broodmother' : j.rite.hint;
@@ -468,7 +443,7 @@ export function expeditionHUD(
     }
     // Ordinary goals share the same strip as timed actions. No banners
     // over the enemies, no secondary stack while an action needs attention.
-    if (j && omen.hidden && !j.liveFork && !j.bond.approach(j) && !j.lesson.active && !j.shortcut) {
+    if (j && omen.hidden && !casting && !j.liveFork && !j.bond.approach(j) && !j.lesson.active && !j.shortcut) {
       const tip = b.mastery?.star
         ? b.mastery.label(b)
         : j.sailing && j.crossing.collected < 3

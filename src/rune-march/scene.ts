@@ -1,3 +1,4 @@
+import { castTime, casterWindow, lateInterrupt } from './combat.ts';
 import { perfectWindow } from './diamondLesson.ts';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { Road, roomSky, type Room } from './rooms.ts';
@@ -84,6 +85,45 @@ const glow = new T.MeshBasicMaterial({
   depthWrite: false,
 });
 const shadow = new T.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false, opacity: 0.88 });
+// The hollow centre leaves faces, health bars and mirror glass visible.
+// Bake the two states once. Even a group of casters shares a single draw per state.
+function castFlare(late: boolean) {
+  const map = painted(512, 256, (c) => {
+    const edge = late ? '#ff8a0c' : '#a428ff';
+    const flare = late ? '#ffea61' : '#ff7bff';
+    const plume = new Path2D(
+      'M189 209 L94 188 L125 177 L27 82 L119 123 L105 86 L156 147 L141 72 L181 138 L167 141 Z',
+    );
+    const core = new Path2D(
+      'M182 201 L129 184 L148 180 L66 111 L134 141 L125 118 L162 164 L152 102 L173 135 L161 135 Z',
+    );
+    const spark = new Path2D('M102 28 Q107 57 128 61 Q107 65 102 93 Q97 65 76 61 Q97 57 102 28');
+    for (let i = 0; i < 2; i++) {
+      const fire = c.createLinearGradient(175, 204, 99, 72);
+      fire.addColorStop(0, '#ffffff');
+      fire.addColorStop(0.5, flare);
+      fire.addColorStop(1, edge);
+      c.shadowColor = edge;
+      c.shadowBlur = 24;
+      c.lineJoin = 'round';
+      c.lineWidth = 13;
+      c.strokeStyle = late ? '#723111' : '#360c5e';
+      c.stroke(plume);
+      c.fillStyle = fire;
+      c.fill(plume);
+      c.shadowBlur = 8;
+      c.lineWidth = 4;
+      c.strokeStyle = '#fff8eb';
+      c.stroke(plume);
+      c.fillStyle = '#fffef4';
+      c.fill(core);
+      if (late) c.fill(spark);
+      c.translate(512, 0);
+      c.scale(-1, 1);
+    }
+  });
+  return new T.MeshBasicMaterial({ map, fog: false, transparent: true, depthWrite: false, depthTest: false });
+}
 const warning = painted(128, 256, (c) => {
   c.fillStyle = '#fa301953';
   c.fillRect(0, 0, 128, 256);
@@ -233,6 +273,8 @@ export class Battlefield {
   private arrows = this.batch(arrow(), paint, 128);
   private hammers = this.batch(hammer(), paint, 128);
   private blades = this.batch(blade(), paint, 4);
+  private casting = this.batch(plane, castFlare(false), 24);
+  private lastChance = this.batch(plane, castFlare(true), 24);
   private sigil = this.batch(plane, particle('magic_03'), 24);
   private impacts = Array.from({ length: 6 }, (_, i) => this.batch(cell(i + 1), discharge, 32));
   private beams = this.batch(plane, beam, 320);
@@ -298,6 +340,7 @@ export class Battlefield {
   private reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(canvas: HTMLCanvasElement) {
+    this.casting.mesh.renderOrder = this.lastChance.mesh.renderOrder = 5;
     regalia(this.leader.mesh.material, atlas);
     this.renderer = new T.WebGLRenderer({
       canvas,
@@ -546,9 +589,7 @@ export class Battlefield {
         this.trace.put(x, 0.07, -5, 2.38, 14, 1, color, ground);
         for (let i = 0; i < 8; i++)
           for (const s of [-1, 1]) this.bar.put(x + s * 1.19, 0.13, -1.18 * i, 0.08, 0.12, 0.89, color);
-        if (r.gold)
-          for (const s of [-1, 1])
-            this.gem.put(x + 0.53 * s, 4.02, -9.21, 0.31, 1.32, 0.36, 0xffdf51, 0, 0, -s * 0.62);
+        if (r.gold) this.drawFlare(x, y + 0.52, -9.55, 3.7, r.fraction(j), r.shining(j), t);
       }
     }
   }
@@ -917,8 +958,28 @@ export class Battlefield {
     return rigBatch(g, kind === 'native' ? 56 : 28);
   }
 
+  private drawFlare(
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    fraction: number,
+    late: boolean,
+    time: number,
+  ) {
+    // Anchor the roots at the shoulders as the points stretch outwards.
+    const pulse = this.reduceMotion ? 0 : Math.sin(time * (late ? 17 : 10)) * 0.035;
+    const charge = 1 - fraction;
+    const w = width * (1 + 0.14 * charge + pulse);
+    const h = width * (0.4 + 0.2 * charge + pulse);
+    const rise = h * 0.29;
+    const batch = late ? this.lastChance : this.casting;
+    batch.put(x, y + rise * Math.cos(this.angle), z - rise * Math.sin(this.angle), w, h, 1, white, -this.angle);
+  }
+
   private drawEnemy(u: Unit, b: Battle) {
     if (u.hidden) return;
+    const wind = castTime(b, u);
     const role = u.role;
     if (role && !(role === 'mimic' && !u.revealed)) {
       let batch = this.specials.get(role);
@@ -933,7 +994,6 @@ export class Battlefield {
       const bob = stationary ? 0 : 0.09 * Math.abs(Math.sin(u.age * 7));
       const color = role === 'anchor' ? (u.veil ? 0xb682ff : b.journey!.rite.spec.color) : roleTint[role];
       if (role === 'anchor') this.drawSeal(u, b, color);
-      const wind = u.channel || 0;
       const y = size * (role === 'commander' ? 2.93 : 2.26) + bob;
       batch.pose(this.reduceMotion ? 0 : Math.sin(u.age * 9 + u.id), wind ? 0.68 : 0, u.hit * 10);
       batch.put(
@@ -949,24 +1009,13 @@ export class Battlefield {
         bob * 0.48,
       );
       this.shade.put(u.x, 0.045, z, size * 2.6, size * 2, 1, 0x0a0711, ground);
-      this.seal.put(u.x, 0.09, z, size * 1.91, size * 1.91, 1, wind ? gold : color, ground, 0, u.age * 0.76);
+      if (!wind) this.seal.put(u.x, 0.09, z, size * 1.91, size * 1.91, 1, color, ground, 0, u.age * 0.76);
       if (role === 'anchor' || role === 'rare' || u.poison || wind)
         this.orb.put(u.x, y * 0.51, z, size * 3, size * 3, 1, u.poison ? 0x64ef41 : color, -this.angle);
       const ratio = u.hp / u.max;
       this.bar.put(u.x, y, z, 1.83, 0.146, 0.12, 0x190b20);
       this.bar.put(u.x - 0.86 * (1 - ratio), y + 0.045, z + 0.067, 1.72 * ratio, 0.105, 0.09, color);
-      if (wind) {
-        this.bar.put(u.x, y + 0.33, z, 1.82, 0.18, 0.13, 0x461320);
-        this.bar.put(
-          u.x - 0.86 * (1 - wind / 2.5),
-          y + 0.39,
-          z + 0.075,
-          (1.72 * wind) / 2.5,
-          0.144,
-          0.09,
-          wind <= 0.85 ? 0xffffff : gold,
-        );
-      }
+      if (wind) this.drawFlare(u.x, y * 0.63, z, 3.04, wind / casterWindow, wind <= lateInterrupt, b.time);
       return;
     }
     const kind = role === 'mimic' ? 'chest' : u.kind;
@@ -1006,9 +1055,17 @@ export class Battlefield {
     const turn = u.boss ? Math.atan2(b.x - x, u.d) * 0.55 : -(u.flank ?? 0) * leap * 0.85;
     const color = u.chill || (b.stopped && u.kind !== 'chest') ? 0x7ae5ff : hit > 0.67 ? 0xff9775 : white;
     if (u.poison) this.orb.put(x, y + n, z, n * 2.17, n * 2.17, 1, 0x8beb26, -this.angle);
-    if (u === b.journey?.ambush.actor && u.channel) {
-      this.orb.put(x, y + n, z - 0.48, 4.2, 4.2, 1, u.channel <= 0.85 ? white : gold, -this.angle);
-      this.sigil.put(x, 0.1, z, 3.18, 3.18, 1, gold, ground, 0, t);
+    if (wind) {
+      const span = b.tutorial ? 3 : b.journey!.castWindow + (u === b.journey!.ambush.actor ? 0.6 : 0);
+      this.drawFlare(
+        x,
+        y + n * 1.42,
+        z,
+        Math.min(5.72, 2.13 + n * 1.37),
+        wind / span,
+        wind <= lateInterrupt,
+        b.time,
+      );
     }
     if (u.chill) {
       this.orb.put(x, y + n * 0.65, z, n * 2.7, n * 2.7, 1, ice, -this.angle);

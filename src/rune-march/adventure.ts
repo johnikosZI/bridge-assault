@@ -1,3 +1,4 @@
+import { casterWindow, castTime, lateInterrupt } from './combat.ts';
 import { clock } from './campaign.ts';
 import { GateArts } from './gateArts.ts';
 import { DiamondLesson } from './diamondLesson.ts';
@@ -210,6 +211,7 @@ export class Adventure extends Itinerary {
             ? 'Free the captives'
             : 'Open the chests'
           : this.breakout.spec[0];
+    if (this.segment === 'rift') return 'Mirrors · ' + this.rift.score + '/3';
     if (this.eclipse) return 'Blood Moon';
     if (this.sailing) return 'Cloud regatta';
     if (this.segment === 'ambush') return this.route === 'vault' ? 'Vault escape' : 'Beacon watch';
@@ -389,7 +391,7 @@ export class Adventure extends Itinerary {
                 ? 1.25
                 : 0.85;
     u.hp = u.max = (26 + this.stage * 11 + this.stage * this.stage * 1.14) * strength;
-    if (role === 'healer' || role === 'summoner' || role === 'commander') u.channel = 2.5;
+    if (role === 'healer' || role === 'summoner' || role === 'commander') u.channel = casterWindow;
     return u;
   }
 
@@ -893,12 +895,13 @@ export class Adventure extends Itinerary {
     return true;
   }
   interrupt(b: Battle, u: Unit) {
-    const seconds = u.boss ? this.surge : u.channel;
+    const seconds = castTime(b, u);
     if (u.boss && this.surge) this.surge = 0;
     else if (u.channel) u.channel = 0;
     else return false;
     this.interrupts++;
-    if (seconds && seconds <= 0.85) {
+    const late = seconds && seconds <= lateInterrupt;
+    if (late) {
       this.precision++;
       this.announce(b, '★ Late interrupt · +1 Finesse');
       this.mend(b, true);
@@ -911,7 +914,7 @@ export class Adventure extends Itinerary {
       'chime',
       u.x,
       u.d,
-      seconds && seconds <= 0.85 ? '★ +1 Finesse' : this.enemyCasts === 3 ? '3 casts · +1 Finesse' : 'Interrupted',
+      late ? '★ +1 Finesse' : this.enemyCasts === 3 ? '3 casts · +1 Finesse' : 'Interrupted',
     );
     return true;
   }

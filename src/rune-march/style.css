@@ -3213,7 +3213,6 @@ dialog[open][data-page='result']:has(.next-actions) {
 }
 #omen.shining {color:#ffe297;border-color:#ffce76;}
 #omen.shining i {background:#ffcd63;}
-#omen.decoy {color:#d9cdff;}
 #omen.frozen i {background:#79cbff;}
 .road-choice {
   top: calc(var(--safe-top) + 52px);
@@ -3265,6 +3264,25 @@ dialog[open][data-page='result']:has(.next-actions) {
 #stats:has(button:not([hidden])) #guard { display:none; }
 .tech small, #ultimate small { font:600 clamp(12px,3.2cqw,16px)/1.2 system-ui; text-transform:none; letter-spacing:0; }
 .tech.winter i { outline:2px solid #ffe999;box-shadow:0 0 12px #ffbb42; }
+.tech.interrupt i {
+  --flare: #ec72ff;
+  outline: 2px solid #fff;
+  background: var(--flare);
+  box-shadow: 0 0 14px 4px var(--flare);
+}
+.tech.interrupt.last-chance i {
+  --flare: #ffbc25;
+  box-shadow: 0 0 6px 3px #fff8bc, 0 0 18px 6px var(--flare);
+}
+.tech.interrupt i::after {
+  content: '';
+  position: absolute;
+  inset: -23% -19% 47%;
+  background: linear-gradient(var(--flare), #fff 55%, var(--flare));
+  clip-path: polygon(0 19%, 20% 44%, 14% 0, 32% 48%, 20% 68%, 14% 100%, 4% 76%, 12% 78%,
+    0 19%, 100% 19%, 88% 78%, 96% 76%, 86% 100%, 80% 68%, 68% 48%, 86% 0, 80% 44%, 100% 19%);
+  pointer-events: none;
+}
 .gain-float {font:700 clamp(14px,3.65cqw,18px)/1.3 system-ui;}
 
 /* Reuse the warm metal and parchment colors with quieter surfaces. */

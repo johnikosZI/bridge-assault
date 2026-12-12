@@ -99,12 +99,12 @@ const basics = [
   [
     'haste',
     'Guardian ambush',
-    'In the second and fourth chapters the guardian intercepts you. Break its seal and stop its amber cast with your first technique. In a finale, interrupt first and learn the guardian’s move. Succeed at both for a full star and an echo that can save a missed round in phase three. Beat both rounds unaided for 22% damage and Finesse. Jack has one round. Wait to throw at ★ for 18% damage. Repel both to earn Finesse and a counter for the duel. A missed challenge costs one diamond.',
+    'In the second and fourth chapters the guardian intercepts you. Break its seal and interrupt its spell with your first technique. In a finale, interrupt first and learn the guardian’s move. Succeed at both for a full star and an echo that can save a missed round in phase three. Beat both rounds unaided for 22% damage and Finesse. Jack has one round. Wait to throw at ★ for 18% damage. Repel both to earn Finesse and a counter for the duel. A missed challenge costs one diamond.',
   ],
   [
     'haste',
     'Interrupts and Ruin',
-    'Aim at an amber cast and tap your first technique (Q). Your second technique (E) protects the party. Save Q for Ruin during a duel. A successful interrupt readies a counter.',
+    'Spikes flare from a caster. Line up and tap your first technique (Q) to interrupt. Gold spikes earn Finesse. Your second technique (E) protects the party. Save Q for Ruin during a duel. A successful interrupt readies a counter.',
   ],
   [
     'crystal',
@@ -221,7 +221,7 @@ const basics = [
   [
     'star',
     'Mirror rift',
-    'Take the shortcut after the crossing. Ignore the purple decoy. Aim at the gold mirror and use your first technique. Two successes skip directly to the boss. All three fill your star. To also raise your loot by one level, time at least one of those hits for the last 0.65s, when a star lights. Watch for moving mirrors after the first world. Failure costs a diamond and sends you down the normal road.',
+    'Take the shortcut after the crossing. Ignore the purple decoy. Aim at the gold mirror with spikes and use your first technique. Two successes skip directly to the boss. All three fill your star. To also raise your loot by one level, land one hit as the spikes turn gold in the last 0.65s. Watch for moving mirrors after the first world. Failure costs a diamond and sends you down the normal road.',
   ],
   [
     'wind',
@@ -236,7 +236,7 @@ const basics = [
   [
     'star',
     'Finesse',
-    'Dodge on the gold flash for up to two marks. Earn a mark for interrupting in the last 0.85s or at ★, grabbing a cache, stopping three enemy casts (mirrors count separately), or clearing five foes within 0.85s of a repeat echo without a star. Save all three cages or catch both the beast and goblin for another. Full sets of 3 chains, idols, beacons or boosts also count. Break all three mirrors with at least one ★ hit for another mark.',
+    'Dodge on the gold flash for up to two marks. Earn a mark for interrupting in the last 0.85s or at ★, grabbing a cache, stopping three enemy casts (mirrors count separately), or clearing five foes within 0.85s of a repeat echo without a star. Save all three cages or catch both the beast and goblin for another. Full sets of 3 chains, idols, beacons or boosts also count. Break all three mirrors with at least one gold-spike hit for another mark.',
   ],
   [
     'wings',

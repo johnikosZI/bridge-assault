@@ -1143,7 +1143,7 @@ export class Battle {
       'Follow the coins through the gap in the spikes.',
       'Aim at the thief. Defeat enemies to earn hero XP.',
       'Steer right into the glowing crystal for this world’s power.',
-      'Aim at the seal. Tap ' + techniques[this.hero][0].short + ' (Q) to interrupt the amber cast.',
+      'Spikes mean interrupt. Aim at the seal and tap ' + techniques[this.hero][0].short + ' (Q).',
       this.hero === 'mage'
         ? 'Tap Blink (E) to jump clear of the fire.'
         : this.hero === 'ranger'
