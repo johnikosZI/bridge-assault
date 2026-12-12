@@ -26,37 +26,28 @@
             <b id="stage"></b>
             <div class="meter"><div id="distance"></div></div>
           </div>
+          <div id="boss" hidden>
+            <b id="enemy"></b>
+            <div class="meter"><div id="hp"></div></div>
+          </div>
           <button class="round" data-do="pause" aria-label="Pause"><i data-icon="pause"></i></button>
         </div>
-        <div id="boss" hidden>
-          <b id="enemy"></b>
-          <div class="meter"><div id="hp"></div></div>
-        </div>
-        <div id="omen" hidden><b></b><i></i></div>
+        <button id="omen" data-do="pause" aria-label="Pause for help" hidden><b></b><i></i></button>
         <div id="quick-fork" class="road-choice" hidden></div>
         <div id="pacts" class="road-choice" hidden>
-          <span><b>Phoenix</b>Interrupt to burn foes</span>
-          <span><b>Moonhart</b>Second skill freezes boss</span>
+          <span><b>← Phoenix</b>Burn foes</span>
+          <span><b>Moonhart →</b>Freeze time</span>
         </div>
-        <button id="send" data-do="send" hidden><i data-icon="banner"></i>Send 4 · Enchant loot</button>
-        <div id="cast-risk" hidden></div>
-        <div id="peril" aria-hidden="true" hidden></div>
-        <div id="diamonds" hidden role="img"></div>
-        <div id="finesse" hidden></div>
-        <div id="timed-buff" hidden></div>
-        <div id="rune-tag" hidden></div>
-        <div id="objective" hidden></div>
         <div id="lesson" role="status" hidden></div>
-        <div id="callout" role="status"></div>
         <div id="foot">
           <div id="stats">
+            <div id="diamonds" hidden role="img"></div>
             <strong><i data-icon="party"></i><span id="party"></span></strong>
             <div id="guard"></div>
             <button id="deploy" data-do="deploy" hidden></button>
             <button id="reserve" data-do="reserve" hidden></button>
-            <div id="buffs"><div id="power"></div><div id="haste"></div></div>
+            <button id="send" data-do="send" hidden>Send 4</button>
           </div>
-          <div id="hint"></div>
           <div id="hotbar"></div>
           <button id="ultimate" data-do="spell" aria-label="Cast Starfall">
             <span><i data-icon="star"></i><b id="charge"></b></span>

@@ -12,7 +12,7 @@ export const rites = [
   },
   {
     name: 'Ice drift',
-    hint: 'Follow the ice',
+    hint: 'Shoot the ice crystals',
     color: 0x6beaff,
     text: 'Track the sliding crystals. Breaking one stops the other.',
   },
@@ -30,25 +30,25 @@ export const rites = [
   },
   {
     name: 'Pendulum',
-    hint: 'Catch the pendulum',
+    hint: 'Aim at the pendulum',
     color: 0xffbc38,
     text: 'Follow the swinging weight. It pauses as it turns at each rail.',
   },
   {
     name: 'Riptide',
-    hint: 'Sweep the pearls',
+    hint: 'Shoot the pearls',
     color: 0x3ffff3,
     text: 'Three pearls rise in a column, then drift apart on the tide. Pierce them early.',
   },
   {
     name: 'Starfall relay',
-    hint: 'Catch three stars',
+    hint: 'Shoot the stars',
     color: 0xb59aff,
     text: 'Shoot the three falling stars in sequence. The next star appears as the previous one falls.',
   },
   {
     name: 'Totality',
-    hint: 'Hold aim to reveal',
+    hint: 'Aim at the dark eyes',
     color: 0xffea8b,
     text: 'Hold your aim on each dark eye until it opens. Only lit eyes can be broken.',
   },
@@ -73,7 +73,7 @@ export class Rite {
 
   get hint() {
     if (this.realm === 3 && this.step) return 'Break both blossoms';
-    if (this.realm === 6) return 'Falling star · ' + (this.step + 1) + '/3';
+    if (this.realm === 6) return 'Shoot the star · ' + (this.step + 1) + '/3';
     return this.spec.hint;
   }
   get cache() {

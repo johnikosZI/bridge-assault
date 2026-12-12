@@ -19,6 +19,7 @@ export function growthLink(s: Growth, b?: Battle) {
     <span>${icon('skills')}Skills${left ? `<b>${left}</b>` : ''} ›</span></button>`;
   if (!b) return button;
   const gain = gained ? '+' + gained + ' skill point' + (gained === 1 ? '' : 's') : levelUp ? 'Level up!' : '';
+  if (b.journey) return (gain ? '<div class="xp-earned"><strong>' + gain + '</strong></div>' : '') + button;
   const recap =
     b.tutorial && !b.xp
       ? 'Practice replay'
@@ -53,7 +54,7 @@ export function skillTree(s: Growth, chosen?: Talent, training = false) {
   const canChange = state === 'refundable' || (state === 'open' && left > 0);
   return `<div class="skillbook">
     <div class="tree-head"><span><strong>${h.hero} · ${h.name}</strong><b>${left} skill point${left === 1 ? '' : 's'}</b></span>${xpBar(s.xp)}</div>
-    <div class="tree-note">${training && left > 0 && !s.talents.length ? 'Choose a top skill. Tap Learn to spend your first point.' : nextPoint + '. Learn from top to bottom.'}</div>
+    <div class="tree-note">${training && left > 0 && !s.talents.length ? 'Pick a top skill and tap Learn.' : nextPoint + '. Learn from top to bottom.'}</div>
     <div class="talent-tree">${paths
       .map(
         (branch) => `<div style="--path:${branch.color}">
@@ -74,6 +75,6 @@ export function skillTree(s: Growth, chosen?: Talent, training = false) {
       <p>${node.text}</p>
       <button class="${canChange && !owned ? 'hero' : 'flat'}" data-do="${owned ? 'refundSkill' : 'learnSkill'}-${node.id}" ${canChange ? '' : 'disabled'}>${action}</button>
     </div>
-    <p class="tree-note">Skills apply next march. Refund from the bottom of a path to try another build for free.</p>
+    <p class="tree-note">Active next march. Refund lower skills first.</p>
     <button class="flat tree-back" data-do="close">Done</button></div>`;
 }

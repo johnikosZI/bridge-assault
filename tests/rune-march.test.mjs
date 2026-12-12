@@ -43,6 +43,9 @@ const { tactics, techniques, pairs, runes, awakenings } = await server.ssrLoadMo
   '/src/rune-march/expedition.ts',
 );
 const { trailModel } = await server.ssrLoadModule('/src/rune-march/trailModels.ts');
+const { armyOrder, explain, preferences, takeMainRoad } = await server.ssrLoadModule(
+  '/src/rune-march/guidance.ts',
+);
 const { fieldGuide } = await server.ssrLoadModule('/src/rune-march/guide.ts');
 const { legend, bonus } = await server.ssrLoadModule('/src/rune-march/gear.ts');
 
@@ -2841,16 +2844,17 @@ test('paired gates teach moves for this march, independent of other rewards and 
   const b = new Battle(0, readSave(null));
   const gates = b.journey.gates;
   b.reward({ kind: 'mages', amount: 20 });
-  assert.equal(gates.forecast('mages'), 'Pincer 1/2');
+  assert.equal(gates.progress('mages'), 'Pincer 0/2');
   const gift = { kind: 'mages', amount: 4 };
   const row = () => ({ left: gift, right: gift, d: 0.001 });
   b.x = b.aim = 2.8;
   b.rows.push(row());
   b.step(1 / 60);
-  assert.equal(gates.forecast('mages'), 'Pincer 2/2');
+  assert.equal(gates.progress('mages'), 'Pincer 1/2');
   assert.ok(!gates.split(b));
   b.rows.push(row());
   b.step(1 / 60);
+  assert.equal(gates.progress('mages'), 'Pincer ✓');
   assert.ok(gates.split(b));
   const far = b.spawn('brute', -2.6, 18);
   b.cooldown = 0;
@@ -3849,4 +3853,63 @@ test('Glass crown rejects reserve insurance even with a full army', () => {
   assert.equal(b.journey.reserve.deploy(b), false);
   b.journey.fail(b);
   assert.equal(b.status, 'lost');
+});
+
+test('simple display defaults survive missing or invalid preferences', () => {
+  for (const raw of [null, 'null', '{', '{"orders":1,"detours":"yes"}']) {
+    assert.deepEqual(preferences(raw), { orders: false, detours: false });
+  }
+  assert.deepEqual(preferences('{"orders":true,"detours":true}'), { orders: true, detours: true });
+});
+
+test('only optional detours are skipped, without buying anything or choosing a rune', () => {
+  const b = new Battle(9, readSave(null));
+  const j = b.journey;
+  const defaults = preferences(null);
+  j.fork();
+  assert.equal(takeMainRoad(b, defaults), false);
+  assert.ok(b.choose(0));
+  j.camp();
+  assert.equal(takeMainRoad(b, defaults), false);
+  assert.equal(j.runes.size, 1);
+  assert.match(explain(b), /second power/);
+  assert.ok(b.choose(0));
+  j.enter('ambush');
+  b.gold = 60;
+  j.offer(b.gold);
+  assert.equal(takeMainRoad(b, { detours: true, orders: false }), false);
+  assert.equal(j.prompt.kind, 'detour');
+  assert.equal(takeMainRoad(b, defaults), true);
+  assert.equal(j.prompt, undefined);
+  assert.equal(j.segment, 'chase');
+  assert.equal(b.gold, 60);
+  assert.equal(takeMainRoad(b, defaults), false);
+});
+
+test('pause advice follows the active encounter and names the right interrupt for each hero', () => {
+  for (const hero of classes) {
+    const b = new Battle(0, readSave(null, hero));
+    assert.match(explain(b), /Drag to aim/);
+    b.journey.surge = 2;
+    const advice = explain(b);
+    assert.ok(advice.includes(techniques[hero][0].short));
+    assert.ok(advice.includes(b.chapter.boss));
+    assert.equal(b.journey.channel, 2);
+    assert.equal(b.time, 0);
+  }
+});
+
+test('timed squad orders have priority over Reserve, and both hide by default', () => {
+  const b = new Battle(19, readSave(null, 'paladin'));
+  const j = b.journey;
+  j.enter('chase');
+  b.party = 36;
+  j.elapsed = 6;
+  const prefs = { orders: true, detours: false };
+  assert.ok(j.reserve.available(b));
+  assert.ok(j.company.available(j, b));
+  assert.equal(armyOrder(b, preferences(null)), undefined);
+  assert.equal(armyOrder(b, prefs), 'send');
+  j.elapsed = 14;
+  assert.equal(armyOrder(b, prefs), 'reserve');
 });

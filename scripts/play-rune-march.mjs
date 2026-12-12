@@ -3,6 +3,7 @@
 // Pass --no-camp or --no-trials to skip the separate control runs.
 // node scripts/play-rune-march.mjs --profile slower --hero ranger --seed 3 --seeds 1 --json
 import { parseArgs } from 'node:util';
+import { takeMainRoad } from '../src/rune-march/guidance.ts';
 import { hostile } from '../src/rune-march/combat.ts';
 import { Battle, edge, reach } from '../src/rune-march/battle.ts';
 import {
@@ -40,6 +41,7 @@ const { values: args } = parseArgs({
     pursue: { type: 'boolean', default: false },
     block: { type: 'boolean', default: false },
     rift: { type: 'boolean', default: false },
+    detours: { type: 'boolean', default: false },
     squad: { type: 'boolean', default: false },
     bounty: { type: 'boolean', default: false },
     moon: { type: 'boolean', default: false },
@@ -48,6 +50,7 @@ const { values: args } = parseArgs({
   },
   allowNegative: true,
 });
+const showDetours = args.detours || args.rift || args.pursue;
 for (const k of ['seed', 'seeds']) {
   args[k] = Number(args[k]);
   if (!Number.isSafeInteger(args[k]) || args[k] < 1) throw Error('Expected a positive integer for --' + k);
@@ -331,7 +334,7 @@ function play(b, player, rand, repeat, cycle = false) {
       choices.push(road.name);
       moments.push(round(b.time));
     }
-    if (b.journey?.prompt) {
+    if (b.journey?.prompt && !takeMainRoad(b, { detours: showDetours })) {
       const { kind, options } = b.journey.prompt;
       if (args.bounty && b.journey.moth.offer(b)) b.journey.moth.bounty = 'ready';
       if (args.moon && !b.journey.prologue && kind === 'camp') b.journey.moon.active = true;
