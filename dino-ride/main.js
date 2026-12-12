@@ -1,11 +1,12 @@
-import { ride, prankDuration } from './ride.js'
+import { ride, prankDuration, arrival, departure, inReach } from './ride.js'
 import { progress } from './levels.js'
 import { closet } from './closet.js'
 import { rainbow } from './rainbow.js'
 import { nursery } from './nursery.js'
 import { rideMap } from './map.js'
 import { activities } from './activities.js'
-import { effects, stickers } from './effects.js'
+import { friendBook, names } from './friends.js'
+import { effects } from './effects.js'
 import { dialogue } from './dialogue.js'
 import { sound } from './sound.js'
 import { setupFamilyVoice } from './voice.js'
@@ -47,15 +48,15 @@ const cast = group(scene)
 const dad = rider(cast, true),
   kid = rider(cast, false)
 const buggy = trailer(dad)
-let towing = true
+const book = progress()
+let towing = book.preferences.trailer
 const buddy = flyer(cast)
 const pals = [0, 1, 2].map((id) => dinosaur(cast, id))
 const dress = wardrobe()
 
 const fx = effects($('fx'))
-const audio = sound()
+const audio = sound(book.preferences.muted)
 const dadLines = dialogue(audio.say)
-const book = progress()
 const game = ride(event, book.current)
 const map = rideMap(game, book)
 const activity = activities($('activity'), game, fx, audio)
@@ -63,7 +64,7 @@ const state = game.state
 const trail = rainbow($('actors'), game, audio, fx)
 const nest = nursery(scene, state, audio, fx, pitch)
 $('nursery').addEventListener('close', () => draw(0))
-const outfits = closet(state, (id) => {
+const outfits = closet(state, book, (id) => {
   wear(id)
   draw(0)
 })
@@ -85,7 +86,15 @@ let skySpot = [0, 0],
   greetSpot = [0, 0],
   kidSpot = [0, 0],
   dadSpot = [0, 0]
-const names = ['T. rex', 'Longneck', 'Triceratops']
+const faces = friendBook($('stickers'), $('awards'), game, audio)
+const hint = $('hint')
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+function suggest(x, y) {
+  if (reduceMotion.matches) return
+  hint.hidden = false
+  hint.style.left = x + 'px'
+  hint.style.top = y + 'px'
+}
 function resize() {
   width = view.clientWidth
   height = view.clientHeight
@@ -113,6 +122,9 @@ function event(type, i, fresh) {
   switch (type) {
     case 'mode':
       trail.clear()
+      activity.release()
+      hint.hidden = true
+      $('stickers').inert = i !== 'ride'
       view.dataset.mode = i
       $('play').setAttribute(
         'aria-label',
@@ -139,13 +151,15 @@ function event(type, i, fresh) {
         if (fresh) {
           fx.clear()
           joy = 0
-          stickers($('stickers'), state)
+          faces.reset()
           audio.bell()
           dadLines.start()
         }
       }
       if (i === 'win') {
         book.remember(state.level, state.stars.filter(Boolean).length)
+        map.finish()
+        faces.finish()
         audio.hooray()
         dadLines.finish()
         fx.burst(width * 0.5, height * 0.448, 'confetti', 110)
@@ -153,6 +167,7 @@ function event(type, i, fresh) {
       break
     case 'cruise':
       activity.start()
+      faces.update()
       break
     case 'bell':
       ringBell()
@@ -161,8 +176,12 @@ function event(type, i, fresh) {
       activity.hit(i)
       break
     case 'collect':
-      stickers($('stickers'), state)
-      fx.burst(width * 0.5, height * 0.12, 'star', 9)
+      faces.collect(i, activity.origin)
+      break
+    case 'call':
+      faces.update()
+      faces.bounce(i)
+      audio.chirp([392, 523, 659][i])
       break
     case 'jump':
       nest.jump()
@@ -175,6 +194,7 @@ function event(type, i, fresh) {
       fx.burst(...point(dad.face, -0.313, 1.64), 'bubble', 12)
       break
     case 'prank':
+      if (state.phase === 'waiting' || state.phase === 'hello') joy = 1.58
       audio.prank(i)
       dadLines.prank(i)
       fx.burst(...dadSpot, 'star', 15)
@@ -188,7 +208,8 @@ function event(type, i, fresh) {
       dadLines.leave()
       break
     case 'hello':
-      stickers($('stickers'), state, true)
+      faces.update()
+      faces.bounce(i)
       dadLines.greet(i)
       celebrate(i)
       break
@@ -203,16 +224,26 @@ function celebrate(i) {
   audio.hello(i)
   fx.burst(...greetSpot, ['bubble', 'music', 'confetti'][i], i === 2 ? 71 : 14)
 }
-$('sound').onclick = () => {
-  const muted = audio.toggle()
+function labelSound(muted) {
   $('sound').setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute')
   $('sound').setAttribute('aria-pressed', String(muted))
 }
-function chooseRide(withTrailer) {
-  towing = withTrailer
+labelSound(book.preferences.muted)
+$('sound').onclick = () => {
+  const muted = audio.toggle()
+  book.setPreference('muted', muted)
+  labelSound(muted)
+}
+function labelVehicle() {
   $('trailer').setAttribute('aria-pressed', String(towing))
   $('bike').setAttribute('aria-pressed', String(!towing))
   view.dataset.vehicle = towing ? 'trailer' : 'bike'
+}
+labelVehicle()
+function chooseRide(withTrailer) {
+  towing = withTrailer
+  book.setPreference('trailer', towing)
+  labelVehicle()
   draw(0)
 }
 $('trailer').onclick = () => chooseRide(true)
@@ -276,7 +307,7 @@ function point(obj, y, z = 0) {
   return [width * 0.5 + spot.x * unit, base * height + unit * (spot.z * sin(pitch) - spot.y * cos(pitch))]
 }
 function draw(dt) {
-  const { mode, index, phase, age, prank, prankAge, jumpAge } = state
+  const { mode, phase, age, prank, prankAge, jumpAge } = state
   const home = mode === 'home',
     win = mode === 'win'
   const approaching = phase === 'arrive',
@@ -285,9 +316,9 @@ function draw(dt) {
     home || win
       ? 1
       : approaching
-        ? smooth(age / 2.25)
+        ? smooth(age / arrival)
         : leaving
-          ? 1 - smooth(age / 2.31)
+          ? 1 - smooth(age / departure)
           : phase === 'cruise'
             ? 0
             : 1
@@ -303,7 +334,7 @@ function draw(dt) {
   distance += dt * speed
   run += dt * (home ? 0.61 : speed)
   const inSky = (mode === 'ride' || mode === 'paused') && phase === 'cruise'
-  const entrance = inSky ? smooth(age / 1.57) * smooth((state.level.cruise[index] - age) / 1.427) : 0
+  const entrance = inSky ? smooth(age / 1.57) * smooth((state.travel - age) / 1.427) : 0
   buddy.root.visible = entrance > 0
   if (buddy.root.visible) {
     const k = 0.664 + 0.127 * compact
@@ -378,8 +409,16 @@ function draw(dt) {
     kidSpot = point(kid.root, 1.532 + jump * 1.327)
   }
   dadSpot = point(dad.rig, 1.72)
-  const canTap = mode === 'ride' && (phase === 'waiting' || phase === 'hello' || (approaching && age > 1.11))
+  const canTap =
+    mode === 'ride' && (phase === 'waiting' || phase === 'hello' || (approaching && age >= inReach))
   friend.hidden = !canTap
+  hint.hidden = true
+  if (mode === 'ride' && inSky && age > 2 && age < 4 && game.canCollect() && !state.hits.length) {
+    const box = $('activity').firstElementChild?.getBoundingClientRect()
+    if (box) suggest(box.left + box.width * 0.61, box.top + box.height * 0.68)
+  } else if (mode === 'ride' && inSky && age > 4.35 && age < 5.96 && nest.egg) {
+    suggest(width * 0.5, height * 0.86)
+  }
   for (let id = 0; id < pals.length; id++) {
     const pal = pals[id]
     pal.root.visible = home ? id === 0 : id === game.friend() && phase !== 'cruise'
@@ -391,7 +430,7 @@ function draw(dt) {
     pal.root.scale.setScalar(scale * (costume === 'valley' ? 1 : 0.943))
     pal.root.position.set(
       2.659 - compact * (towing ? 0.54 : 1.124) + slide,
-      0,
+      mode === 'ride' && (phase === 'waiting' || phase === 'hello') ? jump * 0.78 : 0,
       -0.629 - H * (compact * 0.281 - inset * 0.09),
     )
     pal.root.rotation.y = -0.884
@@ -401,9 +440,13 @@ function draw(dt) {
       // A forgiving hit area includes the snout, head and belly.
       const [x, y] = point(pal.root, id === 1 ? 2.128 : 1.754, 0.326)
       friend.style.left = x + 'px'
-      friend.style.top = y + 'px'
-      friend.style.width = unit * (compact ? 2.985 : 3.413) + 'px'
-      friend.style.height = unit * (id === 1 ? 4.381 : 3.688) + 'px'
+      // Keep the full bounce INSIDE the actual button. Mobile WebKit can
+      // route taps on overflowing decorations straight through to the road.
+      const h = unit * (id === 1 ? 4.381 : 3.688)
+      friend.style.top = y - h * 0.71 - 10 + 'px'
+      friend.style.width = unit * (compact ? 3.3 : 3.59) + 'px'
+      friend.style.height = h * 1.21 + 16 + 'px'
+      if (phase === 'waiting' && age > 3 && age % 5 > 2) suggest(greetSpot[0], greetSpot[1])
       friend.classList.toggle('ready', phase === 'waiting')
       friend.setAttribute('aria-label', 'Say hello to ' + names[id])
     }
@@ -422,6 +465,7 @@ function frame(now) {
   if (!nest.open) {
     joy = Math.max(0, joy - dt)
     bellAge += dt
+    activity.step(dt)
     game.step(dt)
   }
   if (state.mode === 'ride') audio.music(region)

@@ -48,6 +48,15 @@ export function rideMap(game, book) {
   $('close-rides').onclick = () => picker.close()
   $('next').onclick = () => (next() ? game.play(next()) : open())
 
+  function finish() {
+    const canvas = $('postcard')
+    const destination = next()
+    canvas.hidden = !destination
+    if (!destination) return
+    const preview = valley(canvas)
+    preview.resize(320, 164, 21, 0.86, destination.id)
+    preview.paint(0)
+  }
   function label() {
     const level = game.state.level
     const title = `${levels.indexOf(level) + 1}. ${level.name}`
@@ -58,5 +67,5 @@ export function rideMap(game, book) {
     $('actors').setAttribute('aria-label', 'Oliver’s bike ride with Dad in ' + level.name)
   }
   label()
-  return { label }
+  return { label, finish }
 }

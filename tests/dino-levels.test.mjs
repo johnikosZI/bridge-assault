@@ -116,8 +116,12 @@ test('Progress remembers completed rides and best stars without touching the fam
   book.remember(levels[1], 1)
   book.remember(levels[2], 0)
   book.remember(levels[4])
+  book.setPreference('muted', true)
+  book.setPreference('trailer', false)
+  book.setPreference('outfit', 'castle')
   const restored = progress()
   assert.equal(restored.current, levels[4])
+  assert.deepEqual(restored.preferences, { muted: true, trailer: false, outfit: 'castle' })
   assert.deepEqual(
     [...restored.scores],
     [
@@ -126,6 +130,17 @@ test('Progress remembers completed rides and best stars without touching the fam
     ],
   )
   assert.equal(storage.get('dino-ride:voice:v1'), 'unchanged')
+  storage.set(
+    'dino-ride:levels:v1',
+    JSON.stringify({
+      current: 'cave',
+      scores: { cave: 2 },
+      preferences: { muted: 'false', trailer: 0, outfit: 'missing' },
+    }),
+  )
+  const migrated = progress()
+  assert.deepEqual(migrated.preferences, { muted: false, trailer: true, outfit: null })
+  assert.equal(migrated.scores.get('cave'), 2)
   storage.set('dino-ride:levels:v1', '{')
   assert.equal(progress().current, levels[0])
   Object.defineProperty(globalThis, 'localStorage', {
@@ -137,4 +152,56 @@ test('Progress remembers completed rides and best stars without touching the fam
   const session = progress()
   session.remember(levels[7], 2)
   assert.equal(session.scores.get('sky'), 2)
+})
+
+test('Calling friends changes only this ride and each friend can be greeted once', () => {
+  const route = [...levels[0].stops]
+  const game = ride(() => {})
+  game.play()
+  game.call(2)
+  assert.equal(game.state.phase, 'arrive')
+  assert.equal(game.friend(), 2)
+  game.step(2)
+  game.call(2)
+  game.call(2)
+  assert.equal(game.state.hugs, 1)
+  game.call(0)
+  assert.deepEqual(game.state.order, [2, 0, 1])
+  game.step(2)
+  game.step(1.5)
+  assert.equal(game.friend(), 0)
+  game.call(2)
+  assert.equal(game.state.phase, 'cruise')
+  game.step(1.5)
+  assert.equal(game.state.phase, 'arrive')
+  game.step(2)
+  game.pause()
+  game.call(1)
+  assert.equal(game.state.hugs, 1)
+  game.play()
+  sayHello(game)
+  waitForFriend(game)
+  sayHello(game)
+  assert.equal(game.state.mode, 'win')
+  assert.deepEqual(levels[0].stops, route)
+  game.play()
+  assert.deepEqual(game.state.order, route)
+})
+
+test('An earned star shortens the approach without skipping or timing out a greeting', () => {
+  for (const level of levels) {
+    const game = ride(() => {}, level)
+    game.play()
+    game.step(0.2)
+    const { steps, targets } = challenge(level, 0)
+    for (let i = 0; i < steps; i++) game.touch(i % targets)
+    assert.equal(game.state.stars[0], true)
+    assert.ok(game.state.travel < level.cruise[0])
+    game.step(1.2)
+    assert.equal(game.state.phase, 'arrive')
+    game.step(2)
+    game.step(100)
+    assert.equal(game.state.phase, 'waiting')
+    assert.equal(game.state.hugs, 0)
+  }
 })

@@ -13,32 +13,40 @@ export const levels = [
   { id: 'castle', name: 'Rainbow Castle', activity: 'crown', stops: [0, 2, 1], cruise: [8, 7, 9] },
 ]
 
-// A single large target can have several stages. Groups can be tapped in any order.
-const games = {
-  star: { action: 'tap' },
-  bubbles: { action: 'tap', targets: 3 },
-  bee: { action: 'bell' },
-  snowman: { action: 'tap', steps: 3 },
-  candy: { action: 'prank' },
-  flower: { action: 'jump' },
-  fireflies: { action: 'tap', targets: 3 },
-  balloon: { action: 'tap', steps: 3 },
-  crystals: { action: 'tap', targets: 3 },
-  crown: { action: ['bell', 'jump', 'prank'] },
+// A first encounter teaches the signature action. Each following stop adds
+// a new toy or gesture. All gestures also work as unhurried individual taps.
+const trio = (kind) => ({ kind, targets: 3 })
+const grow = (kind) => ({ kind, steps: 3 })
+const routes = {
+  star: [{ kind: 'star' }, trio('star'), grow('rocket')],
+  bubbles: [trio('bubbles'), trio('fish'), grow('bubbles')],
+  bee: [{ kind: 'bee', action: 'bell' }, trio('flower'), trio('bee')],
+  snowman: [grow('snowman'), trio('flakes'), grow('snowman')],
+  candy: [{ kind: 'candy', action: 'prank' }, trio('candy'), grow('candy')],
+  flower: [{ kind: 'flower', action: 'jump' }, grow('cactus'), trio('flower')],
+  fireflies: [trio('fireflies'), { kind: 'frog', action: 'jump' }, trio('frog')],
+  balloon: [grow('balloon'), trio('balloon'), grow('rocket')],
+  crystals: [trio('crystals'), grow('crystals'), trio('crystals')],
+  crown: ['bell', 'jump', 'prank'].map((action) => ({ kind: 'crown', action })),
 }
 
 export function challenge(level, index) {
-  const { action, targets = 1, steps = targets } = games[level.activity]
-  return { action: Array.isArray(action) ? action[index] : action, targets, steps }
+  const { kind, action = 'tap', targets = 1, steps = targets } = routes[level.activity][index]
+  return { kind, action, targets, steps }
 }
 
 const saveKey = 'dino-ride:levels:v1'
 export function progress() {
   let current = levels[0]
   const scores = new Map()
+  const preferences = { muted: false, trailer: true, outfit: null }
   try {
     const saved = JSON.parse(localStorage.getItem(saveKey))
     current = levels.find((level) => level.id === saved?.current) ?? current
+    preferences.outfit = levels.find((level) => level.id === saved?.preferences?.outfit)?.id ?? null
+    for (const key of ['muted', 'trailer']) {
+      if (typeof saved?.preferences?.[key] === 'boolean') preferences[key] = saved.preferences[key]
+    }
     for (const { id, stops } of levels) {
       const score = saved?.scores?.[id]
       if (Number.isInteger(score) && score >= 0 && score <= stops.length) scores.set(id, score)
@@ -51,8 +59,14 @@ export function progress() {
     current = level
     // Even a ride with zero bonus stars earns a check mark.
     if (stars !== undefined) scores.set(level.id, Math.max(stars, scores.get(level.id) ?? 0))
+    save()
+  }
+  function save() {
     try {
-      localStorage.setItem(saveKey, JSON.stringify({ current: level.id, scores: Object.fromEntries(scores) }))
+      localStorage.setItem(
+        saveKey,
+        JSON.stringify({ current: current.id, scores: Object.fromEntries(scores), preferences }),
+      )
     } catch {
       // Keep this session's stickers when the device cannot store them.
     }
@@ -63,5 +77,13 @@ export function progress() {
     },
     scores,
     remember,
+    preferences,
+    setPreference(key, value) {
+      if (key === 'outfit') {
+        if (value !== null && !levels.some((level) => level.id === value)) return
+      } else if (!['trailer', 'muted'].includes(key) || typeof value !== 'boolean') return
+      preferences[key] = value
+      save()
+    },
   }
 }

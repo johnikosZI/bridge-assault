@@ -2,28 +2,36 @@
 
 [Dino Ride](https://johnikoszi.github.io/bridge-assault/dino-ride/) launches separately from the other games, like Firehouse. It has its own Home Screen icon, install scope and offline cache. Open it online once to cache the game.
 
-Tap the map on the title screen to pick any of the ten rides. Pick the yellow trailer or the small black bike, then press Play. Tap the path to jump, ring the bell for a flip and press the pink face for a prank. The ride waits for a tap at each dinosaur. Pause to change vehicles or go home.
+Tap the map to pick a ride. Choose the yellow trailer or the small black bike and press Play. Tap the road to jump, slide a finger across the sky to paint a musical rainbow, ring the bell for a flip or press the pink face for a prank. Pause to switch vehicles, visit the nursery, change clothes or go home.
 
-At the finish, the green arrow starts the next ride. The round orange arrow repeats the current ride. The map opens the picker, and the green arrow returns to it after Rainbow Castle. The game remembers your most recent choice and each ride’s best star count on this device.
+## Choosing friends
 
-Oliver, Dad and the three dinosaur friends change clothes automatically with the destination. Oliver keeps his outfit when switching between the trailer and his bike. Look for bee wings in Honey Hills, frog helmets at Lily Pond and royal capes at Rainbow Castle.
+Tap a dinosaur portrait at the top during travel to call that friend over. Tap the dinosaur, the bouncing orange arrow or its portrait to say hello. The game waits as long as the child needs. Tap a different portrait during the celebration to choose the next friend and get moving sooner. Every ride visits all three friends.
+
+At the finish, each friend earns a portrait or a gold star. Tap the orange replay button to try again or the green postcard to visit the next destination. After Rainbow Castle the green arrow opens the map. The map remembers completed rides and the best star count on this device.
+
+## Playtime
+
+- Tap the speckled egg three times to meet a baby. The egg button opens the nursery, where the arrows cycle through ten babies. Feed a banana, blow and pop bubbles or tap the moon for a lullaby. The last hatched or selected baby comes along on the next ride.
+- Oliver, Dad and the dinosaurs dress for each destination by default. Choose a favorite outfit with the shirt button. The map button in the closet restores **Match the ride**.
+- Mute, vehicle and outfit choices stay on this device when storage is available. The voice key is stored separately.
 
 ## Bonus stars
 
-There’s one optional star at each stop. Tap the picture on the left or use the matching control. The picture stays while the dinosaur waits. You can always greet the dinosaur and finish the ride without earning any stars.
+There's one optional star per stop. Tap the picture, or use the matching control when one is pictured. Sweep across groups or tap them individually in any order. For pictures with three dots, hold or tap three times. Earning a star during travel brings the next friend closer. A child can also finish without earning any stars.
 
-| Ride | How to earn a star |
-| --- | --- |
-| 1. Dino Valley | Tap the floating star. |
-| 2. Bubble Bay | Pop all three bubbles. |
-| 3. Honey Hills | Ring the bell to send the bee flying. |
-| 4. Snowy Peaks | Tap three times to build a snowman. |
-| 5. Candy Lane | Prank Dad to make candy rain down. |
-| 6. Cactus Canyon | Jump for a flower. |
-| 7. Lily Pond | Light all three fireflies. |
-| 8. Balloon Park | Inflate the balloon with three taps. |
-| 9. Crystal Cave | Play all three crystal chimes in any order. |
-| 10. Rainbow Castle | Ring the bell at the first stop, jump at the second and prank Dad at the third. |
+| Ride | First stop | Second stop | Third stop |
+| --- | --- | --- | --- |
+| Dino Valley | Catch a star | Catch three stars | Launch a rocket |
+| Bubble Bay | Pop bubbles | Free the fish | Grow a giant bubble |
+| Honey Hills | Ring the bell for a bee | Pick flowers | Find three bees |
+| Snowy Peaks | Build a snowman | Catch snowflakes | Build a second snowman |
+| Candy Lane | Prank Dad | Unwrap three candies | Grow a giant candy |
+| Cactus Canyon | Jump for a flower | Make a cactus bloom | Pick three flowers |
+| Lily Pond | Light fireflies | Jump with a frog | Make three frogs leap |
+| Balloon Park | Inflate a balloon | Release three balloons | Launch a rocket |
+| Crystal Cave | Play three chimes | Grow a crystal | Play three higher chimes |
+| Rainbow Castle | Ring the bell | Jump | Prank Dad |
 
 ## Development
 
@@ -31,7 +39,7 @@ The game source lives in `dino-ride/`. Use `npm run dev` and open `/dino-ride/`.
 
 The public game uses device speech for core directions. A family link carries an optional key in the URL fragment for 29 recordings. Anyone with that full link can hear the recordings. Keep the link, original photos and unencrypted audio out of source control. The browser can remember the key locally for later launches.
 
-The first four pranks each get their own line. Subsequent pranks mix in different reactions. Tapping the T. rex again after greeting it triggers a roar. At the finish, wait for the high five and both closing lines before replaying.
+Each ride starts with a themed prank and cycles through all eight. The banana, glasses, rainbow and duck have specific recordings. The other pranks use varied reactions. Tapping the T. rex again after greeting it triggers a roar. At the finish, wait for the high five and both closing lines before replaying.
 
 The encrypted asset consists of a fresh 12-byte IV, AES-GCM ciphertext and a 16-byte authentication tag. The decrypted bank starts with a little-endian 16-bit header length and a padded JSON map of IDs to sample counts. The clips follow in order as signed, mono 24 kHz little-endian PCM16. The narrator creates each Web Audio buffer and mouth animation on first use.
 

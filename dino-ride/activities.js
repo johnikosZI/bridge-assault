@@ -3,6 +3,11 @@ import { challenge } from './levels.js'
 // Big picture targets for little fingers. The matching control also works for
 // the bell, prank and jump, including all three legs of the castle ride.
 const labels = {
+  fish: 'Free the little fish',
+  rocket: 'Launch the rocket',
+  flakes: 'Catch a snowflake',
+  frog: 'Make the frog jump',
+  cactus: 'Grow flowers on the cactus',
   star: 'Catch the star',
   bubbles: 'Pop a bubble',
   bee: 'Ring the bell for the bee',
@@ -17,6 +22,44 @@ const smile = `<g fill="#322252"><circle cx="39" cy="48" r="4"/><circle cx="61" 
   <path d="M43 57Q50 66 57 57" fill="none" stroke="#322252" stroke-width="4" stroke-linecap="round"/></g>`
 const shine = '<path d="M22 2L26 14 38 18 26 22 22 34 18 22 6 18 18 14Z" fill="#fffedb"/>'
 export const drawings = {
+  fish: (i, n) => `<path d="M35 47L6 22Q0 47 6 76L35 58" fill="#f77330" stroke="#c05425" stroke-width="4"/>
+    <ellipse cx="56" cy="50" rx="39" ry="31" fill="${['#ffb315', '#25cfbb', '#ff61a8'][i]}"/>
+    <path d="M40 24Q27 53 42 76" fill="none" stroke="#fff5d5" stroke-width="9"/>
+    <circle cx="73" cy="42" r="8" fill="#3d1f46"/><circle cx="70" cy="40" r="3" fill="white"/>
+    <path d="M65 58Q73 68 81 58" fill="none" stroke="#713049" stroke-width="4" stroke-linecap="round"/>
+    ${n ? '' : '<circle cx="50" cy="50" r="47" fill="#99e6ff33" stroke="white" stroke-width="4"/><path d="M16 29Q26 13 41 13" stroke="white" stroke-width="7" fill="none" stroke-linecap="round"/>'}`,
+  flakes: (
+    i,
+  ) => `<g fill="none" stroke="${['#3aacff', '#ac71ee', '#21bcc0'][i]}" stroke-linecap="round" stroke-width="7">
+    ${Array.from({ length: 6 }, (_, i) => `<path d="M50 50V6M38 15L50 27 62 15" transform="rotate(${i * 60} 50 50)"/>`).join('')}</g>
+    <circle cx="50" cy="50" r="13" fill="#fffdda" stroke="#55beff" stroke-width="4"/>`,
+  frog: () => `<g fill="#79db35" stroke="#089537" stroke-width="4"><ellipse cx="50" cy="56" rx="45" ry="31"/>
+    <circle cx="26" cy="31" r="18"/><circle cx="74" cy="31" r="18"/></g>
+    ${[26, 74].map((x) => `<circle cx="${x}" cy="30" r="12" fill="white"/><circle cx="${x}" cy="32" r="7" fill="#1e2241"/>`).join('')}
+    <path d="M24 55Q50 64 76 55Q50 99 24 55" fill="#834052"/>
+    <ellipse cx="50" cy="68" rx="11" ry="4.8" fill="#ff7398"/>`,
+  rocket: (_, n) => `<g transform="rotate(27 50 50)">
+    <path d="M37 67Q50 ${80 + n * 14} 63 67" fill="#ff991a" stroke="#ffd41b" stroke-width="5"/>
+    <path d="M36 42Q17 49 14 78L36 69H64L86 78Q83 49 64 42" fill="#fa305c"/>
+    <path d="M50 3Q21 28 34 69H66Q79 28 50 3Z" fill="#e1fbff" stroke="#255eac" stroke-width="4"/>
+    <path d="M34 23Q39 10 50 3Q61 10 66 23Z" fill="#ff3048"/>
+    <circle cx="50" cy="40" r="12" fill="#00d8f2" stroke="#3659bc" stroke-width="5"/>
+    <path d="M44 40L50 34" stroke="white" stroke-width="4" stroke-linecap="round"/>
+  </g>`,
+  cactus: (
+    _,
+    n,
+  ) => `<path d="M50 82V24M50 64H33Q17 64 17 48V40M50 54H70Q83 54 83 40V33" stroke="#0fa461" stroke-linecap="round" stroke-width="22" fill="none"/>
+    <path d="M30 76H70L65 95H35Z" fill="#ff883d" stroke="#cf5b28" stroke-width="4"/>
+    ${[
+      [50, 15],
+      [16, 30],
+      [84, 24],
+    ]
+      .slice(0, n)
+      .map(([x, y]) => `<g transform="translate(${x - 16} ${y - 16}) scale(.32)">${drawings.flower()}</g>`)
+      .join('')}${smile}`,
+
   star: () =>
     `<path d="M50 5L64 32 94 37 72 59 77 89 50 75 23 89 28 59 6 37 36 32Z" fill="#ffdc14" stroke="#f5890f" stroke-width="6"/>${smile}${shine}`,
   bubbles: (
@@ -78,14 +121,29 @@ function badge(action) {
 
 export function activities(row, game, fx, audio) {
   const { state } = game
+  let origin
+  let goal
   function picture(i, n) {
-    const kind = state.level.activity
-    const { action } = challenge(state.level, state.index)
-    return `<svg viewBox="0 0 100 100" aria-hidden="true" stroke-linejoin="round">${drawings[kind](i, n, state.index)}</svg>${badge(action)}`
+    const { kind, action, steps, targets } = goal
+    const grow = steps > 1 && targets === 1
+    const scale = grow && ['bubbles', 'candy', 'crystals'].includes(kind) ? 0.63 + n * 0.125 : 1
+    const part = kind === 'balloon' && targets > 1 ? i : state.index
+    const stage = kind === 'balloon' && targets > 1 ? 2 : n
+    const picture = drawings[kind](i, stage, part)
+    const dots = grow
+      ? [0, 1, 2]
+          .map(
+            (j) =>
+              `<circle cx="${32 + 18 * j}" cy="109" r="6" fill="${j < n ? '#ffcf14' : '#176caf'}" stroke="white" stroke-width="2"/>`,
+          )
+          .join('')
+      : ''
+    return `<svg viewBox="0 0 100 100" aria-hidden="true" stroke-linejoin="round">
+      <g transform="translate(50 50) scale(${scale}) translate(-50 -50)">${picture}</g>${dots}</svg>${badge(action)}`
   }
   function start() {
-    const kind = state.level.activity
-    const { action, targets } = challenge(state.level, state.index)
+    goal = challenge(state.level, state.index)
+    const { kind, action, targets } = goal
     row.dataset.kind = kind
     row.replaceChildren()
     for (let i = 0; i < targets; i++) {
@@ -94,7 +152,12 @@ export function activities(row, game, fx, audio) {
       const label =
         labels[kind] ?? { jump: 'Jump', bell: 'Ring the bell', prank: 'Prank Dad' }[action] + ' for the crown'
       button.setAttribute('aria-label', label + (targets > 1 ? ' ' + (i + 1) : ''))
-      button.onclick = () => game.touch(i)
+      if (targets > 1 && ['candy', 'bee', 'flower', 'star', 'frog'].includes(kind))
+        button.style.setProperty('--tint', 'hue-rotate(' + i * 65 + 'deg)')
+      if (state.index === 2 && kind === 'snowman') button.style.setProperty('--tint', 'hue-rotate(230deg)')
+      button.onclick = (e) => {
+        if (e.detail === 0) game.touch(i)
+      }
       row.append(button)
     }
   }
@@ -103,23 +166,96 @@ export function activities(row, game, fx, audio) {
     const box = button.getBoundingClientRect()
     const x = box.left + box.width / 2,
       y = box.top + box.height / 2
-    const kind = state.level.activity
-    const { targets, steps } = challenge(state.level, state.index)
+    const { kind, targets, steps } = goal
     const done = state.hits.length === steps
     const n = targets > 1 ? 1 : state.hits.length
+    // Pointer capture stays on the row even when a bubble disappears.
     if (targets > 1 || done) button.disabled = true
     button.innerHTML = picture(i, n)
     if (kind === 'crystals') audio.prize(i + state.index, true)
-    else if (kind === 'bubbles') audio.pop()
+    else if (kind === 'bubbles' || kind === 'fish') audio.pop()
+    else if (kind === 'frog') audio.chirp(311 + i * 85)
+    else if (kind === 'rocket' && done) audio.jump()
     else audio.prize(state.hits.length - 1)
-    const burst = { crystals: 'music', candy: 'candy', bee: 'music', crown: 'confetti' }[kind] ?? 'star'
+    const burst =
+      {
+        fish: 'bubble',
+        frog: 'music',
+        rocket: 'confetti',
+        crystals: 'music',
+        candy: 'candy',
+        bee: 'music',
+        crown: 'confetti',
+      }[kind] ?? 'star'
+    if (kind === 'bubbles' && done) fx.burst(x, y + 70, 'bubble', 11)
     if (kind === 'candy') fx.burst(window.innerWidth / 2, y, burst, 36)
     else fx.burst(x, y, burst, burst === 'confetti' ? 55 : 8)
-    if (done) row.classList.add('earned')
+    if (done) {
+      origin = [x, y]
+      row.classList.add('earned')
+    }
+  }
+  // Sweep over a group or hold a single toy to keep building. Advance
+  // through the game clock so no gesture can run on another stop or in pause.
+  let finger,
+    previous,
+    held = 0
+  function release() {
+    finger = previous = undefined
+    held = 0
+  }
+  row.onpointerdown = (event) => {
+    const button = event.target.closest('button')
+    if (!button || button.disabled || !game.canCollect()) return
+    finger = event.pointerId
+    previous = [event.clientX, event.clientY]
+    held = 0
+    row.setPointerCapture(finger)
+    game.touch([...row.children].indexOf(button))
+  }
+  row.onpointermove = (event) => {
+    if (finger !== event.pointerId || !game.canCollect() || goal.targets === 1) return
+    // Test the whole swipe, including gaps between touch samples.
+    const [x, y] = previous
+    const dx = event.clientX - x,
+      dy = event.clientY - y
+    previous = [event.clientX, event.clientY]
+    for (const [i, b] of [...row.children].entries()) {
+      if (b.disabled) continue
+      const box = b.getBoundingClientRect()
+      const cx = box.x + box.width / 2 - x,
+        cy = box.y + box.height / 2 - y
+      const u = Math.max(0, Math.min(1, (cx * dx + cy * dy) / (dx * dx + dy * dy || 1)))
+      if (Math.hypot(cx - u * dx, cy - u * dy) <= box.width * 0.59) game.touch(i)
+    }
+  }
+  row.onpointerup =
+    row.onpointercancel =
+    row.onlostpointercapture =
+      (event) => {
+        if (finger === event.pointerId) release()
+      }
+  function step(dt) {
+    if (finger === undefined || !game.canCollect() || goal.targets !== 1) return
+    held += dt
+    if (held >= 0.55) {
+      held = 0
+      game.touch(0)
+    }
   }
   function clear() {
+    release()
     row.classList.remove('earned')
     row.replaceChildren()
   }
-  return { start, hit, clear }
+  return {
+    start,
+    hit,
+    clear,
+    step,
+    release,
+    get origin() {
+      return origin
+    },
+  }
 }

@@ -176,6 +176,9 @@ export function nursery(scene, state, audio, fx, pitch) {
     jump() {
       if (collection.friend) age = 0
     },
+    get egg() {
+      return !collection.friend
+    },
     get open() {
       return dialog.open
     },
