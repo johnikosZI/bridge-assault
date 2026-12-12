@@ -376,6 +376,7 @@ function showPause() {
     ${button('resume', 'Resume', true)}
     <div class="actions">${button('sound', 'Sound')}${button('help', 'Guide')}${button('quit', 'Retreat')}</div>
     ${battle.journey?.cracked || battle.journey?.mistakes ? '<p>' + (battle.journey.breaks.at(-1) ?? 'Cracked diamond') + ' · Perfect dodges mend cracks. A late interrupt or throw can restore one lost diamond per march.</p>' : ''}
+    ${battle.journey && battle.stage >= 2 ? '<p>Block 6 · Tap the party counter in red (R). Dodge to save the six and gain 30 charge. Stay to sacrifice them and block the hit.</p>' : ''}
     ${battle.journey?.segment === 'chase' ? '<p>' + orders[battle.hero].name + ' · Send four allies (F). ' + orders[battle.hero].detail + ' Win two rounds to bring them back with a Starforged drop.</p>' : ''}
     ${battle.journey?.eclipse ? '<p>Lure the meteor onto gold. Dodge after the reticle turns red. Break all three chains for +1 loot level and +3% power on your drop.</p>' : ''}
     ${battle.journey ? '<p>★ Win · ' + (battle.companyStar ? '★' : '☆') + ' 10 allies or 2 surges (' + battle.art.surges + ')' + (battle.journey.route ? ' · ' + (battle.journey.goal.met && battle.feats >= battle.journey.required ? '★ ' : '☆ ') + battle.journey.goal.name : '') + '</p>' : ''}
@@ -455,10 +456,13 @@ function results(b: Battle) {
     ${b.journey?.mistakes === b.journey?.limit && b.journey ? '<p>Out of diamonds. ' + (b.journey.lastDiamondFromStrike ? 'Two red hits cost one diamond, even through guard. Dodge or use a shield.' : b.journey.eclipse ? 'Wait for the meteor to lock on gold, then dodge.' : 'Interrupt Ruin and finish each seal challenge.') + '</p>' : ''}
     ${won && !b.tutorial ? starGoals(b) + finesseReport(b) : ''}
     ${won && b.journey?.prologue ? '<p class="run-recap">Next · ' + (!b.stage ? 'Guardian ambush & crossing' : 'Cloud race, companions & detours') + '</p>' : ''}
+    ${b.found?.crowned ? '<p class="run-recap">♛ First 3 stars · +3% haste and +3 star charge on your drop</p>' : ''}
+    ${b.shortcutXP ? '<p class="run-recap">Shortcut · +' + b.shortcutXP + ' XP included</p>' : ''}
     ${b.journey?.pursued ? '<p class="run-recap">✦ ' + b.journey.pursuit + ' · +80g</p>' : ''}
     ${b.journey?.company.won && won ? '<p class="run-recap">✦ Starforged · +2% haste and move speed</p>' : ''}
     ${b.journey && won ? '<details class="battle-recap"><summary>March recap</summary>' : ''}
     ${b.journey?.breaks.map((reason) => '<p class="run-recap">−1 ◆ · ' + reason + '</p>').join('') ?? ''}
+    ${b.journey && (b.journey.vanguard.saves || b.journey.vanguard.spent) ? '<p class="run-recap">Flanks · ' + b.journey.vanguard.saves + ' won · ' + b.journey.vanguard.spent + ' allies lost</p>' : ''}
     ${b.journey?.restored ? '<p class="run-recap">★ Restored a diamond</p>' : ''}
     ${b.journey?.mended ? '<p class="run-recap">Cracks mended · ' + b.journey.mended + '</p>' : ''}
     ${b.journey?.bond.ally ? '<p class="run-recap">' + b.journey.bond.companion!.name + (b.journey.company.won ? ' · Squad won' : b.journey.company.state === 'lost' ? ' · Squad lost' : '') + (!won || b.feats >= b.journey.required ? ' · Finesse ' + Math.min(b.feats, b.journey.required) + '/' + b.journey.required : '') + '</p>' : ''}
@@ -469,6 +473,7 @@ function results(b: Battle) {
     ${b.journey?.moon.active && b.journey.moon.round >= 0 ? '<p class="run-recap">Blood Moon · ' + b.journey.moon.cleared + '/3 chains' + (b.journey.moon.prize ? ' · +1 level · +3% power' : '') + '</p>' : ''}
     ${b.journey?.rift.outcome ? '<p class="run-recap">Rift ' + b.journey.rift.outcome + ' · ' + b.journey.rift.score + '/3 mirrors' + (b.journey.rift.prize ? (b.journey.moon.prize && final ? ' · Lv. 34 cap · +3% power' : ' · +1 level · +3% power') : '') + '</p>' : ''}
     ${b.journey?.broodmother ? '<p class="run-recap">Broodmother ' + (b.journey.broodmother === 'escaped' ? 'escaped · No bounty' : 'defeated · +90g') + '</p>' : ''}
+    ${b.journey?.moth.bounty === 'won' ? '<p class="run-recap">Bounty · All six returned · +120g</p>' : b.journey?.moth.bounty === 'lost' ? '<p class="run-recap">Bounty lost · −6 allies</p>' : ''}
     ${b.journey?.moth.caught ? '<p class="run-recap">Moth shortcut' + (b.journey.moth.perfect ? ' · ★ +60g' : '') + '</p>' : ''}
     ${b.journey?.sky.hatched ? '<p class="run-recap">Skywing · ' + b.journey.sky.rings + '/2 rings</p>' : ''}
     ${b.journey && won ? '</details>' : ''}
@@ -587,17 +592,27 @@ function drawHud(b: Battle) {
   el('boss').hidden = !b.boss;
   if (b.boss) el('hp').style.width = Math.max(0, (100 * b.boss.hp) / b.boss.max) + '%';
   el('party').textContent = String(b.party);
+  const deploy = el('deploy') as HTMLButtonElement;
+  const posted = jrn?.vanguard.deployed;
+  const canBlock = !!jrn?.vanguard.getTarget(b);
+  const banner = posted ? 'Dodge' : canBlock ? 'Block 6' : '';
+  deploy.disabled = !canBlock;
+  deploy.classList.toggle('posted', !!posted);
+  if (deploy.querySelector('small')!.textContent !== banner) {
+    deploy.querySelector('small')!.textContent = banner;
+    deploy.title = canBlock ? 'Block with six allies (R). Dodge to save them and charge your star.' : 'Allies';
+  }
   el('power').textContent = '+' + b.power + '% power';
   el('haste').textContent = '+' + b.haste + '% haste';
   if (b.awakened && ultimate.getAttribute('aria-label') !== 'Cast ' + b.ability) {
     ultimate.setAttribute('aria-label', 'Cast ' + b.ability);
     ultimate.querySelector('small')!.textContent = heroes[b.hero].ability + '✦';
   }
-  const ready = !preview && b.charge >= 100 && (!b.tutorial || b.lesson === 8);
+  const ready = !preview && !jrn?.riding && b.charge >= 100 && (!b.tutorial || b.lesson === 8);
   ultimate.disabled = !ready;
   ultimate.classList.toggle('charged', ready);
   ultimate.style.setProperty('--charge', b.charge * 3.6 + 'deg');
-  el('charge').textContent = ready ? 'Cast' : Math.floor(b.charge) + '%';
+  el('charge').textContent = ready ? jrn?.heroStar.label(b) || 'Cast' : Math.floor(b.charge) + '%';
   if (b.time >= callUntil) {
     el('callout').textContent = '';
     el('callout').classList.remove('damage');
@@ -815,6 +830,13 @@ document.addEventListener('click', (e) => {
       score.enable(save.sound);
       score.play('gate');
       break;
+    case 'bounty':
+      if (page === 'crossing' && battle?.journey?.moth.offer(battle)) {
+        const j = battle.journey;
+        j.moth.bounty = j.moth.bounty === 'ready' ? 'off' : 'ready';
+        modal(j.prompt!.title, routeCards(battle, j.prompt!), false);
+      }
+      break;
     case 'eclipse':
       if (page === 'crossing' && battle?.journey?.prompt?.kind === 'camp' && !battle.journey.prologue) {
         const j = battle.journey;
@@ -827,6 +849,9 @@ document.addEventListener('click', (e) => {
         score.enable(false);
         showPause();
       }
+      break;
+    case 'deploy':
+      if (page === 'run' && battle) battle.journey?.vanguard.post(battle);
       break;
     case 'send':
       if (page === 'run' && battle) battle.journey?.send(battle);
@@ -992,6 +1017,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (page !== 'run') return;
+  if (e.code === 'KeyR' && !e.repeat && battle) battle.journey?.vanguard.post(battle);
   if (e.code === 'KeyF' && !e.repeat && battle) battle.journey?.send(battle);
   if (e.code === 'KeyQ' || e.code === 'KeyE') {
     if (!e.repeat) battle?.use(e.code === 'KeyQ' ? 0 : 1);

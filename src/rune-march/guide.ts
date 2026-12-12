@@ -19,17 +19,17 @@ const basics = [
   [
     'map',
     'Expeditions',
-    'The first clear of chapter one takes you from a rescue or heist straight to the duel. Chapter two adds the crossing. Detours and Blood Moon open on chapter three or a replay. Choose a route and its first rune on the bridge. At camp, matching runes boost your first spell. Unpaired Stormcaller adds 1.5s to a seal once by crossing both rails, Ricochet can grant guard up to starting guard +3, Fireworks doubles blast damage to seals and poison adds 22% against bosses. Necromancy spends three shades to block a strike every 12s. Tap a sign or steer to choose as its bar runs out. Rescue all three cages or catch the goblin for an early exit. Pick your second rune by the fire, steal idols to risk closing lanes in the vault or catch lanterns to clear enemies and earn guard in the village, then take a detour or continue. Breach a guardian’s first seal during the siege or gauntlet for a shortcut and a Finesse mark. Its pattern changes in the duel. If you repelled the guardian on the bridge, catch the glowing relic in your lane at its last shield. Aim at the boss and tap Throw. Wait for the star to deal 18% instead of 8% and earn Finesse. The third chapter of each world takes you to the clouds. From world two you can earn a direct duel for 80 gold. In chapter one, catch the golden moth late. In two, repel the opening ambush. In three, fly through both rings. In four, repel the ambush and catch the moth.',
+    'The first clear of chapter one takes you from a rescue or heist straight to the duel. Chapter two adds the crossing. Detours and Blood Moon open on chapter three or a replay. Choose a route and its first rune on the bridge. At camp, matching runes boost your first spell. Unpaired Stormcaller adds 1.5s to a seal once by crossing both rails, Ricochet can grant guard up to starting guard +3, Fireworks doubles blast damage to seals and poison adds 22% against bosses. Necromancy spends three shades to block a strike every 12s. Tap a sign or steer to choose as its bar runs out. Rescue all three cages or catch the goblin for an early exit. Pick your second rune by the fire, steal idols to risk closing lanes in the vault or catch lanterns to clear enemies and earn guard in the village, then take a detour or continue. Breach a guardian’s first seal during the siege or gauntlet for a shortcut and a Finesse mark. Its pattern changes in the duel. If you repelled the guardian on the bridge, catch the glowing relic in your lane at its last shield. Aim at the boss and tap Throw. Wait for the star to deal 18% instead of 8% and earn Finesse. The third chapter of each world takes you to the clouds. From world two you can earn a direct duel for 80 gold and 200 XP on victory. Winning after a successful mirror shortcut earns 120 XP. In chapter one, catch the golden moth late. In two, repel the opening ambush. In three, fly through both rings. In four, repel the ambush and catch the moth.',
   ],
   [
     'wings',
     'Skywing',
-    'In the first and third chapters of each world, aim at the golden egg and tap your first technique to hatch it. The next gate doubles. Steer your dragon’s breath through foes and fly through both rings for a Finesse mark. Each ring also adds 15 star charge. The dragon returns in the first chapter of each world. Fly through one ring to break the final shield or both to strike back for extra damage and Finesse. Dodge hazards even in flight.',
+    'In the first and third chapters of each world, aim at the golden egg and tap your first technique to hatch it. The next gate doubles. Steer your dragon’s breath through foes and fly through both rings for a Finesse mark. Each ring also adds 15 star charge. The dragon returns in the first chapter of each world. Fly through one ring to break the final shield or both to strike back for extra damage and Finesse. Learn to fly above the bridge in chapter one. Later flights also pass through danger.',
   ],
   [
     'haste',
     'The golden moth',
-    'From world two, perform the move printed on your second rune in the first 6.7s after camp, or raise three shades with Necromancy. Aim at the golden moth and tap Blink, Trap or Heal. Catch it to open a shortcut with all three cages or the vault key. Wait for ★ for 60 more gold and Finesse.',
+    'From world two, perform the move printed on your second rune in the first 6.7s after camp, or raise three shades with Necromancy. Aim at the golden moth and tap Blink, Trap or Heal. Catch it to open a shortcut with all three cages or the vault key. Wait for ★ for 60 more gold and Finesse. At camp with 18 allies, tap Send 6 for an optional 120g bounty. The scouts ready your second technique when the moth appears. Stand with them. Mages Blink from the mirror lane, Rangers Trap the path ahead, and Paladins follow for half a second then Heal. Miss the moth and lose the six.',
   ],
   [
     'crystal',
@@ -90,6 +90,11 @@ const basics = [
   ],
   [
     'cross',
+    'Intercepts',
+    'From chapter three, tap Block 6 on the party counter (R) when red targets you. You need 12 allies. Six hold the line. Stay there to sacrifice them and block that strike, or dodge before impact to bring them back with 30 star charge and a counter. The first rescue earns Finesse. The order takes 10s to recover.',
+  ],
+  [
+    'power',
     'Gates',
     'Your leader chooses a gate at the crossing. Recruits, power and haste stack for this march. Gold and violet gates also ready your first technique. Hit a foe with it for a shockwave (power) or three spectral archers and a free recast (haste). Each surge adds 2 guard if you have fewer than 10 allies. Extra recruits above 36 turn into 5 gold each. Cross two gates of one type to learn a move for the rest of this march. Pincer (recruits) sends four allies into the opposite lane when you steer wide with at least eight allies. Siege (power) lets your first skill destroy exposed seals or take 13% off the boss. Rush (haste) doubles fire rate and wards you briefly when you cross both rails, once every four seconds.',
   ],
@@ -168,7 +173,7 @@ const basics = [
   [
     'star',
     'Campaign stars',
-    'A perfect dodge or late interrupt mends a crack. With no crack left, a late interrupt or late throw can restore a lost diamond once per march, except on Glass Crown. Your results show where you lost each diamond. Win a star for victory. Earn a second with 10 or more allies or by using two gate surges. For the third, complete your chapter goal and reach the Finesse target in Pause. Replays keep your best score. Collect all 12 in a world for golden wings on its replays and trials.',
+    'A perfect dodge or late interrupt mends a crack. With no crack left, a late interrupt or late throw can restore a lost diamond once per march, except on Glass Crown. Your results show where you lost each diamond. Win a star for victory. Earn a second with 10 or more allies or by using two gate surges. For the third, complete your chapter goal and reach the Finesse target in Pause. Your first three-star finish crowns the drop with 3% extra haste and 3 extra starting charge. Replays keep your best score. Collect all 12 in a world for golden wings on its replays and trials.',
   ],
   [
     'shield',

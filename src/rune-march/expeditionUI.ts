@@ -81,6 +81,7 @@ export function routeCards(b: Battle, prompt: Prompt) {
     ${camp ? firelight() : ''}<span>${camp ? 'Equipped · ' + rune : worlds[b.realm].name + ' · ' + b.chapter.name}</span></div>
     <p class="trail-caption">${camp ? (j.stage >= 4 ? 'Your move reveals the golden moth' : 'Choose a second rune') : prompt.caption}</p>
     <div class="trail-choices">${prompt.options.map((c, i) => card(b, c, i, prompt.kind, pairing)).join('')}</div>
+    ${camp && j.moth.offer(b) ? `<button class="moon-choice bounty" data-do="bounty" aria-pressed="${j.moth.bounty === 'ready'}"><b>✦ ${j.moth.bounty === 'ready' ? 'Send 6 ✓' : 'Send 6'}</b>Risk six allies for 120g. ${j.moth.order(b)} to catch the moth.</button>` : ''}
     ${
       camp && !j.prologue
         ? `<button class="moon-choice" data-do="eclipse" aria-pressed="${moon}">
@@ -90,6 +91,7 @@ export function routeCards(b: Battle, prompt: Prompt) {
     ${
       camp
         ? `<details class="rune-notes"><summary>Rune details &amp; star power</summary>
+    ${b.stage >= 2 ? '<p>When red targets you, tap Block 6 (R). Dodge to return all six allies with 30 star charge. Hold still to lose them and block the attack.</p>' : ''}
     <p><b>${awakenings[b.hero].name}</b> ${awakenings[b.hero].text}</p>
     ${prompt.options.map((c, i) => `<p><b>${c.name} · ${echoes[c.rune as Echo].name}</b> ${!i && pairing ? pairing : c.text} ${echoes[c.rune as Echo].text}</p>`).join('')}
     ${j.stage >= 4 ? '<p>Use your rune’s move to reveal the golden moth. Catch it with ' + techniques[b.hero][1].short + ' to free the village or take the vault key. Wait for ★ to earn 60g and Finesse.</p>' : ''}
@@ -154,7 +156,7 @@ function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
           ? orders[b.hero].detail
           : techniques[b.hero][i].text;
     }
-    const locked = journey?.lesson.active || (b.tutorial && b.lesson !== 6 + i);
+    const locked = journey?.riding || journey?.lesson.active || (b.tutorial && b.lesson !== 6 + i);
     const value = locked ? '–' : cool ? String(Math.ceil(cool)) : '';
     button.disabled =
       !!(reverse && (!reverse.held || !b.inLane(b.boss!) || reverse.flight)) ||
@@ -236,7 +238,7 @@ export function expeditionHUD(
     fork.innerHTML = initial.journey.roads
       .map(
         (c, i) =>
-          `<button data-do="road-${i}"><b>${i ? 'Vault →' : '← Village'}</b>${i ? 'Gold' : 'Allies'} · ${initial.journey?.intro ? firstRune[c.rune] : runes[c.rune].name}</button>`,
+          `<button data-do="road-${i}"><b>${i ? 'Vault →' : '← Village'}</b>${i ? 'Gold' : 'Allies'} · ${firstRune[c.rune]}</button>`,
       )
       .join('');
   const gems = document.getElementById('diamonds')!;
@@ -372,7 +374,7 @@ export function expeditionHUD(
           : j.reversal.hint(b);
       fill.style.width = (100 * j.reversal.left) / j.reversal.duration + '%';
     } else if (j?.moth.available(j)) {
-      labelText.textContent = 'Moth · ' + j.moth.hint(b);
+      labelText.textContent = (j.moth.away ? '120g · ' : 'Moth · ') + j.moth.hint(b);
       fill.style.width = (j.moth.time ? (100 * j.moth.time) / j.moth.span : 100 * (1 - j.elapsed / 6.7)) + '%';
     } else if (j?.ambush.casting) {
       labelText.textContent =
@@ -387,9 +389,11 @@ export function expeditionHUD(
           ? sky.ready(b)
             ? action + ' to hatch!'
             : 'Aim at egg + ' + action
-          : sky.left > 6.4
-            ? 'Skywing · Next gate ×2'
-            : 'Sky rings · ' + sky.rings + '/2';
+          : j?.riding
+            ? 'Fly through rings · ' + sky.rings + '/2'
+            : sky.left > 6.4
+              ? 'Skywing · Next gate ×2'
+              : 'Sky rings · ' + sky.rings + '/2';
       fill.style.width = 100 * sky.fraction + '%';
     } else if (j?.company.fighting) {
       const team = j.company;

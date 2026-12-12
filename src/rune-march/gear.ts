@@ -14,7 +14,14 @@ export const labels: Record<Slot, string> = {
   boots: 'Feet',
   weapon: 'Weapon',
 };
-export type Item = { slot: Slot; level: number; style: number; enchanted?: boolean; marks?: number };
+export type Item = {
+  slot: Slot;
+  level: number;
+  style: number;
+  enchanted?: boolean;
+  crowned?: boolean;
+  marks?: number;
+};
 export type Kit = Record<Slot, number> & { hero: Hero; bag: Item[]; rotation: number; trained: boolean };
 type Shopper = Kit & { gold: number; stars: number[] };
 // Keep marks distinct from the level. Both rewards matter at the level cap
@@ -28,6 +35,7 @@ export const itemKey = (item: Item) =>
   item.level +
   '-' +
   item.style +
+  (item.crowned === true ? '-crown' : '') +
   (item.enchanted === true ? '-star' : '') +
   (marks(item) ? '-mark' + marks(item) : '');
 export const sameItem = (a: Item, b: Item) => itemKey(a) === itemKey(b);
@@ -54,6 +62,7 @@ export function kit(data: Partial<Kit> | undefined, hero: Hero): Kit {
             slot: it.slot,
             level: it.level,
             style: it.style,
+            ...(it.crowned === true ? { crowned: true } : {}),
             ...(it.enchanted === true ? { enchanted: true } : {}),
             ...(marks(it) ? { marks: marks(it) } : {}),
           }) - 1;
@@ -144,6 +153,10 @@ export function bonus(it?: Item) {
     if (type === 2) stats.charge += rank * 2;
   }
   stats.power += marks(it) * 3;
+  if (it.crowned) {
+    stats.haste += 3;
+    stats.charge += 3;
+  }
   if (it.enchanted) {
     stats.haste += 2;
     stats.move += 2;

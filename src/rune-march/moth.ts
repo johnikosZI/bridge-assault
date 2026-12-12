@@ -1,3 +1,4 @@
+import { maxMages } from './campaign.ts';
 import type { Adventure } from './adventure.ts';
 import type { Battle } from './battle.ts';
 import { techniques, type Echo } from './expedition.ts';
@@ -19,6 +20,56 @@ export class Moth {
   perfect = false;
   missed = false;
   readonly span = 4.8;
+  bounty: 'off' | 'ready' | 'away' | 'won' | 'lost' = 'off';
+  private cover = 0;
+  private trap = 0;
+  private trapX = 0;
+  get away() {
+    return this.bounty === 'away';
+  }
+  get waiting() {
+    return this.trap > 0;
+  }
+  offer(b: Battle) {
+    return b.stage >= 4 && b.party >= 18 && b.journey?.prompt?.kind === 'camp';
+  }
+  send(b: Battle) {
+    if (this.bounty !== 'ready' || b.party < 18 || b.stage < 4) return;
+    this.bounty = 'away';
+    b.party -= 6;
+  }
+  order(b: Battle) {
+    return {
+      mage: 'Blink from the mirror lane',
+      ranger: 'Trap the path ahead',
+      paladin: 'Follow for ½s, then Heal',
+    }[b.hero];
+  }
+  private lane(j: Adventure, time: number) {
+    return 2.69 * (j.variant % 2 ? -1 : 1) * Math.cos((2 * Math.PI * time) / this.span);
+  }
+  target(b: Battle) {
+    if (!this.away) return this.x;
+    if (b.hero === 'mage') return -this.x;
+    if (b.hero === 'ranger')
+      return this.waiting ? this.trapX : this.lane(b.journey!, Math.max(0, this.time - 0.85));
+    return this.x;
+  }
+  settle(b: Battle) {
+    if (!this.away) return;
+    if (!this.caught) {
+      this.bounty = 'lost';
+      b.losses += 6;
+      b.firstLoss ||= 'Moth bounty';
+      b.art.lost(6);
+      b.journey!.announce(b, 'Moth escaped · −6 allies', 1.55);
+    } else {
+      this.bounty = 'won';
+      b.party = Math.min(b.party + 6, maxMages);
+      b.gold += 120;
+      b.cue('coin', b.x, 3, '120g', 'gold');
+    }
+  }
   get late() {
     return this.time > 0 && this.time <= 1.35;
   }
@@ -26,11 +77,14 @@ export class Moth {
     return j.stage >= 4 && !!j.echo && j.segment === j.route && !j.shortcut && !this.caught && !this.missed;
   }
   aimed(b: Battle) {
-    return Math.abs(b.x - this.x) < 1.27;
+    if (this.away && (this.waiting || (b.hero === 'paladin' && this.cover < 0.5))) return false;
+    return Math.abs(b.x - this.target(b)) < (this.away ? 1.56 : 1.27);
   }
   wake(b: Battle) {
     const j = b.journey!;
     if (this.time || !this.available(j) || j.elapsed > 6.7) return;
+    // On a contracted hunt the six scouts carry a spare technique.
+    if (this.away) b.art.cool[1] = 0;
     this.time = this.span;
     this.x = (j.variant % 2 ? -1 : 1) * 2.69;
     b.cue('chime', this.x, 8);
@@ -38,6 +92,8 @@ export class Moth {
   hint(b: Battle) {
     const j = b.journey!;
     if (!this.time) return j.echo === 'souls' ? 'Shades ' + this.shades + '/3' : keysToFlight[j.echo!];
+    if (this.waiting) return 'Trap set';
+    if (this.away && !this.aimed(b) && !b.art.cool[1]) return this.order(b);
     const skill = techniques[b.hero][1].short;
     if (b.art.cool[1] > this.time) return skill + ' cooling down';
     return (
@@ -45,7 +101,7 @@ export class Moth {
       (this.aimed(b) ? skill + (this.late ? ' now' : ' or wait for ★') : 'Aim + ' + skill)
     );
   }
-  step(j: Adventure, dt: number) {
+  step(j: Adventure, dt: number, b: Battle) {
     if (!this.available(j)) return;
     if (!this.time) {
       if (j.elapsed > 6.7) this.missed = true;
@@ -54,16 +110,36 @@ export class Moth {
     this.time = Math.max(0, this.time - dt);
     // The thief circles the marching party. Its last escape path turns
     // back towards the rail it came from.
-    const a = (this.span - this.time) / this.span;
-    const turn = j.variant % 2 ? -1 : 1;
-    this.x = 2.69 * turn * Math.cos(a * 2 * Math.PI);
+    this.x = this.lane(j, this.time);
+    if (this.away && b.hero === 'paladin')
+      this.cover = Math.abs(b.x - this.x) < 1.56 ? this.cover + dt : Math.max(0, this.cover - dt * 1.5);
+    if (this.waiting) {
+      this.trap = Math.max(0, this.trap - dt);
+      if (!this.waiting || !this.time) {
+        this.capture(b);
+        return;
+      }
+    }
     if (!this.time) this.missed = true;
   }
   catch(b: Battle) {
     const j = b.journey!;
     if (!this.time || !this.available(j) || !this.aimed(b)) return;
-    this.caught = true;
+    if (this.away && b.hero === 'ranger') {
+      this.trapX = this.target(b);
+      this.trap = Math.min(0.85, this.time);
+      this.perfect = this.late;
+      return;
+    }
     this.perfect = this.late;
+    this.capture(b);
+    return b.hero === 'mage' && this.bounty === 'won' ? this.x : undefined;
+  }
+  private capture(b: Battle) {
+    const j = b.journey!;
+    this.caught = true;
+    this.trap = 0;
+    this.settle(b);
     this.time = 0;
     if (j.route === 'vault') {
       j.secret = true;
@@ -81,7 +157,15 @@ export class Moth {
     }
     j.announce(
       b,
-      this.perfect ? '★ Moth · +1 Finesse' : j.route === 'vault' ? 'Vault key · Shortcut' : 'Rescued · Shortcut',
+      this.bounty === 'won'
+        ? this.perfect
+          ? '★ Bounty · +1 Finesse'
+          : 'Bounty · Six returned'
+        : this.perfect
+          ? '★ Moth · +1 Finesse'
+          : j.route === 'vault'
+            ? 'Vault key · Shortcut'
+            : 'Rescued · Shortcut',
       1.3,
     );
     b.cue('relic', this.x, 8);

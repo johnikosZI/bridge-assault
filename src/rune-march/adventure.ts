@@ -1,6 +1,7 @@
 import { clock } from './campaign.ts';
 import { GateArts } from './gateArts.ts';
 import { DiamondLesson } from './diamondLesson.ts';
+import { Vanguard, HeroStar } from './vanguard.ts';
 import { Reversal } from './reversal.ts';
 import { Moth } from './moth.ts';
 import { Ambush } from './ambush.ts';
@@ -29,6 +30,8 @@ export class Adventure extends Itinerary {
   readonly reversal = new Reversal();
   readonly ambush = new Ambush();
   readonly moth = new Moth();
+  readonly vanguard = new Vanguard();
+  readonly heroStar = new HeroStar();
   readonly lesson = new DiamondLesson();
   get visits() {
     return this.stage % 2 === 1;
@@ -78,7 +81,7 @@ export class Adventure extends Itinerary {
       this.prompt!.options.push({
         name: 'Duel now · +80g',
         icon: 'wings',
-        text: this.pursuit + '. Skip to the boss without a companion.',
+        text: this.pursuit + '. Skip to the boss without a companion. Win for +200 XP.',
       });
   }
   get shortcut() {
@@ -114,6 +117,7 @@ export class Adventure extends Itinerary {
       Number(this.sky.breaks === 2) +
       Number(this.reversal.perfect) +
       Number(this.moth.perfect) +
+      Number(this.vanguard.saves > 0) +
       Number(this.ambush.outcome === 'repelled') +
       this.precision +
       this.caches +
@@ -143,7 +147,11 @@ export class Adventure extends Itinerary {
         return { name: 'Finish with all diamonds', met: this.mistakes === 0 };
     }
   }
+  get riding() {
+    return this.stage === 0 && this.segment === 'road' && this.sky.flying;
+  }
   get room() {
+    if (this.riding) return 'sky';
     if (this.segment === 'rift') return 'rift';
     if (this.eclipse) return 'moon';
     // Let the home realm show through as the moth opens the crossing.
@@ -270,6 +278,7 @@ export class Adventure extends Itinerary {
       if (this.cursed) b.power += 65;
     }
     if (kind === 'camp') {
+      this.moth.send(b);
       b.guard += 2;
       b.art.cool = [0, 0];
       // A fresh formation showcases the combination before the next encounter.
@@ -522,13 +531,14 @@ export class Adventure extends Itinerary {
         }
       }
     }
-    this.moth.step(this, dt);
+    this.moth.step(this, dt, b);
+    if (this.moth.missed) this.moth.settle(b);
     if (this.segment === 'rift') this.rift.step(this, b);
     if (this.eclipse) this.moon.step(this, b);
     else if (this.segment === 'ambush') this.crossing.step(this, b, dt);
     if (b.status !== 'playing') return 0;
     // A clean route opens the door as soon as the last threat clears.
-    if (!this.exitAt) {
+    if (!this.exitAt && !this.moth.away) {
       if ((this.segment === 'village' && this.rescued >= 6) || (this.segment === 'vault' && this.secret))
         this.exitAt = this.elapsed + 0.92;
       if (

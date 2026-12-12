@@ -57,17 +57,17 @@ export const awakenings = {
   mage: {
     name: 'Meteor Shower',
     short: 'Meteors',
-    text: 'Starfall rains three extra blasts on enemies in your lane.',
+    text: 'Starfall rains three extra blasts. Cast on an exposed seal to shatter it and store a comet worth 12% boss health.',
   },
   ranger: {
     name: 'Arrow Storm',
     short: 'Storm',
-    text: 'Volley sends additional piercing arrows into nearby lanes.',
+    text: 'Volley fires extra piercing arrows. Aim at the boss as you cast to pin it in place for the whole volley.',
   },
   paladin: {
     name: 'Guardian Angel',
     short: 'Angel',
-    text: 'Sanctuary summons an angel that recovers two fallen knights.',
+    text: 'Sanctuary recovers two knights. Stand in a red attack during the spell to reflect 16% boss health once.',
   },
 } as const;
 export const runes = {
@@ -344,7 +344,7 @@ export class Itinerary {
         {
           name: 'Mirror rift · Shortcut',
           icon: 'hour',
-          text: 'Hit 2 gold mirrors to skip the chase. Miss twice and lose 1 ◆. Perfect for better loot.',
+          text: 'Hit 2 gold mirrors to skip the chase and earn 120 XP on victory. Miss twice and lose 1 ◆.',
         },
       ],
     };

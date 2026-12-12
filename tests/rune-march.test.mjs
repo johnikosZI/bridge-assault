@@ -44,7 +44,7 @@ const { tactics, techniques, pairs, runes, awakenings } = await server.ssrLoadMo
 );
 const { trailModel } = await server.ssrLoadModule('/src/rune-march/trailModels.ts');
 const { fieldGuide } = await server.ssrLoadModule('/src/rune-march/guide.ts');
-const { legend } = await server.ssrLoadModule('/src/rune-march/gear.ts');
+const { legend, bonus } = await server.ssrLoadModule('/src/rune-march/gear.ts');
 
 const { available, learn, unlearn, progress, trees, skillState, readTalents } =
   await server.ssrLoadModule('/src/rune-march/talents.ts');
@@ -3057,4 +3057,197 @@ test('unpaired Stormcaller buys time once per seal and three shades shield exact
   b.ward = 0;
   b.hurt(2, hit);
   assert.ok(j.cracked);
+});
+
+test('interception returns one squad on escape or cancellation and takes six on a sacrifice', () => {
+  for (const move of ['dodge', 'stay', 'cancel']) {
+    const b = new Battle(6, readSave(null));
+    const j = b.journey,
+      v = j.vanguard;
+    b.party = 11;
+    b.mark(0, 1.4, 0.48, 'fire');
+    assert.ok(!v.post(b));
+    b.party = 20;
+    assert.ok(v.post(b));
+    assert.ok(!v.post(b));
+    assert.equal(b.party, 14);
+    if (move === 'dodge') b.aim = 3;
+    if (move === 'cancel') b.strikes = [];
+    play(b, () => !v.deployed);
+    assert.ok(!j.cracked && !j.mistakes && !v.available(b));
+    assert.equal(v.spent, move === 'stay' ? 6 : 0);
+    assert.equal(b.party, 20 - v.spent);
+    assert.equal(v.saves, Number(move === 'dodge'));
+    if (move === 'dodge') assert.ok(b.counterReady && b.charge >= 30);
+    assert.equal(v.settle(b), false);
+  }
+});
+
+test('the awakened star resolves a different guardian mechanic for each hero', () => {
+  for (const hero of classes) {
+    const b = new Battle(15, readSave(null, hero)),
+      j = b.journey;
+    b.travel = b.length;
+    b.beat = b.chapter.waves.length;
+    j.enter('boss');
+    j.runes.add('pierce');
+    j.runes.add('bounce');
+    const boss = (b.boss = b.spawn('sovereign', 0, 13));
+    boss.age = 2.5;
+    b.charge = 100;
+    const star = j.heroStar;
+    if (hero === 'ranger') {
+      assert.equal(star.label(b), 'Pin');
+      b.cast();
+      b.step(0.02);
+      assert.ok(star.pin);
+      assert.equal(boss.age, 2.5);
+      b.starTime = 0.01;
+      b.step(0.02);
+      assert.ok(!star.pin && boss.age > 2.5);
+    } else if (hero === 'paladin') {
+      b.mark(b.x, 1, 0.01, 'fire');
+      assert.equal(star.label(b), 'Reflect');
+      b.cast();
+      b.step(0.02);
+      assert.ok(star.reflected);
+      assert.ok(Math.abs(boss.hp / boss.max - 0.84) < 1e-6);
+      b.mark(b.x, 1, 0.01, 'fire');
+      b.step(0.02);
+      assert.ok(Math.abs(boss.hp / boss.max - 0.84) < 1e-6);
+    } else {
+      j.rite.start(j, b);
+      const target = b.units.find((u) => u.role === 'anchor');
+      b.x = b.aim = target.x;
+      assert.equal(star.label(b), 'Shatter');
+      b.cast();
+      assert.ok(star.armed && target.hp <= 0);
+      assert.equal(boss.hp, boss.max);
+      j.rite.left = 0;
+      star.step(b);
+      assert.ok(!star.armed && Math.abs(boss.hp / boss.max - 0.88) < 1e-6);
+    }
+  }
+});
+
+test('first Skywing leaves the road, fights two flocks, then returns to the same approach', () => {
+  for (const hero of classes) {
+    const b = new Battle(0, readSave(null, hero)),
+      j = b.journey;
+    b.guard = 999;
+    play(b, () => j.sky.egg);
+    const ground = b.units,
+      travel = b.travel,
+      kills = b.kills;
+    b.x = b.aim = j.sky.x;
+    b.mark(b.x, 1.9, 0.38, 'fire');
+    assert.ok(b.use(0));
+    assert.equal(j.room, 'sky');
+    assert.equal(b.strikes.length, 0);
+    b.charge = 100;
+    b.cast();
+    assert.equal(b.charge, 100);
+    const lanes = new Set();
+    play(
+      b,
+      () => !j.riding,
+      () => {
+        if (j.sky.ring) {
+          lanes.add(j.sky.ring.x);
+          b.aim = j.sky.ring.x;
+        }
+        assert.equal(b.travel, travel);
+        assert.equal(b.strikes.length, 0);
+        assert.ok(!b.use(1));
+      },
+    );
+    assert.equal(lanes.size, 2);
+    assert.equal(j.sky.rings, 2);
+    assert.equal(b.units, ground);
+    assert.ok(b.kills - kills >= 8);
+    assert.ok(b.ward > 1);
+    assert.equal(j.room, undefined);
+  }
+});
+test('first three stars crown a single drop and only a winning shortcut grants XP', () => {
+  for (const route of ['duel', 'rift', 'long']) {
+    const s = readSave(null, 'mage');
+    const prize = route === 'duel' ? 200 : route === 'rift' ? 120 : 0;
+    for (const [status, stars, crowned] of [
+      ['lost', 0, false],
+      ['won', 2, false],
+      ['won', 3, true],
+      ['won', 3, false],
+    ]) {
+      const b = new Battle(4, s),
+        j = b.journey;
+      b.party = 12;
+      j.route = 'village';
+      j.rescued = 6;
+      if (stars === 3) j.precision = j.required;
+      j.pursued = route === 'duel';
+      if (route === 'rift') j.rift.outcome = 'opened';
+      b.xp = 22;
+      const xp = s.xp,
+        n = s.bag.length;
+      b.status = status;
+      assert.equal(b.stars, stars);
+      b.bank(s);
+      b.bank(s);
+      assert.equal(b.shortcutXP, stars ? prize : 0);
+      assert.equal(s.xp, xp + 22 + (stars ? prize : 0));
+      assert.equal(s.bag.length, n + (stars ? 1 : 0));
+      assert.equal(!!b.found?.crowned, crowned);
+      if (crowned) {
+        const plain = { ...b.found, crowned: false };
+        for (const key of ['haste', 'charge']) assert.equal(bonus(b.found)[key], bonus(plain)[key] + 3);
+        assert.equal(readSave(JSON.stringify(s), 'mage').bag.at(-1).crowned, true);
+      }
+    }
+  }
+});
+test('moth scouts change the catch for every class and settle six allies once', () => {
+  for (const hero of classes)
+    for (const win of [true, false]) {
+      const b = new Battle(7, readSave(null, hero)),
+        j = b.journey,
+        m = j.moth;
+      j.fork();
+      assert.ok(b.choose(1));
+      j.camp();
+      b.party = 17;
+      assert.equal(m.offer(b), false);
+      b.party = 20;
+      assert.ok(m.offer(b));
+      m.bounty = 'ready';
+      b.choose(0);
+      assert.equal(b.party, 14);
+      m.wake(b);
+      if (win) {
+        b.x = b.aim = m.target(b);
+        if (hero === 'paladin') {
+          assert.equal(m.aimed(b), false);
+          for (let i = 0; i < 34; i++) {
+            b.x = b.aim = m.target(b);
+            m.step(j, 1 / 60, b);
+          }
+        } else assert.notEqual(m.target(b), m.x);
+        assert.ok(m.aimed(b));
+        assert.ok(b.use(1));
+        if (hero === 'mage') assert.equal(b.x, m.x);
+        if (hero === 'ranger') {
+          assert.equal(m.caught, false);
+          assert.ok(m.waiting);
+          m.step(j, 0.86, b);
+        }
+      } else {
+        m.step(j, m.span, b);
+        j.step(b, 1 / 60);
+      }
+      m.settle(b);
+      assert.equal(m.bounty, win ? 'won' : 'lost');
+      assert.equal(b.party, win ? 20 : 14);
+      assert.equal(b.losses, win ? 0 : 6);
+      assert.equal(b.gold, win ? 180 : 0);
+    }
 });

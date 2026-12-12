@@ -1,5 +1,5 @@
 import type { Adventure } from './adventure.ts';
-import type { Battle, Row } from './battle.ts';
+import type { Battle, Row, Unit } from './battle.ts';
 
 const duration = 8;
 
@@ -14,6 +14,17 @@ export class Skywing {
   rings = 0;
   ring?: { x: number; d: number };
   private passed = 0;
+  private road?: Unit[];
+  // Two flocks sweep in behind the rings. Flight and breath share
+  // their steering line, so a player learning to fly is also attacking.
+  private flock(b: Battle) {
+    const ring = this.ring!;
+    for (let i = 0; i < 8; i++) {
+      const u = b.spawn('bat', ring.x, ring.d + 2 + i * 0.8);
+      u.hp = u.max = 24;
+      u.origin = ring.x + (i % 2 ? 0.54 : -0.54);
+    }
+  }
   dueling = false;
   breaks = 0;
   returnFlight(b: Battle) {
@@ -47,6 +58,15 @@ export class Skywing {
     this.egg = false;
     this.left = duration;
     this.charged = true;
+    if (b.journey?.riding) {
+      // Lift off above the current volley. Don't resume a half-spent
+      // telegraph or a barricade too close to steer around on landing.
+      b.strikes.length = 0;
+      this.road = b.units;
+      b.units = [];
+      b.walls = b.walls.filter((w) => w.d > 2 * b.speed);
+      b.coins = b.coins.filter((c) => c.d > 2 * b.speed);
+    }
     b.cue('relic', this.x, this.d, 'Skywing!');
   }
 
@@ -79,8 +99,9 @@ export class Skywing {
     if (this.passed < 2) {
       const remaining = (this.passed ? 6.9 : 3.5) - age;
       if (!this.ring) {
-        const wall = b.walls.find((w) => Math.abs(w.d / b.speed - remaining) < 1.1);
-        this.ring = { x: wall?.x ?? (this.passed ? this.x : -this.x), d: 0 };
+        const wall = j.riding ? undefined : b.walls.find((w) => Math.abs(w.d / b.speed - remaining) < 1.1);
+        this.ring = { x: wall?.x ?? (this.passed ? this.x : -this.x), d: remaining * b.speed };
+        if (j.riding) this.flock(b);
       }
       this.ring.d = remaining * b.speed;
       if (remaining <= 0) {
@@ -99,6 +120,21 @@ export class Skywing {
           b.cue('chime', b.x, 1, this.rings === 2 ? '★ +1 Finesse' : '+15 charge');
         }
       }
+    }
+    if (this.road) {
+      if (!this.flying) {
+        b.units = this.road;
+        this.road = undefined;
+        return;
+      }
+      for (const u of b.units)
+        if (u.kind === 'bat') {
+          u.d -= dt * b.speed;
+          u.age += dt;
+          u.hit = Math.max(0, u.hit - dt);
+          u.x = u.origin + 0.32 * Math.sin(u.d + u.age * 4);
+        }
+      b.units = b.units.filter((u) => u.d > 0 && u.hp > 0);
     }
     if (this.dueling && !this.flying) {
       this.dueling = false;
