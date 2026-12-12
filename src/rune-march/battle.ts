@@ -278,10 +278,10 @@ export class Battle {
     }
   }
 
-  private barricade(x: number, d: number) {
+  private barricade(x: number, d: number, announce = true) {
     this.walls.push({ x, d });
     for (let i = 1; i <= 4; i++) this.coins.push({ x, d: d - i * 2 });
-    this.cue('wall', x, d);
+    if (announce) this.cue('wall', x, d);
   }
 
   private mark(x: number, width: number, life: number, type: Strike['type'], delay = 0) {
@@ -317,7 +317,7 @@ export class Battle {
     this.attack = delay + (unit.kind === 'drake' ? 2.05 : 1.25) - (unit.hp < unit.max * 0.4 ? 0.55 : 0);
   }
 
-  private hurt(amount: number) {
+  private hurt(amount: number, strike?: Strike) {
     if (this.starTime > 0 || this.ward > 0 || this.status !== 'playing') return;
     if (this.guard > 0) {
       const blocked = Math.min(this.guard, amount);
@@ -330,6 +330,10 @@ export class Battle {
       }
     }
     if (this.tutorial) amount = Math.min(amount, this.party - 1);
+    if (!amount) return;
+    // The impact sound and shake belong to a damaging strike. Fully blocked
+    // strikes already have shield feedback, and misses should pass quietly.
+    if (strike) this.cue(strike.type === 'slam' ? 'smash' : strike.type, strike.x, 0);
     this.losses += Math.min(amount, this.party);
     this.party = Math.max(0, this.party - amount);
     this.ward = 0.65;
@@ -479,7 +483,8 @@ export class Battle {
       if (!this.dodged) this.mark(this.x, 1.65, 3.2, 'fire');
       else {
         next();
-        this.barricade(2.64, 20);
+        // This lesson starts on the dodge frame. A rumble here sounds like a hit.
+        this.barricade(2.64, 20, false);
       }
     } else if (this.lesson === 3 && !this.walls.length) {
       if (this.missedWall) {
@@ -564,10 +569,8 @@ export class Battle {
       }
       strike.time -= dt;
       if (strike.time > 0) continue;
-      this.cue(strike.type === 'slam' ? 'smash' : strike.type, strike.x, 0);
       this.dodged = Math.abs(this.x - strike.x) >= strike.width;
-      if (this.tutorial && this.dodged) this.cue('dodge', this.x, 0, 'Safe!');
-      if (Math.abs(this.x - strike.x) < strike.width) this.hurt(Math.ceil(this.party * (this.boss ? 0.34 : 0.24)));
+      if (!this.dodged) this.hurt(Math.ceil(this.party * (this.boss ? 0.34 : 0.24)), strike);
     }
     this.strikes = this.strikes.filter((s) => s.time > 0);
     for (const u of this.units) {

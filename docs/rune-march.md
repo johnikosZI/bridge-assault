@@ -12,7 +12,7 @@ Each stage awards a star for clearing it, a star for keeping at least ten allies
 
 ## Equipment
 
-Training, chests and defeated bosses send gear to your bag. The result screen shows gold earned, the current wallet and each item’s own bonuses. Exact duplicates convert to gold once and are included in the earned total. Nothing equips or spends gold at the end of a march.
+Training, chests and defeated bosses send gear to your bag. The result screen shows your earnings and wallet balance. Each new item appears above the piece you have equipped in that slot. **If equipped** shows the gains and losses for that swap. Tap the reward to see the full comparison in your bag. Exact duplicates convert to gold once and are included in the earned total. Nothing equips or spends gold at the end of a march.
 
 Tap the **bag** beside the hero selector or open **Character → Bag**. Each hero keeps their own inventory. The grid shows spare gear, with the item level in the corner and the rarity on the border. Use the menus to filter by slot or sort by newest, level or slot. Use the page buttons to browse larger collections.
 
