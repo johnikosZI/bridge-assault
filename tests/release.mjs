@@ -47,10 +47,13 @@ test('Dino Ride launches and installs under its own directory with a complete of
   const prefix = 'dino-ride/';
   const page = await read(prefix + 'index.html');
   const manifest = JSON.parse(await read(prefix + 'manifest.webmanifest'));
+  assert.equal(manifest.name, 'Oliver & Dad’s Dino Ride');
   assert.equal(manifest.short_name, 'Dino Ride');
   assert.equal(manifest.scope, './');
   assert.equal(manifest.start_url, './');
   assert.match(page, /noindex,nofollow/);
+  assert.match(page, /Oliver &amp; Dad’s Dino Ride/);
+  assert.match(page, /id="restore-voice"/);
   assert.match(page, /src="\.\/assets\/[^"]+\.js"/);
   const worker = await read(prefix + 'sw.js');
   assert.equal((await read(prefix + 'build.txt')).trim(), process.env.VITE_GAME_BUILD || 'local');
@@ -60,6 +63,13 @@ test('Dino Ride launches and installs under its own directory with a complete of
   for (const asset of [...page.matchAll(/(?:src|href)="\.\/([^"]+)"/g)].map(m => m[1])) {
     assert.ok(files.includes(asset), asset);
   }
+  for (const file of ['manifest.webmanifest', 'family.webmanifest']) {
+    assert.ok(files.includes(file));
+    assert.ok(page.includes('./' + file));
+  }
+  const family = JSON.parse(await read(prefix + 'family.webmanifest'));
+  assert.ok(!('start_url' in family), 'Use the saved document URL including its private fragment');
+  assert.deepEqual({ ...family, start_url: './' }, manifest);
   for (const icon of manifest.icons) {
     assert.ok(files.includes(icon.src.slice(2)), icon.src);
   }
