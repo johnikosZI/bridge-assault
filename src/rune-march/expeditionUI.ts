@@ -1,17 +1,47 @@
+import { orders } from './company.ts';
 import type { Battle } from './battle.ts';
-import { awakenings, runes, techniques, type Prompt, type Choice } from './expedition.ts';
+import { awakenings, echoes, runes, techniques, type Echo, type Prompt, type Choice } from './expedition.ts';
 import { icon } from './icons.ts';
 import { worldArt } from './worldArt.ts';
 import { worlds } from './worlds.ts';
 import type { Hero } from './heroes.ts';
 
-function card(choice: Choice, index: number, kind: Prompt['kind']) {
+const moves: Record<Echo, string> = {
+  storm: 'Cross both rails to chain lightning.',
+  bounce: 'Fire from a rail to stun a row.',
+  venom: 'Stand still for 1.5s to spread poison.',
+  blast: 'Shoot 3 volleys at centre to rain meteors.',
+  souls: 'Every third kill raises a shade. Aim to direct it.',
+};
+function card(b: Battle, choice: Choice, index: number, kind: Prompt['kind'], pairing?: string) {
+  const alternate: Record<Echo, string> = {
+    storm: 'Cross to buy 1.5s on ' + b.journey!.rite.spec.name + '.',
+    venom: 'Poison a boss for extra damage.',
+    blast: 'Double blast damage to seals.',
+    bounce: 'Stuns also restore 1 guard.',
+    souls: 'Three shades block a red strike.',
+  };
+  if (kind === 'detour' && index === 1) {
+    choice = {
+      ...choice,
+      name: 'Companion · ' + orders[b.hero].name,
+      text:
+        b.party < 8
+          ? 'Take the long path. Squad missions need 8 allies.'
+          : 'Send 4 allies. Win 2 of 3 to bring them back with +2% haste and speed on your loot.',
+    };
+  }
+  if (kind === 'detour' && index === 3 && b.mastery?.index === 2 && b.mastery.caught < 3)
+    choice = { ...choice, text: 'Ends Star catcher early. No companion.' };
+
   const reward = kind === 'fork' && choice.rune ? runes[choice.rune] : undefined;
-  return `<button class="trail-card" data-do="pick-${index}" ${choice.disabled ? 'disabled' : ''}>
+  const echo = kind === 'camp' ? echoes[choice.rune as Echo] : undefined;
+  return `<button class="trail-card" data-do="${kind === 'fork' ? 'road' : 'pick'}-${index}" ${choice.disabled ? 'disabled' : ''}>
     <i>${icon(choice.icon)}</i>
-    <span><b>${choice.name}</b><small>${choice.text}</small>
+    <span><b>${choice.name}</b><small>${echo ? moves[choice.rune as Echo] : choice.text}</small>
+    ${echo ? '<em>' + (index === 0 ? pairing : alternate[choice.rune as Echo]) + '</em>' : ''}
     ${reward ? `<em>${icon(reward.icon)} ${reward.name}</em><small>${reward.text}</small>` : ''}
-    ${kind === 'camp' && !index ? '<em>✦ Rune pairing</em>' : ''}</span>
+    </span>
     <strong aria-hidden="true">›</strong></button>`;
 }
 
@@ -32,13 +62,44 @@ function firelight() {
 }
 
 export function routeCards(b: Battle, prompt: Prompt) {
+  const j = b.journey!;
+  const moon = j.moon.active;
   const camp = prompt.kind === 'camp';
+  const rune = runeList(b);
+  const first = b.journey?.runes.values().next().value;
+  const pairing = first
+    ? (
+        {
+          ice: 'Hoarfrost doubles lightning damage and range.',
+          flame: 'Emberheart ignites poison clouds.',
+          pierce: 'Each pierced foe adds a bounce.',
+          split: 'Both extra shots explode every 4th volley.',
+        } as Partial<Record<string, string>>
+      )[first]
+    : '';
   return `<div class="trail-view" style="background-image:linear-gradient(#250f0a00,#2a100979),url('${worldArt[b.realm]}')">
-    ${camp ? firelight() : ''}<span>${worlds[b.realm].name} · ${b.chapter.name}</span></div>
-    <p class="trail-caption">${camp ? 'Choose a second rune to awaken ' + awakenings[b.hero].name + '.' : prompt.caption}</p>
-    <div class="trail-choices">${prompt.options.map((c, i) => card(c, i, prompt.kind)).join('')}</div>
-    <div class="trail-bottom"><span>${runeList(b) || '✦ ' + b.party + ' allies'}</span>
-    <button data-do="rest">${icon('pause')} Pause</button></div>`;
+    ${camp ? firelight() : ''}<span>${camp ? 'Equipped · ' + rune : worlds[b.realm].name + ' · ' + b.chapter.name}</span></div>
+    <p class="trail-caption">${camp ? (j.stage >= 4 ? 'Your move reveals the golden moth' : 'Choose a second rune') : prompt.caption}</p>
+    <div class="trail-choices">${prompt.options.map((c, i) => card(b, c, i, prompt.kind, pairing)).join('')}</div>
+    ${
+      camp && !j.prologue
+        ? `<button class="moon-choice" data-do="eclipse" aria-pressed="${moon}">
+    <b>☾ Blood Moon · ${moon ? 'On' : 'Off'}</b>Bait all 3 for +1 loot level and +3% power. Risk 1 ◆ per miss.</button>`
+        : ''
+    }
+    ${
+      camp
+        ? `<details class="rune-notes"><summary>Rune details &amp; star power</summary>
+    <p><b>${awakenings[b.hero].name}</b> ${awakenings[b.hero].text}</p>
+    ${prompt.options.map((c, i) => `<p><b>${c.name} · ${echoes[c.rune as Echo].name}</b> ${!i && pairing ? pairing : c.text} ${echoes[c.rune as Echo].text}</p>`).join('')}
+    ${j.stage >= 4 ? '<p>Use your rune’s move to reveal the golden moth. Catch it with ' + techniques[b.hero][1].short + ' to free the village or take the vault key. Wait for ★ to earn 60g and Finesse.</p>' : ''}
+    <p>A matching rune enhances your first spell. An unpaired rune grants the gold effect on its card. Three shades can block a strike once every 12s. A rail crossing adds time once per seal.</p><p>Activate the move every 6s. Interrupts and perfect dodges trigger an extra cast.</p></details>`
+        : prompt.kind === 'detour'
+          ? '<details class="rune-notes"><summary>Mirror rift rules &amp; rewards</summary><p>Skip the companion. Aim at gold and tap your first technique. Ignore purple. Two hits open the shortcut. Three hits including a late ★ add 1 loot level and 3% power to the drop.</p></details>'
+          : ''
+    }
+    <div class="trail-bottom"><span>${prompt.kind === 'fork' ? '✦ ' + b.party + ' allies' : (j.goal.met ? '✓ ' : '○ ') + j.goal.name + ' · ' + (b.feats >= j.required ? '✓ ' : '○ ') + 'Finesse ' + Math.min(b.feats, j.required) + '/' + j.required}</span>
+    ${prompt.kind === 'fork' ? '' : `<button data-do="rest">${icon('pause')} Pause</button>`}</div>`;
 }
 
 export function runeList(b: Battle) {
@@ -67,15 +128,78 @@ export function techniqueList(hero: Hero) {
 
 function drawActions(b: Battle, buttons: NodeListOf<HTMLButtonElement>) {
   const journey = b.journey;
-  const channel = b.units.some((u) => (u.channel || (u.boss && journey?.channel)) && !u.hidden && b.inLane(u));
+  const mirror = journey?.segment === 'rift' ? journey.rift : undefined;
+  const egg = journey?.sky.ready(b);
+  const channel = mirror
+    ? mirror.gold && mirror.aim(b)
+    : b.units.some((u) => (u.channel || (u.boss && journey?.channel)) && !u.hidden && b.inLane(u));
   buttons.forEach((button, i) => {
-    const cool = b.art.cool[i];
-    const locked = b.tutorial && b.lesson !== 6 + i;
+    const order = journey?.company.fighting && journey.company.button(b) === i ? journey.company : undefined;
+    const reverse = !i && journey?.reversal.active ? journey.reversal : undefined;
+    const cool = order || reverse ? 0 : b.art.cool[i];
+    const label = reverse ? 'Throw' : order ? orders[b.hero].verb : techniques[b.hero][i].short;
+    const caption = button.querySelector('small')!;
+    if (caption.textContent !== label) {
+      caption.textContent = label;
+      const glyph = reverse
+        ? 'orbit'
+        : order
+          ? { mage: 'orbit', ranger: 'target', paladin: 'forge' }[b.hero]
+          : techniques[b.hero][i].icon;
+      button.querySelector('i svg')!.outerHTML = icon(glyph);
+      button.setAttribute('aria-label', order || reverse ? label : techniques[b.hero][i].name);
+      button.title = reverse
+        ? 'Catch the relic, then aim at the boss and throw.'
+        : order
+          ? orders[b.hero].detail
+          : techniques[b.hero][i].text;
+    }
+    const locked = journey?.lesson.active || (b.tutorial && b.lesson !== 6 + i);
     const value = locked ? '–' : cool ? String(Math.ceil(cool)) : '';
-    button.disabled = locked || !!cool;
+    button.disabled =
+      !!(reverse && (!reverse.held || !b.inLane(b.boss!) || reverse.flight)) ||
+      !!order?.waiting ||
+      locked ||
+      !!cool ||
+      !!(mirror && !i && !mirror.ready);
     const ring = button.querySelector('b')!;
     if (ring.textContent !== value) ring.textContent = value;
-    button.classList.toggle('lit', !button.disabled && (b.tutorial || (!i && !!channel)));
+    const freeze =
+      i === 1 && journey?.bond.ready && b.boss && !cool && (journey.sealed || journey.channel || b.strikes.length);
+    const catching = i === 1 && journey?.moth.time && journey.moth.aimed(b);
+    const parry = i === 1 && b.art.canParry(b) && !order;
+    const charged = !reverse && !order && i === 0 && !mirror && b.art.charges[0];
+    button.classList.toggle(
+      'lit',
+      !button.disabled &&
+        (reverse || order
+          ? !!reverse || order!.ready(b)
+          : b.tutorial || !!catching || parry || (!i && (!!channel || !!egg))),
+    );
+    button.classList.toggle('winter', !!freeze);
+    button.classList.toggle('surge', !!charged);
+    const tag = reverse
+      ? reverse.late
+        ? '★'
+        : ''
+      : !i && journey?.gates.siege && b.boss && !cool
+        ? 'Siege'
+        : catching
+          ? 'Catch'
+          : parry
+            ? 'Parry'
+            : !i && egg
+              ? 'Hatch'
+              : order?.ready(b)
+                ? 'Now'
+                : freeze
+                  ? 'Freeze'
+                  : charged === 'power'
+                    ? 'Blast'
+                    : charged === 'haste'
+                      ? 'Haste'
+                      : '';
+    if (button.dataset.tag !== tag) button.dataset.tag = tag;
     button.style.setProperty('--turn', 360 * (1 - cool / techniques[b.hero][i].seconds) + 'deg');
   });
 }
@@ -92,38 +216,277 @@ export function expeditionHUD(
   const buttons = bar.querySelectorAll('button');
   const labelText = omen.querySelector('b')!;
   const fill = omen.querySelector('i')!;
+  const objective = document.getElementById('objective')!;
+  const runeTag = document.getElementById('rune-tag')!;
+  runeTag.hidden = true;
+  objective.hidden = true;
+  const send = document.getElementById('send')!;
+  send.hidden = true;
+  const pacts = document.getElementById('pacts')!;
+  pacts.hidden = true;
+  const fork = document.getElementById('quick-fork')!;
+  fork.hidden = true;
+  const firstRune = {
+    ice: 'Chill every hit',
+    flame: 'Fire every 4th volley',
+    pierce: 'Pierce two more foes',
+    split: 'Two extra shots',
+  };
+  if (initial.journey)
+    fork.innerHTML = initial.journey.roads
+      .map(
+        (c, i) =>
+          `<button data-do="road-${i}"><b>${i ? 'Vault →' : '← Village'}</b>${i ? 'Gold' : 'Allies'} · ${initial.journey?.intro ? firstRune[c.rune] : runes[c.rune].name}</button>`,
+      )
+      .join('');
+  const gems = document.getElementById('diamonds')!;
+  gems.hidden = !initial.journey;
+  let lastFeat = -1,
+    lastDiamonds = '';
+  const finesse = document.getElementById('finesse')!;
+  finesse.hidden = true;
+  let lastText = '';
+  const action = techniques[initial.hero][0].short;
+
   return (b: Battle) => {
     drawActions(b, buttons);
     const j = b.journey;
     if (j) {
-      const title = j.segment === 'road' || j.segment === 'boss' ? b.stage + 1 + ' · ' + b.chapter.name : j.title;
+      fork.hidden = !j.liveFork;
+      if (j.liveFork) {
+        fork.classList.toggle('left', b.x < 0);
+        fork.style.setProperty('--span', 100 * j.forkProgress + '%');
+      }
+      send.hidden = !j.company.available(j, b);
+      if (!send.hidden) send.style.setProperty('--span', (100 * (12 - j.elapsed)) / 8 + '%');
+      const pact = j.bond.approach(j);
+      pacts.hidden = !pact;
+      if (pact) {
+        pacts.classList.toggle('left', b.x < 0);
+        pacts.style.setProperty('--span', 100 * pact + '%');
+      }
+      if (lastDiamonds !== j.diamonds) {
+        const hurt = !!lastDiamonds;
+        lastDiamonds = j.diamonds;
+        gems.classList.toggle('last', j.limit - j.mistakes === 1);
+        gems.setAttribute(
+          'aria-label',
+          j.limit - j.mistakes + ' of ' + j.limit + ' diamonds' + (j.cracked ? ', one cracked' : ''),
+        );
+        gems.innerHTML = [...lastDiamonds]
+          .map((d) => '<i class="' + (d === '◆' ? 'whole' : d === '◈' ? 'cracked' : 'empty') + '"></i>')
+          .join('');
+        if (hurt) gems.animate([{ filter: 'brightness(3)' }, { filter: 'brightness(1)' }], 440);
+      }
+      if (b.feats !== lastFeat || (finesse.hidden && j.route)) {
+        lastFeat = b.feats;
+        finesse.hidden = !j.route;
+        finesse.textContent =
+          (lastFeat >= j.required ? '★ ' : '') + 'Finesse ' + Math.min(lastFeat, j.required) + '/' + j.required;
+      }
+      if (j.echo) {
+        const cd = Math.ceil(b.art.readyIn(b.time));
+        const stamp =
+          j.echo === 'souls'
+            ? b.art.spirits.length + '/5'
+            : cd
+              ? cd + 's'
+              : j.echo === 'venom'
+                ? Math.floor(b.art.planted * 100) + '%'
+                : j.echo === 'blast'
+                  ? b.art.central + '/3'
+                  : j.echo === 'bounce'
+                    ? 'Rails'
+                    : b.art.rail > 0
+                      ? '←'
+                      : b.art.rail < 0
+                        ? '→'
+                        : '↔';
+        const info = runes[j.echo].name + ' · ' + stamp;
+        runeTag.hidden = j.segment === 'rift' || j.eclipse || !!b.boss || !!j.target || !!pact;
+        if (runeTag.textContent !== info) {
+          runeTag.textContent = info;
+          runeTag.style.color = cd ? '#c5b5ae' : '#' + echoes[j.echo].color.toString(16).padStart(6, '0');
+        }
+      }
+      const title = j.ambushed
+        ? b.chapter.boss
+        : j.company.deployed
+          ? orders[b.hero].name
+          : j.previewing
+            ? j.rite.spec.name
+            : j.segment === 'road' || j.segment === 'boss'
+              ? b.stage + 1 + ' · ' + b.chapter.name
+              : j.title;
       if (titleBar.textContent !== title) titleBar.textContent = title;
     }
 
-    omen.hidden = !j || !(j.channel || j.sealed || j.target);
-    if (b.tutorial && b.lesson === 6) {
+    const rift = j?.segment === 'rift' ? j.rift : undefined;
+    const frozen = j?.bond.freeze ?? 0;
+    const sky = j?.sky;
+    omen.classList.toggle('flying', !!(sky?.egg || sky?.flying));
+    omen.classList.toggle('frozen', !!frozen);
+    omen.hidden =
+      !j ||
+      !(
+        j.moth.available(j) ||
+        j.channel ||
+        j.ambush.casting ||
+        j.sealed ||
+        j.target ||
+        rift ||
+        j.eclipse ||
+        j.company.fighting ||
+        frozen ||
+        sky?.flying ||
+        sky?.egg
+      );
+    const zone = j?.reversal.left
+      ? 1.15 / j.reversal.duration
+      : j?.moth.time
+        ? 1.35 / j.moth.span
+        : rift?.gold
+          ? rift.zone
+          : j?.channel
+            ? 0.85 / j.castWindow
+            : j?.ambush.casting
+              ? 0.85 / (j.castWindow + 0.6)
+              : 0;
+    omen.classList.toggle('timing', !!zone);
+    if (zone) omen.style.setProperty('--perfect', 100 * zone + '%');
+    omen.classList.toggle('decoy', !!rift && !rift.gold);
+    omen.classList.toggle(
+      'shining',
+      !!j?.reversal.late ||
+        !!j?.moth.late ||
+        !!sky?.ready(b) ||
+        !!(j?.ambush.casting && j.ambush.left <= 0.85) ||
+        !!(j && (rift?.shining(j) || (j.channel && j.channel <= 0.85))),
+    );
+    if (j?.reversal.active) {
+      labelText.textContent =
+        j.reversal.held && !j.reversal.flight
+          ? j.reversal.late
+            ? '★ Throw now · 18%'
+            : 'Throw for 8% · Wait for ★ 18%'
+          : j.reversal.hint(b);
+      fill.style.width = (100 * j.reversal.left) / j.reversal.duration + '%';
+    } else if (j?.moth.available(j)) {
+      labelText.textContent = 'Moth · ' + j.moth.hint(b);
+      fill.style.width = (j.moth.time ? (100 * j.moth.time) / j.moth.span : 100 * (1 - j.elapsed / 6.7)) + '%';
+    } else if (j?.ambush.casting) {
+      labelText.textContent =
+        (j.ambush.left <= 0.85 ? '★ ' : '') +
+        'Interrupt · ' +
+        (b.inLane(j.ambush.actor!) ? action : 'Aim + ' + action);
+      fill.style.width = (100 * j.ambush.left) / (j.castWindow + 0.6) + '%';
+    } else if (sky?.egg || sky?.flying) {
+      labelText.textContent = sky.dueling
+        ? 'Fly through rings · ' + sky.breaks + '/2'
+        : sky.egg
+          ? sky.ready(b)
+            ? action + ' to hatch!'
+            : 'Aim at egg + ' + action
+          : sky.left > 6.4
+            ? 'Skywing · Next gate ×2'
+            : 'Sky rings · ' + sky.rings + '/2';
+      fill.style.width = 100 * sky.fraction + '%';
+    } else if (j?.company.fighting) {
+      const team = j.company;
+      labelText.textContent =
+        (team.waiting ? 'Regroup' : team.ready(b) ? orders[b.hero].verb + ' now!' : orders[b.hero].hint) +
+        ' · ' +
+        team.hits +
+        '/2';
+      fill.style.width = (team.waiting ? 0 : 100 * team.fraction) + '%';
+    } else if (frozen && j) {
+      labelText.textContent =
+        '❄ Frozen · ' + frozen.toFixed(1) + 's' + (j.sealed ? ' · ' + j.rite.hint : j.channel ? ' · Ruin' : '');
+      fill.style.width = 50 * frozen + '%';
+    } else if (j?.eclipse) {
+      labelText.textContent = j.moon.label + ' · ' + j.moon.cleared + '/3';
+      fill.style.width = 100 * Math.max(0, j.moon.left / j.moon.duration) + '%';
+    } else if (rift && j) {
+      labelText.textContent = !rift.ready
+        ? 'Mirrors · ' + rift.score + '/3'
+        : rift.gold
+          ? (rift.shining(j) ? '★ ' : '') +
+            (rift.aim(b) ? (rift.shining(j) ? action + ' now!' : action + ' or wait for ★') : 'Aim + ' + action) +
+            ' · ' +
+            rift.score +
+            '/3'
+          : 'Decoy · Wait for gold';
+      fill.style.width = (rift.gold ? rift.fraction(j) * 100 : 0) + '%';
+    } else if (b.tutorial && b.lesson === 6) {
       omen.hidden = false;
       labelText.textContent = 'Practice cast';
       fill.style.width = (100 * (b.units[0]?.channel ?? 3)) / 3 + '%';
     } else if (j && !omen.hidden) {
       const target = j.target;
-      const label = target ? 'Broodmother' : j.sealed ? 'Rune seals' : 'Ruin';
+      const label = target
+        ? 'Broodmother · ' + Math.ceil(j.duration - j.elapsed) + 's'
+        : j.sealed
+          ? j.rite.hint + ' · ' + Math.ceil(j.sealsLeft) + 's'
+          : (j.channel <= 0.85 ? '★ Ruin · ' : 'Ruin · ') +
+            (b.boss && b.inLane(b.boss) ? action : 'Aim + ' + action);
       const pct = target
         ? target.hp / target.max
         : j.sealed
           ? j.sealsLeft / j.sealWindow
           : j.channel / j.castWindow;
       labelText.textContent = label;
-      fill.style.width = Math.max(0, 100 * pct) + '%';
+      fill.style.width = Math.min(100, Math.max(0, 100 * pct)) + '%';
+    }
+    if (j) {
+      const stolen = j.reversal;
+      const cache = j.sealed && j.rite.cache !== undefined;
+      objective.classList.toggle('relic-aim', stolen.active && !stolen.flight);
+      objective.classList.toggle('returned', stolen.active && stolen.held);
+      objective.classList.toggle('treasure', cache);
+      if (cache) objective.style.setProperty('--hold', 360 * j.rite.charge + 'deg');
+      const text = stolen.active
+        ? stolen.flight
+          ? ''
+          : stolen.held
+            ? b.inLane(b.boss!)
+              ? 'Throw'
+              : 'Aim'
+            : 'Catch'
+        : sky?.dueling
+          ? '1 breaks shield · 2 strike back'
+          : !send.hidden || j.company.fighting
+            ? ''
+            : j.eclipse
+              ? ''
+              : b.mastery?.star
+                ? b.mastery.label(b) + ' · ' + b.mastery.star.time.toFixed(1) + 's'
+                : cache
+                  ? '35g'
+                  : j.sailing
+                    ? 'Tailwind · ' + j.crossing.collected + '/3 · +' + 8 * j.crossing.collected + '% power'
+                    : j.segment === 'ambush'
+                      ? j.route === 'vault'
+                        ? 'Idols · ' +
+                          j.crossing.collected +
+                          '/3' +
+                          (j.crossing.collected < 3
+                            ? ' · Next +' + 10 * (1 + j.crossing.collected) + 'g'
+                            : ' · +60g')
+                        : 'Beacons · ' + j.crossing.collected + '/3'
+                      : j.segment === 'village'
+                        ? 'Cages · ' + j.rescued / 2 + '/3'
+                        : j.segment === 'vault' && j.secret
+                          ? 'Vault key ◆'
+                          : j.segment === 'vault' && b.stage % 4 === 0
+                            ? '☆ Catch the goblin'
+                            : (b.mastery?.label(b) ?? '');
+      if (text !== lastText) {
+        objective.textContent = lastText = text;
+        objective.hidden = !text;
+      }
     }
     if (b.boss && j) {
-      const name =
-        b.chapter.boss +
-        ' · ' +
-        ['I', 'II', 'III'][j.phase - 1] +
-        '   ' +
-        '◆'.repeat(j.limit - j.mistakes) +
-        '◇'.repeat(j.mistakes);
+      const name = b.chapter.boss + ' · ' + ['I', 'II', 'III'][j.phase - 1] + (j.lantern ? ' ✦' : '');
       if (bossName.textContent !== name) bossName.textContent = name;
     }
   };

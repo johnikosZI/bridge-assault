@@ -315,9 +315,28 @@ export class Score {
         break;
     }
   }
-  music(boss: boolean, realm: number, expedition: boolean) {
+  music(boss: boolean, realm: number, expedition: boolean, room?: string) {
     const t = this.ctx?.currentTime;
     if (!this.enabled || t == null || t < this.next) return;
+    if (room) {
+      const i = this.beat++ % 16;
+      const web = room === 'spider';
+      const safe = room === 'village';
+      this.next = t + (web ? 0.166 : safe ? 0.29 : 0.221);
+      const root = (
+        safe ? [164.81, 196, 220, 146.83] : web ? [98, 92.5, 82.41, 77.78] : [130.81, 110, 103.83, 98]
+      )[Math.floor(i / 4)];
+      if (!(i % 4)) this.note(root, root * 0.996, 1.15, 0.135, 'triangle');
+      if (web) {
+        if (i % 3 === 0) this.note(73.42, 40, 0.19, 0.13);
+        if (i % 4 === 1) this.note(root * 4, root * 3, 0.55, 0.044, 'triangle');
+      } else {
+        const f = root * (safe ? [2, 3, 5, 4, 3, 2, 4, 3] : [2, 1.5, 2, 3, 4, 3, 2, 1.5])[i % 8];
+        this.note(f, f * 1.002, 0.45, 0.06, 'triangle');
+        if (i % 2 === 0) this.note(f * 2, f * 2.001, 0.83, 0.03, 'sine', 0.07);
+      }
+      return;
+    }
     const pace = [1, 1.06, 0.94, 1.09, 0.86, 1.12, 1.04, 0.91][realm];
     this.next = t + (boss ? 0.232 : expedition ? 0.265 : 0.309) * pace;
     const i = this.beat++ % 32;

@@ -37,7 +37,16 @@ export const value = (skill: Skill, rank: number) =>
 export const display = (skill: Skill, rank: number) => value(skill, rank) + (skill === 'mages' ? '' : '%');
 export type Save = Kit &
   Growth &
-  Record<Skill, number> & { xpCurve: number; gold: number; sound: boolean; stars: number[]; trials: number[] };
+  Record<Skill, number> & {
+    xpCurve: number;
+    gold: number;
+    sound: boolean;
+    stars: number[];
+    trials: number[];
+    times: number[];
+    diamondLesson: boolean;
+    crests: number[];
+  };
 // Character previews use the same starting stats as the next march.
 export function startingStats(save: Save, preview?: Item) {
   const stats = equipped(save, preview);
@@ -74,6 +83,9 @@ export function readSave(raw: string | null, hero: Hero = 'mage'): Save {
     sound: data?.sound !== false,
     stars,
     trials,
+    diamondLesson: !!stars[4] || data?.diamondLesson === true,
+    times: stars.map((n, i) => (n ? count(data?.times?.[i]) : 0)),
+    crests: stars.map((n, i) => (n ? count(data?.crests?.[i], 7) : 0)),
     xp,
     xpCurve,
     talents: readTalents(hero, xp, data?.talents),
@@ -81,6 +93,12 @@ export function readSave(raw: string | null, hero: Hero = 'mage'): Save {
     power: count(data?.power, maxRank),
     haste: count(data?.haste, maxRank),
   };
+}
+// Campaign records are integer tenths of a second, separately per hero.
+export function clock(tenths: number) {
+  return (
+    Math.floor(tenths / 600) + ':' + String(Math.floor(tenths / 10) % 60).padStart(2, '0') + '.' + (tenths % 10)
+  );
 }
 export function unlocked(save: Save) {
   const i = save.stars.indexOf(0);

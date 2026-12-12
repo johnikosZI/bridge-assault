@@ -1,16 +1,180 @@
+import { clock } from './campaign.ts';
+import { GateArts } from './gateArts.ts';
+import { DiamondLesson } from './diamondLesson.ts';
+import { Reversal } from './reversal.ts';
+import { Moth } from './moth.ts';
+import { Ambush } from './ambush.ts';
+import { Skywing } from './skywing.ts';
+import { Company } from './company.ts';
+import { Eclipse } from './eclipse.ts';
+import { Bond } from './bond.ts';
+import { Rift } from './rift.ts';
+import { Crossing } from './crossing.ts';
+import { Rite } from './rites.ts';
 import { Raids } from './raids.ts';
 import { guardianTurn } from './encounters.ts';
 import type { Battle, Unit } from './battle.ts';
-import { Itinerary, squads, type Role, type Segment } from './expedition.ts';
+import { Itinerary, pairs, squads, type Role, type Segment } from './expedition.ts';
 
 // One clock and one encounter director for every hero. All timelines use
 // simulation time. A choice, guide or pause never spends a second of combat.
 export class Adventure extends Itinerary {
   readonly raids = new Raids();
+  readonly crossing = new Crossing();
+  readonly rift = new Rift();
+  readonly bond = new Bond();
+  readonly moon = new Eclipse();
+  readonly company = new Company();
+  readonly sky = new Skywing();
+  readonly reversal = new Reversal();
+  readonly ambush = new Ambush();
+  readonly moth = new Moth();
+  readonly lesson = new DiamondLesson();
+  get visits() {
+    return this.stage % 2 === 1;
+  }
+  get ambushed() {
+    return this.ambush.atGate;
+  }
+  intro = false;
+  get enemyCasts() {
+    return this.interrupts - this.rift.score;
+  }
+  // The guardian tests the party on the final crossing. Breaking its seal
+  // there earns a breach straight through the remaining defence.
+  herald: 'ready' | 'testing' | 'broken' | 'failed' = 'ready';
+  get crossingFinal() {
+    return this.segment === 'gauntlet' || this.segment === 'siege';
+  }
+  get previewing() {
+    return this.herald === 'testing';
+  }
+  send(b: Battle) {
+    return this.company.send(this, b);
+  }
+  private exitAt = 0;
+  private gilded = false;
+  sweep = false;
+  get raidBonus() {
+    return this.route === 'vault' ? this.gilded && this.secret : this.rescued >= 6;
+  }
+  get eclipse() {
+    return this.segment === 'ambush' && this.moon.active;
+  }
+  get wild() {
+    return this.echo && this.echo !== pairs.find(([r]) => this.runes.has(r))?.[1] ? this.echo : undefined;
+  }
+  pursued = false;
+  get pursuit() {
+    if (this.stage < 4) return '';
+    if (this.finale) return this.ambush.outcome === 'repelled' && this.moth.caught ? 'Guardian trapped' : '';
+    if (this.stage % 4 === 1) return this.ambush.outcome === 'repelled' ? 'Guardian exposed' : '';
+    if (this.stage % 4 === 2) return this.sky.rings === 2 ? 'Skywing dive' : '';
+    return this.moth.perfect ? 'Golden path' : '';
+  }
+  override offer(gold: number) {
+    super.offer(gold);
+    if (this.pursuit)
+      this.prompt!.options.push({
+        name: 'Duel now · +80g',
+        icon: 'wings',
+        text: this.pursuit + '. Skip to the boss without a companion.',
+      });
+  }
+  get shortcut() {
+    return this.exitAt > 0;
+  }
+  get liveFork() {
+    return !this.route && this.segment === 'road' && this.forkAt > 0;
+  }
+  private forkAt = 0;
+  get forkProgress() {
+    return this.forkAt ? Math.max(0, 1 - (this.elapsedRoad - this.forkAt) / 3.65) : 0;
+  }
+  private elapsedRoad = 0;
+  lockRoute(b: Battle, index: number) {
+    if (!this.liveFork || (index !== 0 && index !== 1)) return false;
+    this.fork();
+    this.pick(b, index);
+    this.announce(b, index ? 'Hollow Vault' : 'Lantern Village');
+    return true;
+  }
+  precision = 0;
+  get required() {
+    return [2, 3, 4, 4, 5, 5, 6, 6][Math.floor(this.stage / 4)];
+  }
+  get feats() {
+    return (
+      Number(this.company.won) +
+      Number(this.herald === 'broken') +
+      Number(this.raidBonus) +
+      Number(this.sweep) +
+      Number(this.enemyCasts >= 3) +
+      Number(this.sky.rings === 2) +
+      Number(this.sky.breaks === 2) +
+      Number(this.reversal.perfect) +
+      Number(this.moth.perfect) +
+      Number(this.ambush.outcome === 'repelled') +
+      this.precision +
+      this.caches +
+      Number(this.crossing.collected === 3) +
+      Number(this.rift.prize)
+    );
+  }
+  get sailing() {
+    return (
+      !this.eclipse && this.segment === 'ambush' && (this.stage % 4 === 2 || (this.finale && this.realm % 2 === 1))
+    );
+  }
+  get goal() {
+    const vault = this.route === 'vault';
+    if (this.stage % 4 === 1 && this.moon.active) return { name: 'Break two chains', met: this.moon.cleared >= 2 };
+    switch (this.stage % 4) {
+      case 0:
+        return {
+          name: vault ? 'Catch the goblin' : 'Open two cages',
+          met: vault ? this.secret : this.rescued >= 4,
+        };
+      case 1:
+        return { name: vault ? 'Steal two idols' : 'Light two beacons', met: this.crossing.collected >= 2 };
+      case 2:
+        return { name: 'Interrupt a cast', met: this.interrupts > 0 };
+      default:
+        return { name: 'Finish with all diamonds', met: this.mistakes === 0 };
+    }
+  }
+  get room() {
+    if (this.segment === 'rift') return 'rift';
+    if (this.eclipse) return 'moon';
+    // Let the home realm show through as the moth opens the crossing.
+    if (this.segment === this.route && this.moth.caught) return undefined;
+    if (this.sailing) return 'sky';
+    if (this.segment === 'ambush') return this.route;
+    if (this.segment === 'hunt') return 'vault';
+    if (this.segment === 'spider' || this.segment === 'vault' || this.segment === 'village') return this.segment;
+    return undefined;
+  }
+  override get title() {
+    if (this.eclipse) return 'Blood Moon';
+    if (this.sailing) return 'Cloud regatta';
+    if (this.segment === 'ambush') return this.route === 'vault' ? 'Vault escape' : 'Beacon watch';
+    return super.title;
+  }
+  message = '';
+  messageEnd = 0;
+  broodmother?: 'escaped' | 'defeated';
+  lantern = false;
+  caches = 0;
+  announce(b: Battle, message: string, seconds = 1.6) {
+    this.message = message;
+    this.messageEnd = b.time + seconds;
+  }
+
   private beat = 0;
   private next = 0;
   phase = 1;
-  private sealTime = 0;
+  readonly gates = new GateArts();
+  readonly rite = new Rite(this.realm);
   private surge = 0;
   private spider?: Unit;
   private lastCast = -100;
@@ -18,25 +182,85 @@ export class Adventure extends Itinerary {
   get castWindow() {
     return this.stage < 4 ? 3.3 : this.stage < 12 ? 2.6 : 2.18;
   }
-  readonly sealWindow = 6.25;
-  get sealsLeft() {
-    return this.sealTime;
+  get sealWindow() {
+    return this.rite.duration;
   }
+  get sealsLeft() {
+    return this.rite.left;
+  }
+  glass = false;
   get limit() {
+    if (this.glass) return 1;
     return this.stage < 4 ? 4 : 3;
   }
   private forced = 0;
+  cracked = false;
+  lastDiamondFromStrike = false;
+  private crackAt = '';
+  readonly breaks: string[] = [];
+  mended = 0;
+  restored = false;
+  private location(b: Battle) {
+    const place = this.ambushed
+      ? 'Ambush'
+      : b.boss
+        ? b.chapter.boss
+        : this.segment === 'road'
+          ? 'Bridge'
+          : this.title;
+    return place + ' ' + clock(Math.round(b.time * 10)).split('.')[0];
+  }
+  mend(b: Battle, late = false) {
+    if (this.cracked) {
+      this.cracked = false;
+      this.crackAt = '';
+      this.mended++;
+      this.announce(b, '◆ Crack mended', 1.3);
+    } else if (late && this.forced > 0 && !this.restored && !this.glass) {
+      this.forced--;
+      this.breaks.pop();
+      this.restored = true;
+      this.announce(b, '★ Diamond restored', 1.5);
+    } else return;
+    b.cue('chime', b.x, 1);
+  }
+  get diamonds() {
+    const remaining = this.limit - this.mistakes;
+    return (
+      '◆'.repeat(Math.max(0, remaining - Number(this.cracked))) +
+      (this.cracked && remaining > 0 ? '◈' : '') +
+      '◇'.repeat(this.mistakes)
+    );
+  }
+  // Guard protects allies. Dodging, wards, star powers and parries also
+  // protect the expedition diamonds. Give new players one realm to learn.
+  strike(b: Battle) {
+    if (this.stage < 4) return;
+    this.cracked = !this.cracked;
+    if (this.cracked) {
+      this.crackAt = this.location(b);
+      this.announce(b, '◈ Cracked · Perfect dodge to mend', 1.8);
+    } else this.fail(b, true);
+  }
   interrupts = 0;
 
   override enter(segment: Segment) {
     super.enter(segment);
+    this.exitAt = 0;
     this.beat = 0;
-    this.next = 0;
+    this.next = segment === 'chase' ? 4.15 : 0;
   }
 
   pick(b: Battle, index: number) {
     const kind = this.prompt?.kind;
-    if (!this.choose(index, b.gold)) return false;
+    if (!this.choose(index)) return false;
+    if (kind === 'detour' && index === 3) {
+      this.pursued = true;
+      b.gold += 80;
+      this.prepareDuel(b);
+      this.announce(b, this.pursuit + ' · +80g');
+    }
+    if (kind === 'detour' && index === 2) b.art.cool[0] = 0;
     if (kind === 'detour' && !index) {
       if (this.stop === 'trader') {
         b.gold -= 30;
@@ -48,16 +272,34 @@ export class Adventure extends Itinerary {
     if (kind === 'camp') {
       b.guard += 2;
       b.art.cool = [0, 0];
+      // A fresh formation showcases the combination before the next encounter.
+      for (let i = 0; i < 7; i++) {
+        const u = b.spawn('imp', (i - 3) * 1.02, 15 + Math.abs(i - 3) * 1.1);
+        u.speed = 1.2;
+        if (this.echo === 'storm' && this.runes.has('ice')) u.chill = 2;
+        if (this.echo === 'venom' && this.runes.has('flame')) u.poison = 2;
+      }
+      b.art.prime(b);
+      this.next = 2.1;
     }
     b.cue('relic', b.x, 0);
     return true;
+  }
+
+  // The lane previews the choice. A tap commits early so the player can
+  // dodge or line up a gate independently of their destination.
+  crossroads(b: Battle) {
+    if (this.route || this.prompt || this.segment !== 'road') return;
+    this.elapsedRoad = b.time;
+    if (!this.forkAt && b.time >= 4.1 && !this.ambushed && !this.sky.flying && !this.sky.egg) this.forkAt = b.time;
+    if (this.liveFork && !this.forkProgress) this.lockRoute(b, Number(b.x >= 0));
   }
 
   private get atBoss() {
     return this.segment === 'boss';
   }
   get sealed() {
-    return this.sealTime > 0;
+    return this.sky.dueling || this.reversal.active || this.rite.left > 0;
   }
   get channel() {
     return this.surge;
@@ -137,7 +379,7 @@ export class Adventure extends Itinerary {
         break;
       case 6:
         warn(b.x, 1.55);
-        this.echo = b.time + 1.5;
+        this.meteorAt = b.time + 1.5;
         break;
       case 7:
         if (beat % 2) gap(0);
@@ -145,7 +387,7 @@ export class Adventure extends Itinerary {
         break;
     }
   }
-  private echo = 0;
+  private meteorAt = 0;
 
   private encounter(b: Battle) {
     const k = this.beat++;
@@ -181,20 +423,8 @@ export class Adventure extends Itinerary {
         }
         return 3.35;
       case 'ambush':
-        this.formation(b, side, false, k === 0 ? 'summoner' : role);
-        if (k % 2 === 1) b.mark(b.x, 1.47, 1.64, 'hex');
-        else if (this.stage >= 3) {
-          const gap = k % 4 === 0 ? 0 : side * 2.8;
-          for (const x of [-2.8, 0, 2.8]) if (x !== gap) b.mark(x, 1.41, 1.54, 'realm');
-        }
-        if (k % 3 === 2) {
-          for (let i = 0; i < 3; i++) {
-            const flanker = b.spawn('bat', -side * 3, 11 + i * 2.3);
-            flanker.speed = 3.65;
-            flanker.flank = side;
-          }
-        }
-        return 3.32;
+        // The crossing director schedules pickups, pursuit and lane closures.
+        return this.duration;
       case 'hunt':
         this.spawn(b, 'rare', side * 2.55, 23);
         if (k % 2) this.formation(b, -side, true, 'shield');
@@ -206,11 +436,13 @@ export class Adventure extends Itinerary {
           web.captive = Math.min(3, b.party - 1);
           b.party -= web.captive;
           this.spawn(b, 'egg', -side * 2.7, 9.6);
+          // Cut a web to stun her, or race the hatchlings and strike at full speed.
+          b.mark(0, 1.18, 2.3, 'hex');
         } else b.mark(b.x, 1.9, 1.54, 'hex');
         return 3.3;
       case 'chase':
       case 'gauntlet':
-        if (this.segment === 'gauntlet' && this.elapsed > 43) {
+        if (this.segment === 'gauntlet' && this.elapsed > 16) {
           const plan = guardianTurn(this.realm, k, 1, b.x);
           for (const m of plan.hits) b.mark(m.x, m.width, m.life, m.type, m.delay);
           if (plan.swarm) b.swarm(plan.swarm, 26, side);
@@ -242,45 +474,109 @@ export class Adventure extends Itinerary {
   }
 
   step(b: Battle, dt: number) {
+    this.bond.step(this, b, dt);
     if (this.segment === 'road') {
-      // Resolve the last road wave before displaying the first choice.
+      // Resolve the last road wave before displaying camp.
       if (b.strikes.length) return 0;
       // A late reinforcement cannot carry a nearly resolved hit through the fork.
       b.units = [];
       b.bolts = [];
       b.art.fields = [];
-      this.fork();
+      if (this.route) this.camp();
+      else this.fork();
       return 0;
     }
     if (this.segment === 'boss') {
-      this.duel(b, dt);
+      if (!this.bond.freeze || this.sealed) this.duel(b, dt);
       return 0;
     }
-    const moving = ['village', 'vault', 'chase', 'hunt', 'gauntlet'].includes(this.segment);
+    const moving =
+      ['village', 'vault', 'chase', 'hunt', 'gauntlet'].includes(this.segment) ||
+      (this.segment === 'ambush' && !this.eclipse && (this.route === 'vault' || this.sailing));
     this.elapsed += dt;
-    if (this.echo && b.time >= this.echo) {
-      this.echo = 0;
+    if (this.segment === 'chase' && this.elapsed <= dt) b.swarm(6, 24, this.variant % 2 ? 1 : -1);
+    if (this.company.deployed) this.company.step(b, dt);
+    if (this.crossingFinal) {
+      if (
+        this.herald === 'ready' &&
+        this.elapsed >= 5.8 &&
+        this.elapsed < 11 &&
+        !b.strikes.length &&
+        !b.walls.length
+      ) {
+        this.herald = 'testing';
+        this.rite.start(this, b);
+        this.announce(b, 'Break through to the boss', 1.33);
+      }
+      if (this.previewing) {
+        const result = this.rite.update(this, b, dt);
+        if (result === 'broken') {
+          this.herald = 'broken';
+          this.exitAt = this.elapsed + 0.87;
+          b.cue('chime', b.x, 1);
+          this.announce(b, 'Breach · +1 Finesse', 0.85);
+        } else if (result === 'failed') {
+          this.herald = 'failed';
+          this.next = this.elapsed + 0.26;
+          this.announce(b, 'Gate closed · Survive the ambush');
+        }
+      }
+    }
+    this.moth.step(this, dt);
+    if (this.segment === 'rift') this.rift.step(this, b);
+    if (this.eclipse) this.moon.step(this, b);
+    else if (this.segment === 'ambush') this.crossing.step(this, b, dt);
+    if (b.status !== 'playing') return 0;
+    // A clean route opens the door as soon as the last threat clears.
+    if (!this.exitAt) {
+      if ((this.segment === 'village' && this.rescued >= 6) || (this.segment === 'vault' && this.secret))
+        this.exitAt = this.elapsed + 0.92;
+      if (
+        this.segment === 'ambush' &&
+        (this.eclipse ? this.moon.round === 2 && this.moon.resolved : this.crossing.collected === 3)
+      )
+        this.exitAt = this.elapsed + (this.route === 'vault' && !this.eclipse && !this.sailing ? 3.48 : 1.15);
+    }
+    if (this.company.deployed || this.previewing) this.meteorAt = 0;
+    if (this.meteorAt && b.time >= this.meteorAt) {
+      this.meteorAt = 0;
       b.mark(b.x, 1.35, 1.15, 'realm');
     }
-    if (this.elapsed >= this.next && this.duration - this.elapsed > (moving ? 4 : 5)) {
-      this.next = this.elapsed + this.encounter(b);
+    if (
+      !this.company.deployed &&
+      !this.previewing &&
+      !(this.crossingFinal && this.herald === 'ready' && this.elapsed >= 5.5 && this.elapsed < 11) &&
+      !this.shortcut &&
+      this.elapsed >= this.next &&
+      this.duration - this.elapsed > (moving ? 4 : 5)
+    ) {
+      this.next = this.elapsed + this.encounter(b) * (this.segment === this.route && this.stage >= 4 ? 0.8 : 1);
     }
     if (
       !b.walls.length &&
       this.duration - this.elapsed <= 2.8 &&
       this.duration - this.elapsed + dt > 2.8 &&
       this.segment !== 'spider' &&
+      this.segment !== 'rift' &&
       !b.strikes.length
     ) {
       b.mark(b.x, 1.6, 1.52, 'realm');
       if (!moving) b.swarm(4, 8, 1);
     }
     const roadSpeed = b.speed * (this.segment === 'chase' || this.segment === 'gauntlet' ? 1.5 : 1.18);
-    const scroll = moving ? dt * roadSpeed : 0;
+    const scroll = moving && !this.previewing ? dt * roadSpeed : 0;
     this.distance += scroll;
-    if (this.elapsed >= this.duration || (this.segment === 'spider' && !this.target)) {
+    if (
+      this.elapsed >= this.duration ||
+      (this.shortcut && this.elapsed >= this.exitAt) ||
+      (this.segment === 'spider' && !this.target)
+    ) {
       // Clear lingering missiles and marks at scene boundaries. No attack can
       // resolve underneath a card or immediately after the player dismisses it.
+      if (this.segment === 'spider') {
+        this.broodmother = this.target ? 'escaped' : 'defeated';
+        this.announce(b, this.target ? 'Broodmother escaped' : 'Broodmother · +90g', 2.25);
+      }
       for (const u of b.units) if (u.role === 'web') this.release(b, u);
       b.units = [];
       b.bolts = [];
@@ -289,38 +585,72 @@ export class Adventure extends Itinerary {
       b.art.fields = [];
       b.walls = [];
       b.coins = [];
-      this.echo = 0;
+      this.meteorAt = 0;
       switch (this.segment) {
         case 'village':
         case 'vault':
+          if (this.prologue && !this.stage) {
+            this.enter('boss');
+            break;
+          }
           this.enter('ambush');
+          this.announce(
+            b,
+            this.eclipse
+              ? 'Lure · Lock · Dodge'
+              : this.sailing
+                ? 'Ride the slipstream'
+                : this.route === 'vault'
+                  ? 'Idols close lanes'
+                  : 'Catch the lanterns',
+            2.4,
+          );
           break;
         case 'ambush':
-          this.camp();
+          this.crossing.drop = undefined;
+          if (this.prologue) this.enter('boss');
+          else this.offer(b.gold);
           break;
         case 'hunt':
         case 'spider':
           this.enter('chase');
           break;
+        case 'rift':
+          if (this.rift.score >= 2) {
+            this.rift.outcome = 'opened';
+            if (this.rift.score === 3) b.charge = 100;
+            this.enter('boss');
+            this.announce(b, this.rift.prize ? 'Rift · +1 level · +3% power' : 'Rift opened');
+          } else {
+            this.rift.outcome = 'closed';
+            this.enter('chase');
+            this.announce(b, 'Rift closed · −1 diamond');
+            this.fail(b, false, 'Missed mirrors');
+          }
+          break;
         case 'chase':
-          this.enter(this.finale ? 'siege' : 'boss');
+          this.enter(this.finale ? this.finaleRoad : 'boss');
           break;
         case 'siege':
-          this.enter('gauntlet');
-          break;
         case 'gauntlet':
           this.enter('boss');
           break;
       }
-      if (this.atBoss) {
-        if (this.rescued) {
-          b.guard += this.rescued;
-          b.cue('shield', 0, 0, '+' + this.rescued + ' guard', 'guard');
-        }
-        b.art.cool = [0, 0];
-      }
+      if (this.atBoss) this.prepareDuel(b);
     }
     return scroll;
+  }
+
+  private prepareDuel(b: Battle) {
+    if (!this.glass && this.route === 'village' && this.rescued) {
+      this.lantern = true;
+      if (!this.rift.outcome) this.announce(b, 'Lantern · one rescue');
+    } else if (this.secret && !this.rift.outcome) this.announce(b, 'Stand on gold for 35g');
+    if (this.rescued) {
+      b.guard += this.rescued;
+      b.cue('shield', 0, 0, '+' + this.rescued + ' guard', 'guard');
+    }
+    b.art.cool = [0, 0];
   }
 
   private release(b: Battle, u: Unit) {
@@ -330,10 +660,23 @@ export class Adventure extends Itinerary {
   defeated(b: Battle, u: Unit) {
     if (u.role === 'cage') {
       b.reward({ kind: 'mages', amount: 2 });
-      this.rescued += 2;
+      if (this.segment === 'village') {
+        this.rescued += 2;
+        if (this.rescued === 6) this.announce(b, 'Village saved · Exit open', 0.9);
+      }
     }
-    if (u.role === 'web') this.release(b, u);
-    if (u.role === 'goblin') this.secret = true;
+    if (u.role === 'web') {
+      this.release(b, u);
+      if (this.target) {
+        this.target.stun = 1.5;
+        this.announce(b, 'Web cut · Stunned', 0.95);
+      }
+    }
+    if (u.role === 'rare' && this.segment === 'vault') this.gilded = true;
+    if (u.role === 'goblin') {
+      this.secret = true;
+      this.announce(b, 'Goblin caught · Exit open', 0.9);
+    }
     const gold = u.role === 'rare' ? 25 : u.role === 'goblin' ? 60 : u.role === 'spider' ? 90 : 0;
     if (gold) {
       b.gold += gold;
@@ -388,18 +731,14 @@ export class Adventure extends Itinerary {
 
   private duel(b: Battle, dt: number) {
     const boss = b.boss;
-    if (!boss) return;
+    if (!boss || this.sky.dueling) return;
+    if (this.reversal.active) return this.reversal.step(this, b, dt);
     if (this.sealed) {
-      const seals = b.units.filter((u) => u.role === 'anchor' && u.hp > 0);
-      this.sealTime = Math.max(0, this.sealTime - dt);
-      if (!seals.length) {
-        this.sealTime = 0;
+      const result = this.rite.update(this, b, dt);
+      if (result === 'broken') {
         b.counterReady = true;
         b.cue('chime', b.x, 0);
-      } else if (!this.sealed) {
-        for (const s of seals) s.hp = 0;
-        this.fail(b);
-      }
+      } else if (result === 'failed') this.fail(b, false, this.rite.spec.name + ' expired');
       return;
     }
     if (this.surge > 0) {
@@ -410,9 +749,9 @@ export class Adventure extends Itinerary {
     if (b.strikes.length) return;
     if (this.phase < 3 && boss.hp <= boss.max * (this.phase === 1 ? 0.68 : 0.34)) {
       this.phase++;
-      this.sealTime = this.sealWindow;
-      for (const s of [-1, 1]) this.spawn(b, 'anchor', s * 2.64, 9);
-      b.cue('shield', 0, 9);
+      if (this.phase === 3 && this.sky.hatched && this.stage % 4 === 0) this.sky.returnFlight(b);
+      else if (this.phase === 3 && this.ambush.outcome === 'repelled') this.reversal.start(b);
+      else this.rite.start(this, b);
     }
   }
   // The first action cancels a channel only with a target in the aim lane.
@@ -424,22 +763,60 @@ export class Adventure extends Itinerary {
     return true;
   }
   interrupt(b: Battle, u: Unit) {
+    const seconds = u.boss ? this.surge : u.channel;
     if (u.boss && this.surge) this.surge = 0;
     else if (u.channel) u.channel = 0;
     else return false;
     this.interrupts++;
-    b.counterReady = true;
-    b.cue('chime', u.x, u.d, 'Interrupted');
+    if (seconds && seconds <= 0.85) {
+      this.precision++;
+      this.announce(b, '★ Late interrupt · +1 Finesse');
+      this.mend(b, true);
+    }
+    this.bond.onInterrupt(b);
+    b.art.prime(b);
+    if (u !== this.ambush.actor) b.counterReady = true;
+    b.cue(
+      'chime',
+      u.x,
+      u.d,
+      seconds && seconds <= 0.85 ? '★ +1 Finesse' : this.enemyCasts === 3 ? '3 casts · +1 Finesse' : 'Interrupted',
+    );
     return true;
   }
-  private fail(b: Battle) {
-    this.forced++;
-    if (this.forced >= this.limit) {
-      b.status = 'lost';
-      b.cue('lose', b.x, 0);
+  rallied = false;
+  canRally(b: Battle) {
+    return this.forced === this.limit && !this.glass && !this.rallied && b.party >= 8;
+  }
+  rally(b: Battle) {
+    this.rallied = true;
+    this.breaks.pop();
+    this.crackAt = '';
+    this.forced--;
+    this.cracked = false;
+    b.party = Math.floor(b.party / 2);
+    this.announce(b, 'Last stand · 1 diamond');
+    b.cue('shield', b.x, 1);
+  }
+  fail(b: Battle, strike = false, cause = 'Ruin') {
+    if (this.lantern) {
+      this.lantern = false;
+      this.announce(b, 'Lantern saved a diamond');
+      b.cue('shield', b.x, 0);
       return;
     }
-    b.hurt(Math.max(3, Math.ceil(b.party * 0.38)));
-    b.cue('hex', b.x, 0);
+    this.lastDiamondFromStrike = strike;
+    this.breaks.push(
+      strike ? 'Red hits · ' + this.crackAt + ' + ' + this.location(b) : cause + ' · ' + this.location(b),
+    );
+    this.forced++;
+    b.cue('hex', b.x, 2, '−1 ◆', 'diamonds');
+    if (this.forced >= this.limit) {
+      b.status = 'lost';
+      if (!this.canRally(b)) b.cue('lose', b.x, 0);
+      return;
+    }
+    if (!strike) b.hurt(Math.max(3, Math.ceil(b.party * 0.38)), undefined, 'Broken diamond');
+    else this.announce(b, 'Late interrupt can restore ◆');
   }
 }

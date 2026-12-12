@@ -399,10 +399,12 @@ test('the first twelve stages can still be won with the first drop per slot, ear
         if (b.walls[0]?.d < 12) b.aim = b.walls[0].x;
         else if (row && row.d < 12) b.aim = row.right.kind === 'mages' ? 2 : -2;
         else if (objective) b.aim = objective.x;
+        else if (b.journey?.crossing.drop?.d < 9) b.aim = b.journey.crossing.drop.x;
         else if (chest) b.aim = chest.x;
         else if (b.boss) b.aim = b.boss.x;
         else if (b.units.length) b.aim = b.units[0].x;
-        if (b.charge >= 100 && (b.boss || b.travel < b.length * 0.55)) b.cast();
+        if (b.charge >= 100 && (b.boss || b.travel < b.length * 0.55 || b.party < 14 || b.units.length >= 6))
+          b.cast();
         if (b.boss && b.strikes.length) warned = true;
         const incoming = b.strikes.filter((h) => !(h.delay > 0) && h.time < 0.94);
         if (incoming.some((h) => Math.abs(b.aim - h.x) < h.width + 0.06)) {
@@ -819,7 +821,8 @@ test('spinning blades lock the lane, leave a safe path and skip First Steps', ()
       }
     }
   }
-  const b = new Battle(0, readSave(null, 'ranger'));
+  // Sunward Span opens with a solo blade. Snowtracks now opens on the crystal pincer.
+  const b = new Battle(0, readSave(null, 'mage'));
   b.aim = 2;
   play(b, (b) => !!b.strikes.length);
   const first = b.strikes[0];
@@ -938,7 +941,8 @@ test('Snowtracks leaves time for the coins, gap and full bat pack with human rea
       cleared = false,
       batReward = false,
       bats = 0;
-    for (let frame = 0; frame < 60 * 17; frame++) {
+    for (let frame = 0; b.time < 17 && frame < 60 * 22; frame++) {
+      if (b.journey.prompt) assert.ok(b.choose(0));
       if (frame % 6 === 0) {
         const wall = b.walls[0],
           row = b.rows[0];
@@ -1103,7 +1107,21 @@ test('each campaign has 32 distinct maps and can finish with earned gold and fou
           else if (objective) b.aim = objective.x;
           else if (b.boss) b.aim = b.boss.x;
           else if (b.units.length) b.aim = b.units.reduce((a, u) => (u.d < a.d ? u : a)).x;
-          if (b.charge === 100 && (b.boss || b.travel < b.length * 0.55)) b.cast();
+          const reversal = b.journey?.reversal;
+          if (reversal?.active) {
+            b.aim = reversal.held ? b.boss.x : reversal.x;
+            if (reversal.held) b.use(0);
+            return;
+          }
+          const moth = b.journey?.moth;
+          if (moth?.time) {
+            b.aim = moth.x;
+            if (moth.aimed(b)) b.use(1);
+          }
+          if (b.journey?.sky.ready(b)) b.use(0);
+          if (b.journey?.sky.ring?.d < 6) b.aim = b.journey.sky.ring.x;
+          if (b.charge === 100 && (b.boss || b.travel < b.length * 0.55 || b.party < 15 || b.units.length >= 6))
+            b.cast();
           const hazards = b.strikes.filter((h) => !(h.delay > 0) && h.time < 0.89);
           if (!b.starTime && hazards.some((h) => Math.abs(b.aim - h.x) < h.width + 0.06)) {
             const safe = [-2.9, 0, 2.9]
@@ -1597,6 +1615,7 @@ test('all four rune pairs are reachable, choices freeze combat and travel stays 
   const seen = new Set();
   for (let rotation = 0; rotation < 4; rotation++) {
     const save = readSave(null);
+    save.stars[0] = 1; // A replay includes the full detour menu.
     save.rotation = rotation;
     const b = new Battle(0, save);
     b.journey.fork();
@@ -1608,8 +1627,8 @@ test('all four rune pairs are reachable, choices freeze combat and travel stays 
     assert.equal(b.use(1), false);
     assert.equal(b.choose(99), false);
     assert.ok(b.choose(0));
-    assert.equal(b.journey.segment, 'village');
-    b.journey.enter('ambush');
+    assert.equal(b.journey.segment, 'road');
+    assert.equal(b.journey.route, 'village');
     b.journey.camp();
     assert.ok(b.choose(0));
     const [first, partner] = b.journey.runes;
@@ -1617,6 +1636,11 @@ test('all four rune pairs are reachable, choices freeze combat and travel stays 
     seen.add(first);
     assert.equal(b.ability, awakenings.mage.name);
     assert.equal(new Battle(0, save).journey.runes.size, 0);
+    assert.equal(b.journey.segment, 'village');
+    assert.equal(b.journey.prompt, undefined);
+    b.journey.step(b, b.journey.duration);
+    assert.equal(b.journey.segment, 'ambush');
+    b.journey.step(b, b.journey.duration);
     assert.equal(b.journey.prompt.kind, 'detour');
     const before = b.progress;
     if (b.journey.stop === 'trader') {
@@ -1655,7 +1679,7 @@ test('techniques need aim, interrupt a real cast once and honor their cooldowns'
 });
 
 test('a cage saves villagers, a goblin reveals the spider and a dead spider cannot follow the party', () => {
-  const b = new Battle(0, readSave(null, 'ranger'));
+  const b = new Battle(0, readSave('{"stars":[1]}', 'ranger'));
   const j = b.journey;
   j.fork();
   b.choose(1);
@@ -1667,9 +1691,11 @@ test('a cage saves villagers, a goblin reveals the spider and a dead spider cann
   const goblin = j.spawn(b, 'goblin', 0, 15);
   b.hit(goblin, goblin.max);
   assert.equal(b.gold, 60);
-  j.enter('ambush');
   j.camp();
   b.choose(0);
+  assert.equal(j.segment, 'vault');
+  j.step(b, j.duration);
+  j.step(b, j.duration);
   assert.equal(j.stop, 'spider');
   b.choose(0);
   j.step(b, 1 / 60);
@@ -1823,4 +1849,1212 @@ test('elite roles have their own art and the offline guide includes all builds a
   ]) {
     assert.ok(guide.includes(item.name), item.name);
   }
+});
+
+test('every hero takes a live rune early, combines at camp and fights before the detour', () => {
+  for (const hero of classes) {
+    for (let stage = 0; stage < chapters.length; stage++) {
+      const b = new Battle(stage, readSave(null, hero));
+      const j = b.journey;
+      b.ward = 100; // Ignore red strikes while independently exercising the encounter.
+      play(b, () => j.liveFork);
+      if (stage >= 5 && stage % 4 === 1) {
+        assert.ok(j.ambush.outcome && !j.ambushed);
+        assert.ok(b.time >= 4 && b.time < 15);
+      } else if (stage >= 6 && stage % 4 === 2) {
+        assert.ok(j.sky.offered && !j.sky.egg && !j.sky.flying);
+        assert.ok(b.time >= 4.7 && b.time < 5);
+      } else assert.ok(b.time >= 4 && b.time < 5);
+      const before = b.travel;
+      b.step(1 / 60);
+      assert.ok(b.travel > before);
+      assert.ok(j.lockRoute(b, stage % 2));
+      assert.equal(j.prompt, undefined);
+      assert.equal(j.segment, 'road');
+      assert.equal(j.runes.size, 1);
+      play(b, () => !!j.prompt);
+      assert.equal(j.prompt.kind, 'camp');
+      assert.ok(b.choose(stage % 3));
+      assert.equal(j.runes.size, 2);
+      assert.ok(j.runes.has(j.echo));
+      assert.equal(j.segment, stage % 2 ? 'vault' : 'village');
+      assert.equal(j.prompt, undefined);
+      play(b, () => b.art.echoCount || j.elapsed > 1);
+      assert.equal(b.art.echoCount, 1);
+    }
+  }
+});
+
+test('a late exit earns one perfect dodge and primes the paired spell, immunity and camping do not', () => {
+  const b = new Battle(0, readSave(null));
+  b.journey.echo = 'storm';
+  b.art.cool = [4, 3];
+  b.mark(0, 1, 0.41, 'fire');
+  b.step(0.01);
+  b.x = b.aim = 2.5;
+  for (let i = 0; i < 26; i++) b.step(1 / 60);
+  assert.equal(b.perfects, 1);
+  assert.ok(b.art.cool[0] < 2.6);
+  b.spawn('brute', 0, 12);
+  for (let i = 0; i < 36; i++) b.step(1 / 60);
+  assert.equal(b.art.echoCount, 1);
+  b.mark(0, 1, 0.1, 'fire');
+  b.step(0.12);
+  b.starTime = 1;
+  b.mark(b.x, 1, 0.1, 'fire');
+  b.step(0.02);
+  b.x = b.aim = 0;
+  b.step(0.1);
+  assert.equal(b.perfects, 1);
+});
+
+test('each kingdom has a solvable seal challenge, with no boss burst skip or kill credit', () => {
+  const challenges = new Set();
+  for (let stage = 0; stage < chapters.length; stage += 4) {
+    const b = new Battle(stage, readSave(null));
+    const j = b.journey;
+    challenges.add(j.rite.spec.name);
+    j.enter('boss');
+    const boss = (b.boss = b.spawn('titan', 0, 13));
+    b.hit(boss, 2 * boss.max);
+    j.step(b, 0.01);
+    assert.ok(j.sealed);
+    const hp = boss.hp;
+    let broken = 0;
+    while (j.sealed && broken < 4) {
+      const target = b.units.find((u) => u.hp > 0 && u.role === 'anchor');
+      assert.ok(target);
+      b.x = target.x;
+      if (target.veil) {
+        b.hit(target, 1e6);
+        assert.equal(target.hp, target.max);
+        j.step(b, 0.44);
+      }
+      b.hit(target, 1e6);
+      assert.ok(target.hp <= 0);
+      broken++;
+      j.step(b, 0.02);
+    }
+    assert.equal(broken, [2, 2, 2, 3, 1, 3, 3, 2][b.realm]);
+    assert.ok(!j.sealed && b.counterReady && j.mistakes === 0);
+    assert.equal(b.kills, 0);
+    assert.equal(boss.hp, hp);
+    assert.ok(!b.strikes.some((s) => s.vent));
+  }
+  assert.equal(challenges.size, 8);
+});
+
+test('vault cache requires a continuous hold and pays once, a village lantern protects one diamond', () => {
+  const b = new Battle(0, readSave(null));
+  const j = b.journey;
+  j.enter('boss');
+  j.secret = true;
+  b.boss = b.spawn('titan', 0, 13);
+  b.hit(b.boss, 2 * b.boss.max);
+  j.step(b, 0.01);
+  const gold = b.gold;
+  b.x = j.rite.cache;
+  j.step(b, 0.63);
+  b.x = -3;
+  j.step(b, 0.1);
+  b.x = j.rite.cache;
+  j.step(b, 0.3);
+  assert.equal(b.gold, gold);
+  j.step(b, 0.55);
+  j.step(b, 1);
+  assert.equal(b.gold, gold + 35);
+  assert.equal(j.rite.cache, undefined);
+  const v = new Battle(0, readSave(null));
+  const a = v.journey;
+  a.route = 'village';
+  a.enter('chase');
+  a.rescued = 2;
+  a.elapsed = a.duration - 0.01;
+  a.step(v, 0.1);
+  assert.ok(a.lantern);
+  v.boss = v.spawn('titan', 0, 13);
+  for (const expected of [0, 1]) {
+    v.time += 10;
+    a.startChannel(v);
+    a.startChannel(v);
+    a.step(v, 4);
+    assert.equal(a.mistakes, expected);
+    assert.ok(!a.lantern);
+  }
+});
+
+test('a vow only pays on a win, once per hero, stage and crest, and preserves legacy saves', () => {
+  const s = readSave('{"stars":[2]}');
+  assert.equal(new Battle(1, s, false, 2).mastery, undefined);
+  for (const [vow, expected] of [
+    [0, 80],
+    [0, 0],
+    [1, 80],
+    [2, 80],
+  ]) {
+    const b = new Battle(0, s, false, vow);
+    const m = b.mastery;
+    if (vow === 0) b.perfects = 2;
+    if (vow === 1) assert.equal(b.journey.limit, 1);
+    if (vow === 2) {
+      b.journey.enter('ambush');
+      for (const elapsed of [2, 5, 15]) {
+        b.journey.elapsed = elapsed;
+        m.step(b, 0.01);
+        b.x = m.star.x;
+        m.step(b, 2.9);
+      }
+      assert.equal(m.caught, 3);
+    }
+    b.status = 'won';
+    b.bank(s);
+    assert.equal(m.earned, expected);
+    const gold = s.gold;
+    b.bank(s);
+    assert.equal(s.gold, gold);
+  }
+  assert.equal(readSave(JSON.stringify(s)).crests[0], 7);
+  assert.equal(readSave('{"stars":[1,0],"crests":[0,7]}').crests[1], 0);
+  const fresh = readSave('{"stars":[2]}', 'ranger');
+  const loss = new Battle(0, fresh, false, 0);
+  loss.perfects = 2;
+  loss.status = 'lost';
+  loss.bank(fresh);
+  assert.equal(fresh.crests[0], 0);
+});
+
+test('the three vault idols stack risk and treasure, while beacon catches remove the threat', () => {
+  for (const route of ['vault', 'village']) {
+    const b = new Battle(1, readSave(null));
+    const j = b.journey;
+    j.route = route;
+    j.enter('ambush');
+    assert.equal(j.room, route);
+    const x = j.crossing;
+    const guard = b.guard;
+    for (let k = 0; k < 3; k++) {
+      b.strikes = [];
+      b.units = [];
+      j.elapsed = 0.1 + 7.3 * k;
+      x.step(j, b, 0.01);
+      assert.ok(x.drop && x.drop.vault === (route === 'vault'));
+      b.x = x.drop.x;
+      j.elapsed += 3;
+      const gold = b.gold;
+      x.step(j, b, 3);
+      assert.equal(x.drop, undefined);
+      assert.equal(x.collected, k + 1);
+      assert.equal(j.goal.met, k >= 1);
+      if (route === 'vault') {
+        assert.equal(b.gold - gold, (k + 1) * 10);
+        assert.equal(b.strikes.length, k + 1);
+        // Even the last double sweep leaves a free lane at each impact.
+        assert.ok(b.strikes.filter((s) => !s.delay).length <= 2);
+      } else {
+        assert.ok(!b.units.some((u) => u.hp > 0));
+        assert.equal(b.guard, guard + k + 1);
+      }
+    }
+  }
+});
+
+test('a rail bank stuns the row and recharges, and shades only attack near the aim lane', () => {
+  const b = new Battle(0, readSave(null));
+  const j = b.journey;
+  j.runes.add('bounce');
+  j.echo = 'bounce';
+  const t = b.spawn('brute', 2.72, 11);
+  const other = b.spawn('imp', -2.64, 12);
+  const shot = { target: t, power: 1, counter: false, frost: false };
+  b.art.armed(b, shot);
+  assert.ok(!t.stun && !other.stun);
+  b.x = 2.72;
+  b.art.armed(b, shot);
+  assert.ok(other.stun > 0);
+  const f = new Battle(0, readSave(null));
+  const enemy = f.spawn('brute', -2.5, 11);
+  f.journey.runes.add('souls');
+  f.kills = 3;
+  f.art.killed(f);
+  f.art.step(f, 0.1);
+  assert.equal(f.bolts.length, 0);
+  f.x = enemy.x;
+  f.time = 1;
+  f.art.step(f, 1);
+  assert.equal(f.bolts[0].target, enemy);
+});
+
+test('chapter goals reward specific play and completing a world unlocks wings only for that world', () => {
+  const save = readSave(null);
+  for (let stage = 0; stage < 4; stage++) {
+    const b = new Battle(stage, save);
+    const j = b.journey;
+    b.status = 'won';
+    b.party = 10;
+    b.losses = 1;
+    j.route = 'vault';
+    assert.equal(b.stars, 2);
+    b.perfects = 2;
+    assert.equal(b.stars, stage === 3 ? 3 : 2);
+    j.secret = true;
+    j.crossing.collected = 2;
+    j.interrupts = 1;
+    assert.equal(b.stars, 3);
+    b.bank(save);
+  }
+  assert.ok(new Battle(3, save, true).winged);
+  assert.ok(new Battle(0, save).winged);
+  assert.ok(!new Battle(4, save).winged);
+});
+
+test('mirror shortcut ignores ordinary damage, punishes decoys and gives a single higher-level drop for perfect play', () => {
+  for (const interrupts of [0, 1, 2, 3]) {
+    const s = readSave(null);
+    const b = new Battle(3, s);
+    const j = b.journey;
+    j.route = 'vault';
+    j.enter('ambush');
+    j.offer(0);
+    assert.ok(b.choose(2));
+    assert.equal(j.segment, 'rift');
+    const r = j.rift;
+    for (let step = 0; step < 3; step++) {
+      j.step(b, 0.03);
+      assert.ok(r.ready && !r.gold);
+      b.x = r.lane;
+      if (step >= interrupts) {
+        assert.ok(b.use(0));
+        assert.ok(!r.ready && !b.use(0));
+      }
+      j.step(b, 3.27);
+      if (step < interrupts) {
+        assert.ok(r.gold);
+        b.x = r.lane < 0 ? 3 : -3;
+        assert.equal(b.use(0), false);
+        b.x = r.lane;
+        assert.ok(b.use(0));
+        assert.ok(!b.use(0));
+      }
+      j.step(b, 1.905);
+    }
+    assert.equal(r.score, interrupts);
+    assert.equal(r.outcome, interrupts >= 2 ? 'opened' : 'closed');
+    assert.equal(j.segment, interrupts >= 2 ? 'boss' : 'chase');
+    assert.equal(j.mistakes, Number(interrupts < 2));
+    if (interrupts === 3) assert.equal(b.charge, 100);
+    assert.ok(!b.strikes.length && !b.units.length);
+    b.status = 'won';
+    b.bank(s);
+    assert.equal(s.bag.length, 1);
+    assert.equal(b.found.level, interrupts === 3 ? 6 : 5);
+  }
+});
+
+test('guardian routes use one final defence and steering through cloud rings rewards three boosts', () => {
+  const finales = new Set();
+  for (const route of ['vault', 'village']) {
+    const b = new Battle(3, readSave(null));
+    const j = b.journey;
+    j.route = route;
+    j.enter('chase');
+    j.step(b, j.duration);
+    finales.add(j.segment);
+    j.step(b, j.duration);
+    assert.equal(j.segment, 'boss');
+  }
+  assert.deepEqual(finales, new Set(['siege', 'gauntlet']));
+  const b = new Battle(2, readSave(null));
+  const j = b.journey;
+  j.route = 'village';
+  j.enter('ambush');
+  assert.ok(j.sailing);
+  const strength = b.power;
+  for (let tick = 0; tick < 670; tick++) {
+    b.x = j.crossing.wind(j);
+    j.step(b, 1 / 60);
+  }
+  assert.equal(j.crossing.collected, 3);
+  assert.equal(b.power - strength, 24);
+});
+
+test('steering on the full road binds one familiar with a distinct boss ability', () => {
+  for (const side of [-1, 1]) {
+    const b = new Battle(3, readSave(null));
+    const j = b.journey;
+    j.route = 'village';
+    j.enter('chase');
+    b.x = side * 2;
+    j.step(b, 3.6);
+    assert.equal(j.bond.ally, undefined);
+    j.step(b, 0.2);
+    j.step(b, 0.1);
+    b.x = -b.x;
+    j.step(b, 0.1);
+    assert.equal(j.bond.ally, side < 0 ? 'phoenix' : 'hart');
+    j.enter('boss');
+    b.units = [];
+    b.boss = b.spawn('titan', 0, 13);
+    j.startChannel(b);
+    j.startChannel(b);
+    assert.ok(j.channel);
+    assert.equal(b.use(1), true);
+    j.step(b, 1.2);
+    assert.equal(j.channel, j.castWindow - (side < 0 ? 1.2 : 0));
+    j.step(b, 1);
+    j.step(b, j.channel - 0.6);
+    const before = b.boss.hp;
+    assert.ok(j.interrupt(b, b.boss));
+    assert.equal(b.feats, 1);
+    assert.equal(b.boss.hp, before - (side < 0 ? 0.05 * b.boss.max : 0));
+    assert.equal(j.interrupt(b, b.boss), false);
+  }
+});
+
+test('hitting every mirror early earns a shortcut and charge, but no precision loot', () => {
+  const b = new Battle(3, readSave(null));
+  const j = b.journey;
+  j.route = 'vault';
+  j.enter('ambush');
+  j.offer(0);
+  assert.ok(b.choose(2));
+  for (let round = 0; round < 3; round++) {
+    j.step(b, 2.4);
+    assert.ok(j.rift.gold);
+    b.x = j.rift.lane;
+    assert.ok(b.use(0));
+    j.step(b, 2.81);
+  }
+  assert.equal(j.rift.score, 3);
+  assert.equal(j.rift.prize, false);
+  assert.equal(b.charge, 100);
+  assert.equal(j.segment, 'boss');
+  assert.equal(j.bond.ally, undefined);
+  assert.equal(b.feats, 0);
+});
+
+test('Blood Moon requires both the lure and the escape, pays once and round-trips the final loot cap', () => {
+  for (const stage of [1, 31]) {
+    const save = readSave(null);
+    save.stars[stage] = 1;
+    const b = new Battle(stage, save);
+    const j = b.journey;
+    j.route = 'village';
+    j.moon.active = true;
+    j.enter('ambush');
+    const power = b.power;
+    let clock = 0;
+    while (!j.prompt && clock < 24) {
+      const m = j.moon;
+      b.x = m.locked ? (m.aim > 0 ? -3 : 3) : m.target;
+      j.step(b, 0.05);
+      clock += 0.05;
+    }
+    assert.ok(clock < 20);
+    assert.ok(j.moon.prize && j.goal.met);
+    assert.equal(j.mistakes, 0);
+    assert.equal(b.power, power + 30);
+    assert.equal(j.crossing.collected, 3);
+    j.rift.score = 3;
+    j.rift.brilliant = 1;
+    b.status = 'won';
+    b.bank(save);
+    b.bank(save);
+    assert.equal(save.bag.length, 1);
+    assert.equal(save.bag[0].level, Math.min(34, stage + 4));
+    assert.deepEqual(readSave(JSON.stringify(save)).bag, save.bag);
+  }
+  for (const misplay of ['miss', 'stay']) {
+    const b = new Battle(7, readSave(null));
+    const j = b.journey;
+    j.route = 'vault';
+    j.moon.active = true;
+    j.enter('ambush');
+    b.starTime = 20;
+    for (let tick = 0; tick < 400 && b.status === 'playing'; tick++) {
+      b.x = misplay === 'stay' ? j.moon.target : j.moon.target > 0 ? -3 : 3;
+      j.step(b, 0.05);
+    }
+    assert.equal(b.status, 'lost');
+    assert.equal(j.moon.cleared, 0);
+    assert.equal(j.mistakes, 3);
+  }
+});
+
+test('a replay can lock a moving road once by touch or steering and keeps its matching runes', () => {
+  for (const manual of [true, false]) {
+    const save = readSave(null);
+    save.stars[0] = 2;
+    const b = new Battle(0, save);
+    const j = b.journey;
+    b.time = 5;
+    j.crossroads(b);
+    assert.ok(j.liveFork);
+    assert.equal(j.prompt, undefined);
+    b.x = -2;
+    if (manual) assert.ok(j.lockRoute(b, 1));
+    b.time = 10;
+    j.crossroads(b);
+    assert.equal(j.route, manual ? 'vault' : 'village');
+    assert.equal(j.lockRoute(b, 0), false);
+    assert.deepEqual([...j.runes], [j.roads[Number(manual)].rune]);
+    j.camp();
+    assert.ok(b.choose(0));
+    assert.equal(j.runes.size, 2);
+  }
+});
+
+test('rescuing the whole village or catching the goblin opens a real early exit', () => {
+  for (const route of ['village', 'vault']) {
+    const b = new Battle(4, readSave(null));
+    const j = b.journey;
+    j.route = route;
+    j.enter(route);
+    j.elapsed = 14;
+    for (const role of route === 'village' ? ['cage', 'cage', 'cage'] : ['rare', 'goblin']) {
+      const u = j.spawn(b, role, 1, 7);
+      b.hit(u, u.max);
+    }
+    assert.ok(j.raidBonus);
+    b.perfects = 12;
+    assert.equal(b.feats, 3);
+    j.step(b, 0.01);
+    assert.ok(j.shortcut);
+    j.step(b, 1);
+    assert.equal(j.segment, 'ambush');
+    assert.equal(j.shortcut, false);
+    assert.equal(b.units.length, 0);
+  }
+});
+
+test('stat gates empower one aimed cast each and two surges earn the company star without recruits', () => {
+  for (const hero of classes) {
+    const b = new Battle(0, readSave(null, hero));
+    b.art.cool[0] = 6;
+    hitGate(b, 'power');
+    assert.equal(b.art.cool[0], 0);
+    b.units = [];
+    assert.equal(b.use(0), false);
+    assert.equal(b.art.surges, 0);
+    const guard = b.guard;
+    b.spawn('brute', 0, 13);
+    const other = b.spawn('brute', 3, 15);
+    assert.equal(b.use(0), true);
+    assert.ok(other.hp < other.max);
+    assert.equal(b.art.surges, 1);
+    assert.ok(b.guard >= guard + 2);
+    assert.equal(b.companyStar, false);
+    b.rows.push({ left: { kind: 'haste', amount: 35 }, right: { kind: 'mages', amount: 4 }, d: 0 });
+    b.step(1 / 60);
+    b.spawn('brute', 0, 13);
+    assert.ok(b.use(0));
+    assert.equal(b.art.spirits.length, 3);
+    assert.equal(b.art.cool[0], 0);
+    assert.equal(b.companyStar, true);
+    b.status = 'won';
+    assert.equal(b.stars, 2);
+  }
+});
+
+test('Moonhart freezes boss time while cache holds still count and shatters threats on thaw', () => {
+  const b = new Battle(0, readSave(null));
+  const j = b.journey;
+  j.enter('boss');
+  j.bond.ally = 'hart';
+  j.secret = true;
+  b.boss = b.spawn('titan', 0, 13);
+  b.hit(b.boss, 2 * b.boss.max);
+  j.step(b, 0.04);
+  assert.ok(j.sealed);
+  const seconds = j.sealsLeft;
+  b.mark(0, 1.5, 1.2, 'hex');
+  assert.ok(b.use(1));
+  b.x = b.aim = j.rite.cache;
+  j.step(b, 0.86);
+  assert.equal(j.sealsLeft, seconds);
+  assert.equal(j.caches, 1);
+  assert.equal(b.strikes.length, 1);
+  j.step(b, 1.15);
+  assert.equal(b.strikes.length, 0);
+  assert.equal(j.bond.shattered, 1);
+  assert.ok(b.counterReady);
+});
+
+test('each squad order has a distinct solution, costs four allies and enchants only the earned item', () => {
+  for (const hero of classes) {
+    const s = readSave(null, hero);
+    const b = new Battle(7, s);
+    const j = b.journey;
+    b.party = 20;
+    j.enter('chase');
+    assert.equal(j.send(b), false);
+    j.elapsed = 5;
+    const team = j.company;
+    assert.ok(j.send(b));
+    assert.equal(j.send(b), false);
+    assert.equal(b.party, 16);
+    const key = hero === 'paladin' ? 1 : 0;
+    b.art.cool[key] = 4;
+    for (let round = 0; round < 2; round++) {
+      team.step(b, 0.04);
+      if (hero === 'paladin') {
+        b.x = team.target;
+        assert.equal(team.ready(b), false);
+        team.step(b, team.remaining - 0.9);
+      } else if (hero === 'ranger') {
+        const at = team.target;
+        b.time += 0.7;
+        team.step(b, 0.7);
+        assert.notEqual(team.target, at);
+      }
+      b.x = hero === 'mage' ? -team.target : team.target;
+      assert.ok(team.ready(b));
+      assert.ok(b.use(key));
+      assert.equal(b.art.cool[key], 4);
+      if (!round) team.step(b, 0.6);
+    }
+    assert.ok(team.won);
+    assert.equal(b.party, 20);
+    b.status = 'won';
+    b.bank(s);
+    assert.ok(b.found.enchanted);
+    const { enchanted, ...plain } = b.found;
+    assert.ok(receive(s, plain));
+    equip(s, 0);
+    const back = readSave(JSON.stringify(s), hero);
+    assert.equal(back.bag.length, 2);
+    assert.equal(startingStats(back).move - startingStats(back, plain).move, 2);
+    assert.equal(startingStats(back).haste - startingStats(back, plain).haste, 2);
+    assert.match(reward(back, b.found), /Starforged/);
+  }
+});
+
+test('declining the squad is safe, failed orders never grant extra loot or deduct the same troops twice', () => {
+  const b = new Battle(4, readSave(null));
+  const j = b.journey;
+  j.enter('chase');
+  j.elapsed = 6;
+  b.party = 7;
+  assert.ok(!j.send(b));
+  b.party = 9;
+  assert.ok(j.send(b));
+  const team = j.company;
+  team.step(b, 0.06);
+  b.x = team.target;
+  b.use(0);
+  team.step(b, 0.7);
+  team.step(b, 4);
+  assert.equal(team.state, 'lost');
+  assert.equal(b.losses, 4);
+  assert.equal(b.party, 5);
+  assert.ok(!j.send(b));
+  assert.equal(b.feats, 0);
+});
+
+test('an early breach in each realm opens the boss encounter and leaves the real seal available', () => {
+  for (let stage = 3; stage < 32; stage += 4) {
+    const b = new Battle(stage, readSave(null));
+    const j = b.journey;
+    j.route = 'vault';
+    j.secret = true;
+    j.enter(j.finaleRoad);
+    j.elapsed = 5.85;
+    j.step(b, 0.01);
+    assert.ok(j.previewing);
+    assert.equal(j.rite.cache, undefined);
+    for (let i = 0; i < 4 && j.previewing; i++) {
+      for (const u of b.units.filter((x) => x.role === 'anchor')) u.hp = 0;
+      j.step(b, 0.02);
+    }
+    assert.equal(j.herald, 'broken');
+    j.step(b, 1);
+    assert.equal(j.segment, 'boss');
+    assert.equal(j.phase, 1);
+    assert.equal(j.mistakes, 0);
+    b.boss = b.spawn('sovereign', 0, 13);
+    b.hit(b.boss, b.boss.max);
+    j.step(b, 0.1);
+    assert.ok(j.sealed);
+    assert.notEqual(j.rite.cache, undefined);
+  }
+});
+
+test('a near miss shows the actual Finesse sources, the dodge cap and the next interrupt to try', async () => {
+  const { finesseReport } = await server.ssrLoadModule('/src/rune-march/mastery.ts');
+  const b = new Battle(19, readSave(null));
+  const j = b.journey;
+  b.perfects = 5;
+  j.moon.active = true;
+  j.moon.cleared = j.crossing.collected = 3;
+  j.interrupts = 2;
+  j.sweep = true;
+  assert.match(
+    finesseReport(b),
+    /Finesse 4\/5.*Dodge \+2 \(cap\).*Sweep \+1.*Full set \+1.*2\/3 enemy casts interrupted/,
+  );
+  j.interrupts++;
+  assert.equal(finesseReport(b), '');
+});
+
+test('Skywing takes off with a targeted technique on each flight chapter, with two rings and a real charged gate', () => {
+  for (const hero of classes)
+    for (let stage = 0; stage < chapters.length; stage += 2) {
+      const b = new Battle(stage, readSave(null, hero));
+      const j = b.journey,
+        sky = j.sky;
+      b.ward = 100; // Ignore red strikes while independently exercising the encounter.
+      play(b, () => sky.egg);
+      assert.equal(b.use(1) && sky.hatched, false);
+      b.x = b.aim = sky.x;
+      const count = b.art.charges.length;
+      assert.equal(b.use(0), true);
+      assert.equal(sky.hatched, true);
+      assert.equal(b.art.charges.length, count);
+      play(
+        b,
+        () => !sky.flying && !!sky.gate,
+        () => {
+          if (sky.ring) b.aim = sky.ring.x;
+        },
+      );
+      assert.equal(sky.rings, 2);
+      assert.ok(b.feats >= 1);
+      assert.ok(sky.gate.d > 0 || b.rows.indexOf(sky.gate) < 0);
+      assert.equal(j.segment, 'road');
+    }
+});
+test('Skywing doubles one gate for this march only and its breath stays inside the cone', () => {
+  const b = new Battle(0, readSave(null, 'mage'));
+  b.guard = 999;
+  const sky = b.journey.sky;
+  play(b, () => sky.egg);
+  b.x = b.aim = sky.x;
+  assert.ok(b.use(0));
+  const left = { kind: 'power', amount: 25 },
+    right = { kind: 'haste', amount: 15 };
+  const gate = { d: 9, left, right };
+  b.rows = [gate, { d: 18, left, right }];
+  const front = b.spawn('brute', b.x, 7),
+    outside = b.spawn('brute', -b.x, 7);
+  sky.step(b.journey, b, 1 / 60);
+  assert.deepEqual([gate.left.amount, gate.right.amount, left.amount, right.amount], [50, 30, 25, 15]);
+  assert.ok(front.hp < front.max && front.chill);
+  assert.equal(outside.hp, outside.max);
+  b.rows.shift();
+  sky.step(b.journey, b, 1 / 60);
+  assert.equal(b.rows[0].left.amount, 25);
+  assert.equal(b.rows[0].right.amount, 15);
+});
+test('The first fork slows until chosen and Skywing can be passed without changing the reward', () => {
+  for (const rotation of [0, 1]) {
+    const save = readSave(null, 'mage');
+    save.rotation = rotation;
+    const b = new Battle(0, save);
+    b.guard = 999;
+    play(b, () => b.journey.liveFork);
+    let t = b.time;
+    b.step(1 / 60);
+    assert.ok(Math.abs(b.time - t - (rotation ? 1 : 0.52) / 60) < 1e-6);
+    b.journey.lockRoute(b, 0);
+    t = b.time;
+    b.step(1 / 60);
+    assert.ok(Math.abs(b.time - t - 1 / 60) < 1e-6);
+    play(b, () => b.time > 16);
+    assert.equal(b.journey.sky.egg, false);
+    assert.equal(b.journey.sky.gate, undefined);
+    assert.equal(b.journey.sky.hatched, false);
+  }
+});
+
+test('all 48 guardian openings pause the road, teach the local seal, and allow one counter without a boss kill', () => {
+  for (const hero of classes)
+    for (let stage = 1; stage < chapters.length; stage += 2) {
+      const b = new Battle(stage, readSave(null, hero));
+      b.ward = 100; // Ignore red strikes while independently exercising the encounter.
+      const j = b.journey;
+      play(b, () => j.ambushed || b.travel >= b.length);
+      assert.equal(j.ambushed, true, hero + ' chapter ' + (stage + 1));
+      assert.equal(j.ambush.casting, j.finale);
+      assert.equal(j.sky.offered, false);
+      const road = b.travel;
+      const actor = j.ambush.actor;
+      assert.ok(actor.boss);
+      b.hit(actor, actor.max * 10);
+      assert.equal(actor.hp, actor.max);
+      play(
+        b,
+        () => !j.ambushed,
+        () => {
+          if (j.ambush.casting) {
+            b.x = b.aim = actor.x;
+            b.use(0);
+          } else
+            for (const u of b.units)
+              if (u.role === 'anchor') {
+                b.x = b.aim = u.x;
+                if (!u.veil) b.hit(u, u.max * 2);
+              }
+        },
+      );
+      assert.equal(j.ambush.outcome, 'repelled', hero + ' chapter ' + (stage + 1));
+      assert.equal(j.mistakes, 0);
+      assert.ok(b.travel - road <= b.speed * 0.02);
+      assert.ok(!b.boss && !j.sealed && b.status === 'playing');
+      assert.ok(!b.units.includes(actor));
+    }
+});
+
+test('missing both parts of an ambush costs one diamond and releases the bridge exactly once', () => {
+  const b = new Battle(3, readSave(null, 'mage'));
+  b.guard = 99;
+  const j = b.journey;
+  play(b, () => j.ambushed);
+  const before = b.travel;
+  play(b, () => b.travel > before + 1);
+  assert.equal(j.mistakes, 1);
+  assert.equal(j.ambush.outcome, 'escaped');
+  assert.equal(j.ambush.actor, undefined);
+  assert.equal(j.channel, 0);
+  assert.equal(j.sealed, false);
+});
+test('a full party cannot farm guard from healing, and a timed parry converts one strike to a counter', () => {
+  const b = new Battle(0, readSave(null, 'paladin'));
+  assert.equal(b.use(1), true);
+  assert.equal(b.guard, b.baseGuard);
+  b.art.cool[1] = 0;
+  b.art.parry = 0;
+  b.mark(b.x, 1, 0.48, 'fire');
+  assert.ok(b.art.canParry(b));
+  assert.ok(b.use(1));
+  play(b, () => !b.strikes.length);
+  assert.equal(b.guard, b.baseGuard);
+  assert.ok(b.counterReady);
+  assert.equal(b.art.parry, 0);
+  b.losses = 2;
+  b.party -= 2;
+  b.guard = b.baseGuard + 1;
+  b.art.cool[1] = 0;
+  b.use(1);
+  assert.equal(b.guard, b.baseGuard + 2);
+  assert.equal(b.restored, 2);
+});
+
+test('first wins pace the story, while replays restore every detour', () => {
+  for (const stage of [0, 1, 2])
+    for (const replay of [false, true]) {
+      const save = readSave(null);
+      if (replay) save.stars[stage] = 2;
+      const b = new Battle(stage, save);
+      const j = b.journey;
+      j.route = 'village';
+      j.enter('village');
+      j.step(b, j.duration);
+      if (!replay && stage === 0) assert.equal(j.segment, 'boss');
+      else {
+        assert.equal(j.segment, 'ambush');
+        j.step(b, j.duration);
+        if (!replay && stage === 1) assert.equal(j.segment, 'boss');
+        else assert.equal(j.prompt.kind, 'detour');
+      }
+    }
+});
+test('each mark improves power at all 96 level/style combinations, stacks and survives reload at the cap', async () => {
+  const { bonus } = await server.ssrLoadModule('/src/rune-march/gear.ts');
+  for (let stage = 0; stage < 32; stage++)
+    for (let rotation = 0; rotation < 3; rotation++) {
+      const save = readSave(null);
+      save.rotation = rotation;
+      let previous;
+      for (let marks = 0; marks < 3; marks++) {
+        save.rotation = rotation;
+        const b = new Battle(stage, save),
+          j = b.journey;
+        if (marks > 0) {
+          j.rift.score = 3;
+          j.rift.brilliant = 1;
+        }
+        if (marks === 2) j.moon.cleared = 3;
+        b.status = 'won';
+        b.bank(save);
+        assert.ok(b.found);
+        const stats = bonus(b.found);
+        if (previous) assert.ok(stats.power >= previous.power + 3);
+        previous = stats;
+      }
+      assert.equal(save.bag.length, 3);
+      assert.deepEqual(readSave(JSON.stringify(save)).bag, save.bag);
+    }
+});
+
+test('later red hits crack diamonds through guard, while immunity and parries still protect the march', () => {
+  for (const stage of [0, 4]) {
+    const b = new Battle(stage, readSave(null, 'paladin'));
+    const j = b.journey;
+    const strike = { x: 0, width: 1, time: 0, type: 'wheel' };
+    b.guard = 100;
+    b.hurt(2, strike);
+    assert.equal(j.cracked, !!stage);
+    b.hurt(2, strike);
+    assert.equal(j.mistakes, 0);
+    b.ward = 0;
+    b.use(1);
+    b.hurt(2, strike);
+    assert.equal(j.mistakes, 0);
+    b.ward = 0;
+    b.hurt(2, strike);
+    assert.equal(j.mistakes, Number(!!stage));
+    assert.equal(b.losses, 0);
+    assert.equal(j.cracked, false);
+  }
+});
+
+test('Skywing returns for the final shield, rewarding steering with a wing strike', () => {
+  const b = new Battle(0, readSave(null)),
+    j = b.journey;
+  b.guard = 400;
+  play(b, () => j.sky.egg);
+  b.x = b.aim = j.sky.x;
+  assert.ok(b.use(0));
+  play(b, () => !!b.boss);
+  b.boss.hp = b.boss.max * 0.34;
+  j.phase = 2;
+  b.strikes = [];
+  j.step(b, 0.01);
+  assert.ok(j.sky.dueling && j.sealed);
+  play(
+    b,
+    () => !j.sky.dueling,
+    () => {
+      if (j.sky.ring) b.aim = j.sky.ring.x;
+    },
+  );
+  assert.equal(j.sky.breaks, 2);
+  assert.ok(!j.sealed && b.boss.hp < b.boss.max * 0.26);
+});
+
+test('one last stand saves a party at the diamond limit, never after settlement or on Glass Crown', () => {
+  for (const state of ['eligible', 'settled', 'small', 'glass']) {
+    const save = readSave(null);
+    const b = new Battle(15, save),
+      j = b.journey;
+    j.glass = state === 'glass';
+    b.guard = 99;
+    b.party = state === 'small' ? 7 : 21;
+    for (let n = 0; n < j.limit; n++) j.fail(b);
+    assert.equal(b.status, 'lost');
+    if (state === 'settled') b.bank(save);
+    assert.equal(b.rally(), state === 'eligible');
+    if (state !== 'eligible') continue;
+    assert.equal(b.party, 10);
+    assert.equal(j.limit - j.mistakes, 1);
+    assert.equal(b.status, 'playing');
+    assert.equal(b.ward, 2);
+    j.fail(b);
+    assert.equal(b.rally(), false);
+    assert.equal(b.status, 'lost');
+  }
+});
+test('practice keeps the same duel state and every controller without mutating the checkpoint or banking anything', async () => {
+  const { practiceCopy } = await server.ssrLoadModule('/src/rune-march/practice.ts');
+  const save = readSave(null);
+  const b = new Battle(3, save),
+    j = b.journey;
+  b.travel = b.length;
+  b.beat = b.offsets.length;
+  b.rolls = [];
+  j.route = 'village';
+  j.runes.add('storm');
+  j.echo = 'storm';
+  j.enter('boss');
+  b.party = 28;
+  b.gold = 550;
+  b.xp = 782;
+  b.guard = 9;
+  b.step(0);
+  const before = JSON.stringify(save);
+  const c = practiceCopy(b);
+  assert.equal(
+    c.boss,
+    c.units.find((u) => u.boss),
+  );
+  assert.notEqual(c.boss, b.boss);
+  assert.equal(c.journey.echo, j.echo);
+  assert.equal(c.party, b.party);
+  assert.equal(c.guard, b.guard);
+  play(c, () => c.status !== 'playing');
+  c.bank(save);
+  assert.equal(JSON.stringify(save), before);
+  const retry = practiceCopy(b);
+  assert.equal(retry.time, 0);
+  assert.equal(retry.boss.hp, b.boss.max);
+  assert.equal(retry.journey.rite.left, 0);
+  retry.status = 'won';
+  retry.bank(save);
+  assert.equal(retry.stars, 0);
+  assert.equal(JSON.stringify(save), before);
+});
+test('the moth uses the second technique, rewards a late catch once and opens either route', () => {
+  for (const hero of classes)
+    for (const route of ['village', 'vault'])
+      for (const late of [false, true]) {
+        const b = new Battle(11, readSave(null, hero)),
+          j = b.journey;
+        j.route = route;
+        j.echo = 'storm';
+        j.enter(route);
+        b.x = b.aim = 3;
+        b.art.step(b, 0.016);
+        b.x = b.aim = -3;
+        b.art.step(b, 0.016);
+        assert.ok(j.moth.time);
+        if (late) j.moth.step(j, 3.72);
+        b.x = b.aim = j.moth.x;
+        assert.ok(b.use(1));
+        assert.equal(j.moth.caught, true);
+        assert.equal(j.moth.perfect, late);
+        assert.equal(b.gold, Number(route === 'vault') * 60 + Number(late) * 60);
+        assert.equal(j.secret, route === 'vault');
+        assert.equal(j.rescued, route === 'vault' ? 0 : 6);
+        j.step(b, 0.05);
+        assert.ok(j.shortcut);
+        assert.equal(b.use(1), false);
+      }
+});
+
+test('paired gates teach moves for this march, independent of other rewards and upgrades', () => {
+  const b = new Battle(0, readSave(null));
+  const gates = b.journey.gates;
+  b.reward({ kind: 'mages', amount: 20 });
+  assert.equal(gates.forecast('mages'), 'Pincer 1/2');
+  const gift = { kind: 'mages', amount: 4 };
+  const row = () => ({ left: gift, right: gift, d: 0.001 });
+  b.x = b.aim = 2.8;
+  b.rows.push(row());
+  b.step(1 / 60);
+  assert.equal(gates.forecast('mages'), 'Pincer 2/2');
+  assert.ok(!gates.split(b));
+  b.rows.push(row());
+  b.step(1 / 60);
+  assert.ok(gates.split(b));
+  const far = b.spawn('brute', -2.6, 18);
+  b.cooldown = 0;
+  b.step(1 / 60);
+  assert.ok(b.bolts.some((bolt) => bolt.target === far && bolt.x < 0 && bolt.echo));
+  assert.ok(!b.inLane(far));
+  b.party = 7;
+  assert.ok(!gates.split(b));
+  assert.equal(new Battle(0, readSave(null)).journey.gates.picks.mages, 0);
+});
+
+test('Siege breaks exposed seals and Rush requires a full crossing with a recovery window', () => {
+  const b = new Battle(0, readSave(null)),
+    j = b.journey;
+  j.gates.take(b, 'power');
+  j.gates.take(b, 'power');
+  j.rite.start(j, b);
+  const seals = b.units.filter((u) => u.role === 'anchor');
+  assert.equal(seals.length, 2);
+  b.x = seals[0].x;
+  assert.ok(b.use(0));
+  assert.ok(seals.every((u) => u.hp <= 0));
+  assert.equal(b.art.cool[0], 0);
+  j.gates.take(b, 'haste');
+  j.gates.take(b, 'haste');
+  b.x = -2.6;
+  j.gates.step(b, 0.01);
+  assert.ok(!j.gates.rush);
+  b.x = 2.6;
+  j.gates.step(b, 0.01);
+  assert.ok(j.gates.rush && b.ward);
+  b.time += 2;
+  b.x = -2.6;
+  j.gates.step(b, 2);
+  assert.ok(!j.gates.rush);
+  b.time += 2;
+  b.x = 2.6;
+  j.gates.step(b, 0.01);
+  assert.ok(j.gates.rush);
+});
+
+test('a repelled guardian can be hit with its own relic in every world, once per duel', () => {
+  const realms = new Set();
+  for (let n = 1; n < 32; n += 4)
+    for (const late of [false, true]) {
+      const b = new Battle(n, readSave(null)),
+        j = b.journey,
+        r = j.reversal;
+      realms.add(b.realm);
+      j.segment = 'boss';
+      j.phase = 2;
+      j.ambush.outcome = 'repelled';
+      b.boss = b.spawn(b.chapter.form, -2, 13);
+      b.boss.hp = b.boss.max * 0.34;
+      j.step(b, 1 / 60);
+      assert.ok(r.active && j.sealed);
+      assert.ok(!b.use(0));
+      for (let i = 0; i < 60 && !r.held; i++) {
+        b.x = r.x;
+        j.step(b, 1 / 60);
+      }
+      assert.ok(r.held);
+      b.x = 2.4;
+      assert.ok(!b.use(0));
+      b.x = b.boss.x;
+      if (late) r.left = 1;
+      b.art.cool[0] = 3;
+      assert.ok(b.use(0));
+      assert.ok(!b.use(0));
+      const hp = b.boss.hp;
+      b.hit(b.boss, hp);
+      assert.equal(b.boss.hp, hp);
+      j.step(b, 0.45);
+      assert.ok(!j.sealed);
+      assert.equal(r.perfect, late);
+      assert.ok(Math.abs(hp - b.boss.hp - b.boss.max * (late ? 0.18 : 0.08)) < 1e-6);
+    }
+  assert.equal(realms.size, 8);
+});
+
+test('a missed star names both impacts and a precise interrupt can recover one diamond per run', async () => {
+  const { starGoals } = await server.ssrLoadModule('/src/rune-march/mastery.ts');
+  const b = new Battle(19, readSave(null, 'ranger')),
+    j = b.journey;
+  b.time = 12;
+  j.strike(b);
+  b.time = 69;
+  j.segment = 'chase';
+  j.strike(b);
+  assert.equal(j.goal.met, false);
+  assert.match(starGoals(b), /Finish with all diamonds.*Red hits · Bridge 0:12.*1:09/);
+  const caster = j.spawn(b, 'healer', 0, 9);
+  caster.channel = 1;
+  j.interrupt(b, caster);
+  assert.equal(j.mistakes, 1);
+  caster.channel = 0.8;
+  j.interrupt(b, caster);
+  assert.ok(j.restored && j.goal.met);
+  assert.equal(j.breaks.length, 0);
+  j.strike(b);
+  b.mark(2.6, 1, 0.005, 'fire');
+  b.strikes[0].late = true;
+  b.step(1 / 60);
+  assert.equal(j.mended, 1);
+  assert.ok(!j.cracked);
+  j.strike(b);
+  j.strike(b);
+  caster.channel = 0.4;
+  j.interrupt(b, caster);
+  assert.equal(j.mistakes, 1);
+  assert.equal(j.breaks.length, 1);
+});
+
+test('each later chapter has a distinct earned shortcut with an immediate duel and one payout', () => {
+  for (let stage = 4; stage < 32; stage++) {
+    const b = new Battle(stage, readSave(null)),
+      j = b.journey;
+    j.route = 'village';
+    j.rescued = 2;
+    j.offer(b.gold);
+    assert.ok(!b.choose(3));
+    if (stage % 4 === 0) j.moth.perfect = true;
+    if (stage % 4 === 1 || stage % 4 === 3) j.ambush.outcome = 'repelled';
+    if (stage % 4 === 2) j.sky.rings = 2;
+    if (stage % 4 === 3) j.moth.caught = true;
+    j.offer(b.gold);
+    assert.equal(j.prompt.options.length, 4);
+    assert.ok(b.choose(3));
+    assert.equal(j.segment, 'boss');
+    assert.ok(j.pursued && j.lantern && !j.prompt);
+    assert.ok(!b.choose(3));
+    assert.equal(b.gold, 80);
+  }
+});
+
+test('chapter time records stay with their hero, improve only on wins and ignore practice', () => {
+  const save = readSave(null, 'paladin');
+  for (const [seconds, status, expected, better] of [
+    [89.61, 'won', 896, false],
+    [98.8, 'won', 896, false],
+    [65.4, 'lost', 896, false],
+    [73.91, 'won', 739, true],
+  ]) {
+    const b = new Battle(0, save);
+    b.status = status;
+    b.time = seconds;
+    b.bank(save);
+    assert.equal(b.record, better);
+    assert.equal(readSave(JSON.stringify(save), 'paladin').times[0], expected);
+  }
+  const b = new Battle(0, save);
+  b.drill = true;
+  b.time = 3;
+  b.status = 'won';
+  b.bank(save);
+  assert.equal(save.times[0], 739);
+  assert.equal(
+    readSave('{"stars":[0,1,1],"times":[52,-10,1.5]}').times.reduce((a, v) => a + v),
+    0,
+  );
+});
+
+test('world two teaches diamond loss safely in the same strike window as live play', () => {
+  for (const hero of classes)
+    for (const dodge of [true, false]) {
+      const s = readSave(null, hero);
+      s.stars[3] = 2;
+      const b = new Battle(4, s),
+        j = b.journey;
+      const guard = b.guard,
+        party = b.party;
+      b.charge = 100;
+      b.step(0);
+      assert.ok(j.lesson.active && j.cracked);
+      b.cast();
+      assert.equal(b.charge, 100);
+      assert.ok(!b.use(0) && !b.use(1));
+      play(b, () => b.danger?.time <= 0.44);
+      assert.match(j.lesson.label, /Slide out/);
+      if (dodge) b.aim = 3;
+      play(b, () => b.strikes.length === 0);
+      assert.equal(j.lesson.label.includes('Mended'), dodge);
+      play(b, () => !j.lesson.active);
+      assert.deepEqual(
+        [b.guard, b.party, b.time, b.kills, b.xp, b.gold, b.feats, j.mistakes, j.cracked],
+        [guard, party, 0, 0, 0, 0, 0, 0, false],
+      );
+      b.status = 'lost';
+      b.bank(s);
+      assert.ok(!new Battle(4, readSave(JSON.stringify(s), hero)).journey.lesson.active);
+    }
+});
+test('unpaired Stormcaller buys time once per seal and three shades shield exactly one impact', () => {
+  const b = new Battle(19, readSave(null, 'ranger')),
+    j = b.journey;
+  j.runes.add('pierce');
+  j.runes.add('storm');
+  j.echo = 'storm';
+  j.rite.start(j, b);
+  for (let i = 0; i < 2; i++) {
+    b.time += 10;
+    b.x = 2.8;
+    b.art.step(b, 0.1);
+    b.x = -2.8;
+    b.art.step(b, 0.1);
+    assert.equal(j.rite.left, j.rite.duration + 1.5);
+  }
+  j.runes.delete('storm');
+  j.runes.add('souls');
+  j.echo = 'souls';
+  const hit = { x: 0, width: 1, type: 'fire', life: 1, time: 0.4 };
+  for (let i = 0; i < 3; i++) {
+    b.kills += 3;
+    b.art.killed(b);
+  }
+  assert.ok(b.art.shieldReady(b));
+  b.hurt(2, hit);
+  assert.equal(b.losses, 0);
+  assert.equal(j.cracked, false);
+  assert.ok(!b.art.shieldReady(b));
+  b.ward = 0;
+  b.hurt(2, hit);
+  assert.ok(j.cracked);
 });

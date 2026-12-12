@@ -32,6 +32,7 @@ export function battleHint(b: Battle) {
     const danger = b.strikes.some(
       (s) => !(s.delay && s.delay > 0) && s.time > b.starTime && Math.abs(b.x - s.x) < s.width,
     );
+    if (b.lesson === 7) return { text: '', danger: false };
     if (danger) return { text: 'Move out of red!', danger: true };
     if (b.walls.length) return { text: 'Follow the coins', danger: false };
     if (b.units.some((u) => u.kind === 'thief')) return { text: 'Stop the thief!', danger: false };
@@ -105,7 +106,7 @@ function itemDetails(s: Save, item: Item, state: string) {
   const rank = rarity(item);
   const effect = legend(item);
   return `${relic(s.hero, item.slot, item)}
-    <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${qualities[rank]}</small>
+    <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${qualities[rank]}${item.enchanted ? ' · ✦ Starforged' : ''}${item.marks ? ' · ◆ ' + item.marks * 3 + '% power included' : ''}</small>
     <b>${itemName(s.hero, item)}</b>
     <div class="numbers">${description(item)}</div>${effect ? '<small class="legend-effect">' + effect.text + '</small>' : ''}</div>`;
 }

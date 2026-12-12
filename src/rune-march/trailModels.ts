@@ -210,3 +210,128 @@ export function landmark(kind: Landmark) {
   }
   return m.finish();
 }
+
+// Sculpt the two road spirits once. The phoenix has independently hinged wings.
+export function companion(kind: 'phoenix' | 'hart' | 'feather') {
+  const m = new Sculpt();
+  if (kind === 'feather') {
+    for (let k = 0; k < 5; k++) {
+      const x = 0.53 + k * 0.145;
+      m.link(k % 2 ? 0xffcc40 : 0xff6426, [0, 0, 0], [x, 0.14 + 0.05 * k, 0.59 - k * 0.28], 0.23, 0.045);
+      m.gem(0xffec61, x, 0.14 + 0.05 * k, 0.59 - 0.28 * k, 0.37, 0.09, 0.17);
+    }
+  } else if (kind === 'phoenix') {
+    m.rock(0xbd331a, 0, 0, 0, 0.66, 0.64, 1.12);
+    m.rock(0xff8c2a, 0, 0.26, 0.42, 0.66, 0.61, 0.74);
+    m.gem(0xffdc45, 0, 0.18, 0.86, 0.25, 0.29, 0.49);
+    for (let i = -1; i <= 1; i++) {
+      m.link(i ? 0xff6f28 : 0xffdc40, [0, 0, -0.32], [i * 0.34, 0.14, -1.42 + Math.abs(i) * 0.3], 0.26, 0.02);
+      m.gem(gilt, i * 0.12, 0.61, 0.21, 0.11, 0.49, 0.17, -i * 0.47);
+    }
+    for (const s of sides) eye(m, s * 0.21, 0.29, 0.64);
+  } else {
+    m.rock(0x30879b, 0, 0.69, 0, 0.77, 0.79, 1.28);
+    m.link(0x82efe3, [0, 0.64, 0.26], [0, 1.22, 0.56], 0.48, 0.37);
+    m.rock(0xaafff3, 0, 1.32, 0.56, 0.68, 0.64, 0.83);
+    m.gem(0x39739a, 0, 1.17, 0.94, 0.42, 0.32, 0.37);
+    m.gem(gilt, 0, 1.49, 0.93, 0.19, 0.37, 0.21);
+    for (const s of sides) {
+      eye(m, s * 0.19, 1.35, 0.87);
+      m.link(ivory, [s * 0.16, 1.57, 0.51], [s * 0.63, 2.09, 0.39], 0.12, 0.041);
+      m.link(gilt, [s * 0.4, 1.83, 0.45], [s * 0.29, 2.23, 0.49], 0.1, 0.02);
+      m.link(ivory, [s * 0.52, 1.98, 0.44], [s * 0.91, 1.99, 0.32], 0.09, 0.03);
+      for (const z of [-0.4, 0.4]) m.link(0x70e6ec, [s * 0.23, 0.65, z], [s * 0.27, 0.05, z], 0.15, 0.09);
+    }
+  }
+  return m.finish();
+}
+
+// Saddle at the origin. Each wing pivots around a separate shoulder joint.
+export function drake(part: 'body' | 'left' | 'right' | 'egg') {
+  const m = new Sculpt();
+  const jade = 0x038481,
+    mint = 0x3ce6c9,
+    deep = 0x10344e;
+  if (part === 'egg') {
+    m.rock(gilt, 0, 0, 0, 1.18, 1.72, 1.18);
+    m.rock(0xfff3aa, 0, 0.25, 0, 1.08, 1.28, 1.08);
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * i) / 3;
+      m.gem(jade, 0.5 * Math.cos(a), -0.23, 0.5 * Math.sin(a), 0.42, 0.93, 0.42);
+    }
+    m.cone(deep, 0, -0.53, 0, 1.05, 1.32, 0.28);
+    m.cone(gilt, 0, -0.37, 0, 1.37, 1.36, 0.1);
+  } else if (part === 'body') {
+    m.rock(deep, 0, 0, 0, 1.13, 0.9, 2.68);
+    m.rock(jade, 0, 0.14, -0.25, 1.14, 0.89, 2.42);
+    m.rock(0x9d4125, 0, 0.41, 0.04, 0.96, 0.44, 0.88);
+    m.link(jade, [0, 0.14, -0.89], [0, 0.48, -1.66], 0.8, 0.5);
+    m.rock(mint, 0, 0.5, -1.81, 0.97, 0.74, 1.12);
+    m.rock(jade, 0, 0.34, -2.23, 0.69, 0.42, 0.78);
+    m.link(deep, [0, 0, 0.49], [0, -0.14, 1.5], 0.86, 0.32);
+    m.link(jade, [0, -0.14, 1.46], [0.31, 0.07, 2.26], 0.37, 0.04);
+    m.gem(gilt, 0.31, 0.07, 2.26, 0.48, 0.29, 0.58);
+    for (const s of sides) {
+      m.link(gilt, [s * 0.26, 0.68, -1.94], [s * 0.63, 1.18, -1.27], 0.28, 0.02);
+      m.gem(glow, s * 0.37, 0.59, -2.02, 0.24, 0.23, 0.29);
+      m.link(deep, [s * 0.39, 0, 0.48], [s * 0.49, -0.38, 0.84], 0.28, 0.17);
+      m.gem(gilt, s * 0.49, -0.33, 0.91, 0.28, 0.24, 0.39);
+    }
+    for (let i = 0; i < 5; i++) m.gem(gilt, 0, 0.48 - 0.12 * i, 0.55 + i * 0.23, 0.24, 0.45, 0.22);
+  } else {
+    const s = part === 'left' ? -1 : 1;
+    const wrist: [number, number, number] = [s * 1.18, 0.55, -0.73];
+    m.link(deep, [0, 0, 0], wrist, 0.27, 0.16);
+    m.link(gilt, wrist, [s * 1.39, 0.74, -1.03], 0.2, 0.015);
+    const edge: [number, number, number][] = [
+      [s * 2.22, 0.9, -0.33],
+      [s * 1.85, 0.48, 0.21],
+      [s * 2.12, 0.29, 0.68],
+      [s * 1.4, 0.17, 0.61],
+      [s * 1.5, 0, 1.17],
+      [s * 0.82, -0.04, 0.84],
+      [s * 0.63, -0.08, 1.22],
+      [0, 0, 0.56],
+      [0, 0, 0],
+    ];
+    for (let i = 0; i < edge.length - 1; i++) {
+      m.facet(i % 2 ? 0x33bcae : jade, ...wrist, ...edge[i], ...edge[i + 1]);
+      if (i % 2 === 0) m.link(i === 0 ? gilt : deep, wrist, edge[i], 0.14, 0.04);
+      m.link(mint, edge[i], edge[i + 1], 0.045);
+    }
+  }
+  return m.finish();
+}
+
+export function mothWing(side: number) {
+  const m = new Sculpt();
+  const s = side;
+  for (const k of [1, -1]) {
+    const x = k === 1 ? 0.87 : 0.62;
+    const y = k === 1 ? 0.55 : -0.44;
+    const tip: [number, number, number] = [s * x * 1.48, y * 1.52, 0.13];
+    m.facet(ink, 0, 0, 0, s * x * 0.61, y * 1.42, 0, ...tip, 0, 0, 0, ...tip, s * x * 1.26, y * 0.11, 0);
+    m.facet(
+      gilt,
+      0,
+      0,
+      0.04,
+      s * x * 0.66,
+      y * 1.33,
+      0.04,
+      ...tip,
+      0,
+      0,
+      0.04,
+      ...tip,
+      s * x * 1.15,
+      y * 0.19,
+      0.04,
+    );
+    m.link(gilt, [0, 0, 0], tip, 0.1, 0.024);
+    m.rock(0x482537, s * x, y * 0.69, 0.11, 0.42, 0.39, 0.05);
+    m.gem(0x5fffee, s * x, y * 0.69, 0.16, 0.26, 0.31, 0.1);
+    m.rock(ivory, s * x * 0.47, y * 0.69, 0.13, 0.19, 0.16, 0.1);
+  }
+  return m.finish();
+}
