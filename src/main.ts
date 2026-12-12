@@ -69,7 +69,8 @@ import {
   writeSave,
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
-import type { BuffKind, CommanderId, HudSnapshot, PerkChoice, SaveData, UltimateKind } from './game/types';
+import type { CommanderId, HudSnapshot, PerkChoice, SaveData, UltimateKind } from './game/types';
+import { createUpgradeBar } from './ui/upgradeBar';
 import { createWiki } from './ui/wiki';
 import { marketSymbols, SVG } from './ui/icons';
 import {
@@ -85,19 +86,12 @@ const popupLayer = document.getElementById('popup-layer')!;
 const hudTop = document.getElementById('hud-top')!;
 const hudGold = document.getElementById('hud-gold')!;
 const hudStageLabel = document.getElementById('hud-stage-label')!;
-const runStatGains = document.getElementById('run-stat-gains')!;
-const hudFireRateGain = document.getElementById('hud-fire-rate-gain')!;
-const hudDamageGain = document.getElementById('hud-damage-gain')!;
 const hudSquadInline = document.getElementById('hud-squad-inline')!;
 const hudProgressFill = document.getElementById('hud-progress-fill')!;
 const bossBar = document.getElementById('boss-bar')!;
 const bossName = document.getElementById('boss-name')!;
 const bossHpText = document.getElementById('boss-hp-text')!;
 const bossFill = document.getElementById('boss-fill')!;
-const aegisInfo = document.getElementById('btn-aegis-info')!;
-const aegisStatus = document.getElementById('aegis-status')!;
-const cryoStatus = document.getElementById('cryo-status')!;
-const buffRow = document.getElementById('buff-row')!;
 const eventBanner = document.getElementById('event-banner')!;
 const dragHint = document.getElementById('drag-hint')!;
 const feverVignette = document.getElementById('fever-vignette')!;
@@ -240,6 +234,11 @@ installGuideBody.innerHTML = buildInstallGuideMarkup();
 const save = loadSave();
 const supplyOrder = createSupplyOrder(save, renderHome);
 const openWiki = createWiki(save);
+const renderUpgrades = createUpgradeBar(document.getElementById('buff-row')!, (entry) => {
+  if (lastSnap?.phase !== 'playing' || lastSnap.perkDraft) return;
+  engine.setPaused(true);
+  openWiki(lastSnap, btnResume, entry);
+});
 let viewedCommander: CommanderId = save.selectedCommander ?? 'vanguard';
 // Clamp legacy saves nicely if selectedStage is out of range
 if (!crossingById(save.selectedStage) && save.selectedStage !== 99 && (save.selectedStage < 1 || save.selectedStage > STAGES.length)) {
@@ -308,7 +307,6 @@ let hintTimeout = 0;
 let lastSnap: HudSnapshot | null = null;
 // recordKeep replaces this entry before the victory snapshot reaches the HUD.
 let previousKeep: KeepRecord | undefined;
-let lastBuffSignature = '';
 let lastUltSignature = '';
 let lastComboSignature = '';
 let lastCoachSignature = '';
@@ -353,25 +351,6 @@ const ULTIMATE_META: Record<UltimateKind, { icon: string; name: string }> = {
   napalm: { icon: '🔥', name: 'NAPALM' },
   bloom: { icon: '🧪', name: 'SPORE BLOOM' },
   chrono: { icon: '⏱️', name: 'BULLET TIME' },
-};
-
-const BUFF_ICONS: Record<BuffKind, string> = {
-  bankshot: '↪', ember: '🔥', cryoAmmo: '❄️', corrosive: '🧪', piercing: '➶',
-  helicopter: '🚁',
-  tank: '🛡️',
-  minigun: '🔥',
-  spread: '💥',
-  laser: '🔆',
-  airstrike: '✈️',
-  sniper: '🎯',
-  drone: '🛸',
-  tesla: '⚡',
-  overcharge: '🌩️',
-  meteor: '☄️',
-  mech: '🤖',
-  titan: '🦾',
-  aegis: '🛡️',
-  chrono: '⏱️',
 };
 
 const textCache = new WeakMap<HTMLElement, string>();
@@ -1341,9 +1320,7 @@ function handleHud(snap: HudSnapshot): void {
   setText(hudGold, displayGold(displayedGold));
   const crossing = crossingById(snap.stageId);
   const gateTrial = snap.trial !== null;
-  runStatGains.classList.toggle('hidden', !!crossing || gateTrial);
-  setText(hudFireRateGain, `+${snap.fireRateGainPct}%`);
-  setText(hudDamageGain, `+${snap.damageGainPct}%`);
+  renderUpgrades(snap, !crossing && !gateTrial);
 
   hudGold.parentElement!.classList.toggle('hidden', !!crossing || gateTrial);
   hudStageLabel.parentElement!.classList.toggle('endless-stats', snap.isEndless);
@@ -1390,34 +1367,6 @@ function handleHud(snap: HudSnapshot): void {
     setStyle(bossFill, 'width', `${Math.round(snap.bossHpRatio * 100)}%`);
   } else {
     bossBar.classList.add('hidden');
-  }
-
-  const dome = snap.buffs.find((buff) => buff.kind === 'aegis');
-  const charges = snap.aegisCharges;
-  aegisInfo.classList.toggle('hidden', !isPlaying || !!snap.perkDraft || (!dome && charges === 0));
-  if (dome || charges > 0) {
-    const status = [dome && `DOME ${Math.ceil(dome.remaining)}s`, charges > 0 && `SHIELD ×${charges}`].filter(Boolean).join(' · ');
-    setText(aegisStatus, status);
-    const label = `${status}. Pause for Aegis info`;
-    if (aegisInfo.getAttribute('aria-label') !== label) aegisInfo.setAttribute('aria-label', label);
-  }
-  const cryoStacks = snap.activePerks.reduce((count, perk) => count + Number(perk === 'cryo'), 0);
-  cryoStatus.classList.toggle('hidden', !isPlaying || cryoStacks === 0);
-  if (cryoStacks > 0) setText(cryoStatus, `❄ CRYO UPGRADE +${cryoStacks}`);
-  const buffTexts = snap.buffs.filter((b) => b.kind !== 'aegis').map((b) => {
-    const timeText = b.remaining > 0 ? ` ${Math.ceil(b.remaining)}s` : '';
-    return `${BUFF_ICONS[b.kind]} ${b.label}${timeText}`;
-  });
-  const signature = buffTexts.join('|');
-  if (signature !== lastBuffSignature) {
-    lastBuffSignature = signature;
-    buffRow.innerHTML = '';
-    for (const text of buffTexts) {
-      const pill = document.createElement('div');
-      pill.className = 'buff-pill';
-      pill.textContent = text;
-      buffRow.appendChild(pill);
-    }
   }
 
   if (snap.bannerText && isPlaying && !snap.coach) {
@@ -1858,13 +1807,6 @@ btnUltimate.addEventListener('click', (e) => {
   if (e.detail === 0) engine.triggerUltimate();
 });
 
-aegisInfo.addEventListener('keydown', (event) => {
-  if (event.key === ' ') event.stopPropagation();
-});
-aegisInfo.addEventListener('click', () => {
-  engine.setPaused(true);
-  openWiki(lastSnap, btnResume, lastSnap?.aegisCharges ? 'perk-aegis' : 'effect-aegis');
-});
 for (const id of ['btn-settings-wiki', 'btn-pause-wiki']) {
   const button = document.getElementById(id)!;
   button.addEventListener('click', () => openWiki(lastSnap, button));

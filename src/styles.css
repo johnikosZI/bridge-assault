@@ -328,50 +328,6 @@ body {
   background: linear-gradient(90deg, #27b9ff, #7ef6ff);
 }
 
-.buff-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.buff-items { display: contents; }
-
-.buff-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: 8px;
-  background: rgba(38, 28, 10, 0.88);
-  border: 1px solid rgba(255, 218, 92, 0.65);
-  color: #fff3b0;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-}
-
-#run-stat-gains {
-  align-self: flex-start;
-  gap: 10px;
-  border-color: #47607a;
-  background: rgba(13, 23, 36, 0.92);
-  color: #d8e7f7;
-  font-variant-numeric: tabular-nums;
-}
-#run-stat-gains b { color: #82ddff; }
-
-#btn-aegis-info {
-  min-height: 44px;
-  cursor: pointer;
-  pointer-events: auto;
-  font-family: inherit;
-}
-#cryo-status {
-  color: #dffaff;
-  border-color: #65bcff;
-  background: #102e52;
-}
-
 #game-wiki {
   width: min(420px, calc(100vw - 24px));
   height: min(650px, 85dvh);
@@ -1995,18 +1951,6 @@ a.btn-secondary {
 .look-card[data-shine][data-state=Locked]::after { opacity: .35; }
 @keyframes look-shine { 0%, 55% { transform: translateX(-60%); } 85%, 100% { transform: translateX(60%); } }
 @media (prefers-reduced-motion: reduce) { .look-card[data-shine]::after, .look-model[data-shine]::after { animation: none; display: none; } }
-
-.fps-label:empty { display: none; }
-.fps-label:not(:empty):not([hidden]) {
-  margin-left: auto;
-  align-self: center;
-  padding: 4px 7px;
-  border-radius: 6px;
-  background: #081329de;
-  color: #acffde;
-  font: 700 11px monospace;
-  pointer-events: none;
-}
 
 /* Let the canvas receive a tap to skip the capture sequence. */
 #game-shell.capturing-keep > :not(#canvas-host) {
