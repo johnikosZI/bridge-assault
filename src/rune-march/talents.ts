@@ -1,3 +1,4 @@
+import { isRaider } from './raids.ts';
 import type { Hero } from './heroes.ts';
 import type { Foe } from './battle.ts';
 import { isFinale } from './worlds.ts';
@@ -20,7 +21,7 @@ export const xpFor = (kind: Foe, small = false) => {
   if (kind === 'sovereign') return 50;
   if (kind === 'drake' || kind === 'titan' || kind === 'seer') return 30;
   if (kind === 'brute' || kind === 'thief') return 8;
-  return small ? 1 : 3;
+  return small || isRaider(kind) ? 1 : 3;
 };
 
 // Pre-XP profiles only prove these kills. Never estimate missed packs or replays.
