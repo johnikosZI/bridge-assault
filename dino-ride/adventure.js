@@ -1,20 +1,20 @@
+import { challenge } from './levels.js'
+import { project } from './projects.js'
 import { sprite } from './pictures.js'
 import { sin, cos, TAU, smooth, clamp } from './toys.js'
 
-// The small picture a child touches comes to life at the side of the trail.
-// Its big counterpart is a puppet. Drag it to conduct the scene, or just
-// press it repeatedly. The same scene also plays for a simple greeting.
+// The child's project is also the control for the scene and the finished toy.
 const scenes = {
-  valley: ['rocket', 'Fly the rocket'],
-  bay: ['fish', 'Make a wave'],
-  hills: ['bee', 'Help the bee grow flowers'],
-  peaks: ['snowman', 'Roll a snowball'],
-  candy: ['candy', 'Bounce the sweets'],
-  canyon: ['cactus', 'Do the cactus dance'],
-  pond: ['frog', 'Call the fireflies'],
-  sky: ['balloon', 'Fly the bikes'],
-  cave: ['crystals', 'Play the crystal lights'],
-  castle: ['crown', 'Make a rainbow parade'],
+  valley: 'Launch a rocket',
+  bay: 'Surf the wave',
+  hills: 'Grow a garden',
+  peaks: 'Roll a snowball',
+  candy: 'Decorate a cake',
+  canyon: 'Drive a train',
+  pond: 'Conduct the frog choir',
+  sky: 'Fly the balloon',
+  cave: 'Play the xylophone',
+  castle: 'Paint a rainbow',
 }
 const stripes = ['#ff3b77', '#ff9a23', '#ffed42', '#62e849', '#12dbf7', '#9168fa']
 const gems = ['#24eace', '#ff5ab0', '#9e71ff']
@@ -22,104 +22,133 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
   const ctx = canvas.getContext('2d')
   const { state } = game
   const toys = []
-  let level, kind, age, turns, active, drag, held, drift, key
-  let homeX, homeY, x, y, size, w, h, u, road, t, pulse
+  let level, age, turns, active, drag, held, drift, key, choice, steering, stage
+  let homeX, homeY, x, y, w, h, u, road, t, pulse
   function resize(width, height, base) {
     w = width
     h = height
     u = Math.min(w, h)
     road = h * base
-    if (w / h < 0.61) {
-      size = Math.min(w * 0.285, h * 0.121)
-      homeX = w * 0.22
-      homeY = h * 0.335
-    } else if (w / h < 1.46) {
-      // On tablets Dad's head fills the space below the activity buttons.
-      size = Math.min(w * 0.16, h * 0.164)
-      homeX = w * 0.306
-      homeY = h * 0.86
-    } else {
-      size = h * 0.268
-      homeX = size * 0.64
-      homeY = Math.max(h * 0.53, 103 + size * 0.57)
-    }
-    if (!drag) {
+
+    homeX = w * (w / h < 0.8 ? 0.36 : 0.17)
+    homeY = h * (w / h < 0.8 ? 0.25 : 0.42)
+    if (drag === undefined) {
       x = homeX
       y = homeY
     }
-    puppet.style.width = Math.max(56, size) + 'px'
+  }
+  const board = puppet.parentElement
+  function update() {
+    stage = state.mode === 'win' ? 3 : Math.max(state.hugs, state.index + Number(state.stars[state.index]))
+    board.classList.toggle('built', stage > state.index)
+    board.dataset.level = level
+    puppet.innerHTML = project(level, stage, choice)
+  }
+  function build() {
+    update()
+    if (!reduce.matches) puppet.animate([{ scale: 0.88 }, { scale: 1.08 }, { scale: 1 }], { duration: 480 })
   }
   function release() {
     drag = undefined
     held = false
+    board.style.removeProperty('--lean')
+    board.style.removeProperty('--float')
+    board.style.removeProperty('--drive')
   }
   function reset() {
     release()
     toys.length = 0
-    turns = drift = 0
+    turns = drift = choice = steering = 0
     age = 9
     key = 0
     active = false
-    puppet.hidden = true
     x = homeX
     y = homeY
     level = state.level.id
-    const [art, label] = scenes[level]
-    kind = art
-    puppet.setAttribute('aria-label', label)
-    sprite(kind, 0)
-    if (state.hugs || state.hits.length || state.stars.some(Boolean)) trigger()
+    puppet.setAttribute('aria-label', scenes[level])
+    update()
   }
   function trigger(note) {
-    if (state.mode !== 'ride') return
+    if (state.mode !== 'ride' && state.mode !== 'win') return
     if (!active || age > 0.09) turns++
     key = note ?? (turns - 1) % 3
     age = 0
     active = true
-    puppet.hidden = false
+  }
+  function steer(e) {
+    const b = board.getBoundingClientRect()
+    const px = clamp((e.clientX - b.left) / b.width)
+    const py = clamp((e.clientY - b.top) / b.height)
+    x = e.clientX
+    y = e.clientY
+    steering = 1 - py
+    if (!reduce.matches) {
+      board.style.setProperty('--lean', (px - 0.5) * (level === 'bay' ? 38 : 17) + 'deg')
+      board.style.setProperty('--float', (py - 0.5) * (level === 'sky' ? 48 : 13) + '%')
+      if (level === 'canyon' || level === 'bay') board.style.setProperty('--drive', (px - 0.5) * 43 + '%')
+    }
+    if (['cave', 'candy', 'pond', 'castle'].includes(level)) {
+      const note = Math.min(5, Math.floor(px * 6))
+      if (note !== choice) {
+        choice = note
+        update()
+        if (level === 'pond') audio.chirp(224 + note * 46)
+        if (level === 'castle') {
+          fx.burst(x, y, 'star', 4)
+          audio.twinkle(note)
+        }
+        if (level === 'cave') audio.twinkle(note)
+      }
+    }
   }
   function play() {
-    if (state.mode !== 'ride') return
+    if (state.mode !== 'ride' && state.mode !== 'win') return
+    if (game.canCollect() && state.phase !== 'hello') {
+      game.playToy(challenge(state.level, state.index).kind)
+      return
+    }
     trigger()
     game.pedal()
-    game.playToy(kind)
+    if (!['cave', 'pond', 'candy', 'castle'].includes(level)) choice = (choice + 1) % 6
+    update()
+    if (state.phase === 'waiting') game.greet()
+    if (state.mode === 'win') game.call(state.order[turns % 3])
+    if (!reduce.matches) puppet.animate([{ scale: 1 }, { scale: 1.12 }, { scale: 1 }], { duration: 390 })
     const effect =
       { bay: 'bubble', hills: 'heart', pond: 'music', candy: 'candy', castle: 'confetti', cave: 'music' }[
         level
       ] ?? 'star'
-    fx.burst(x, y, effect, level === 'castle' ? 45 : 9)
-    if (level === 'pond') audio.chirp(200 + key * 49)
+    fx.burst(x, y, effect, level === 'castle' ? 21 : 5)
+    if (level === 'pond') audio.chirp(224 + choice * 46)
     else if (level === 'bay') audio.pop()
-    else if (level === 'cave') audio.prize(key, true)
+    else if (level === 'cave') audio.twinkle(choice)
     else audio.twinkle((turns + state.index) % 8)
   }
-  puppet.onpointerdown = (e) => {
+  board.addEventListener('pointerdown', (e) => {
     if (drag !== undefined) return
     drag = e.pointerId
-    puppet.setPointerCapture(drag)
     held = true
     drift = 0
+    steer(e)
+    if (!puppet.contains(e.target)) return
+    puppet.setPointerCapture(drag)
     play()
-  }
-  puppet.onpointermove = (e) => {
-    if (drag !== e.pointerId || state.mode !== 'ride') return
-    const nx = Math.max(size * 0.4, Math.min(w - size * 0.4, e.clientX))
-    const ny = Math.max(size * 0.4, Math.min(h - size * 0.4, e.clientY))
-    drift += Math.hypot(nx - x, ny - y)
-    x = nx
-    y = ny
-    if (drift > u * 0.2 && age > 0.18) {
+  })
+  board.addEventListener('pointermove', (e) => {
+    if (drag !== e.pointerId) return
+    drift += Math.hypot(e.clientX - x, e.clientY - y)
+    steer(e)
+    if (drift > u * 0.17 && age > 0.18) {
       drift = 0
       play()
     }
-  }
-  puppet.onlostpointercapture = puppet.onpointercancel = (e) => {
+  })
+  board.onlostpointercapture = board.onpointercancel = (e) => {
     if (e.pointerId === drag) release()
   }
-  puppet.onpointerup = (e) => {
+  board.onpointerup = (e) => {
     if (e.pointerId !== drag) return
     release()
-    // Dropping any toy on a waiting friend is another way to say hello.
     const pal = document.getElementById('friend').getBoundingClientRect()
     if (
       pal.width &&
@@ -133,24 +162,23 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
   puppet.onclick = (e) => {
     if (!e.detail) play()
   }
-
   function step(dt, time) {
-    if (!active) return 0
     t = reduce.matches ? 0 : time
     age += dt
-    if (held && age > 0.72) play()
+    if (held && age > 0.74) play()
     if (!held) {
       const follow = reduce.matches ? 1 : 1 - Math.exp(-7 * dt)
       x += (homeX - x) * follow
       y += (homeY - y) * follow
+      steering *= 1 - follow
     }
-    puppet.style.left = x + 'px'
-    puppet.style.top = y + 'px'
+    if (!active) return 0
+    if (!held && age > 4.15) active = false
     pulse = reduce.matches ? 0 : smooth(age / 0.32) * smooth((2.72 - age) / 1.13)
-    if (!pulse) return 0
+    if (reduce.matches) return 0
     // Extra lift is shared by both bikes, independently of the jump control.
-    if (level === 'sky') return pulse * 1.13
-    if (level === 'bay') return pulse * (0.45 + 0.24 * sin(t * 4))
+    if (level === 'sky') return Math.max(steering * 1.31, pulse * 1.13)
+    if (level === 'bay') return Math.max(steering * 1.06, pulse * (0.45 + 0.24 * sin(t * 4)))
     if (level === 'canyon' || level === 'candy' || level === 'pond')
       return pulse * Math.abs(sin(age * (level === 'candy' ? 6 : 4))) * 0.74
     return 0
@@ -205,7 +233,8 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
           const py = b ** 3 * y - 3 * b * b * a * h * 0.08 + 3 * b * a * a * h * 0.63 + a ** 3 * h * 0.18
           put('star', px, py + 10, r * (0.68 + 0.19 * sin(t * 6 + i)), a * TAU)
         }
-        put('rocket', x + (w * 1.13 - x) * p, y * (1 - p) - sin(p * Math.PI) * h * 0.12, r * 1.5, 0.24)
+        if (stage === 3)
+          put('rocket', x + (w * 1.13 - x) * p, y * (1 - p) - sin(p * Math.PI) * h * 0.12, r * 1.5, 0.24)
         break
       case 'bay':
         for (let j = 0; j < 2; j++) {
@@ -355,29 +384,17 @@ export function adventure(canvas, puppet, game, audio, fx, reduce) {
         ctx.fillRect(px, py, u * (0.09 + (i % 3) * 0.05), u * 0.009)
       }
     }
-    if (active) {
+    if (active && (stage > state.index || state.mode === 'win')) {
       ctx.globalAlpha = reduce.matches ? 0.76 : smooth((4.15 - age) / 1.73)
       if (age < 4.15 || reduce.matches) paintScene(kid, dad)
-      ctx.globalAlpha = 1
-      const a = sin(t * 3)
-      const s = size * (1 + 0.13 * pulse)
-      const py = y + a * u * 0.014
-      ctx.beginPath()
-      ctx.arc(x, py, s * 0.396, 0, TAU)
-      ctx.fillStyle = '#fffbe177'
-      ctx.fill()
-      line('#ffffedf0', u * 0.009)
-      put(kind, x, py, s, a * 0.13, key)
-      for (let i = 0; i < 3; i++) {
-        const angle = t * 0.85 + (i * TAU) / 3
-        dot(x + s * 0.395 * cos(angle), py + s * 0.395 * sin(angle), u * 0.012, '#fff355')
-      }
     }
     ctx.restore()
   }
   return {
     resize,
     reset,
+    build,
+    update,
     trigger,
     release,
     step,

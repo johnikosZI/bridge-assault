@@ -4,7 +4,7 @@ import { sin, cos, smooth } from './toys.js'
 
 const $ = (id) => document.getElementById(id)
 
-export function nursery(scene, state, audio, fx, pitch) {
+export function nursery(scene, state, audio, fx, pitch, reply) {
   const collection = hatchery()
   const dialog = $('nursery')
   const road = $('companion')
@@ -117,7 +117,10 @@ export function nursery(scene, state, audio, fx, pitch) {
       fx.burst(spot[0] + size * 0.32, spot[1] - size * 0.32, 'heart', 4)
     }
   }
-  road.onclick = tickle
+  road.onclick = () => {
+    tickle()
+    reply()
+  }
   $('pet-stage').onclick = (event) => {
     if (fx.pop(event.clientX, event.clientY)) {
       audio.unlock()

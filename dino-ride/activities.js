@@ -68,7 +68,7 @@ export function activities(row, game, fx, audio) {
       button.setAttribute('aria-label', label + (targets > 1 ? ' ' + (i + 1) : ''))
       if (targets > 1 && ['candy', 'bee', 'flower', 'star', 'frog'].includes(kind))
         button.style.setProperty('--tint', 'hue-rotate(' + i * 65 + 'deg)')
-      if (state.index === 2 && kind === 'snowman') button.style.setProperty('--tint', 'hue-rotate(230deg)')
+      if (state.index === 2 && kind === 'snowman') button.dataset.last = 'true'
       button.onclick = (e) => {
         if (e.detail === 0) game.touch(i)
       }
@@ -164,6 +164,9 @@ export function activities(row, game, fx, audio) {
   }
   return {
     start,
+    helped() {
+      for (const b of row.children) b.disabled = true
+    },
     hit,
     clear,
     step,

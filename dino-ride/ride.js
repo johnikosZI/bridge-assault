@@ -13,7 +13,7 @@ const cruising = (level, index) => level.cruise[index] * 0.71
 export const prankDuration = (index) => (index === 2 ? 4.55 : 3.5)
 export function ride(emit, initial = levels[0], saved = null) {
   const state = { mode: 'home' }
-  let nextPrank
+  let nextPrank, replies
   function reset(level) {
     nextPrank = openingJoke[level.id] ?? 0
     Object.assign(state, {
@@ -39,6 +39,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     return state.order[state.index]
   }
   function enter(phase) {
+    if (phase === 'waiting') replies = 0
     state.phase = phase
     state.age = 0
     emit(phase, friend())
@@ -85,6 +86,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     pedal()
     emit('jump')
     attempt('jump')
+    reply()
   }
   function prank() {
     if (state.mode !== 'ride' || (state.prank !== -1 && state.prankAge < 0.34)) return
@@ -93,6 +95,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     state.prankAge = 0
     emit('prank', state.prank)
     attempt('prank')
+    reply()
   }
   function bell() {
     if (state.mode !== 'ride') return
@@ -102,6 +105,14 @@ export function ride(emit, initial = levels[0], saved = null) {
     if (goal.kind === 'bee' && goal.targets > 1) {
       playToy('bee')
     } else attempt('bell')
+    reply()
+  }
+  // Friends answer the child's play. Three exchanges count as a greeting
+  // even when a little rider never taps the arrow.
+  function reply() {
+    if (state.mode !== 'ride' || state.phase !== 'waiting') return
+    if (++replies >= 3) greet()
+    else emit('answer', friend())
   }
   function canCollect() {
     return state.mode === 'ride' && state.phase !== 'leave' && !state.stars[state.index]
@@ -222,6 +233,7 @@ export function ride(emit, initial = levels[0], saved = null) {
     canCollect,
     touch,
     playToy,
+    reply,
     step,
   }
 }

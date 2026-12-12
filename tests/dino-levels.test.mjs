@@ -227,9 +227,15 @@ test('Bell and jumps shorten travel, and each bell can call another Honey Hills 
   assert.deepEqual(game.state.hits, [1, 0, 2])
   game.step(10)
   game.step(10)
-  for (let i = 0; i < 30; i++) game.bell()
+  game.step(120)
+  game.bell()
+  game.bell()
   assert.equal(game.state.phase, 'waiting')
   assert.equal(game.state.hugs, 2)
+  game.bell()
+  assert.equal(game.state.phase, 'hello')
+  for (let i = 0; i < 30; i++) game.bell()
+  assert.equal(game.state.hugs, 3)
 })
 
 test('An interruption restores a changed route, stars and a partially finished toy', (t) => {

@@ -116,3 +116,40 @@ test('The public greeting introduces the ride with Dad', () => {
   dialogue((ids, line) => { greeting = line }).start()
   assert.match(greeting, /bike ride with Dad/)
 })
+
+test('Device speech finishes the current line and drops stale prompts during rapid play', async (t) => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'SpeechSynthesisUtterance')
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', old)
+    else delete globalThis.SpeechSynthesisUtterance
+  })
+  globalThis.SpeechSynthesisUtterance = class {
+    constructor(text) { this.text = text }
+  }
+  const spoken = []
+  let stopped = 0
+  const speech = {
+    getVoices: () => [],
+    speak: line => spoken.push(line),
+    cancel: () => stopped++,
+  }
+  const voice = narrator({}, {}, Promise.resolve(null), speech)
+  const dad = dialogue(voice.say)
+  dad.start()
+  await Promise.resolve()
+  dad.prompt(1)
+  dad.greet(1)
+  dad.prank(0)
+  dad.prank(1)
+  assert.equal(spoken.length, 1)
+  assert.equal(stopped, 0)
+  spoken[0].onend()
+  assert.equal(spoken.length, 2)
+  assert.match(spoken[1].text, /nose/)
+  dad.greet(2)
+  voice.clear()
+  spoken[1].onend()
+  assert.equal(stopped, 1)
+  assert.equal(spoken.length, 2)
+  assert.equal(voice.busy(), false)
+})

@@ -68,7 +68,7 @@ const map = rideMap(game, book)
 const activity = activities($('activity'), game, fx, audio)
 const state = game.state
 const trail = rainbow($('actors'), game, audio, fx)
-const nest = nursery(scene, state, audio, fx, pitch)
+const nest = nursery(scene, state, audio, fx, pitch, game.reply)
 $('nursery').addEventListener('close', () => draw(0))
 const outfits = closet(state, book, (id) => {
   wear(id)
@@ -99,6 +99,26 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const show = adventure($('scenery'), $('puppet'), game, audio, fx, reduceMotion)
 const together = playmates($('fx'), $('wish'), state, fx, audio, reduceMotion)
 let guest, invitation
+// The bell and prank share thumb positions with replay and next. If the
+// child is still drumming there at the finish, wait for the taps to stop.
+let lastPlayTap = -Infinity,
+  quiet
+function protectFinish() {
+  const controls = [$('play'), $('next')]
+  for (const b of controls) b.disabled = true
+  clearTimeout(quiet)
+  quiet = setTimeout(() => {
+    for (const b of controls) b.disabled = false
+  }, 520)
+}
+view.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (state.mode === 'ride') lastPlayTap = performance.now()
+    if (state.mode === 'win' && $('next').disabled && event.clientY > height * 0.67) protectFinish()
+  },
+  true,
+)
 function suggest(x, y) {
   if (reduceMotion.matches) return
   hint.hidden = false
@@ -137,6 +157,8 @@ function event(type, i, fresh) {
     book.saveRide(state)
   switch (type) {
     case 'mode':
+      clearTimeout(quiet)
+      $('play').disabled = $('next').disabled = false
       $('play').classList.remove('continue')
       trail.clear()
       activity.release()
@@ -177,7 +199,10 @@ function event(type, i, fresh) {
         }
       }
       if (i === 'win') {
+        if (performance.now() - lastPlayTap < 600) protectFinish()
         guest = game.friend()
+        activity.clear()
+        show.build()
         together.clear()
         book.remember(state.level, state.stars.filter(Boolean).length)
         map.finish()
@@ -189,18 +214,27 @@ function event(type, i, fresh) {
       break
     case 'cruise':
       activity.start()
+      show.update()
       faces.update()
       break
     case 'bell':
       show.trigger()
       ringBell()
       break
+    case 'answer':
+      joy = 1.35
+      faces.bounce(i)
+      audio.chirp([330, 440, 523][i])
+      fx.burst(...greetSpot, 'heart', 4)
+      break
     case 'hit':
       activity.hit(i)
       show.trigger(i)
+      show.update()
       if (state.phase === 'waiting' || state.phase === 'hello') together.start(i)
       break
     case 'collect':
+      show.build()
       faces.collect(i, activity.origin)
       break
     case 'call':
@@ -237,7 +271,9 @@ function event(type, i, fresh) {
       dadLines.leave()
       break
     case 'hello':
+      activity.helped()
       invitation = together.invite(i)
+      show.build()
       faces.update()
       faces.bounce(i)
       dadLines.greet(i)
@@ -250,6 +286,7 @@ function event(type, i, fresh) {
     case 'encore':
       audio.unlock()
       guest = i
+      show.trigger(i)
       faces.select(i)
       faces.bounce(i)
       together.invite(i)
@@ -406,7 +443,10 @@ function draw(dt) {
   const free = 1 - pose
   const action = together.step(dt)
   const lift =
-    Math.max(mode === 'ride' ? show.step(dt, time) * (1 - 0.61 * pose) : 0, action.dad) *
+    Math.max(
+      mode === 'ride' || win ? show.step(dt, time) * (1 - (win ? 0.32 : 0.61) * pose) : 0,
+      action.dad,
+    ) *
     (1 - 0.64 * (1 - compact))
   const jump = Math.max(lift, 4 * clamp(jumpAge / 0.784) * (1 - clamp(jumpAge / 0.784)))
   const boost = prank === -1 ? 0 : smooth(prankAge / 0.218) * smooth((prankDuration(prank) - prankAge) / 0.51)
@@ -518,7 +558,7 @@ function draw(dt) {
     }
   }
   if (speed || dt === 0 || paintedShow) scape.paint(distance)
-  paintedShow = mode === 'ride' && (show.active || state.pedal > 0)
+  paintedShow = (mode === 'ride' || win) && (show.active || state.pedal > 0)
   if (paintedShow) show.paint(kidSpot, dadSpot)
   renderer.render(scene, camera)
   fx.paint(dt, region, time, trail)

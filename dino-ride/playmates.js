@@ -95,8 +95,7 @@ export function playmates(canvas, wish, state, fx, audio, reduce) {
     // switch to the trailer never leaves a toy attached to the wrong face.
     const hat = ([x, y], d) => [x, Math.max(unit * 0.65, y - unit * d)]
     const route = [hat(kid, 1.43), hat(friend, 1.91), hat(dad, 1.58), hat(kid, 1.43)]
-    if (['hills', 'candy', 'bay'].includes(level))
-      route[1] = [friend[0] - 0.18 * unit, friend[1] + 0.21 * unit]
+    if (['hills', 'candy'].includes(level)) route[1] = [friend[0] - 0.18 * unit, friend[1] + 0.21 * unit]
     const tap = age / beat
     if (nextBeat <= 3 && tap >= nextBeat) {
       accent(nextBeat, route[nextBeat])
@@ -137,8 +136,8 @@ export function playmates(canvas, wish, state, fx, audio, reduce) {
           const swim = clamp((tap - 1) / 2)
           draw(
             kind,
-            friend[0] + unit * 3.4 * swim,
-            friend[1] - unit * 1.62 * sin(swim * PI),
+            route[1][0] + unit * 3.4 * swim,
+            route[1][1] - unit * 0.81 * sin(swim * PI),
             size,
             swim * 2 - 1,
           )

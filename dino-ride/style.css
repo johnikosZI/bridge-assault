@@ -137,7 +137,7 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   width:clamp(54px,12cqmin,102px);bottom:max(5.5cqh,env(safe-area-inset-bottom));
   left:27%;animation:none
 }
-#valley[data-mode=win] #map{padding:.25em;top:max(3cqmin,env(safe-area-inset-top));right:max(3cqmin,env(safe-area-inset-right));left:auto}
+#valley[data-mode=win] #map{padding:.25em;min-width:44px;top:max(3cqmin,env(safe-area-inset-top));right:max(3cqmin,env(safe-area-inset-right));left:auto}
 #valley[data-mode=win] :is(#start,.vehicle,#destination),
 #valley:not([data-mode=win]) :is(#next,#replay),
 #valley:is([data-mode=ride],[data-mode=paused]) #map{display:none}
@@ -192,45 +192,50 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   #destinations canvas{height:0;flex:1;min-height:0}
   #destinations strong{font-size:1em}
 }
+/* The child builds one toy in the sky. Touching any part of the illustration
+   works. Buttons sit on top of the parts that are ready to play. */
+#valley #workshop{
+  position:absolute;width:min(29cqw,56cqh);aspect-ratio:1.6;left:17%;top:42%;transform:translate(-50%,-50%);
+  pointer-events:none
+}
+#valley:not(:is([data-mode=ride],[data-mode=win])) #workshop{display:none}
+#valley #workshop #puppet{
+  border:none;box-shadow:none;background:none;inset:0;width:100%;height:100%;aspect-ratio:auto;
+  rotate:var(--lean,0deg);translate:var(--drive,0%) var(--float,0%);border-radius:28%;pointer-events:auto;touch-action:none;
+  transition:rotate .22s,translate .22s;filter:drop-shadow(0 .6cqmin .3cqmin #20457466) drop-shadow(0 0 .6cqmin #fff)
+}
+#valley #puppet svg{width:100%;filter:none}
+#valley #workshop:not(.built) #puppet{opacity:.83}
 #valley #activity{
-  position:absolute;left:max(3cqmin,env(safe-area-inset-left));top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 4cqmin);
-  display:flex;align-items:center;gap:.6cqmin;pointer-events:none
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:1.6%;pointer-events:none
 }
-#valley:not([data-mode=ride]) #activity{display:none}
 #valley #activity button{
-  position:relative;width:clamp(48px,12cqmin,96px);border:0;background:transparent;box-shadow:none;pointer-events:auto;
-  filter:var(--tint, hue-rotate(0deg)) drop-shadow(0 2px 0 white) drop-shadow(0 -2px 0 white) drop-shadow(0 3px 3px #064b918c);
-  animation:float 2s ease-in-out infinite
+  position:relative;width:30%;min-width:44px;min-height:44px;flex:none;border:.58cqmin solid white;
+  background:#fffdeaed;box-shadow:0 .86cqmin 0 #2070aa,0 1.36cqmin 1.51cqmin #19579b68;pointer-events:auto;
+  animation:float 2.4s ease-in-out infinite;touch-action:none
 }
-#valley #activity button:only-child{width:clamp(72px,16cqmin,124px);margin-left:7cqmin}
+#valley #activity button svg{filter:var(--tint,hue-rotate(0deg))}
+#valley #activity button:only-child{width:43%;min-width:52px}
 #valley #activity button:nth-child(2){animation-delay:-1.1s}
 #valley #activity button:nth-child(3){animation-delay:-.4s}
-#valley #activity button:disabled{pointer-events:none}
+#valley #activity button:disabled{pointer-events:none;opacity:.84;animation:none}
 #valley #activity .badge{position:absolute;bottom:-6%;right:-4%;width:45%}
-#valley #activity.earned button{animation:collected 1.25s both}
-#valley #activity[data-kind=bubbles] button:disabled{opacity:0;animation:none}
-#valley #activity[data-kind=fireflies] button:disabled{filter:drop-shadow(0 0 1.3cqmin #ffff36) drop-shadow(0 0 1cqmin #ffda01)}
-#valley #activity[data-kind=crystals] button:disabled{filter:brightness(1.35) drop-shadow(0 0 .9cqmin #faffb6)}
-#valley #activity:is([data-kind=balloon],[data-kind=rocket]) button:disabled{animation:fly-away 1.5s both}
-#valley #activity[data-kind=fish] button:disabled{animation:swim 1.4s both}
-#valley #activity[data-kind=frog] button:disabled{animation:leap .9s both}
-@keyframes swim{40%{translate:20cqw 4cqh}100%{translate:90cqw -15cqh;opacity:0}}
-@keyframes leap{35%{translate:3cqmin -12cqmin;rotate:12deg}100%{translate:5cqmin 13cqmin;opacity:0}}
-#valley #activity[data-kind=candy] button:disabled{animation:unwrap .8s both}
-#valley #activity[data-kind=fireflies]:not(.earned) button{animation:glide 4.5s ease-in-out infinite}
-#valley #activity[data-kind=fireflies]:not(.earned) button:nth-child(2){animation-delay:-2s}
-#valley #activity[data-kind=fireflies]:not(.earned) button:nth-child(3){animation-delay:-3s}
-#valley #activity.earned[data-kind=bee] button{animation:zip 1.35s both}
-@keyframes glide{0%,100%{translate:0 0}35%{translate:15% 21%}65%{translate:6% -12%}}
-@keyframes zip{30%{translate:22% -20%}100%{translate:55cqw 8cqh;opacity:0}}
-@keyframes float{0%,100%{translate:0 -4%;rotate:-5deg}50%{translate:0 7%;rotate:5deg}}
-@keyframes fly-away{30%{scale:1.2}100%{translate:40% -50cqh}}
-@keyframes unwrap{100%{scale:1.5;rotate:360deg;opacity:0}}
-@keyframes collected{20%{scale:1.18}65%{opacity:1}100%{translate:0 -36%;scale:.6;opacity:0}}
-@container (aspect-ratio < .9) {
-  #valley #activity{top:max(17cqh,env(safe-area-inset-top) + 70px);left:6cqw}
-  #valley #activity button{width:min(15cqw,96px)}
-  #valley #activity button:only-child{width:min(21cqw,124px)}
+#valley #workshop.built #activity button{opacity:0;pointer-events:none;animation:none}
+#valley #activity[data-kind=bubbles] button:disabled{opacity:0}
+#valley #workshop[data-level=peaks] #activity[data-kind=snowman] button:only-child{width:50%}
+#valley #workshop[data-level=peaks] #activity[data-kind=snowman] button[data-last]{margin-left:47%}
+@keyframes float{0%,100%{translate:0 -3%;rotate:-4deg}50%{translate:0 4%;rotate:4deg}}
+@container (aspect-ratio < 1.46) {
+  #valley #workshop{width:37cqw;left:21%;top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + 14cqw)}
+  #valley[data-mode=win] #workshop{width:min(23cqw,22cqh);left:16%;top:74%}
+}
+@container (aspect-ratio < .81) {
+  #valley #workshop{width:min(54cqw,34cqh);left:31%;top:calc(max(3cqmin,env(safe-area-inset-top)) + clamp(44px,8cqmin,72px) + min(21cqw,13cqh))}
+  #valley[data-mode=win] #workshop{width:min(37cqw,22cqh);left:50%;top:32%}
+}
+@container (aspect-ratio < .61) {
+  #valley #workshop{width:min(64cqw,35cqh);left:35%;top:22.4%}
+  #valley[data-mode=win] #workshop{width:min(54cqw,25cqh);left:50%;top:30%}
 }
 @media (prefers-reduced-motion:reduce){
   #valley #activity.earned button{visibility:hidden}
@@ -360,7 +365,6 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 
 #valley #friend:active{translate:none;scale:1}
-#valley #puppet{transform:translate(-50%,-50%);border:0;box-shadow:none;background:none;touch-action:none}
 #valley #hop{
   width:clamp(44px,12cqmin,92px);left:20%;top:72%;transform:translate(-50%,-50%);border:0;background:none;box-shadow:none;
   animation:point .72s ease-in-out infinite reverse
@@ -372,7 +376,6 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 @container (.61 <= aspect-ratio < 1.46){
   #valley #hop{top:77%;left:68%}
 }
-#valley:not([data-mode=ride]) #puppet,#valley #puppet[hidden]{display:none}
 #valley #hint{
   position:absolute;pointer-events:none;z-index:3;width:clamp(42px,11cqmin,96px);transform:translate(-33%,-20%);
   animation:demonstrate 1.05s ease-in-out infinite;filter:drop-shadow(0 3px 1px #07245160)
@@ -415,6 +418,7 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 #valley #wish svg{width:94%}
 #valley[data-mode=win] .top{z-index:2}
+#valley[data-mode=win] :is(#play,#next):disabled{opacity:.46}
 #valley[data-mode=win] #stickers{background:#075f8f69;top:-.6cqmin;padding:.64cqmin 1.54cqmin;gap:1.9cqmin}
 #valley[data-mode=win] #stickers button{width:clamp(44px,11cqmin,105px)}
 #valley[data-mode=win] #stickers [aria-pressed=true]{box-shadow:0 0 0 .58cqmin #ffe334;background:#ffe334}
@@ -434,4 +438,13 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   #valley #awards svg,#valley #awards svg:nth-child(2){width:10.4cqmin}
   #valley[data-mode=win] #win{font-size:9.5cqmin;top:max(30.8cqmin,env(safe-area-inset-top) + 28cqmin)}
   #valley #awards:empty + #win{top:max(21cqmin,env(safe-area-inset-top) + 19cqmin)}
+}
+@container (.50 <= aspect-ratio < .81){
+  #valley[data-mode=win] #stickers button{width:clamp(44px,8.6cqh,88px)}
+  #valley #awards{top:max(11cqh,env(safe-area-inset-top) + 9.6cqh,57px)}
+  #valley #awards svg,#valley #awards svg:nth-child(2){width:5.8cqh}
+  #valley[data-mode=win] #workshop{top:23.6%;width:20cqh}
+  #valley[data-mode=win] #win,#valley[data-mode=win] #awards:empty + #win{
+    top:76.6%;font-size:4cqh;-webkit-text-stroke:1.18cqmin #064075;text-shadow:0 .5cqmin 0 #064075
+  }
 }

@@ -6,9 +6,9 @@ Tap the map to pick a ride. Choose the yellow trailer or the small black bike an
 
 ## Choosing friends
 
-Tap a dinosaur portrait at the top during travel to call that friend over. Tap the dinosaur, the bouncing orange arrow or its portrait to say hello. The game waits as long as the child needs. Tap a different portrait during the celebration to choose the next friend and get moving sooner. Every ride visits all three friends.
+Tap a dinosaur portrait at the top during travel to call that friend over. Tap the dinosaur, the bouncing orange arrow or its portrait to say hello. The game waits as long as the child needs. Tap a different portrait during the celebration to choose the next friend and get moving sooner. Every ride visits all three friends. When a dinosaur is waiting, it answers the bell, jumps, pranks and taps on the baby. Three exchanges also count as a greeting.
 
-At the finish, the three friends appear together and a separate row shows the bonus stars. Tap the orange replay button to try again or the green postcard to visit the next destination. After Rainbow Castle the green arrow opens the map. The map remembers completed rides and the best star count on this device.
+At the finish, the three friends appear together and a separate row shows the bonus stars. Tap the orange replay button to try again or the green postcard to visit the next destination. After Rainbow Castle the green arrow opens the map. If Oliver is still tapping at the finish, the replay and next buttons wait for a short break. The map remembers completed rides and the best star count on this device.
 
 Each dinosaur shows a picture of what it wants to do. Tap the friend, arrow or picture, or drag the big toy onto the friend. Try feeding a dinosaur in Candy Lane, playing leapfrog at Lily Pond and conducting a musical echo in Crystal Cave. At the finish, tap any portrait to play together again. The matching souvenir appears on that ride’s map tile.
 
@@ -17,13 +17,13 @@ Ringing the bell or jumping gives the bikes a burst of speed. After an interrupt
 ## Playtime
 
 - Tap the speckled egg three times to meet a baby. The nursery opens on the baby riding along. The egg with a plus sign finds another egg, starting with the local one. The arrows cycle through ten babies. Feed a banana, blow and pop bubbles or tap the moon for a lullaby. The last hatched or selected baby comes along on the next ride.
-- Tap, hold or drag the big toy that appears after a bell, jump, activity or greeting. Each destination has a different toy. The fish calls a wave, the balloons lift both bikes and the crystal plays a light show.
+- Build a toy with Dad. Each stop adds a piece, and the dinosaurs help finish any steps Oliver skips. Tap or slide a finger on the toy even after the celebration begins. Try steering the sailboat over a wave, lifting the balloon and playing a tune across the xylophone.
 - Oliver, Dad and the dinosaurs dress for each destination by default. Choose a favorite outfit with the shirt button. The map button in the closet restores **Match the ride**.
 - Mute, vehicle and outfit choices stay on this device when storage is available. The voice key is stored separately.
 
 ## Bonus stars
 
-There's one optional star per stop. Tap the picture, or use the matching control when one is pictured. The big matching toy works too. Sweep across groups or tap them individually in any order. For pictures with three dots, hold or tap three times. Earning a star during travel brings the next friend closer. A child can also finish without earning any stars.
+There's one optional star per stop. Tap the picture, or use the matching control when one is pictured. Any part of the project works too. Sweep across groups or tap them individually in any order. For pictures with three dots, hold or tap three times. Earning a star during travel brings the next friend closer. A child can also finish without earning any stars.
 
 | Ride | First stop | Second stop | Third stop |
 | --- | --- | --- | --- |
