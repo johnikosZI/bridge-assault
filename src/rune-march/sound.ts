@@ -158,6 +158,20 @@ export class Score {
     const chord = (tones: number[], step = 0.081) =>
       tones.forEach((n, i) => this.note(n, n * 1.002, 0.76, 0.149, 'triangle', i * step));
     switch (sound) {
+      case 'burst':
+        this.sample('rubble', 0.46, 1.24);
+        this.sample('sizzle', 0.27);
+        this.note(202, 39, 0.31, 0.25);
+        break;
+      case 'blink':
+        this.sample('rush', 0.46, 1.35);
+        chord([780, 1046, 1318], 0.048);
+        break;
+      case 'chain':
+        this.sample('arc', 0.5, 1.65);
+        this.sample('ice_chip', 0.34);
+        this.note(1310, 132, 0.18, 0.085, 'triangle');
+        break;
       case 'menu':
         this.note(518, 640, 0.143, 0.17, 'triangle');
         this.note(1030, 1040, 0.22, 0.078, 'sine', 0.055);
@@ -299,7 +313,8 @@ export class Score {
     this.next = t + (boss ? 0.232 : 0.309) * pace;
     const i = this.beat++ % 32;
     const key = [1, 1.125, 0.75, 1.333, 1.25, 0.889, 1.5, 0.667][realm];
-    const base = key * (boss ? [146.83, 155.56, 116.54, 110] : [146.83, 116.54, 174.61, 130.81])[Math.floor(i / 8)];
+    const base =
+      key * (boss ? [146.83, 155.56, 116.54, 110] : [146.83, 116.54, 174.61, 130.81])[Math.floor(i / 8)];
     if (!(i % 8)) {
       for (const harmonic of [1, 1.5, 2, 2.99]) {
         this.note(base * harmonic, base * harmonic * 1.003, 3.25, 0.052, 'triangle');

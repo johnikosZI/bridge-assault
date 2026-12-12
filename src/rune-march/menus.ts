@@ -5,6 +5,7 @@ import type { Battle } from './battle.ts';
 import { classes, heroes, type Hero } from './heroes.ts';
 import {
   bagSorts,
+  legend,
   type BagPage,
   bonus,
   cost,
@@ -38,7 +39,7 @@ export function battleHint(b: Battle) {
     if (b.boss && !b.inLane(b.boss)) return { text: 'Line up with the Keeper', danger: false };
   }
   const text = b.starTime
-    ? heroes[b.hero].ability + ' · ' + Math.ceil(b.starTime) + 's'
+    ? b.ability + ' · ' + Math.ceil(b.starTime) + 's'
     : b.blessing
       ? worlds[b.realm].rune + ' · ' + Math.ceil(b.blessing) + 's'
       : b.frost
@@ -102,10 +103,11 @@ function relic(hero: Hero, slot: Slot, item?: Item) {
 const qualities = ['Fine', 'Rare', 'Epic', 'Legendary'];
 function itemDetails(s: Save, item: Item, state: string) {
   const rank = rarity(item);
+  const effect = legend(item);
   return `${relic(s.hero, item.slot, item)}
     <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${qualities[rank]}</small>
     <b>${itemName(s.hero, item)}</b>
-    <div class="numbers">${description(item)}</div></div>`;
+    <div class="numbers">${description(item)}</div>${effect ? '<small class="legend-effect">' + effect.text + '</small>' : ''}</div>`;
 }
 function itemCard(s: Save, item: Item, state: string, action?: string) {
   const tag = action ? 'button' : 'div';

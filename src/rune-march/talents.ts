@@ -3,7 +3,7 @@ import type { Foe } from './battle.ts';
 import { isFinale } from './worlds.ts';
 
 // Total XP. The first thief and Keeper together teach the first level-up.
-const thresholds = [0, 38, 180, 430, 790, 1240, 1800, 2460, 3200, 4020, 4950, 5950];
+const thresholds = [0, 38, 180, 430, 790, 1240, 1800, 2460, 3200, 4020, 4950, 5950, 8100, 10600, 13700, 17000];
 export const levelCap = thresholds.length;
 export const levelOf = (xp: number) => {
   const higher = thresholds.findIndex((value) => value > xp);

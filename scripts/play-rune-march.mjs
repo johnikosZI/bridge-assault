@@ -29,6 +29,8 @@ const { values: args } = parseArgs({
     profile: { type: 'string' },
     hero: { type: 'string' },
     json: { type: 'boolean' },
+    compare: { type: 'boolean' },
+    techniques: { type: 'boolean', default: true },
     camp: { type: 'boolean', default: true },
     trials: { type: 'boolean', default: true },
   },
@@ -94,7 +96,9 @@ function shop(save, seed) {
     reload.xp !== save.xp ||
     reload.talents.join() !== save.talents.join()
   )
-    throw Error('Equipment changed on reload for ' + save.hero + ' after stage ' + save.stars.filter(Boolean).length);
+    throw Error(
+      'Equipment changed on reload for ' + save.hero + ' after stage ' + save.stars.filter(Boolean).length,
+    );
   return reload;
 }
 
@@ -102,8 +106,14 @@ const visible = (mark) => !(mark.delay > 0);
 const priority = { totem: 23, thief: 16, chest: 9 };
 function decide(b, player, rand) {
   // Only use present screen information. Never peek at queued attacks or wave scripts.
-  const score = (u) => u.d + Math.abs(u.x - b.x) * 1.2 - (priority[u.kind] ?? 0);
-  const foes = b.units.filter((u) => u.d < reach && u.hp > 0).sort((a, c) => score(a) - score(c));
+  const focus = { anchor: 35, web: 32, egg: 25, cage: 20, goblin: 24, spider: 4, summoner: 8, commander: 6 };
+  const score = (u) =>
+    u.d -
+    (focus[u.role] ?? 0) -
+    (u.channel || (u.boss && b.journey?.channel) ? 26 : 0) +
+    Math.abs(u.x - b.x) * 1.2 -
+    (priority[u.kind] ?? 0);
+  const foes = b.units.filter((u) => u.d < reach && !u.hidden && u.hp > 0).sort((a, c) => score(a) - score(c));
   const target = foes.length > 1 && rand() < player.miss ? foes[1] : foes[0];
   let aim = target?.x ?? b.aim;
   const row = b.rows[0],
@@ -125,12 +135,25 @@ function decide(b, player, rand) {
     aim = safe.sort((a, c) => Math.abs(a - aim) - Math.abs(c - aim))[0] ?? aim;
   }
   const cast = b.charge >= 100 && (b.boss || marks.length || foes.length >= 4) && rand() > 0.25;
-  return { aim: aim + (rand() * 2 - 1) * player.spread, cast };
+  const first = b.tutorial
+    ? b.lesson === 6
+    : args.techniques &&
+      target &&
+      (target.channel || (target.boss && b.journey?.channel) || (!b.boss && foes.length >= 3));
+  const second = b.tutorial
+    ? b.lesson === 7
+    : args.techniques &&
+      (b.hero === 'paladin'
+        ? b.losses > 1
+        : b.hero === 'mage'
+          ? marks.length && risky(b.x)
+          : foes.some((u) => u.d < 11 && !u.boss));
+  return { aim: aim + (rand() * 2 - 1) * player.spread, cast, first, second };
 }
 
 const dt = 1 / 60;
 const round = (n) => Math.round(10 * n) / 10;
-function play(b, player, rand) {
+function play(b, player, rand, repeat) {
   let next = 0,
     boss = 0,
     casts = 0,
@@ -143,8 +166,32 @@ function play(b, player, rand) {
     blocks = 0;
   const queue = [],
     hits = {};
-  const limit = b.trial ? 41 : 180;
+  const limit = b.trial ? 41 : 420;
+  const choices = [],
+    picks = [];
+  let used = 0;
   for (let i = 0; i < limit * 60 && b.status === 'playing'; i++) {
+    if (b.journey?.prompt) {
+      const { kind, options } = b.journey.prompt;
+      const pick =
+        kind === 'fork'
+          ? Number(rand() < 0.5)
+          : kind === 'camp'
+            ? rand() < 0.55
+              ? 0
+              : rand() < 0.5
+                ? 1
+                : 2
+            : Number(options[0].disabled || rand() < 0.5);
+      const choice = repeat?.[picks.length] ?? pick;
+      const index = options[choice].disabled ? 1 : choice;
+      picks.push(index);
+      if (!b.choose(index)) throw Error('Invalid choice');
+      choices.push(options[index].name);
+      queue.length = 0;
+      next = i;
+      continue;
+    }
     if (i >= next) {
       next = i + player.scan + Math.floor(rand() * 6);
       queue.push({ ...decide(b, player, rand), at: i + player.delay + Math.floor(rand() * 4) });
@@ -152,6 +199,8 @@ function play(b, player, rand) {
     if (queue[0]?.at === i) {
       const command = queue.shift();
       b.aim = command.aim;
+      if ((repeat || command.first) && b.use(0)) used++;
+      if (command.second && b.use(1)) used++;
       if (command.cast && !b.starTime) {
         b.cast();
         if (b.starTime) casts++;
@@ -160,7 +209,7 @@ function play(b, player, rand) {
     peakUnits = Math.max(peakUnits, b.units.length);
     if (b.boss) boss++;
     else {
-      const target = b.units.some((u) => u.d < reach && u.hp > 0);
+      const target = b.units.some((u) => u.d < reach && !u.hidden && u.hp > 0);
       noTarget = target ? 0 : noTarget + 1;
       longest = Math.max(longest, noTarget);
       // Empty lanes still demand input when a gate, collectible or strike is present.
@@ -203,6 +252,11 @@ function play(b, player, rand) {
     losses: b.losses,
     party: b.party,
     casts,
+    used,
+    choices,
+    picks,
+    interrupts: b.journey?.interrupts,
+    missed: b.journey?.mistakes,
     blocks,
     peakUnits,
     relics,
@@ -217,7 +271,8 @@ function play(b, player, rand) {
 function stationary(stage, save, x) {
   const b = new Battle(stage, save);
   b.aim = x;
-  for (let i = 0; i < 180 * 60 && b.status === 'playing'; i++) {
+  for (let i = 0; i < 420 * 60 && b.status === 'playing'; i++) {
+    if (b.journey?.prompt) b.choose(b.journey.prompt.kind === 'detour' ? 1 : 0);
     b.step(dt);
     b.effects.length = 0;
   }
@@ -269,6 +324,16 @@ function campaign(profile, hero, seed) {
       const rand = generator(seed * 100003 + (stage + 1) * 101 + attempt * 19);
       const b = new Battle(stage, save);
       const run = play(b, profiles[profile], rand);
+      // Compare interrupt timing without spending the result or changing the next save.
+      if (args.compare && attempt === 1 && stage >= 0) {
+        const copy = new Battle(stage, save);
+        run.instant = play(
+          copy,
+          profiles[profile],
+          generator(seed * 100003 + (stage + 1) * 101 + attempt * 19),
+          run.picks,
+        ).status;
+      }
       if (stage >= 0)
         results.push({
           ...where,
@@ -326,6 +391,13 @@ else {
       'retries',
       runs.length - first.length,
     );
+    if (args.compare)
+      console.log(
+        '  first clears with Q on cooldown',
+        first.filter((r) => r.instant === 'won').length,
+        '/',
+        first.length,
+      );
     for (const k of ['failed', 'losses', 'idle', 'boss', 'seconds']) {
       const worst = rows
         .filter((r) => r[k] > 0)

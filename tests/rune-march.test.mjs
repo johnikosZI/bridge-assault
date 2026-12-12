@@ -9,8 +9,9 @@ const server = await createServer({
 });
 after(() => server.close());
 const { Battle, edge, formation } = await server.ssrLoadModule('/src/rune-march/battle.ts');
-const { buy, chapters, maxRank, price, readSave, saveKey, unlocked, upgrades } =
-  await server.ssrLoadModule('/src/rune-march/campaign.ts');
+const { buy, chapters, maxRank, price, readSave, saveKey, unlocked, upgrades } = await server.ssrLoadModule(
+  '/src/rune-march/campaign.ts',
+);
 
 const { loadRoster, serialize, routes, startingStats } = await server.ssrLoadModule('/src/rune-march/campaign.ts');
 const {
@@ -35,9 +36,21 @@ const { worlds, trialLimit, crownLives } = await server.ssrLoadModule('/src/rune
 const { guardianTurn } = await server.ssrLoadModule('/src/rune-march/encounters.ts');
 const { classes, heroes } = await server.ssrLoadModule('/src/rune-march/heroes.ts');
 
+const { tactics, techniques, pairs, runes, awakenings } = await server.ssrLoadModule(
+  '/src/rune-march/expedition.ts',
+);
+const { trailModel } = await server.ssrLoadModule('/src/rune-march/trailModels.ts');
+const { fieldGuide } = await server.ssrLoadModule('/src/rune-march/guide.ts');
+const { legend } = await server.ssrLoadModule('/src/rune-march/gear.ts');
+
+const { available, learn, unlearn, progress, trees, skillState, readTalents } =
+  await server.ssrLoadModule('/src/rune-march/talents.ts');
+const { skillTree } = await server.ssrLoadModule('/src/rune-march/growthUI.ts');
+
 function play(battle, until, steer = () => {}) {
-  for (let step = 0; step < 60 * 130; step++) {
+  for (let step = 0; step < 60 * 420; step++) {
     if (until(battle)) return;
+    if (battle.journey?.prompt) battle.choose(battle.journey.prompt.kind === 'detour' ? 1 : 0);
     steer(battle);
     battle.step(1 / 60);
     battle.effects.length = 0;
@@ -232,17 +245,24 @@ test('the first twelve stages can still be won with the first drop per slot, ear
       b,
       (b) => b.status !== 'playing',
       (b) => {
+        const objective = b.units.find((u) => u.role === 'anchor' || u.channel);
+        if (b.journey?.channel || objective?.channel) b.use(0);
         const row = b.rows[0];
         const chest = b.units.find((u) => u.kind === 'chest');
-        if (row && row.d < 12) b.aim = row.right.kind === 'mages' ? 2 : -2;
+        if (b.walls[0]?.d < 12) b.aim = b.walls[0].x;
+        else if (row && row.d < 12) b.aim = row.right.kind === 'mages' ? 2 : -2;
+        else if (objective) b.aim = objective.x;
         else if (chest) b.aim = chest.x;
+        else if (b.boss) b.aim = b.boss.x;
+        else if (b.units.length) b.aim = b.units[0].x;
         if (b.charge >= 100 && (b.boss || b.travel < b.length * 0.55)) b.cast();
         if (b.boss && b.strikes.length) warned = true;
-        if (b.strikes[0]?.time < 1.2 && b.strikes[0].life - b.strikes[0].time > 0.45) {
-          const safe = [-2.8, 0, 2.8].find(
-            (x) => !b.strikes.some((s) => s.time < 1.2 && Math.abs(x - s.x) < s.width + 0.2),
+        const incoming = b.strikes.filter((h) => !(h.delay > 0) && h.time < 0.94);
+        if (incoming.some((h) => Math.abs(b.aim - h.x) < h.width + 0.06)) {
+          const safe = [-3, -1.5, 0, 1.5, 3].filter((x) =>
+            incoming.every((h) => Math.abs(x - h.x) > h.width + 0.06),
           );
-          if (safe != null) b.aim = safe;
+          if (safe.length) b.aim = safe.sort((a, c) => Math.abs(a - b.aim) - Math.abs(c - b.aim))[0];
         }
       },
     );
@@ -841,6 +861,13 @@ test('practice waits for aim, retries mistakes and gives a starter item and gold
       play(b, (b) => b.relics[0]?.d === 3);
       b.aim = 2.55;
       play(b, (b) => b.lesson === 6);
+      assert.equal(b.use(0), false);
+      b.aim = 0;
+      play(b, (b) => Math.abs(b.x) < 0.15);
+      assert.equal(b.use(0), true);
+      play(b, (b) => b.lesson === 7);
+      assert.equal(b.use(1), true);
+      play(b, (b) => b.lesson === 8);
       assert.equal(b.charge, 100);
       b.aim = 0;
       b.cast();
@@ -891,7 +918,10 @@ test('each campaign has 32 distinct maps and can finish with earned gold and fou
           time = b.time + 0.19;
           const row = b.rows[0],
             wall = b.walls[0],
-            objective = b.units.find((u) => ['chest', 'thief', 'totem'].includes(u.kind));
+            objective =
+              b.units.find((u) => u.role === 'anchor' || u.channel) ??
+              b.units.find((u) => ['chest', 'thief', 'totem'].includes(u.kind));
+          if (b.journey?.channel || objective?.channel) b.use(0);
           if (wall && wall.d < 14) b.aim = wall.x;
           else if (row && row.d < 5) b.aim = row.right.kind === 'mages' ? 2.3 : -2.3;
           else if (b.relics[0]?.d < 6) b.aim = b.relics[0].x;
@@ -1156,10 +1186,6 @@ test('Crown Trials keep the fastest record, pay 100g once, and never reroll loot
   }
 });
 
-const { available, learn, unlearn, progress, trees, skillState, readTalents } =
-  await server.ssrLoadModule('/src/rune-march/talents.ts');
-const { skillTree } = await server.ssrLoadModule('/src/rune-march/growthUI.ts');
-
 test('only defeated enemies earn XP, including casts, and defeat banks it once', () => {
   const s = readSave(null);
   const b = new Battle(0, s);
@@ -1216,16 +1242,16 @@ test('old profiles only receive credit for known kills once, and XP stays with i
 
 test('each even level earns exactly one point and every path can be learned and refunded for free', () => {
   const s = readSave(null);
-  for (let level = 1; level <= 12; level++) {
+  for (let level = 1; level <= 16; level++) {
     const bar = progress(s.xp);
     assert.equal(bar.level, level);
     assert.equal(available(s), Math.floor(level / 2));
-    if (level === 12) break;
+    if (level === 16) break;
     s.xp += bar.needed - 1;
     assert.equal(progress(s.xp).level, level);
     s.xp++;
   }
-  assert.equal(progress(s.xp + 100000).level, 12);
+  assert.equal(progress(s.xp + 100000).level, 16);
   const ids = new Set();
   for (const hero of classes) {
     for (const path of trees[hero]) {
@@ -1241,11 +1267,11 @@ test('each even level earns exactly one point and every path can be learned and 
       }
       assert.equal(unlearn(save, first), false);
       assert.equal(unlearn(save, second), false);
-      assert.equal(available(save), 3);
+      assert.equal(available(save), 5);
       assert.deepEqual(readSave(JSON.stringify(save), hero), save);
       for (const id of [third, second, first]) assert.ok(unlearn(save, id));
       assert.equal(save.gold, 234);
-      assert.equal(available(save), 6);
+      assert.equal(available(save), 8);
       assert.equal(unlearn(save, first), false);
     }
   }
@@ -1348,5 +1374,237 @@ test('Paladin paths reward blocking and rescues, lengthen cleave and empower eve
     heavy.bolts = [];
     heavy.fire();
     assert.equal(heavy.bolts[0].power, heroes.paladin.damage * (wave === 4 ? 1.3 : 1));
+  }
+});
+
+test('all four rune pairs are reachable, choices freeze combat and travel stays monotonic', () => {
+  const seen = new Set();
+  for (let rotation = 0; rotation < 4; rotation++) {
+    const save = readSave(null);
+    save.rotation = rotation;
+    const b = new Battle(0, save);
+    b.journey.fork();
+    b.charge = 100;
+    b.step(1 / 60);
+    b.cast();
+    assert.equal(b.time, 0);
+    assert.equal(b.charge, 100);
+    assert.equal(b.use(1), false);
+    assert.equal(b.choose(99), false);
+    assert.ok(b.choose(0));
+    assert.equal(b.journey.segment, 'village');
+    b.journey.enter('ambush');
+    b.journey.camp();
+    assert.ok(b.choose(0));
+    const [first, partner] = b.journey.runes;
+    assert.equal(pairs.find(([k]) => k === first)[1], partner);
+    seen.add(first);
+    assert.equal(b.ability, awakenings.mage.name);
+    assert.equal(new Battle(0, save).journey.runes.size, 0);
+    assert.equal(b.journey.prompt.kind, 'detour');
+    const before = b.progress;
+    if (b.journey.stop === 'trader') {
+      assert.equal(b.choose(0), false);
+      assert.ok(b.choose(1));
+    } else assert.ok(b.choose(0));
+    assert.ok(b.progress >= before);
+    assert.equal(b.choose(0), false);
+  }
+  assert.equal(seen.size, 4);
+});
+
+test('techniques need aim, interrupt a real cast once and honor their cooldowns', () => {
+  for (const hero of classes) {
+    const b = new Battle(1, readSave(null, hero));
+    const caster = b.journey.spawn(b, 'summoner', 2.6, 15);
+    assert.equal(b.use(0), false);
+    assert.equal(b.art.cool[0], 0);
+    b.aim = b.x = 2.6;
+    assert.ok(b.use(0));
+    assert.equal(b.art.cool[0], techniques[hero][0].seconds);
+    assert.equal(b.use(0), false);
+    assert.equal(caster.channel, 0);
+    assert.equal(b.journey.interrupts, 1);
+    assert.ok(b.counterReady);
+    b.losses = 2;
+    const party = b.party;
+    assert.ok(b.use(1));
+    assert.equal(b.use(1), false);
+    if (hero === 'mage') assert.ok(b.ward > 1 && b.x !== 2.6);
+    if (hero === 'ranger') assert.equal(b.art.fields[0].type, 'trap');
+    if (hero === 'paladin') assert.equal(b.party, party + 2);
+    b.art.step(b, 16);
+    assert.deepEqual(b.art.cool, [0, 0]);
+  }
+});
+
+test('a cage saves villagers, a goblin reveals the spider and a dead spider cannot follow the party', () => {
+  const b = new Battle(0, readSave(null, 'ranger'));
+  const j = b.journey;
+  j.fork();
+  b.choose(1);
+  const cage = j.spawn(b, 'cage', 0, 9);
+  const count = b.party;
+  b.hit(cage, cage.max);
+  assert.equal(b.party, count + 2);
+  assert.equal(b.kills, 0);
+  const goblin = j.spawn(b, 'goblin', 0, 15);
+  b.hit(goblin, goblin.max);
+  assert.equal(b.gold, 60);
+  j.enter('ambush');
+  j.camp();
+  b.choose(0);
+  assert.equal(j.stop, 'spider');
+  b.choose(0);
+  j.step(b, 1 / 60);
+  assert.equal(j.target.role, 'spider');
+  const web = b.units.find((u) => u.role === 'web');
+  assert.equal(b.party, count - 1);
+  b.hit(web, web.max);
+  assert.equal(b.party, count + 2);
+  const spider = j.target;
+  b.hit(spider, spider.max + 100);
+  assert.equal(j.target, undefined);
+  j.step(b, 1 / 60);
+  assert.equal(j.segment, 'chase');
+  assert.equal(b.gold, 150);
+  assert.ok(!b.units.length && !b.strikes.length);
+});
+
+test('shrine and trader affect only the current expedition and the caravan never spends the saved wallet', () => {
+  for (const rotation of [0, 1]) {
+    const save = readSave('{"gold":120}');
+    save.rotation = rotation;
+    const b = new Battle(0, save);
+    b.gold = 37;
+    b.journey.offer(b.gold);
+    assert.equal(b.journey.stop, rotation ? 'shrine' : 'trader');
+    assert.ok(b.choose(0));
+    assert.equal(save.gold, 120);
+    assert.equal(b.gold, rotation ? 37 : 7);
+    assert.equal(b.guard, rotation ? 0 : 5);
+    assert.equal(b.charge, rotation ? 0 : 100);
+    assert.equal(b.journey.cursed, !!rotation);
+    assert.equal(b.power, rotation ? 65 : 0);
+    assert.ok(!b.choose(0));
+  }
+});
+
+test('seals stop burst skips, Ruin can be interrupted and missed casts exhaust real diamonds', () => {
+  const b = new Battle(5, readSave(null));
+  const j = b.journey;
+  j.enter('boss');
+  b.boss = b.spawn('drake', 0, 13);
+  const boss = b.boss;
+  for (const phase of [2, 3]) {
+    b.hit(boss, 2 * boss.max);
+    j.step(b, 0.01);
+    assert.ok(j.sealed);
+    assert.equal(j.phase, phase);
+    const hp = boss.hp;
+    b.hit(boss, 100);
+    assert.equal(boss.hp, hp);
+    const seals = b.units.filter((u) => u.hp > 0 && u.role === 'anchor');
+    assert.equal(seals.length, 2);
+    for (const seal of seals) b.hit(seal, seal.hp);
+    j.step(b, 0.01);
+    assert.ok(!j.sealed && b.counterReady);
+    assert.equal(b.kills, 0);
+  }
+  assert.equal(j.startChannel(b), false);
+  assert.equal(j.startChannel(b), true);
+  assert.ok(b.use(0));
+  assert.equal(j.channel, 0);
+  b.starTime = 8;
+  for (let n = 0; n < j.limit; n++) {
+    b.time += 10;
+    j.startChannel(b);
+    j.startChannel(b);
+    j.step(b, 4);
+    assert.equal(j.mistakes, n + 1);
+  }
+  assert.equal(b.status, 'lost');
+});
+
+test('elemental runes interact on impact and summons expire', () => {
+  const b = new Battle(1, readSave(null, 'ranger'));
+  const a = b.spawn('brute', -2.7, 10);
+  const other = b.spawn('brute', 2.7, 10);
+  b.journey.runes.add('ice');
+  b.journey.runes.add('storm');
+  const bolt = { target: a, power: 1, trigger: true, frost: true, counter: false };
+  b.impact(bolt);
+  assert.ok(other.chill > 0 && other.hp < other.max);
+  b.journey.runes.clear();
+  b.journey.runes.add('venom');
+  b.journey.runes.add('flame');
+  b.impact({ ...bolt, frost: false, burst: true });
+  assert.ok(b.art.fields.some((f) => f.type === 'cloud'));
+  b.journey.runes.clear();
+  b.journey.runes.add('souls');
+  b.kills = 3;
+  b.art.killed(b);
+  assert.equal(b.art.spirits[0].kind, 'shade');
+  b.art.step(b, 10);
+  assert.equal(b.art.spirits.length, 0);
+  b.journey.runes.clear();
+  b.journey.runes.add('split');
+  b.journey.runes.add('blast');
+  for (let i = 0; i < 4; i++) b.art.armed(b, { ...bolt });
+  assert.equal(b.bolts.filter((x) => x.echo).length, 8);
+  assert.ok(b.bolts.slice(-2).every((x) => x.burst));
+});
+
+test('old legendary items gain powers only when equipped, including a single non-duplicating rewind', () => {
+  const s = readSave(null, 'ranger');
+  for (const slot of slots) {
+    receive(s, { slot, style: 1, level: 12 });
+    assert.ok(legend(s.bag.at(-1)));
+  }
+  assert.equal(new Battle(0, s).art.legendary.size, 0);
+  for (let i = 0; i < 8; i++) equip(s, i);
+  const b = new Battle(0, readSave(JSON.stringify(s), 'ranger'));
+  assert.equal(b.art.legendary.size, 8);
+  const before = b.party;
+  b.art.step(b, 0.01);
+  b.time = 3.1;
+  b.x = 2.3;
+  b.art.step(b, 0.01);
+  b.gold = 125;
+  b.xp = 99;
+  b.guard = 0;
+  b.hurt(100);
+  assert.equal(b.x, 0);
+  assert.equal(b.party, before);
+  assert.equal(b.status, 'playing');
+  assert.equal(b.gold, 125);
+  assert.equal(b.xp, 99);
+  assert.ok(b.art.fields.some((f) => f.type === 'trail'));
+  b.kills = 5;
+  b.art.killed(b);
+  assert.equal(b.art.spirits[0].kind, 'archer');
+  b.guard = 0;
+  b.ward = 0;
+  b.hurt(2);
+  assert.ok(b.art.spirits.some((s) => s.kind === 'skeleton'));
+  b.ward = 0;
+  b.hurt(100);
+  assert.equal(b.status, 'lost');
+});
+
+test('elite roles have their own art and the offline guide includes all builds and encounter tactics', () => {
+  const guide = fieldGuide('mage', false);
+  for (const [role, [name]] of Object.entries(tactics)) {
+    const mesh = trailModel(role);
+    assert.ok(mesh.getAttribute('position').count > 20);
+    mesh.dispose();
+    assert.ok(guide.includes(name), name);
+  }
+  for (const item of [
+    ...Object.values(runes),
+    ...Object.values(techniques).flat(),
+    ...Object.values(awakenings),
+  ]) {
+    assert.ok(guide.includes(item.name), item.name);
   }
 });

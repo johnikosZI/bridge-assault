@@ -1,3 +1,6 @@
+import { Adventure } from './adventure.ts';
+import { Arts, alive } from './combat.ts';
+import { awakenings, techniques, type Role } from './expedition.ts';
 import { xpFor, type Talent } from './talents.ts';
 import { guardianTurn, guardianX, advanceNative } from './encounters.ts';
 import { perWorld, isFinale, trialLimit, crownLives } from './worlds.ts';
@@ -35,6 +38,15 @@ export interface Unit {
   chill: number;
   boss: boolean;
   small?: boolean;
+  role?: Role;
+  flank?: number;
+  hidden?: boolean;
+  channel?: number;
+  poison?: number;
+  stun?: number;
+  rally?: boolean;
+  captive?: number;
+  revealed?: boolean;
   pack?: { remaining: number; counter?: boolean };
 }
 export type Reward = { kind: Skill; amount: number };
@@ -48,8 +60,21 @@ export type Strike = {
   delay?: number;
   targeted?: boolean;
 };
-export type Bolt = { x: number; d: number; target: Unit; power: number; counter: boolean; frost: boolean };
+export type Bolt = {
+  x: number;
+  d: number;
+  target: Unit;
+  power: number;
+  counter: boolean;
+  frost: boolean;
+  trigger?: boolean;
+  burst?: boolean;
+  echo?: boolean;
+};
 export type Cue =
+  | 'burst'
+  | 'blink'
+  | 'chain'
   | 'cast'
   | 'bow'
   | 'hammer'
@@ -173,6 +198,36 @@ function wheelRuns(waves: string, offsets: number[], speed: number, stage: numbe
 // Positive d is distance ahead of the party. The bridge stops during the boss duel.
 export class Battle {
   readonly stage: number;
+  readonly journey?: Adventure;
+  readonly art: Arts;
+  get awakened() {
+    return this.journey?.runes.size === 2;
+  }
+  get ability() {
+    return this.awakened ? awakenings[this.hero].name : heroes[this.hero].ability;
+  }
+  get distance() {
+    return this.travel + (this.journey?.distance ?? 0);
+  }
+  get progress() {
+    return (
+      this.journey?.progress(this.travel / this.length, this.length / this.speed) ??
+      (this.trial ? this.time / trialLimit : this.travel / this.length)
+    );
+  }
+  choose(i: number) {
+    return this.status === 'playing' && !!this.journey?.pick(this, i);
+  }
+  use(slot: 0 | 1) {
+    return this.art.use(this, slot);
+  }
+  restore(count: number) {
+    const amount = Math.min(count, this.losses - this.restored, maxMages - this.party);
+    if (amount > 0) {
+      this.party += amount;
+      this.restored += amount;
+    }
+  }
   readonly hero: Hero;
   readonly chapter: Chapter;
   readonly realm: number;
@@ -257,6 +312,8 @@ export class Battle {
       : routes[this.hero][stage];
     this.realm = heroes[this.hero].realms[Math.floor(Math.max(0, stage) / perWorld)];
     this.rotation = save.rotation;
+    this.art = new Arts(this.tutorial || this.trial ? undefined : save);
+    if (!this.tutorial && !this.trial) this.journey = new Adventure(stage, this.realm, this.rotation);
     const stats = startingStats(save);
     this.gear = outfit(save);
     this.move = this.tutorial ? 1 : stats.move / 100;
@@ -276,7 +333,7 @@ export class Battle {
       return;
     }
     this.offsets = schedule(this.chapter.waves, this.speed);
-    this.length = this.tutorial ? 7 : this.offsets[this.offsets.length - 1] + 33;
+    this.length = this.tutorial ? 9 : this.offsets[this.offsets.length - 1] + 33;
     this.rolls = this.tutorial
       ? []
       : wheelRuns(this.chapter.waves, this.offsets, this.speed, stage, this.length / this.speed);
@@ -335,20 +392,28 @@ export class Battle {
     save.gold += this.gold;
   }
 
-  private cue(sound: Cue, x: number, d: number, text?: string, gain?: Effect['gain']) {
+  cue(sound: Cue, x: number, d: number, text?: string, gain?: Effect['gain']) {
     this.effects.push({ sound, x, d, text, gain });
   }
 
   cast() {
-    if (this.status !== 'playing' || this.charge < 100 || this.starTime > 0) return;
+    if (
+      this.status !== 'playing' ||
+      this.charge < 100 ||
+      this.starTime > 0 ||
+      this.journey?.prompt ||
+      (this.tutorial && this.lesson !== 8)
+    )
+      return;
     this.charge = 0;
     this.starTime = this.hero === 'mage' ? 4 : 5;
     this.cue(
       this.hero === 'mage' ? 'star' : this.hero === 'ranger' ? 'volley' : 'shield',
       this.x,
       0,
-      heroes[this.hero].ability + '!',
+      this.ability + '!',
     );
+    if (this.awakened) this.art.awaken(this);
     if (this.hero === 'paladin') {
       const restore = this.talents.has('aegis') ? 5 : 3;
       this.guard += clamp(this.baseGuard + restore - this.guard, 0, restore);
@@ -360,10 +425,18 @@ export class Battle {
     if (this.talents.has('whiteout') || this.talents.has('blizzard')) this.frost = Math.max(this.frost, 5);
     if (this.hero === 'mage')
       for (const u of this.units)
-        if (u.kind !== 'chest') this.hit(u, u.boss ? u.max * (this.talents.has('nova') ? 0.15 : 0.12) : u.max);
+        if (u.kind !== 'chest' && !u.hidden)
+          this.hit(
+            u,
+            u.boss
+              ? u.max * (this.talents.has('nova') ? 0.15 : 0.12)
+              : u.role
+                ? u.max * (u.role === 'spider' ? 0.1 : 0.52)
+                : u.max,
+          );
   }
 
-  private spawn(kind: Foe, x: number, d: number) {
+  spawn(kind: Foe, x: number, d: number) {
     const tier = Math.max(0, this.stage);
     const boss = kind === 'titan' || kind === 'drake' || kind === 'seer' || kind === 'sovereign';
     const scale = 1 + tier * 0.2 + tier ** 2 * 0.034;
@@ -408,7 +481,9 @@ export class Battle {
     } else if (code === 'n' || code === 'N' || code === 'k') {
       if (escortsCrystal(this.chapter.waves, index)) {
         const arrival = (this.offsets[index] + 28) / this.speed;
-        const centerGap = this.rolls.some((r) => r.pattern === 'split' && Math.abs(r.at - arrival) <= pickupWindow);
+        const centerGap = this.rolls.some(
+          (r) => r.pattern === 'split' && Math.abs(r.at - arrival) <= pickupWindow,
+        );
         this.relics.push({ x: centerGap ? 0 : side * 2.5, d });
       }
       this.swarm(code === 'N' ? 14 : code === 'k' ? 4 : 6, d, side);
@@ -439,7 +514,7 @@ export class Battle {
     }
   }
 
-  private swarm(count: number, d: number, side: number) {
+  swarm(count: number, d: number, side: number) {
     const pack = { remaining: count };
     this.cue('swarm', 0, d);
     for (let i = 0; i < count; i++) {
@@ -522,7 +597,7 @@ export class Battle {
     if (announce) this.cue('wall', x, d);
   }
 
-  private mark(x: number, width: number, life: number, type: Strike['type'], delay = 0) {
+  mark(x: number, width: number, life: number, type: Strike['type'], delay = 0) {
     this.strikes.push({ x, width, life, time: life, type, delay });
     if (!delay && type !== 'wheel') this.cue('warning', x, 0);
   }
@@ -558,6 +633,10 @@ export class Battle {
   }
 
   private bossTurn(unit: Unit) {
+    if (this.journey?.startChannel(this)) {
+      this.attack = 2.1;
+      return;
+    }
     const count = this.attacks++;
     // Midway through an outer-world duel, the local creatures rally.
     // Wait for a turn boundary so this never covers a delayed sweep.
@@ -607,15 +686,18 @@ export class Battle {
     this.attack = delay + (unit.kind === 'drake' ? 2.05 : 1.25) - (unit.hp < unit.max * 0.4 ? 0.55 : 0);
   }
 
-  private hurt(amount: number, strike?: Strike) {
+  hurt(amount: number, strike?: Strike) {
     if (this.starTime > 0 || this.ward > 0 || this.status !== 'playing') return;
     // Guard still protects allies, but every unprotected impact cracks
     // the crown once. The normal grace period prevents a swarm double hit.
+    if (this.journey?.cursed && strike) amount += 2;
+    if (this.units.some((u) => u.rally && u.hp > 0)) amount += 2;
     if (this.trial && --this.lives === 0) {
       this.status = 'lost';
       this.cue('lose', this.x, 0);
       return;
     }
+    if (this.journey && this.journey.segment !== 'road' && strike) amount += this.stage < 3 ? 0 : 1;
     const extraWard = this.guard > 0 && this.talents.has('fortress') ? 0.25 : 0;
     if (this.guard > 0) {
       const blocked = Math.min(this.guard, amount);
@@ -637,6 +719,8 @@ export class Battle {
         strike.x,
         0,
       );
+    if (amount >= this.party && this.art.rewind(this)) return;
+    this.art.lost(Math.min(amount, this.party));
     this.losses += Math.min(amount, this.party);
     this.party = Math.max(0, this.party - amount);
     this.ward = 0.65 + extraWard;
@@ -647,7 +731,7 @@ export class Battle {
     }
   }
 
-  private reward({ kind, amount }: Reward) {
+  reward({ kind, amount }: Reward) {
     let extraGold = 0;
     if (kind === 'mages') {
       const overflow = Math.max(0, this.party + amount - maxMages);
@@ -661,10 +745,21 @@ export class Battle {
     this.cue('gate', this.x, 0, gains.join(' · '), amount ? kind : 'gold');
   }
 
-  private hit(u: Unit, damage: number, frost = false) {
+  hit(u: Unit, damage: number, frost = false, quiet = false) {
     if (u.hp <= 0 || this.status !== 'playing') return;
     if (u.chill > 0 && this.talents.has('frostbite')) damage *= 1.15;
+    const journey = this.journey;
+    if (u.boss && journey?.sealed) return;
+    if (
+      journey &&
+      u.role !== 'shield' &&
+      this.units.some((v) => v.role === 'shield' && v.hp > 0 && v.d < u.d && Math.abs(v.x - u.x) < 1.65)
+    )
+      damage *= 0.18;
     u.hp -= u.boss && this.shielded ? damage * 0.22 : damage;
+    if (u.boss && journey && journey.segment === 'boss' && journey.phase < 3) {
+      u.hp = Math.max(u.hp, u.max * (journey.phase === 1 ? 0.68 : 0.34));
+    }
     u.hit = 0.1;
     const icy = frost && u.kind !== 'chest' && u.kind !== 'totem';
     if (icy) {
@@ -672,8 +767,15 @@ export class Battle {
       u.chill = this.talents.has('deepChill') ? 3 : 2;
     }
     if (u.hp > 0) {
-      if (!icy) this.cue('hit', u.x, u.d);
+      if (!icy && !quiet) this.cue('hit', u.x, u.d);
       return;
+    }
+    if (u.role) {
+      journey?.defeated(this, u);
+      if (['anchor', 'web', 'egg', 'cage'].includes(u.role)) {
+        this.cue('chime', u.x, u.d);
+        return;
+      }
     }
     if (u.kind === 'totem') {
       this.totem = undefined;
@@ -693,10 +795,11 @@ export class Battle {
     const xp = xpFor(u.kind, u.small);
     if (xp) {
       this.kills++;
+      this.art.killed(this);
       if (this.awardsXP) this.xp += xp;
     }
     if (u.kind === 'thief' && this.talents.has('vow') && this.party < maxMages) this.party++;
-    this.gold += u.boss ? 20 : u.kind === 'chest' ? 25 : u.kind === 'brute' ? 5 : 1;
+    this.gold += u.role ? 0 : u.boss ? 20 : u.kind === 'chest' ? 25 : u.kind === 'brute' ? 5 : 1;
     if (u.boss) {
       this.status = 'won';
       this.cue('win', u.x, u.d);
@@ -720,6 +823,7 @@ export class Battle {
     } else if (u.pack && --u.pack.remaining === 0) {
       if (this.talents.has('coldSnap')) this.frost = Math.max(this.frost, 3);
       if (this.talents.has('kindle')) this.addCharge(8);
+      if (this.art.legendary.has('armor') && this.guard < this.baseGuard + 2) this.guard++;
       if (u.pack.counter) this.counterReady = true;
       const bonus = 5;
       this.gold += bonus;
@@ -731,24 +835,41 @@ export class Battle {
     return Math.abs(u.x - this.x) <= heroes[this.hero].width + (u.boss ? 0.38 : 0);
   }
 
-  private impact({ target: t, power, counter, frost }: Bolt) {
+  private impact(bolt: Bolt) {
+    const { target: t, power, counter, frost } = bolt;
+    const runes = this.journey?.runes;
     // Small parties can turn a duel around by dodging and lining up again.
     // Only the marked boss takes the bonus, never the splash targets.
     const beforeSplit = this.units.length;
     const counterDamage = (this.trial ? 0.1 : 0.07) + (this.talents.has('mark') ? 0.02 : 0);
     this.hit(t, power + (counter ? t.max * counterDamage : 0), frost);
-    const ranger = this.hero === 'ranger';
+    this.art.proc(this, bolt);
+    const ranger = this.hero === 'ranger' || !!runes?.has('pierce');
     const mage = this.hero === 'mage';
     const width = ranger ? 0.72 : mage ? 1.54 * (this.talents.has('orbit') ? 1.25 : 1) : 1.92;
     const depth = this.talents.has('sweep') ? 3.3 : 2.2;
-    const splash = mage ? (this.talents.has('starburst') ? 0.65 : 0.52) : this.talents.has('radiance') ? 0.9 : 0.75;
-    let pierces = this.talents.has('skewer') ? 2 : 1;
+    const splash = mage
+      ? this.talents.has('starburst')
+        ? 0.65
+        : 0.52
+      : this.talents.has('radiance')
+        ? 0.9
+        : 0.75;
+    let pierces = (this.talents.has('skewer') ? 2 : 1) + (runes?.has('pierce') ? 2 : 0);
     for (let i = 0; i < beforeSplit; i++) {
       const other = this.units[i];
-      if (other === t || other.kind === 'chest' || other.hp <= 0 || Math.abs(other.x - t.x) > width) continue;
+      if (
+        other === t ||
+        other.hidden ||
+        other.kind === 'chest' ||
+        other.hp <= 0 ||
+        Math.abs(other.x - t.x) > width
+      )
+        continue;
       if (ranger) {
         if (other.d < t.d) continue;
         this.hit(other, power * (this.talents.has('barbs') ? 0.95 : 0.8), frost);
+        if (runes?.has('bounce') && bolt.trigger) this.art.ricochet(this, other, power);
         if (!this.starTime && --pierces === 0) break;
       } else if (Math.abs(other.d - t.d) < depth) this.hit(other, power * splash, frost);
     }
@@ -760,10 +881,18 @@ export class Battle {
 
   private fire() {
     const stats = heroes[this.hero];
-    const targets = this.units.filter((u) => u.hp > 0 && u.d < reach && this.inLane(u));
+    const targets = this.units.filter((u) => alive(u) && this.inLane(u));
     if (!targets.length) return;
     const score = (u: Unit) =>
-      u.d + Math.abs(u.x - this.x) * 2.6 - (u.kind === 'totem' ? 24 : u.kind === 'chest' ? 12 : 0);
+      u.d +
+      Math.abs(u.x - this.x) * 2.6 -
+      (u.role === 'anchor' || u.role === 'web' || u.role === 'cage'
+        ? 26
+        : u.kind === 'totem'
+          ? 24
+          : u.kind === 'chest'
+            ? 12
+            : 0);
     targets.sort((a, b) => score(a) - score(b));
     const count = Math.min(9, this.party);
     const power =
@@ -788,8 +917,9 @@ export class Battle {
         target,
         power,
         counter,
-        frost: this.frost > 0,
+        frost: this.frost > 0 || !!this.journey?.runes.has('ice'),
       });
+      if (!i) this.art.armed(this, this.bolts[this.bolts.length - 1]);
     }
     this.cooldown =
       (stats.interval * 100) /
@@ -809,6 +939,8 @@ export class Battle {
       'Follow the coins through the gap in the spikes.',
       'Aim at the thief. Defeat enemies to earn hero XP.',
       'Steer right into the glowing crystal for this world’s power.',
+      'Aim at the seal. Tap ' + techniques[this.hero][0].short + ' (Q) to interrupt the amber cast.',
+      'Tap ' + techniques[this.hero][1].name + ' (E). ' + techniques[this.hero][1].text,
       this.charge < 100 ? 'Keep aiming at the Keeper!' : 'Aim at the Keeper and tap ' + spell + ' or press Space.',
     ][this.lesson];
   }
@@ -866,15 +998,27 @@ export class Battle {
       if (crystal) crystal.d = Math.max(Math.abs(crystal.x - this.x) < 1.08 ? 0 : 3, crystal.d - dt * 5);
       else {
         next();
-        this.charge = 100;
-        this.boss = this.spawn('titan', 0, 14);
-        this.boss.max = this.boss.hp = 65;
+        this.charge = 0;
+        const seal = this.spawn('totem', 0, 12);
+        seal.hp = seal.max = 100;
+        seal.channel = 2.5;
       }
+    } else if (this.lesson === 6) {
+      if (this.art.trained[0]) {
+        this.units = [];
+        this.bolts = [];
+        next();
+      } else if (this.units[0]) this.units[0].channel = 3 - (this.units[0].age % 3);
+    } else if (this.lesson === 7 && this.art.trained[1]) {
+      next();
+      this.charge = 100;
+      this.boss = this.spawn('titan', 0, 14);
+      this.boss.max = this.boss.hp = 65;
     }
   }
 
   step(dt: number) {
-    if (this.status !== 'playing') return;
+    if (this.status !== 'playing' || this.journey?.prompt) return;
     this.time += dt;
     if (this.trial && this.time > trialLimit) {
       this.time = trialLimit;
@@ -889,11 +1033,15 @@ export class Battle {
     const stride = 14 * dt * this.move;
     this.x += clamp(this.aim - this.x, -stride, stride);
     if (this.tutorial) this.practice(dt);
-    const scroll = this.tutorial
-      ? this.lesson === 3
-        ? dt * 5
-        : 0
-      : Math.min(this.length - this.travel, dt * this.speed);
+    this.art.step(this, dt);
+    const extension = !!this.journey && this.travel >= this.length;
+    const scroll = extension
+      ? this.journey!.step(this, dt)
+      : this.tutorial
+        ? this.lesson === 3
+          ? dt * 5
+          : 0
+        : Math.min(this.length - this.travel, dt * this.speed);
     this.relicStep(dt, scroll);
     if (scroll > 0 && (this.steps -= dt) <= 0) {
       this.steps = 0.39;
@@ -905,6 +1053,7 @@ export class Battle {
         this.missedWall = Math.abs(this.x - wall.x) > 1.24;
         if (this.missedWall) this.hurt(Math.ceil(this.party * 0.35));
         else {
+          if (this.art.legendary.has('legs')) this.addCharge(15);
           if (this.talents.has('slip')) this.guard++;
           this.cue('dodge', this.x, 0, 'Clear!');
         }
@@ -927,15 +1076,18 @@ export class Battle {
       }
     }
     this.coins = this.coins.filter((c) => c.d > 0);
-    if (!this.tutorial) this.travel += scroll;
+    if (!this.tutorial && !extension) this.travel += scroll;
     const plan = this.chapter.waves;
     while (this.beat < plan.length && this.travel >= this.offsets[this.beat]) {
       const d = this.offsets[this.beat] + (this.beat === 0 ? 19 : 28) - this.travel + scroll;
       this.wave(plan[this.beat], d, this.beat);
       this.beat++;
     }
-    if (!this.boss && this.travel >= this.length) {
+    if (!this.boss && this.travel >= this.length && (!this.journey || this.journey.segment === 'boss')) {
       this.boss = this.spawn(this.chapter.form, 0, 24);
+      if (this.journey) {
+        this.boss.hp = this.boss.max *= this.journey.finale ? 2.72 : 2.15;
+      }
       this.cue('boss', 0, 15);
     }
     for (const row of this.rows) {
@@ -968,6 +1120,7 @@ export class Battle {
         this.hurt(Math.ceil(this.party * severity), strike);
       } else if (strike.targeted && !this.starTime && !this.ward) {
         this.counterReady = true;
+        this.art.dodge(this);
         if (this.talents.has('evade')) this.addCharge(12);
       }
     }
@@ -975,20 +1128,24 @@ export class Battle {
     for (const u of this.units) {
       // Chill slows personal movement, including flight and lateral motion.
       // The bridge and incoming attack timers still run in real time.
-      const motion = this.stopped ? 0 : dt - Math.min(u.chill, dt) * (u.boss ? 0.35 : 0.65);
+      if (u.hp <= 0) continue;
+      const stunned = !!u.stun;
+      if (u.stun) u.stun = Math.max(0, u.stun - dt);
+      const motion = this.stopped || stunned ? 0 : dt - Math.min(u.chill, dt) * (u.boss ? 0.35 : 0.65);
       u.chill = Math.max(0, u.chill - dt);
       u.age += motion;
       u.hit = Math.max(0, u.hit - dt);
-      u.d -= scroll + (u.kind === 'native' ? 0 : motion * u.speed);
+      if (u.role) this.journey?.updateRole(this, u, motion);
+      u.d -= (stunned ? 0 : scroll) + (u.kind === 'native' ? 0 : motion * u.speed);
       if (u.kind === 'native') advanceNative(u, this.realm, motion, this.x);
-      if (u.kind === 'totem' && u.age >= 3.36) {
+      if (!this.tutorial && u.kind === 'totem' && u.age >= 3.36) {
         if (this.realm === 3 && this.boss)
           this.boss.hp = Math.min(this.boss.max, this.boss.hp + this.boss.max * 0.045);
         this.totem = undefined;
         u.hp = 0;
         continue;
       }
-      if (u.kind === 'bat') u.x = u.origin + 0.58 * Math.sin(u.age * 4 + u.id);
+      if (u.kind === 'bat' && !u.flank) u.x = u.origin + 0.58 * Math.sin(u.age * 4 + u.id);
       if (u.boss && this.travel >= this.length) {
         u.d = Math.max(13, 24 - 8 * u.age);
         u.x =
@@ -997,8 +1154,10 @@ export class Battle {
             : u.kind === 'drake'
               ? this.drakeX(u.age)
               : Math.sin(u.age * 0.72) * 2.35;
-        if (!this.stopped) this.attack -= dt;
-        if (this.attack <= 0) this.bossTurn(u);
+        if (!this.stopped && !this.journey?.channel && !this.journey?.sealed) {
+          this.attack -= dt;
+          if (this.attack <= 0) this.bossTurn(u);
+        }
         this.charge = Math.min(100, this.charge + (this.starTime ? 0 : dt * 4));
       }
       if (u.d <= 0) {
@@ -1006,13 +1165,22 @@ export class Battle {
           this.missedThief = true;
           this.hurt(3);
           this.cue('thief', u.x, 0, 'Thief escaped!');
-        } else if (u.kind !== 'chest' && Math.abs(u.x - this.x) < (u.kind === 'brute' ? 1.85 : 1.16))
+        } else if (
+          u.role !== 'cage' &&
+          u.kind !== 'chest' &&
+          Math.abs(u.x - this.x) < (u.kind === 'brute' ? 1.85 : 1.16)
+        )
           this.hurt(u.kind === 'brute' ? 4 : u.kind === 'native' && !u.small ? 3 : 2);
         u.hp = 0;
       }
     }
     this.cooldown -= dt;
-    if (this.cooldown <= 0 && this.party && !(this.tutorial && this.lesson === 6 && this.charge >= 100)) this.fire();
+    if (
+      this.cooldown <= 0 &&
+      this.party &&
+      !(this.tutorial && this.lesson >= 6 && (this.lesson < 8 || this.charge >= 100))
+    )
+      this.fire();
     for (const bolt of this.bolts) {
       const t = bolt.target;
       if (t.hp <= 0) continue;

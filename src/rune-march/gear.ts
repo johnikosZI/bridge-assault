@@ -73,12 +73,23 @@ const names: Record<Slot, string[]> = {
   boots: ['Slippers', 'Treads', 'Sabatons'],
   weapon: ['Staff', 'Longbow', 'Maul'],
 };
-export const itemName = (hero: Hero, item: Item) =>
-  families[Math.min(families.length - 1, Math.floor((item.level - 1) / 3))] +
-  ' ' +
-  names[item.slot][classes.indexOf(hero)] +
-  ' ' +
-  traits[item.style];
+export function itemName(hero: Hero, item: Item) {
+  const effect = legend(item);
+  if (effect) {
+    if (item.slot === 'head') return effect.name;
+    if (item.slot === 'neck') return 'Hourglass Pendant';
+    if (item.slot === 'boots') return 'Boots of the Phoenix';
+    if (item.slot === 'weapon') return ['Staff', 'Bow', 'Maul'][classes.indexOf(hero)] + ' of the Banshee';
+    return effect.name + ' ' + names[item.slot][classes.indexOf(hero)];
+  }
+  return (
+    families[Math.min(families.length - 1, Math.floor((item.level - 1) / 3))] +
+    ' ' +
+    names[item.slot][classes.indexOf(hero)] +
+    ' ' +
+    traits[item.style]
+  );
+}
 export const rarity = (item: Item) => Math.min(3, Math.floor(item.level / 4));
 export const cost = (it: Item) => 30 + it.level * 17 + it.style * 4;
 export const refund = (it: Item) => Math.floor(cost(it) / 3);
@@ -208,4 +219,27 @@ export function bagPage(s: Kit, view: BagView, compact = false) {
   const worn = slot && s[slot] === view.selected && (view.filter === 'all' || view.filter === slot);
   const selected = position >= 0 || worn ? view.selected : items[0];
   return { ...view, counts, items, capacity, page, pages, selected };
+}
+
+// Derived from existing items so a returning hero keeps every original gear index.
+export const legends = {
+  weapon: { name: 'Banshee', icon: 'wings', text: 'Every fifth kill summons a spectral archer for 10s.' },
+  neck: {
+    name: 'Hourglass',
+    icon: 'hour',
+    text: 'Once per march, a fatal hit rewinds your party, guard and position by 3s.',
+  },
+  boots: { name: 'Phoenix', icon: 'sun', text: 'Moving leaves a burning trail across the road.' },
+  head: { name: 'Crown of the Dead', icon: 'party', text: 'Fallen allies return as skeletons for 9s.' },
+  armor: { name: 'Hearthplate', icon: 'shield', text: 'Each full pack cleared restores 1 guard.' },
+  shoulders: {
+    name: 'Stormcall',
+    icon: 'storm',
+    text: 'An unprotected boss dodge calls lightning down on the boss.',
+  },
+  hands: { name: 'Quickweave', icon: 'haste', text: 'Interrupts take 2s off both technique cooldowns.' },
+  legs: { name: 'Windstride', icon: 'wind', text: 'Every clear barricade fills 15 star charge.' },
+} as const;
+export function legend(item?: Item) {
+  return item && rarity(item) === 3 ? legends[item.slot] : undefined;
 }
