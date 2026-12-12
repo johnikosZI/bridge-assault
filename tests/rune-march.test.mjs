@@ -4108,3 +4108,93 @@ test('timed squad orders have priority over Reserve, and both hide by default', 
   j.elapsed = 14;
   assert.equal(armyOrder(b, prefs), 'reserve');
 });
+
+test('hero mantles have distinct crests and blend the moving hem into the back', async () => {
+  const { jointNames } = await server.ssrLoadModule('/src/rune-march/models.ts');
+  const crests = new Set();
+  for (const hero of classes) {
+    const g = heroModel(true, hero);
+    const { skinIndex, skinWeight, pigment } = g.attributes;
+    let blended = 0;
+    for (let i = 0; i < skinWeight.count; i++) {
+      assert.ok(Math.abs(skinWeight.getX(i) + skinWeight.getY(i) - 1) < 1e-5);
+      if (skinWeight.getY(i) > 0 && skinWeight.getX(i) > 0 && pigment.getZ(i) > 0) {
+        assert.equal(jointNames[skinIndex.getY(i)], 'hem');
+        assert.equal(jointNames[skinIndex.getX(i)], 'cape');
+        assert.equal(Math.floor(pigment.getY(i) * 3), 2);
+        crests.add(Math.floor(pigment.getX(i) * 3));
+        blended++;
+      }
+    }
+    assert.ok(blended > 0);
+    g.dispose();
+  }
+  assert.equal(crests.size, 3);
+});
+
+test('every world has textured, articulated natives and guardians with valid joint pivots', async () => {
+  const { realmCreature } = await server.ssrLoadModule('/src/rune-march/bestiary.ts');
+  const { monster } = await server.ssrLoadModule('/src/rune-march/models.ts');
+  function verify(g) {
+    const { position, hinge, pigment } = g.attributes;
+    assert.equal(hinge.count, position.count);
+    assert.equal(pigment.count, position.count);
+    assert.ok(pigment.array.every((x) => x >= 0 && x <= 1));
+    assert.ok(hinge.array.every(Number.isFinite));
+    assert.ok(hinge.array.some((v, i) => i % 4 === 3 && v !== 0));
+    assert.ok(pigment.array.some((v, i) => i % 3 === 2 && v > 0));
+    g.dispose();
+  }
+  for (let realm = 0; realm < 8; realm++) {
+    verify(realmCreature(realm, false));
+    verify(realmCreature(realm, true));
+  }
+  for (const kind of ['imp', 'skimmer', 'redcap', 'ironback', 'bat', 'brute', 'seer', 'drake', 'thief', 'titan'])
+    verify(monster(kind));
+});
+
+test('Bramble Sling points to the next vine immediately, then offers Throw before the bonus window', () => {
+  const b = new Battle(1, readSave(null, 'mage'));
+  const j = b.journey,
+    r = j.breakout;
+  j.route = 'village';
+  r.begin(j, b);
+  b.x = 0;
+  const start = r.lane();
+  assert.match(r.hint(b), start > 0 ? /right.*1\/2/ : /left.*1\/2/);
+  b.x = start;
+  r.step(j, b, 1 / 60);
+  assert.equal(r.lane(), -start);
+  assert.match(r.hint(b), start > 0 ? /left.*2\/2/ : /right.*2\/2/);
+  b.x = -start;
+  r.step(j, b, 1 / 60);
+  assert.equal(r.hint(b), 'Tap Throw');
+  b.art.cool[0] = 0.03;
+  assert.match(r.hint(b), /Throw in/);
+  b.art.cool[0] = 0;
+  assert.ok(r.launch(b));
+  assert.equal(r.stars, 0);
+});
+
+test('lantern and idol cues follow the actual catch boundary, reward and current position', () => {
+  const b = new Battle(1, readSave(null, 'mage'));
+  const j = b.journey,
+    c = j.crossing;
+  j.route = 'village';
+  c.drop = { x: 0, d: 1, vault: false };
+  b.x = -c.catchWidth;
+  assert.match(c.hint(b.x), /right.*lantern/);
+  b.x = 2;
+  assert.match(c.hint(b.x), /left.*lantern/);
+  b.x = 1;
+  assert.match(c.hint(b.x), /Stay.*\+1 guard/);
+  const guard = b.guard;
+  c.step(j, b, 0.15);
+  assert.equal(b.guard, guard + 1);
+  j.route = 'vault';
+  c.drop = { x: 0, d: 1, vault: true };
+  const gold = b.gold;
+  assert.match(c.hint(b.x), /Stay.*\+20g/);
+  c.step(j, b, 0.15);
+  assert.equal(b.gold, gold + 20);
+});

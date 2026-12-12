@@ -3,7 +3,7 @@ import type { Adventure } from './adventure.ts';
 import { swing } from './reversal.ts';
 
 export const breakouts = [
-  ['Bramble sling', 'Pull both vines', 'Touch the two lit roots in order to stretch the sling.'],
+  ['Bramble sling', 'Reach both vines', 'Steer to the glowing vine, then cross to the other side.'],
   ['Avalanche', 'Ride the ice', 'Follow the drifting ice long enough to build a snowball.'],
   ['Fire thief', 'Light the vent', 'Stand on the vent. Dodge the red blast to steal a fireball.'],
   ['Honey runners', 'Wake the hive', 'Wake the hive in the middle, then catch the gold bee.'],
@@ -105,7 +105,7 @@ export class Breakout {
     this.held = false;
     this.blast = undefined;
     this.lock = -this.side * 2.54;
-    this.x = this.side * 2.7;
+    this.x = this.side * (this.realm === 0 ? 2.95 : 2.7);
     this.d = 6;
     b.cue('chime', this.x, 7);
   }
@@ -121,12 +121,13 @@ export class Breakout {
   }
   hint(b: Battle) {
     if (this.rest) return this.cleared ? 'Both locks open' : this.hits + ' / 2 locks';
-    if (this.flight) return 'Smash!';
+    if (this.flight) return 'Throwing…';
     if (this.held) {
-      if (b.art.cool[0] > 0.05) return 'Throw in ' + b.art.cool[0].toFixed(1) + 's';
-      if (!this.aimed(b)) return 'Aim at the lock';
-      return this.late ? 'Tap Throw now' : 'Tap Throw on gold';
+      if (!this.aimed(b)) return this.lock < b.x ? 'Move left to aim' : 'Move right to aim';
+      if (b.art.cool[0] > 0) return 'Throw in ' + (Math.ceil(b.art.cool[0] * 10) / 10).toFixed(1) + 's';
+      return this.late ? 'Tap Throw · +35g' : 'Tap Throw';
     }
+    if (this.realm === 0) return 'Move ' + (this.x < 0 ? 'left' : 'right') + ' · Vine ' + (this.beat + 1) + '/2';
     if (this.blast) return 'Dodge the fire!';
     if (this.realm === 3 && this.beat) return 'Catch the gold bee';
     if (this.realm === 6) return 'Stars · ' + this.starCount + '/2';
@@ -205,11 +206,11 @@ export class Breakout {
     const near = (w = 1.18) => Math.abs(this.lane() - b.x) < w;
     switch (this.realm) {
       case 0:
-        this.x = (this.beat ? -1 : 1) * s * 2.95;
         if (near(0.94)) {
           this.charge += 0.5;
           this.beat++;
-          b.cue('chime', this.x, 5);
+          b.cue('chime', this.x, 1.5);
+          this.x = -this.x;
         }
         break;
       case 1:

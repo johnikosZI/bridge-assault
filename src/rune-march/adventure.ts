@@ -205,7 +205,11 @@ export class Adventure extends Itinerary {
     if (this.breakout.active)
       return this.special
         ? (this.route === 'village' ? 'Free the knights' : 'Break the vault') + ' · ' + this.breakout.hits + '/2'
-        : this.breakout.spec[0];
+        : this.realm === 0
+          ? this.route === 'village'
+            ? 'Free the captives'
+            : 'Open the chests'
+          : this.breakout.spec[0];
     if (this.eclipse) return 'Blood Moon';
     if (this.sailing) return 'Cloud regatta';
     if (this.segment === 'ambush') return this.route === 'vault' ? 'Vault escape' : 'Beacon watch';

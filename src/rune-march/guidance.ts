@@ -42,7 +42,19 @@ export function explain(b: Battle): string {
         paladin: 'Stand in the gold lane and tap Heal as the hook lands.',
       }[b.hero] + ' One catch saves the crew.'
     );
-  if (j.breakout.active) return j.breakout.spec[2] + ' Aim at the lock and tap Throw.';
+  if (j.breakout.active) {
+    const prize = j.route === 'village' ? 'cage' : 'chest';
+    return (
+      j.breakout.spec[2] +
+      ' Line up with the ' +
+      prize +
+      ' and tap Throw. Throw when the bar turns gold for an extra 35g.'
+    );
+  }
+  if (j.crossing.drop)
+    return j.crossing.drop.vault
+      ? 'Stand on the gold mark until the idol reaches you. Each catch earns more gold. Dodge the blades next.'
+      : 'Move onto the mark and stay until the lantern reaches you. It clears enemies and gives +1 guard.';
   if (j.company.fighting) return orders[b.hero].detail + ' Win twice to save your squad and improve your loot.';
   if (j.eclipse) return 'Stand on gold. Dodge when the target turns red.';
   if (j.segment === 'rift') return 'Aim at a gold mirror and tap ' + first.short + '. Two hits open a shortcut.';

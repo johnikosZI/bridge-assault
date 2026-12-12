@@ -71,16 +71,24 @@ export function trailModel(role: Role) {
     }
     m.gem(ivory, 0, 1.15, 0.32, 0.27, 0.85, 0.22);
   } else if (role === 'cage') {
-    for (const y of [0.13, 1.44]) m.box(0xb57b47, 0, y, 0, 1.44, 0.22, 1.11);
-    m.rock(0x278c94, 0, 0.51, 0, 0.76, 0.78, 0.78);
-    m.rock(ivory, 0, 0.99, 0, 0.66, 0.59, 0.69);
+    m.cone(ink, 0, 0.12, 0, 1.68, 1.59, 0.24, 0, 0, 8);
+    m.cone(gilt, 0, 0.25, 0, 1.57, 1.55, 0.08, 0, 0, 8);
+    m.rock(0x278c94, 0, 0.61, 0, 0.76, 0.78, 0.78);
+    m.rock(ivory, 0, 1, 0, 0.66, 0.59, 0.69);
     m.cone(0x248781, 0, 1.29, 0, 0.82, 0.22, 0.34);
     for (const s of sides) {
       eye(m, s * 0.13, 0.99, 0.33);
-      for (const z of sides) m.box(ink, s * 0.59, 0.78, z * 0.43, 0.12, 1.28, 0.13);
-      m.box(gilt, s * 0.34, 0.78, 0.46, 0.063, 1.3, 0.074);
+      for (const z of sides) {
+        m.link(0x435073, [s * 0.53, 0.22, z * 0.47], [s * 0.53, 1.27, z * 0.47], 0.109);
+        m.link(gilt, [s * 0.53, 1.27, z * 0.47], [0, 1.76, 0], 0.093);
+      }
+      m.link(ink, [s * 0.34, 0.22, 0.57], [s * 0.34, 1.31, 0.57], 0.077);
     }
-    m.gem(color, 0, 0.72, 0.57, 0.37, 0.51, 0.23);
+    m.cone(0x704224, 0, 1.34, 0, 1.57, 1.52, 0.12, 0, 0, 8);
+    m.cone(gilt, 0, 1.415, 0, 1.54, 1.45, 0.064, 0, 0, 8);
+    m.gem(gilt, 0, 1.73, 0, 0.4, 0.51, 0.4);
+    m.box(gilt, 0, 0.62, 0.63, 0.49, 0.42, 0.14);
+    m.gem(ink, 0, 0.62, 0.71, 0.18, 0.28, 0.09);
   } else if (role === 'mimic') {
     for (const s of sides) {
       m.box(0x933c17, 0, 0.69 + 0.43 * s, 0, 1.4, 0.44, 0.93, 0, s * -0.22);
@@ -102,37 +110,98 @@ export function trailModel(role: Role) {
   } else {
     const hood = role === 'goblin' ? 0x80b337 : role === 'assassin' ? 0x382055 : color;
     m.cone(hood, 0, 0.68, 0, 0.93, 0.56, 1);
+    m.paint(role === 'shield' ? 4 : 5, 0.71);
     m.cone(gilt, 0, 0.56, 0, 0.885, 0.85, 0.12);
+    m.hinge(3, 0, 0.98, 0);
     m.rock(hood, 0, 1.29, 0, 1.05, 0.94, 0.87);
+    m.paint(role === 'assassin' ? 7 : 4, 0.31);
     m.rock(ink, 0, 1.24, 0.28, 0.81, 0.53, 0.39);
     for (const s of sides) {
       eye(m, s * 0.175, 1.25, 0.45);
+      m.hinge(2 * s, s * 0.24, 0.4, 0);
       m.rock(ink, s * 0.24, 0.17, 0.12, 0.33, 0.33, 0.53);
+      m.hinge(s, s * 0.32, 1, 0);
       m.link(hood, [s * 0.32, 1, 0], [s * 0.57, 0.67, 0.33], 0.27, 0.18);
+      m.hinge(3, 0, 0.98, 0);
       if (role === 'goblin') m.gem(hood, 0.6 * s, 1.44, 0, 0.61, 0.4, 0.2, s * 0.6);
     }
+    m.hinge();
     if (role === 'shield') {
       crest(m, 0, 0.78, 0.61, 1.52, 0x23204c, gilt, color);
     } else if (role === 'commander') {
+      m.hinge(-1, -0.32, 1, 0);
       m.link(gilt, [-0.62, 0.12, 0], [-0.62, 2.65, 0], 0.09);
       m.box(color, -0.13, 2.16, 0, 0.96, 0.72, 0.12);
       m.gem(glow, -0.11, 2.15, 0.11, 0.31, 0.49, 0.1);
     } else if (role === 'goblin') {
+      m.hinge(3, 0, 0.98, 0);
       m.cone(0x742242, 0, 1.675, -0.05, 1.02, 0.317, 0.425, -0.135, -0.32);
       m.cone(gilt, 0, 1.556, 0, 1.103, 1.096, 0.101);
       m.gem(0xa1b746, 0, 1.212, 0.501, 0.189, 0.267, 0.329, 0, -0.27);
       for (const side of sides) m.gem(ivory, 0.178 * side, 1.024, 0.476, 0.08, 0.22, 0.094);
+      m.hinge();
       m.rock(0x974624, 0.49, 0.72, -0.31, 0.97, 1.12, 0.89);
       m.rock(gilt, 0.59, 1.23, -0.31, 0.59, 0.29, 0.49);
     } else if (role === 'healer' || role === 'summoner') {
+      m.hinge(3, 0, 0.98, 0);
       m.cone(hood, 0, 1.77, 0, 1.2, 0.09, 0.76, -0.27);
+      m.hinge(1, 0.32, 1, 0);
       m.link(gilt, [0.55, 0, 0.33], [0.55, 2, 0.33], 0.09);
       if (role === 'healer') {
         m.box(ivory, 0.55, 2, 0.33, 0.52, 0.17, 0.17);
         m.box(ivory, 0.55, 2, 0.33, 0.17, 0.53, 0.17);
       } else m.gem(color, 0.55, 2, 0.33, 0.56, 0.81, 0.53);
-    } else for (const s of sides) m.gem(0xd1edff, s * 0.73, 0.9, 0.35, 0.14, 0.84, 0.27, -s * 0.65);
+    } else
+      for (const s of sides) {
+        m.hinge(s, s * 0.32, 1, 0);
+        m.gem(0xd1edff, s * 0.73, 0.9, 0.35, 0.14, 0.84, 0.27, -s * 0.65);
+      }
   }
+  return m.finish();
+}
+
+// A hinged loop, tiered brass cap and four ribs around a blue glass core.
+export function beacon() {
+  const m = new Sculpt();
+  m.cone(0x71fffc, 0, 0, 0, 0.59, 0.69, 0.79, 0, 0, 8);
+  m.gem(0xf1ffff, 0, 0, 0.26, 0.32, 0.74, 0.28);
+  for (const s of sides) {
+    for (const z of sides) m.link(ink, [s * 0.21, -0.37, z * 0.21], [s * 0.26, 0.37, z * 0.26], 0.069);
+    m.link(gilt, [0, 0.957, 0], [s * 0.19, 0.81, 0], 0.058);
+    m.link(gilt, [0, 0.63, 0], [s * 0.19, 0.81, 0], 0.058);
+    m.cone(ink, 0, s * 0.39, 0, 0.83, 0.84, 0.118);
+    m.cone(gilt, 0, s * 0.33, 0, 0.82, 0.81, 0.06);
+  }
+  m.cone(0x914124, 0, 0.53, 0, 0.96, 0.21, 0.26, 0, 0, 8);
+  m.cone(gilt, 0, -0.51, 0, 0.21, 0.83, 0.15);
+  m.gem(ivory, 0, -0.67, 0, 0.17, 0.32, 0.17);
+  return m.finish();
+}
+
+// Grows from the rail toward the marked spot. The roots are mirrored in
+// geometry so both instances can keep positive scales.
+export function bramble(side: number) {
+  const m = new Sculpt();
+  for (let i = 0; i < 7; i++) {
+    const p = i / 7;
+    const x = side * (1.49 - 1.49 * p);
+    const z = -1.93 * (1 - p) + 0.18 * Math.sin(8 * p);
+    const q = p + 1 / 7;
+    m.link(
+      0x538339,
+      [x, 0.14, z],
+      [side * 1.49 * (1 - q), 0.14, -1.93 * (1 - q) + 0.18 * Math.sin(8 * q)],
+      0.119,
+      0.114,
+    );
+    const dir = i % 2 ? side : -side;
+    m.gem(i % 2 ? 0xbffc4e : 0x52c961, x + dir * 0.14, 0.24, z, 0.32, 0.64, 0.18, dir * 0.82, 0.92);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    m.gem(i % 2 ? 0xffba24 : ivory, Math.sin(a) * 0.29, 0.18, Math.cos(a) * 0.29, 0.33, 0.19, 0.58, 0, 0);
+  }
+  m.rock(0xff8521, 0, 0.29, 0, 0.48, 0.39, 0.48);
   return m.finish();
 }
 

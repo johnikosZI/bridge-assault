@@ -5,6 +5,19 @@ import type { Adventure } from './adventure.ts';
 // then suffer (or exploit) the resulting change to the formation.
 export class Crossing {
   drop?: { x: number; d: number; vault: boolean };
+  readonly catchWidth = 1.16;
+  aligned(x: number) {
+    return !!this.drop && Math.abs(x - this.drop.x) < this.catchWidth;
+  }
+  hint(x: number) {
+    if (!this.drop) return '';
+    const item = this.drop.vault ? 'idol' : 'lantern';
+    if (this.aligned(x))
+      return this.drop.vault
+        ? 'Stay for idol · +' + 10 * (this.collected + 1) + 'g'
+        : 'Stay for lantern · +1 guard';
+    return 'Move ' + (x < this.drop.x ? 'right' : 'left') + ' for the ' + item;
+  }
   collected = 0;
   lift = 0;
   wind(j: Adventure, ahead = 0) {
@@ -44,8 +57,8 @@ export class Crossing {
       const p = this.drop;
       p.d -= dt * 7.6;
       if (p.d <= 0) {
+        const caught = this.aligned(b.x);
         this.drop = undefined;
-        const caught = Math.abs(b.x - p.x) < 1.16;
         if (caught) {
           this.collected++;
           if (vault) {
