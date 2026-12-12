@@ -1,3 +1,5 @@
+import { realmCreature, realmTotem } from './bestiary.ts';
+import { worlds } from './worlds.ts';
 import { heroes, type Hero } from './heroes.ts';
 import * as T from 'three';
 import { flameMaterial } from './fire.ts';
@@ -13,6 +15,9 @@ const white = 0xffffff,
   ice = 0x56caff,
   gold = 0xffbf3f;
 const size: Record<Foe, number> = {
+  native: 0.81,
+  sovereign: 2.02,
+  totem: 1.06,
   imp: 0.84,
   thief: 1.09,
   bat: 0.59,
@@ -22,6 +27,7 @@ const size: Record<Foe, number> = {
   drake: 1.89,
   seer: 2.32,
 };
+const realmColors = worlds.map((w) => new T.Color(w.tint).getHex());
 const temp = new T.Object3D();
 const tint = new T.Color();
 const plane = new T.PlaneGeometry();
@@ -134,7 +140,7 @@ export class Battlefield {
   );
   private leader = new T.Mesh(heroModel(true), paint.clone());
   private blades = this.batch(blade(), paint, 4);
-  private sigil = this.batch(plane, particle('magic_03'), 8);
+  private sigil = this.batch(plane, particle('magic_03'), 24);
   private arc = this.batch(plane, particle('slash_02'), 8);
   private trace = this.batch(plane, particle('trace_02'), 128);
   private hero: Hero = 'mage';
@@ -225,6 +231,13 @@ export class Battlefield {
     }
     if (this.realm === realm) return;
     this.realm = realm;
+    // Reuse the three instanced batches across the atlas.
+    for (const kind of ['native', 'sovereign', 'totem'] as const) {
+      const batch = this.monsters.get(kind);
+      if (!batch) continue;
+      batch.mesh.geometry.dispose();
+      batch.mesh.geometry = this.enemyGeometry(kind);
+    }
     const p = palettes[realm];
     this.sun.color.set(p.light);
     this.scene.fog = new T.Fog(p.mist, 31, 54);
@@ -323,7 +336,8 @@ export class Battlefield {
     const style = heroes[b.hero];
     const tint = b.starTime || b.counterReady ? gold : style.color;
     for (const side of [-1, 1]) this.aim.put(b.x + side * style.width, 0.047, -8.3, 0.054, 16.6, 1, tint, ground);
-    this.leader.visible = b.party > 0 && !(b.ward && Math.sin(t * 40) < 0);
+    // Keep the steering target visible between strikes, even at low frame rates.
+    this.leader.visible = b.party > 0;
     if (!this.leader.visible) return;
     for (let i = b.party - 1; i >= 0; i--) {
       const pos = formation(i, b.party, b.x);
@@ -347,7 +361,7 @@ export class Battlefield {
         );
       }
       const lean = -aim * 0.35 + 0.041 * Math.sin(stride);
-      const color = b.starTime ? 0xffe190 : white;
+      const color = b.starTime ? 0xffe190 : b.ward > 0.35 ? 0xffb8ad : white;
       if (i) this.army.put(x, bob, z, n, n, n, color, 0, -aim, lean);
       else {
         this.leader.position.set(x, bob, z);
@@ -423,23 +437,39 @@ export class Battlefield {
     }
   }
 
+  private enemyGeometry(kind: Foe) {
+    if (kind === 'totem') return realmTotem(this.realm);
+    if (kind === 'native' || kind === 'sovereign') return realmCreature(this.realm, kind === 'sovereign');
+    return monster(kind);
+  }
+
   private drawEnemy(u: Unit, b: Battle) {
     let model = this.monsters.get(u.kind);
     if (!model) {
-      model = this.batch(monster(u.kind), paint, 28);
+      model = this.batch(this.enemyGeometry(u.kind), paint, u.kind === 'native' ? 56 : 28);
       this.monsters.set(u.kind, model);
     }
     const t = u.age,
-      flying = u.kind === 'bat' || u.kind === 'drake';
-    const floating = flying || u.kind === 'seer';
-    const n = size[u.kind],
+      native = u.kind === 'native',
+      guardian = u.kind === 'sovereign';
+    const flying = u.kind === 'bat' || u.kind === 'drake';
+    const floating =
+      flying || u.kind === 'seer' || (native && [1, 5, 6, 7].includes(this.realm)) || (guardian && this.realm >= 5);
+    const n = size[u.kind] * (u.small ? 0.55 : 1),
       x = u.x,
       z = -u.d;
     const stride = t * 9 + u.id;
-    const y = floating ? 0.87 + 0.23 * Math.sin(t * 4 + u.id) : u.speed ? 0.073 * Math.abs(Math.sin(stride)) : 0;
+    const jump = native && this.realm === 2;
+    const y = floating
+      ? 0.72 + 0.21 * Math.sin(t * 4 + u.id)
+      : jump
+        ? 0.54 * Math.abs(Math.sin(t * 4.4 + u.id))
+        : u.speed
+          ? 0.073 * Math.abs(Math.sin(stride))
+          : 0;
     const hit = u.hit * 10;
     const turn = u.boss ? Math.atan2(b.x - x, u.d) * 0.55 : 0;
-    const color = u.chill ? 0x7ae5ff : hit > 0.67 ? 0xff9775 : white;
+    const color = u.chill || (b.stopped && u.kind !== 'chest') ? 0x7ae5ff : hit > 0.67 ? 0xff9775 : white;
     if (u.chill) {
       this.orb.put(x, y + n * 0.65, z, n * 2.7, n * 2.7, 1, ice, -this.angle);
       for (const side of [-1, 1]) {
@@ -460,11 +490,36 @@ export class Battlefield {
     this.shade.put(x, 0.042, z, n * 2.34, n * 1.65, 1, 0x090921, ground);
     let tilt = -0.098 * hit;
     if (u.boss && b.strikes.length) tilt += 0.25 * Math.cos(b.strikes[0].time * 3.65);
-    model.put(x, y, z, n, n, n, color, tilt, turn, 0.034 * Math.sin(stride));
+    const pulse = jump || ((guardian || native) && this.realm === 5) ? 0.085 * Math.sin(t * 5.4 + u.id) : 0;
+    model.put(x, y, z, n * (1 - pulse), n * (1 + pulse), n, color, tilt, turn, 0.034 * Math.sin(stride));
+    if (u.kind === 'totem') {
+      const glow = realmColors[this.realm];
+      this.seal.put(x, 0.09, z, 2.18, 2.18, 1, glow, ground, 0, t * 1.42);
+      this.orb.put(x, 1.1, z, 3, 3, 1, glow, -this.angle);
+      const owner = b.boss;
+      if (owner) {
+        for (let i = 0; i < 8; i++) {
+          const p = (i / 8 + t * 0.42) % 1;
+          this.spark.put(
+            x + (owner.x - x) * p,
+            1 + Math.sin(p * Math.PI) * 1.5,
+            z - (owner.d - u.d) * p,
+            0.24,
+            0.24,
+            0.38,
+            glow,
+          );
+        }
+      }
+    }
+    if (guardian && b.shielded) {
+      this.seal.put(x, 2.04, z + 0.4, 6.4, 6.4, 1, 0x90ffff, -this.angle, 0, -t);
+      this.orb.put(x, 1.94, z + 1.12, 7.9, 7.9, 1, ice, -this.angle);
+    }
     if (u.kind === 'chest') {
       this.orb.put(x, y + 1.39, z, 2.62, 2.62, 1, blue, -this.angle);
       this.seal.put(x, 0.035, z, 2.07, 2.07, 1, gold, ground, 0, t);
-    } else if (u.kind !== 'seer') {
+    } else if (!guardian && !native && u.kind !== 'seer' && u.kind !== 'totem') {
       for (const s of [-1, 1]) {
         if (flying) {
           this.wings[s < 0 ? 0 : 1].put(
@@ -494,7 +549,7 @@ export class Battlefield {
         }
       }
     }
-    if (u.kind === 'brute' || u.kind === 'chest' || u.kind === 'thief') {
+    if (u.kind === 'brute' || u.kind === 'chest' || u.kind === 'thief' || u.kind === 'totem') {
       const ratio = u.hp / u.max;
       this.bar.put(x, y + (u.kind === 'thief' ? 2.7 : 2) * n, z, 1.56, 0.117, 0.106, 0x190b20);
       this.bar.put(
@@ -507,22 +562,6 @@ export class Battlefield {
         u.kind === 'chest' ? gold : 0xff4928,
       );
     }
-    if (u.boss && (b.stage + 1) % 4 === 0) {
-      const crown = y + 1.84 * n;
-      for (let i = 0; i < 8; i++) {
-        const a = b.time + (i * Math.PI) / 4;
-        this.gem.put(
-          x + n * 0.37 * Math.cos(a),
-          crown + 0.15 * Math.sin(2 * a),
-          z + n * 0.37 * Math.sin(a),
-          0.32,
-          0.93,
-          0.32,
-          gold,
-        );
-      }
-      this.seal.put(x, crown, z, n * 1.11, n * 1.11, 1, gold, ground, 0, -b.time);
-    }
     if (u.hit) this.orb.put(x, y + n, z + 0.29, 2 * n * hit, 2 * n * hit, 1, 0xffdb8d, -this.angle);
   }
 
@@ -530,7 +569,11 @@ export class Battlefield {
     const { sound, x, d } = e;
     const impact = sound === 'smash' || sound === 'hurt' || sound === 'fire';
     if (impact && !this.reduceMotion) this.shake = 0.18;
-    if (['cast', 'hammer', 'bow', 'step', 'warning', 'boss', 'lose', 'wall', 'thief', 'flap', 'roll'].includes(sound))
+    if (
+      ['swarm', 'cast', 'hammer', 'bow', 'step', 'warning', 'boss', 'lose', 'wall', 'thief', 'flap', 'roll'].includes(
+        sound,
+      )
+    )
       return;
     const color = impact
       ? 0xff622f
@@ -558,6 +601,63 @@ export class Battlefield {
     }
   }
 
+  // World magic travels along the same red paths and uses the same arrival
+  // clock as ordinary attacks. The leading edge is always the collision line.
+  private realmAttack(x: number, d: number, w: number, color: number, t: number) {
+    const z = -d;
+    this.bar.put(x, 0.15, z, w, 0.14, 0.2, 0xff4926);
+    if (this.realm === 4) {
+      const angle = this.reduceMotion ? 0 : t * 4.5;
+      this.seal.put(x, 1.2, z, w, w, 1, gold, -this.angle, 0, angle);
+      this.bar.put(x, 1.2, z, 0.14, 0.83 * w, 0.18, 0xffd65a, -this.angle, 0, angle);
+      this.gem.put(x, 1.2, z, 0.9, 0.9, 0.85, 0xe52964);
+    } else if (this.realm === 6) {
+      const h = 0.55 + d * 0.44;
+      this.shade.put(x, 0.09, z, w, w, 1, 0x21153d, ground);
+      this.orb.put(x, h, z, 4.5, 4.5, 1, color, -this.angle);
+      this.gem.put(x, h, z, 1.65, 2.35, 1.65, 0x8062cd, -0.57, t * 3.3);
+      this.trace.put(x, h + 0.9, z - 1, 3, 6, 1, color, -this.angle, 0, -0.34);
+    } else {
+      const count = Math.ceil(w / 0.59);
+      for (let i = 0; i < count; i++) {
+        const lane = x + w * ((i + 0.5) / count - 0.5);
+        const wave = Math.sin(t * 6 + i * 0.96);
+        const h = 1.2 + 0.56 * wave;
+        if (this.realm <= 1) {
+          this.gem.put(
+            lane,
+            h * 0.36,
+            z,
+            0.69,
+            h * 1.25,
+            0.68,
+            this.realm ? 0x77dcff : 0x708726,
+            0.37,
+            0,
+            0.27 * wave,
+          );
+          this.gem.put(lane - 0.08, h * 0.83, z, 0.28, 0.79, 0.32, color, 0, 0, -0.43);
+        } else if (this.realm === 5) {
+          for (let j = 0; j < 4; j++)
+            this.gem.put(
+              lane + (0.28 * wave * j) / 4,
+              0.33 + j * 0.35,
+              z - 0.04 * j,
+              0.84 - j * 0.12,
+              0.81,
+              0.74,
+              j % 2 ? 0x3ecbba : 0x46377c,
+            );
+        } else {
+          const core = this.realm === 7 ? 0x261348 : this.realm === 3 ? 0xa331ac : 0xff520b;
+          this.gem.put(lane, h * 0.48, z, 0.88, 0.91, 0.87, core, t * 3, i);
+          this.sigil.put(lane, h * 0.48, z + 0.37, 0.98, 0.98, 1, color, -this.angle, 0, t);
+        }
+        this.orb.put(lane, 0.6, z, 1.68, 1.68, 1, color, -this.angle);
+      }
+    }
+  }
+
   render(b: Battle, dt: number) {
     for (const batch of this.batches) batch.mesh.count = 0;
     for (const e of b.effects) this.emit(e);
@@ -575,6 +675,27 @@ export class Battlefield {
       }
       this.bar.put(wall.x, 0.053, -wall.d, 2.48, 0.058, 0.224, 0x60ffa5);
     }
+    const accent = realmColors[b.realm];
+    for (const crystal of b.relics) {
+      const { x, d } = crystal,
+        y = 1.22 + 0.12 * Math.sin(b.time * 3.7);
+      this.seal.put(x, 0.074, -d, 1.93, 1.93, 1, accent, ground, 0, b.time);
+      this.orb.put(x, y, -d, 3.15, 3.15, 1, accent, -this.angle);
+      this.gem.put(x, y, -d, 0.83, 1.58, 0.81, accent, 0, b.time * 2.8);
+      this.sigil.put(x, y, -d + 0.37, 1.6, 1.6, 1, 0xffffc5, -this.angle, 0, b.time * 0.64);
+      for (const sign of [-1, 1]) {
+        this.gem.put(
+          x + Math.cos(b.time * 3) * 0.67 * sign,
+          y + 0.13,
+          -d + Math.sin(b.time * 3) * 0.61 * sign,
+          0.28,
+          0.53,
+          0.28,
+          gold,
+        );
+      }
+    }
+    if (b.blessing > 0) this.seal.put(b.x, 0.08, 0, 3.5, 3.5, 1, accent, ground, 0, -b.time);
     for (const coin of b.coins) {
       const z = -coin.d,
         y = 0.67 + 0.121 * Math.sin(b.time * 6 + z);
@@ -590,6 +711,10 @@ export class Battlefield {
         hex = s.type === 'hex';
       this.danger.put(s.x, 0.084, -d / 2, w, d + 0.57, 1, white, ground);
       this.bar.put(s.x, 0.085, 0, w, 0.095, 0.21, 0xff331d);
+      if (s.type === 'realm') {
+        this.realmAttack(s.x, d, w, accent, b.time);
+        continue;
+      }
       if (s.type === 'wheel') {
         const spin = this.reduceMotion ? 0 : b.time * (s.x < 0 ? 6 : -6);
         const radius = s.width * 0.81;

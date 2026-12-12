@@ -1,3 +1,4 @@
+import { worlds } from './worlds.ts';
 import type { Battle } from './battle.ts';
 import { classes, heroes, type Hero } from './heroes.ts';
 import {
@@ -36,11 +37,13 @@ export function battleHint(b: Battle) {
   }
   const text = b.starTime
     ? heroes[b.hero].ability + ' · ' + Math.ceil(b.starTime) + 's'
-    : b.frost
-      ? 'Frost · ' + Math.ceil(b.frost) + 's'
-      : b.tutorial && b.charge >= 100
-        ? 'Tap the star'
-        : '';
+    : b.blessing
+      ? worlds[b.realm].rune + ' · ' + Math.ceil(b.blessing) + 's'
+      : b.frost
+        ? 'Frost · ' + Math.ceil(b.frost) + 's'
+        : b.tutorial && b.charge >= 100
+          ? 'Tap the star'
+          : '';
   return { text, danger: false };
 }
 
@@ -57,7 +60,7 @@ export function classList(profiles: Record<Hero, Save>, active: Hero) {
           s = profiles[key];
         return `<button class="class-pick ${key === active ? 'selected' : ''}" data-do="choose-${key}">
       ${face(key)}<span><b>${h.hero} · ${h.name}</b>
-      <strong>${h.campaign} &nbsp; ${s.stars.filter(Boolean).length}/12</strong>
+      <strong>${h.campaign} &nbsp; ${s.stars.filter(Boolean).length}/${s.stars.length}</strong>
       <small>${h.attack}</small><small><em>${h.ability}</em> · ${h.spell}</small></span></button>`;
       })
       .join('') + '<p>Each hero keeps their own campaign, gear, forge ranks and gold.</p>'

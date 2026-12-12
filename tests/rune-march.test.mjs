@@ -31,7 +31,9 @@ const {
 const { battleHint, inventory, reward, character, offer } = await server.ssrLoadModule('/src/rune-march/menus.ts');
 const { portrait } = await server.ssrLoadModule('/src/rune-march/portrait.ts');
 const { heroModel, leg } = await server.ssrLoadModule('/src/rune-march/models.ts');
-const { classes } = await server.ssrLoadModule('/src/rune-march/heroes.ts');
+const { worlds, trialLimit, crownLives } = await server.ssrLoadModule('/src/rune-march/worlds.ts');
+const { guardianTurn } = await server.ssrLoadModule('/src/rune-march/encounters.ts');
+const { classes, heroes } = await server.ssrLoadModule('/src/rune-march/heroes.ts');
 
 function play(battle, until, steer = () => {}) {
   for (let step = 0; step < 60 * 130; step++) {
@@ -219,10 +221,10 @@ test('a failed march keeps earned gold exactly once and leaves the next stage lo
   assert.equal(unlocked(save), 0);
 });
 
-test('all twelve stages can be won with the first drop per slot, earned upgrades, gate choices and dodges', () => {
+test('the first twelve stages can still be won with the first drop per slot, earned upgrades, gate choices and dodges', () => {
   const save = readSave(null);
   const forms = new Set();
-  for (let i = 0; i < chapters.length; i++) {
+  for (let i = 0; i < 12; i++) {
     assert.equal(unlocked(save), i);
     const b = new Battle(i, save);
     let warned = false;
@@ -259,7 +261,7 @@ test('all twelve stages can be won with the first drop per slot, earned upgrades
       /* spend only earned gold */
     }
   }
-  assert.equal(forms.size, 3);
+  assert.deepEqual(forms, new Set(['drake', 'titan', 'seer', 'sovereign']));
   assert.deepEqual(readSave(JSON.stringify(save)), save);
 });
 
@@ -601,7 +603,7 @@ test('treasure grants Frost and pays gold without a second gear roll, even on de
 test('spinning blades lock the lane, leave a safe path and skip First Steps', () => {
   assert.deepEqual(new Battle(-1, readSave(null)).rolls, []);
   for (const hero of classes) {
-    for (let n = 0; n < 12; n++) {
+    for (let n = 0; n < routes[hero].length; n++) {
       const b = new Battle(n, readSave(null, hero));
       assert.ok(b.rolls.length >= 5);
       assert.ok(b.rolls.some((r) => r.pattern === 'split'));
@@ -846,12 +848,13 @@ test('camping in a single lane fails and out-of-lane enemies are not ordinary ta
     }
 });
 
-test('each campaign has 12 distinct maps and can finish with earned gold and found equipment', () => {
+test('each campaign has 32 distinct maps and can finish with earned gold and found equipment', () => {
   const uniqueStages = new Set();
   const uniqueWaves = new Set();
   for (const key of classes) {
     const s = readSave(null, key);
-    for (let n = 0; n < 12; n++) {
+    assert.equal(routes[key].length, 32);
+    for (let n = 0; n < routes[key].length; n++) {
       const b = new Battle(n, s);
       assert.equal(unlocked(s), n);
       uniqueStages.add(b.chapter.name);
@@ -866,9 +869,10 @@ test('each campaign has 12 distinct maps and can finish with earned gold and fou
           time = b.time + 0.19;
           const row = b.rows[0],
             wall = b.walls[0],
-            objective = b.units.find((u) => u.kind === 'chest' || u.kind === 'thief');
+            objective = b.units.find((u) => ['chest', 'thief', 'totem'].includes(u.kind));
           if (wall && wall.d < 14) b.aim = wall.x;
           else if (row && row.d < 5) b.aim = row.right.kind === 'mages' ? 2.3 : -2.3;
+          else if (b.relics[0]?.d < 6) b.aim = b.relics[0].x;
           else if (objective) b.aim = objective.x;
           else if (b.boss) b.aim = b.boss.x;
           else if (b.units.length) b.aim = b.units.reduce((a, u) => (u.d < a.d ? u : a)).x;
@@ -895,8 +899,236 @@ test('each campaign has 12 distinct maps and can finish with earned gold and fou
         /* use the cheapest rank */
       }
     }
-    assert.equal(stock(s)[0].level, 13);
+    assert.equal(stock(s)[0].level, 33);
+    assert.equal(stock(s)[2].level, 34);
+    assert.deepEqual(readSave(JSON.stringify(s), key), s);
   }
-  assert.equal(uniqueStages.size, 36);
-  assert.equal(uniqueWaves.size, 36);
+  assert.equal(uniqueStages.size, 96);
+  assert.equal(uniqueWaves.size, 96);
+});
+
+test('legacy twelve-stage profiles unlock the garden and keep per-class progress, gear and trial times', () => {
+  const old = {
+    stars: Array(12).fill(3),
+    gold: 782,
+    power: 12,
+    trained: true,
+    weapon: 0,
+    bag: [{ slot: 'weapon', level: 14, style: 2 }],
+  };
+  const roster = loadRoster(
+    JSON.stringify({ ...old, active: 'ranger', ranger: { ...old, gold: 111 }, paladin: { stars: [1] } }),
+  );
+  for (const key of ['mage', 'ranger']) {
+    const s = roster.profiles[key];
+    assert.equal(unlocked(s), 12);
+    assert.equal(new Battle(12, s).realm, 3);
+    assert.deepEqual(s.stars, [...old.stars, ...Array(20).fill(0)]);
+    assert.deepEqual(s.bag, old.bag);
+    assert.equal(s.weapon, 0);
+    assert.equal(s.power, 12);
+    assert.deepEqual(s.trials, Array(8).fill(0));
+  }
+  assert.equal(roster.profiles.ranger.gold, 111);
+  assert.equal(roster.profiles.mage.gold, 782);
+  assert.equal(unlocked(roster.profiles.paladin), 1);
+  roster.profiles.ranger.trials[1] = 19.71;
+  assert.deepEqual(loadRoster(serialize(roster)), roster);
+  const invalid = readSave(
+    JSON.stringify({ trials: [0, -2, 41, '21', 20], bag: [{ slot: 'weapon', level: 35, style: 1 }] }),
+  );
+  assert.deepEqual(invalid.trials, [0, 0, 0, 0, 20, 0, 0, 0]);
+  assert.equal(invalid.bag.length, 0);
+});
+
+test('every class visits eight worlds, with a native pack, reachable crystal and the right guardian', () => {
+  assert.equal(worlds.length, 8);
+  for (const key of classes) {
+    assert.equal(new Set(heroes[key].realms).size, 8);
+    for (const [stage, chapter] of routes[key].entries()) {
+      const b = new Battle(stage, readSave(null, key));
+      assert.equal(b.realm, heroes[key].realms[Math.floor(stage / 4)]);
+      assert.equal(chapter.form === 'sovereign', stage % 4 === 3);
+      if (stage % 4 === 3) assert.equal(chapter.boss, worlds[b.realm].boss);
+      let pickups = 0;
+      for (const [i, wave] of [...chapter.waves].entries()) {
+        if (!'nNk'.includes(wave)) continue;
+        b.wave(wave, 28, i);
+        assert.ok(b.units.some((u) => u.kind === 'native'));
+        const crystal = b.relics.pop();
+        if (!crystal) continue;
+        pickups++;
+        const arrival = (b.offsets[i] + 28) / b.speed;
+        for (const roll of b.rolls) {
+          if (Math.abs(roll.at - arrival) > 1.05) continue;
+          assert.equal(roll.pattern, 'split');
+          assert.equal(crystal.x, 0);
+        }
+      }
+      assert.ok(pickups >= 1, chapter.name);
+    }
+  }
+});
+
+test('guardian sequences leave reachable gaps for every beat, including enraged and delayed sweeps', () => {
+  const signatures = new Set();
+  for (let realm = 0; realm < worlds.length; realm++) {
+    const signature = [];
+    for (const hp of [1, 0.42, 0.2])
+      for (const player of [-edge, 0, edge])
+        for (let t = 0; t < 6; t++) {
+          const turn = guardianTurn(realm, t, hp, player);
+          signature.push(turn);
+          assert.ok(turn.ward || turn.swarm || turn.hits.length);
+          const beats = Object.groupBy(turn.hits, (h) => h.delay);
+          let previous = 0;
+          for (const hits of Object.values(beats).sort((a, b) => a[0].delay - b[0].delay)) {
+            const { life, delay } = hits[0];
+            assert.ok(life >= 1 && delay >= previous);
+            assert.ok([-2.95, 0, 2.95].some((x) => hits.every((h) => Math.abs(x - h.x) > h.width + 0.1)));
+            previous = life + delay;
+          }
+          assert.ok(turn.duration > previous);
+        }
+    signatures.add(JSON.stringify(signature));
+  }
+  assert.equal(signatures.size, 8);
+});
+
+test('all eight crystal powers apply on contact, expire on time and never change the stored loadout', () => {
+  const s = readSave(null);
+  const take = (realm) => {
+    const b = new Battle(realm * 4, s);
+    b.relics.push({ x: 0, d: 1 });
+    b.relicStep(0.1, 1);
+    assert.equal(b.relics.length, 0);
+    assert.ok(b.effects.some((e) => e.sound === 'relic'));
+    return b;
+  };
+  assert.equal(take(0).party, 8);
+  const frost = take(1);
+  assert.equal(frost.frost, 8);
+  assert.equal(frost.guard, 2);
+  const blaze = take(2);
+  blaze.spawn('brute', 0, 18);
+  blaze.fire();
+  assert.equal(blaze.bolts[0].power, 2 * heroes.mage.damage);
+  for (const dt of [1 / 60, 0.077, 0.8]) {
+    const bloom = take(3);
+    while (bloom.blessing > 0) bloom.relicStep(dt, 0);
+    assert.equal(bloom.party, 10);
+  }
+  const clock = take(4);
+  const toy = clock.spawn('native', 0, 20);
+  clock.step(1 / 60);
+  assert.equal(toy.age, 0);
+  clock.relicStep(4, 0);
+  clock.step(1 / 60);
+  assert.ok(toy.age > 0);
+  assert.equal(take(5).guard, 6);
+  const moon = take(6);
+  assert.equal(moon.charge, 100);
+  moon.spawn('brute', 0, 18);
+  moon.fire();
+  assert.equal(moon.cooldown, heroes.mage.interval / 2);
+  const eclipse = take(7);
+  eclipse.spawn('brute', 0, 18);
+  eclipse.fire();
+  assert.equal(eclipse.bolts[0].power, 2 * heroes.mage.damage);
+  assert.equal(eclipse.bolts[0].frost, true);
+  assert.deepEqual(s, readSave(null));
+});
+
+test('puffcaps split once, and only the last spore pays the swarm bonus', () => {
+  const b = new Battle(12, readSave(null));
+  b.swarm(14, 18, 1);
+  for (const u of [...b.units]) b.hit(u, u.hp);
+  const children = b.units.filter((u) => u.small);
+  assert.equal(children.length, 28);
+  assert.ok(!b.effects.some((e) => e.gain === 'gold'));
+  for (const u of children) b.hit(u, u.hp);
+  assert.equal(b.units.length, 42);
+  assert.equal(b.effects.filter((e) => e.text === '5g').length, 1);
+});
+
+function rematch(stage = 3, save = readSave(null)) {
+  save.stars.fill(1, 0, stage + 1);
+  const b = new Battle(stage, save, true);
+  b.step(0);
+  return b;
+}
+
+test('a ward shields the guardian until broken, while an unbroken garden bud heals the Duchess', () => {
+  const b = rematch(19);
+  b.bossTurn(b.boss);
+  b.bossTurn(b.boss);
+  assert.ok(b.shielded);
+  const hp = b.boss.hp;
+  b.hit(b.boss, 100);
+  assert.equal(b.boss.hp, hp - 22);
+  b.hit(b.totem, b.totem.hp);
+  assert.equal(b.shielded, false);
+  assert.ok(b.counterReady);
+  b.hit(b.boss, 100);
+  assert.equal(b.boss.hp, hp - 122);
+  const garden = rematch(15);
+  garden.bossTurn(garden.boss);
+  garden.boss.hp *= 0.5;
+  assert.ok(!garden.shielded);
+  garden.totem.age = 3.35;
+  garden.step(1 / 60);
+  assert.equal(garden.totem, undefined);
+  assert.ok(garden.boss.hp > garden.boss.max * 0.54);
+});
+
+test('trials require a cleared guardian, run from the portal and protect the crown only during immunity', () => {
+  const s = readSave(null);
+  assert.equal(new Battle(3, s, true).trial, false);
+  s.stars[0] = 3;
+  assert.equal(new Battle(0, s, true).trial, false);
+  const b = rematch();
+  assert.equal(b.boss.kind, 'sovereign');
+  assert.equal(b.trial, true);
+  assert.equal(b.rolls.length, 0);
+  b.guard = 50;
+  b.starTime = 1;
+  b.hurt(5);
+  assert.equal(b.lives, crownLives);
+  b.starTime = 0;
+  b.hurt(5);
+  b.hurt(5);
+  assert.equal(b.lives, crownLives - 1);
+  assert.equal(b.guard, 45);
+  for (let i = 1; i < crownLives; i++) {
+    b.ward = 0;
+    b.hurt(5);
+  }
+  assert.equal(b.status, 'lost');
+  assert.equal(b.lives, 0);
+  const slow = rematch();
+  slow.time = trialLimit;
+  slow.step(1 / 60);
+  assert.equal(slow.status, 'lost');
+  assert.equal(slow.time, trialLimit);
+});
+
+test('Crown Trials keep the fastest record, pay 100g once, and never reroll loot, stars or the vendor', () => {
+  const s = readSave(null, 'ranger');
+  for (const [time, expected, bonus] of [
+    [25, 25, 100],
+    [29, 25, 0],
+    [21, 21, 0],
+  ]) {
+    const b = rematch(3, s);
+    const before = structuredClone(s);
+    b.time = time;
+    b.hit(b.boss, b.boss.hp);
+    b.bank(s);
+    b.bank(s);
+    before.gold += 20 + bonus;
+    before.trials[1] = expected;
+    assert.deepEqual(s, before);
+    assert.equal(b.record, time === expected);
+    assert.equal(b.stars, 0);
+  }
 });
