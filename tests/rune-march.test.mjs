@@ -13,9 +13,22 @@ const { buy, chapters, maxRank, price, readSave, saveKey, unlocked, upgrades } =
   await server.ssrLoadModule('/src/rune-march/campaign.ts');
 
 const { loadRoster, serialize, routes, startingStats } = await server.ssrLoadModule('/src/rune-march/campaign.ts');
-const { slots, dropSlot, receive, equip, unequip, stock, purchase, refresh, sell, cost, refund } =
-  await server.ssrLoadModule('/src/rune-march/gear.ts');
-const { inventory, reward, character } = await server.ssrLoadModule('/src/rune-march/menus.ts');
+const {
+  slots,
+  bagPage,
+  bagPageSize,
+  dropSlot,
+  receive,
+  equip,
+  unequip,
+  stock,
+  purchase,
+  refresh,
+  sell,
+  cost,
+  refund,
+} = await server.ssrLoadModule('/src/rune-march/gear.ts');
+const { inventory, reward, character, offer } = await server.ssrLoadModule('/src/rune-march/menus.ts');
 const { classes } = await server.ssrLoadModule('/src/rune-march/heroes.ts');
 
 function play(battle, until, steer = () => {}) {
@@ -220,7 +233,7 @@ test('old gear survives loading and Snowtracks rewards are separate from hypothe
   assert.match(card, /In bag.*Weapon/s);
   assert.match(card, /\+4% power · \+3% haste/);
   assert.doesNotMatch(card, /→|loss|Equipped/);
-  const screen = inventory(s, 'weapon', 2);
+  const screen = inventory(s, bagPage(s, { filter: 'weapon', sort: 'newest', page: 0, selected: 2 }));
   assert.match(screen, /Now.*If equipped.*107%.*104%.*102%.*105%/s);
   const next = startingStats(s, s.bag[2]);
   assert.equal(equip(s, 2), true);
@@ -234,6 +247,106 @@ test('old gear survives loading and Snowtracks rewards are separate from hypothe
   assert.match(reward(s, b.found[0]), /Equipped/);
   b.bank(s);
   assert.equal(s.gold, 165);
+});
+
+const allGear = { filter: 'all', sort: 'newest', page: 0 };
+
+test('the bow preview shows signed changes between totals and equipping has no price', () => {
+  const s = readSave(null, 'ranger');
+  receive(s, { slot: 'weapon', level: 1, style: 2 });
+  receive(s, { slot: 'armor', level: 1, style: 1 });
+  equip(s, 0);
+  equip(s, 1);
+  const checkPreview = (markup) => {
+    const table = markup
+      .match(/<table[^>]*>(.*?)<\/table>/s)[1]
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    assert.equal(table, 'Stat Now Change If equipped Power 106% +1% 107% Haste 103% −1% 102%');
+  };
+  checkPreview(offer(s, 0)); // An unaffordable vendor item can still be inspected.
+  receive(s, { slot: 'weapon', level: 1, style: 0 });
+  const screen = inventory(s, bagPage(s, allGear));
+  checkPreview(screen);
+  assert.match(screen, /data-do="equip-2">Equip<\/button>/);
+  assert.doesNotMatch(screen, /free/i);
+  assert.equal(s.weapon, 0);
+  assert.equal(s.gold, 0);
+  assert.ok(equip(s, 2));
+  assert.equal(s.gold, 0);
+  assert.equal(s.weapon, 2);
+});
+
+test('every slot can be filtered and inspected with percentage and flat changes', () => {
+  const s = readSave(null);
+  slots.forEach((slot, i) => {
+    const it = { slot, level: 2, style: 0 };
+    receive(s, it);
+    const b = bagPage(s, { ...allGear, filter: slot });
+    assert.deepEqual(b.items, [i]);
+    assert.equal(b.counts[slot], 1);
+    const card = inventory(s, b);
+    assert.match(card, new RegExp('data-do="inspect-' + i + '"'));
+    assert.equal((card.match(/class="bag-tile /g) ?? []).length, 1);
+    if (slot === 'head') assert.match(card, /Allies<\/th><td>5<\/td>\s*<td class="gain">\+1<\/td><td>6<\/td>/);
+    if (slot === 'boots') assert.match(card, /Move speed.*\+8%/s);
+    equip(s, i);
+    const equipped = bagPage(s, { ...allGear, filter: slot });
+    assert.deepEqual(equipped.items, []);
+    assert.match(inventory(s, equipped), new RegExp('data-do="unequip-' + slot + '"'));
+  });
+  assert.equal(bagPage(s, allGear).counts.all, 0);
+  assert.match(inventory(s, bagPage(s, allGear)), /No spare gear/);
+  receive(s, { slot: 'armor', level: 1, style: 1 });
+  assert.match(inventory(s, bagPage(s, allGear)), /Guard.*class="loss">−1<\/td>/s);
+});
+
+test('sorting, paging and inspecting spares preserve indices, equipped gear and gold', () => {
+  const s = readSave(null, 'paladin');
+  s.gold = 323;
+  for (let i = 0; i < bagPageSize + 2; i++) {
+    receive(s, { slot: slots[i % slots.length], level: (i % 14) + 1, style: i % 3 });
+  }
+  equip(s, 0);
+  const snapshot = structuredClone(s);
+  const first = bagPage(s, allGear);
+  assert.equal(first.pages, 2);
+  assert.equal(first.items.length, bagPageSize);
+  assert.equal(first.selected, s.bag.length - 1);
+  const second = bagPage(s, { ...allGear, page: 1 });
+  assert.deepEqual(second.items, [1]);
+  assert.equal(second.selected, 1);
+  const inspect = bagPage(s, { ...allGear, selected: 1 });
+  assert.equal(inspect.page, 1);
+  const compact = bagPage(s, { ...allGear, selected: 4 }, true);
+  assert.equal(compact.capacity, 10);
+  assert.equal(compact.page, 1);
+  assert.ok(compact.items.includes(4));
+  assert.match(inventory(s, inspect), /data-do="equip-1"/);
+  for (const sort of ['level', 'slot']) {
+    const view = bagPage(s, { ...allGear, sort });
+    const indices = [...view.items, ...bagPage(s, { ...allGear, sort, page: 1 }).items];
+    const key = (i) => (sort === 'slot' ? slots.indexOf(s.bag[i].slot) : -s.bag[i].level);
+    assert.ok(indices.every((v, i) => i === 0 || key(v) >= key(indices[i - 1])));
+    assert.equal(new Set(indices).size, s.bag.length - 1);
+    assert.ok(!indices.includes(0));
+  }
+  assert.deepEqual(s, snapshot);
+  assert.ok(sell(s, 1));
+  const after = bagPage(s, { ...allGear, page: 1 });
+  assert.equal(after.page, 0);
+  assert.equal(after.pages, 1);
+  assert.equal(after.items.length, bagPageSize);
+  assert.deepEqual(s.bag[s.head], snapshot.bag[0]);
+  const oldHead = s.head;
+  const newHead = s.bag.findLastIndex((it) => it.slot === 'head');
+  equip(s, newHead);
+  const swapped = bagPage(s, { ...allGear, selected: newHead });
+  assert.ok(swapped.items.includes(oldHead));
+  assert.ok(!swapped.items.includes(newHead));
+  assert.equal(swapped.selected, newHead);
+  assert.doesNotMatch(inventory(s, swapped), /data-do="confirm-/);
 });
 
 test('all eight slots give real bonuses, swap for free and stay correctly indexed after a sale', () => {

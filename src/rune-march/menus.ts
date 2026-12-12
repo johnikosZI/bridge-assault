@@ -1,5 +1,7 @@
 import { classes, heroes, type Hero } from './heroes.ts';
 import {
+  bagSorts,
+  type BagPage,
   bonus,
   cost,
   labels,
@@ -63,12 +65,13 @@ function relic(hero: Hero, slot: Slot) {
   const atlas = slot === 'legs' || slot === 'boots' || slot === 'neck' ? 'lower' : 'upper';
   return `<i aria-hidden="true" class="tile ${atlas}" style="background-position:${col * 50}% ${row * 50}%"></i>`;
 }
+const qualities = ['Fine', 'Rare', 'Epic', 'Legendary'];
 function itemCard(s: Save, item: Item, state: string, action?: string) {
   const rank = rarity(item);
   const tag = action ? 'button' : 'div';
   return `<${tag} class="gear-card quality-${rank} trait-${item.style}" ${action ? 'data-do="' + action + '"' : ''}>
     ${relic(s.hero, item.slot)}
-    <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${['Fine', 'Rare', 'Epic', 'Legendary'][rank]}</small>
+    <div><small>${state} · ${labels[item.slot]} · Lv. ${item.level} ${qualities[rank]}</small>
     <b>${itemName(s.hero, item)}</b>
     <div class="numbers">${description(item)}</div></div>${action ? '<span class="inspect" aria-hidden="true">›</span>' : ''}</${tag}>`;
 }
@@ -87,13 +90,15 @@ function compare(s: Save, item: Item) {
     next = startingStats(s, item);
   const rows = statKeys
     .filter((k) => next[k] !== current[k])
-    .map(
-      (k) =>
-        `<tr><th>${statLabels[k]}</th><td>${format(k, current[k])}</td><td class="${next[k] > current[k] ? 'gain' : 'loss'}">${format(k, next[k])}</td></tr>`,
-    )
+    .map((k) => {
+      const diff = next[k] - current[k];
+      const sign = diff > 0 ? '+' : '−';
+      return `<tr><th scope="row">${statLabels[k]}</th><td>${format(k, current[k])}</td>
+        <td class="${diff > 0 ? 'gain' : 'loss'}">${sign}${format(k, Math.abs(diff))}</td><td>${format(k, next[k])}</td></tr>`;
+    })
     .join('');
   if (!rows) return '<p>Same starting stats.</p>';
-  return `<table class="compare"><thead><tr><th>Next march</th><th>Now</th><th>If equipped</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="compare" aria-label="Starting stats next march"><thead><tr><th>Stat</th><th>Now</th><th>Change</th><th>If equipped</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 export function vendor(s: Save) {
   return (
@@ -125,59 +130,90 @@ export function offer(s: Save, i: number) {
     <button class="flat" data-do="purchase-${i}" ${price > s.gold ? 'disabled' : ''}>Buy ${coins(price)}</button></div>`;
 }
 
-export function character(s: Save, notice = '') {
+export function character(s: Save) {
   const h = heroes[s.hero],
     stats = startingStats(s);
+  let spares = 0;
   const slotButtons = slots
     .map((slot) => {
       const item = s.bag[s[slot]];
       const count = s.bag.filter((g) => g.slot === slot).length - Number(!!item);
-      return `<button data-do="slot-${slot}" class="slot ${item ? 'quality-' + rarity(item) : 'vacant'}">
+      spares += count;
+      return `<button data-do="slot-${slot}" class="slot ${item ? 'quality-' + rarity(item) + ' trait-' + item.style : 'vacant'}">
       <span>${relic(s.hero, slot)}${count ? '<b aria-label="' + count + ' in bag">' + count + '</b>' : ''}
       ${item ? '<em>Lv. ' + item.level + '</em>' : '<em>Empty</em>'}</span>${labels[slot]}</button>`;
     })
     .join('');
   return `<div class="sub identity"><b>${h.hero} · ${h.name}</b>${coins(s.gold)}</div>
     <div class="paperdoll"><div class="figure" style="background-position:${classes.indexOf(s.hero) * 50}% center"></div>${slotButtons}</div>
-    <p class="slot-hint" role="status">${notice || 'Tap a slot to equip. Gold badges count spares.'}</p>
+    <p class="slot-hint">Tap a slot to see matching gear in your bag.</p>
     <h3>Starting stats</h3><div class="attributes">${statKeys.map((k) => `<div><strong>${format(k, stats[k])}</strong>${statLabels[k]}</div>`).join('')}</div>
-    <div class="actions"><button class="flat" data-do="forge">Forge</button><button class="flat" data-do="vendor">Vendor</button></div>`;
+    <div class="actions"><button class="flat bag-link" data-do="bag">${icon('bag')} Bag (${spares})</button>
+    <button class="flat" data-do="forge">Forge</button><button class="flat" data-do="vendor">Vendor</button></div>`;
 }
-export function inventory(s: Save, slot: Slot, focus?: number) {
-  const bag = s.bag
-    .map((item, i) => ({ item, i }))
-    .filter((x) => x.item.slot === slot && x.i !== s[slot])
-    .sort((a, b) => b.item.level - a.item.level);
-  const active = bag.find((g) => g.i === focus) ?? bag[0];
-  return `<div class="sub"><button class="flat" data-do="gear">‹ Character</button>${coins(s.gold)}</div>
-    ${wearing(s, slot)}
-    ${s[slot] >= 0 ? '<button class="take-off" data-do="unequip-' + slot + '">Unequip</button>' : ''}
-    ${
-      active
-        ? `
-    ${itemCard(s, active.item, 'In bag')}
-    ${compare(s, active.item)}
-    <button class="hero" data-do="equip-${active.i}">Equip · Free</button>
-    <button class="take-off" data-do="confirm-${active.i}">Sell for ${coins(refund(active.item))}</button>`
-        : '<p>No spare items for this slot. Find gear in treasure chests, defeat a boss, or visit the vendor.</p><button class="hero" data-do="vendor">Visit vendor</button>'
-    }
-    ${
-      bag.length > 1
-        ? '<h3>Also in your bag</h3>' +
-          bag
-            .filter((g) => g !== active)
-            .map(({ item, i }) => itemCard(s, item, 'In bag', 'review-' + i))
-            .join('')
-        : ''
-    }
-    ${slot === 'armor' || slot === 'shoulders' ? '<p>Guard absorbs losses before allies fall. It refills each march.</p>' : ''}`;
+
+function bagTile(s: Save, i: number, selected: boolean) {
+  const item = s.bag[i];
+  const rank = rarity(item);
+  const label = `${itemName(s.hero, item)}, ${labels[item.slot]}, level ${item.level}, ${qualities[rank]}, ${description(item)}`;
+  return `<button class="bag-tile quality-${rank} trait-${item.style}" data-do="inspect-${i}"
+      aria-pressed="${selected}" aria-label="${label}">
+      ${relic(s.hero, item.slot)}<span>Lv ${item.level}</span></button>`;
+}
+
+function bagDetail(s: Save, bag: BagPage) {
+  const i = bag.selected;
+  const item = i === undefined ? undefined : s.bag[i];
+  const slot = item?.slot ?? bag.filter;
+  const equipped = slot === 'all' ? undefined : s.bag[s[slot]];
+  if (!item && !equipped) {
+    return `<p>${slot === 'all' ? 'No spare gear in your bag.' : 'No gear for this slot.'}</p>
+      <div class="actions"><button class="flat" data-do="${slot === 'all' ? 'gear' : 'bag'}">${slot === 'all' ? 'Character' : 'All slots'}</button>
+      <button class="flat" data-do="vendor">Vendor</button></div>`;
+  }
+  const current = equipped
+    ? `<div class="bag-worn">${itemCard(s, equipped, 'Equipped')}
+    <button class="take-off" data-do="unequip-${slot}">Unequip</button></div>`
+    : '<p class="empty-slot">Nothing equipped in this slot.</p>';
+  if (!item || item === equipped)
+    return current + (bag.items.length ? '<p>Tap another item to compare.</p>' : '<p>No spare items here.</p>');
+  return `${itemCard(s, item, 'In bag')}${current}
+    ${compare(s, item)}
+    <div class="actions bag-actions"><button class="hero" data-do="equip-${i}">Equip</button>
+      <button class="flat" data-do="confirm-${i}">Sell ${coins(refund(item))}</button></div>`;
+}
+
+export function inventory(s: Save, bag: BagPage, notice = '') {
+  const filterOptions = (['all', ...slots] as const)
+    .map(
+      (k) =>
+        `<option value="${k}" ${bag.filter === k ? 'selected' : ''}>${k === 'all' ? 'All slots' : labels[k]} (${bag.counts[k]})</option>`,
+    )
+    .join('');
+  const sortOptions = Object.entries(bagSorts)
+    .map(([key, label]) => `<option value="${key}" ${bag.sort === key ? 'selected' : ''}>${label}</option>`)
+    .join('');
+  const cells = bag.items.map((i) => bagTile(s, i, i === bag.selected)).join('');
+  const empty = '<i class="bag-empty" aria-hidden="true"></i>'.repeat(bag.capacity - bag.items.length);
+  const pager =
+    bag.pages === 1
+      ? ''
+      : `<div class="bag-pages">
+    <button class="flat" aria-label="Previous bag page" data-do="previous" ${bag.page === 0 ? 'disabled' : ''}>‹</button>
+    <span>Page ${bag.page + 1} of ${bag.pages}</span>
+    <button class="flat" aria-label="Next bag page" data-do="next" ${bag.page === bag.pages - 1 ? 'disabled' : ''}>›</button></div>`;
+  return `<div class="bag-tools">
+      <select id="bag-filter" aria-label="Filter by slot">${filterOptions}</select>
+      <select id="bag-sort" aria-label="Sort bag by">${sortOptions}</select>${coins(s.gold)}</div>
+    <div class="bag-grid" role="group" aria-label="Items in your bag">${cells}${empty}</div>${pager}
+    <div class="bag-detail" aria-live="polite">${notice ? '<p class="bag-notice">' + notice + '</p>' : ''}${bagDetail(s, bag)}</div>`;
 }
 export function confirmSale(s: Save, i: number) {
   const item = s.bag[i];
   return (
     itemCard(s, item, 'In bag') +
     `<p>This removes the item from your bag.</p>
-    <div class="actions"><button class="flat" data-do="review-${i}">Cancel</button>
+    <div class="actions"><button class="flat" data-do="cancel-sale">Cancel</button>
     <button class="flat" data-do="sell-${i}">Sell ${coins(refund(item))}</button></div>`
   );
 }
