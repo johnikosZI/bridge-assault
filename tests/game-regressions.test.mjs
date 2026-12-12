@@ -499,3 +499,51 @@ test('shared digits keep independent health and squad values without canvas uplo
   assert.equal(digits(c), '21');
   assert.equal(map.version, version);
 });
+
+test('Barrel Ramp covers both rails and leaves no raider-sized gaps as the formation grows', async () => {
+  const { buildFormationSlots } = await server.ssrLoadModule('/src/game/soldiers.ts');
+  const { rampShooters } = await server.ssrLoadModule('/src/proto/rampFormation.ts');
+  for (const cap of [36, 54]) {
+    const slots = buildFormationSlots(cap, 0.46, 0.44, 1);
+    for (let squad = 1; squad <= 84; squad++) {
+      const visible = Math.min(squad, cap);
+      const { left, right, selected } = rampShooters(slots, visible, 12);
+      assert.equal(new Set(selected).size, Math.min(12, visible));
+      const offsets = selected.map((i) => slots[i].ox).sort((a, b) => a - b);
+      assert.equal(offsets[0], left);
+      assert.equal(offsets.at(-1), right);
+      // At full left, the most distant spawn is 4.06 from centre.
+      const centre = -4.5 + 0.15 + 0.3 - left * 1.15;
+      assert.ok(offsets.some((x) => Math.abs(centre + x * 1.15 + 4.06) <= 0.36));
+      for (let i = 1; i < offsets.length; i++) {
+        assert.ok((offsets[i] - offsets[i - 1]) * 1.15 <= 2 * 0.36, 'squad ' + squad);
+      }
+    }
+  }
+});
+
+test('the Compactor commits to its warning, rewards a dodge once and resets both arms', async () => {
+  const { Compactor } = await server.ssrLoadModule('/src/proto/compactor.ts');
+  const boss = new Compactor();
+  const step = (x) => boss.update(1 / 60, x, 0.045, 4);
+  const strikes = (x, frames) => Array.from({ length: frames }, () => step(x)).filter((lane) => lane !== undefined);
+  const hp = boss.health[0];
+  boss.start();
+  assert.deepEqual(strikes(-2, 100), []);
+  assert.equal(boss.target, 0);
+  assert.deepEqual(strikes(2, 140), [0]);
+  assert.equal(boss.counterDamage, hp / 5);
+  assert.equal(boss.hit(0, hp), true);
+  assert.equal(boss.hit(0, hp), false);
+  assert.deepEqual(strikes(-2, 135), [1]);
+  assert.equal(boss.counterDamage, 0, 'camping on the safe side is not a dodge');
+  assert.equal(boss.hit(1, hp), true);
+  assert.deepEqual(strikes(2, 100), []);
+  assert.ok(boss.finished);
+  boss.reset();
+  assert.equal(boss.active, false);
+  assert.equal(boss.finished, false);
+  assert.equal(boss.target, null);
+  assert.equal(boss.progress, 0);
+  assert.deepEqual(boss.health, [hp, hp]);
+});
