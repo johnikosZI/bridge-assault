@@ -1,11 +1,20 @@
 // A saved game can still be controlled by an older offline worker. Give new HTML
 // a content-addressed game script so that worker cannot supply an older module.
 import { build } from 'vite';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const dir = new URL('../dist/firehouse/', import.meta.url);
+// Keep voice clips and timings in the same versioned download. An older
+// service worker can then serve neither a missing nor a mismatched track.
+const voices = {};
+for (const name of ['pip', 'dino']) {
+  const path = 'audio/' + name + '-v2.wav';
+  voices[name] = await readFile(new URL('../public/firehouse/' + path, import.meta.url), 'base64');
+  await rm(new URL(path, dir), { force: true }); // Don't cache a second copy of each recording.
+}
 const result = await build({
+  define: { __FIREHOUSE_VOICES__: JSON.stringify(voices) },
   configFile: false,
   publicDir: false,
   build: {

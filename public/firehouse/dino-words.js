@@ -42,7 +42,7 @@ export function planRound(call,known,previous=-1,random=Math.random){
   const index=order.sort((a,b)=>score(b)-score(a))[0];
   if(call===0){
     const {species,spots}=WASH[index];
-    return {index,species,spots,targets:shuffle(Object.keys(spots),random)};
+    return {index,species,spots,targets:Object.keys(spots)};
   }
   return {index,species:WASH[index].species,targets:['egg',...BABY[index]]};
 }

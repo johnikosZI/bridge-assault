@@ -69,8 +69,8 @@
     #coach {box-shadow:none;padding:0;border:0;background:none;width:var(--coach-w);height:auto;min-height:44px;top:var(--coach-y);left:var(--coach-x);transform:translate(-50%,-50%);filter:drop-shadow(0 3px 0 #24557738);}
     #coach canvas {height:auto;pointer-events:none;}
     #playmat:focus-visible {outline:2px solid #24557766;outline-offset:-2px;}
-    #sound svg {width:26px;vertical-align:middle;}
-    #sound[aria-pressed=true] .off,#sound[aria-pressed=false] .on {display:none;}
+    :is(#sound,#book-sound) svg {width:26px;vertical-align:middle;}
+    :is(#sound,#book-sound)[aria-pressed=true] .off,:is(#sound,#book-sound)[aria-pressed=false] .on {display:none;}
     #parents span {display:block;font-size:12px;}
     #parents span::before {content:'★ ';color:#de8216;}
     main:has(.parade-bell:not([hidden])) #parents {left:calc(max(12px,env(safe-area-inset-left)) + 52px);}
@@ -107,7 +107,14 @@
     #dino-book h2 {font-size:clamp(19px,4vw,28px);margin:0;}
     #dino-book output {font-size:17px;color:#267252;font-weight:700;}
     #dino-book output::before,.found::after {content:'★';color:#db7507;}
-    #dino-book .back {padding:0 13px;}
+    #dino-book .back {padding:0 10px;}
+    #dino-book #book-sound {width:44px;flex-shrink:0;padding:0;}
+    #dino-book #book-sound[aria-pressed=false] {background:#ffdb70;border-color:#a76921;box-shadow:0 3px #a76921;}
+    @media(max-width:360px), (max-height:480px) and (max-width:660px){
+      #dino-book header {gap:4px;}
+      #dino-book .back {padding:0 6px;}
+      #dino-book h2,#dino-book output {font-size:15px;}
+    }
     #dino-book nav {flex:1 0 100%;display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:3px 0 12px;}
     #dino-book nav canvas {height:auto;pointer-events:none;width:clamp(25px,7vw,48px);margin-right:4px;}
     #dino-book nav button {display:flex;justify-content:center;align-items:center;white-space:nowrap;padding:0 2px;}
@@ -139,6 +146,7 @@
       #dino-book nav {flex:1 0 auto;padding:0;}
       #dino-book nav button {font-size:14px;padding:0 3px;}
       #dino-book nav canvas {width:26px;margin-right:2px;}
+      @media(max-width:620px){#dino-book nav canvas {display:none;}}
       #dino-book .word-grid button {font-size:14px;}
     }
   </style>
@@ -156,6 +164,7 @@
   <dialog id="dino-book" aria-labelledby="book-title">
     <header>
       <h2 id="book-title">Word book</h2><output aria-label="Words collected"></output>
+      <button type="button" id="book-sound" aria-label="Word book sound"></button>
       <button type="button" class="back">Back</button>
       <nav aria-label="Word pages"><button type="button">1 – 10</button><button type="button">11 – 20</button><button type="button">21 – 30</button></nav>
     </header>

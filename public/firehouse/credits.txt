@@ -15,10 +15,10 @@ Sparkle sprite (sparkle.webp)
 Font (fredoka.woff2)
   Fredoka, SIL Open Font License 1.1 (used where the device has no rounded system font)
 
-Pip's voice (audio/pip-v1.mp3 and audio/dino-v1.mp3)
+Pip's voice (audio/pip-v2.wav and audio/dino-v2.wav)
   Original prompts synthesized locally with Kokoro-82M v1.0, af_heart via kokoro-js.
   https://huggingface.co/hexgrad/Kokoro-82M
-  The game plays these clips offline. No microphone or speech service is used.
+  The game includes these recordings in its offline script. No microphone or speech service is used.
 Fire safety reminder
   U.S. Fire Administration, preschool fire safety program, educator guide pp. 24–25.
   https://www.usfa.fema.gov/downloads/pdf/publications/ss_educators_guide.pdf

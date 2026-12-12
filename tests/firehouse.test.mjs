@@ -70,18 +70,18 @@ test('a late voice download, a cancelled line or mute cannot speak over a newer 
   t.after(()=>delete globalThis.document);
   let deliver;
   const decoded=new Promise(resolve=>{deliver=resolve;});
-  t.mock.method(globalThis,'fetch',async()=>({ok:true,arrayBuffer:async()=>null}));
   const played=[];
   function node(){return {connect(dest){return dest;},disconnect(){}};}
   const ctx={
-    currentTime:0,decodeAudioData:()=>decoded,
+    currentTime:0,
     createGain:()=>({...node(),gain:{setTargetAtTime(){}}}),
-    createBufferSource:()=>({...node(),start(time,offset){played.push({offset,source:this});},stop(){this.stopped=true;}})
+    createBufferSource:()=>({...node(),start(){played.push({offset:this.buffer,source:this});},stop(){this.stopped=true;}})
   };
-  const voice=narrator(ctx,node(),()=>{});
+  const voice=narrator(ctx,node(),()=>{},()=>decoded);
   voice.say('farm');
   voice.say('one','two');
-  deliver({});
+  ctx.currentTime=10;
+  deliver((ctx,offset)=>offset);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(played.length,1);
   assert.equal(played[0].offset,LINES.one[0]);

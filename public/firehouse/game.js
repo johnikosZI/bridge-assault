@@ -83,18 +83,28 @@ for(const [id,key,value] of [['music','music',sounds.musicOn],['pip-voice','pip'
 const station=makeStation(ctx,art,shiftArt,miniature);
 const paintBox=makeTruckPaint(ctx);
 const bookProgress=openBookProgress(album),bookDialog=document.getElementById('dino-book');
-const openBook=makeBook(bookDialog,sounds,bookProgress,reduceMotion);
+const openBook=makeBook(bookDialog,sounds,bookProgress,reduceMotion,()=>{
+  if(sounds.speechOn){setMuted(true);return;}
+  setMuted(false);
+  if(!sounds.voiceOn){
+    sounds.preference('pip',true);
+    document.getElementById('pip-voice').checked=true;
+  }
+});
 document.getElementById('open-book').addEventListener('click',()=>openBook());
 const dino=makeDinoGame(ctx,art,shiftArt,paintBox,sounds,bookProgress,announcement,openBook,reduceMotion);
 const organ=makeWaterOrgan(ctx,art,sounds,paintBox);
 const outdoors=makeOutdoors(ctx,art,sounds,reduceMotion);
 sounds.mute(muted);
 soundButton.setAttribute('aria-pressed',String(!muted));
-soundButton.addEventListener('click', () => {
-  muted = !muted;
+function setMuted(value){
+  muted=value;
   sounds.mute(muted);
   soundButton.setAttribute('aria-pressed',String(!muted));
   try { localStorage.setItem('splash-ding-muted', muted ? 'yes' : 'no'); } catch {}
+}
+soundButton.addEventListener('click', () => {
+  setMuted(!muted);
   if (!muted) {
     sounds.wake();
     sounds.bell();
@@ -434,7 +444,7 @@ function down(e){
   if(owningPointer!==null)return;
   if(phase==='dino'){
     owningPointer=e.pointerId;canvas.setPointerCapture(e.pointerId);
-    dino.press(p,w,h);
+    point=p;dino.press(p,w,h);
     if(bookDialog.open)stopInput();
     return;
   }
@@ -460,7 +470,7 @@ canvas.addEventListener('touchend', sounds.wake, { passive: true });
 canvas.addEventListener('pointermove',e=>{
   if(e.pointerId!==owningPointer)return;
   const p=coords(e);
-  if(phase==='dino'){dino.press(p,w,h,true);return;}
+  if(phase==='dino'){dino.press(p,w,h,point);point=p;return;}
   if(phase==='home' && stationTouch && Math.hypot(p.x-stationTouch.x,p.y-stationTouch.y)*scale>23){
     stationReady=true;pressedPlace=null;
   }
@@ -478,7 +488,7 @@ canvas.addEventListener('pointerup',e=>{
   sounds.wake();
   if(e.pointerId!==owningPointer)return;
   const end=coords(e);
-  if(phase==='dino'){stopInput();return;}
+  if(phase==='dino'){dino.press(end,w,h,point);stopInput();return;}
   pullAcross(point,end);
   if(hoseOrigin)aim(end);
   if(phase==='home' && stationReady){

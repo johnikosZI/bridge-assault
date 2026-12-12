@@ -208,7 +208,7 @@ export function makeSounds() {
   }
   return {
     wake, playing, drive, hiss, musicTick, preference,
-    get musicOn(){return musicOn;},get voiceOn(){return voiceOn;},
+    get musicOn(){return musicOn;},get voiceOn(){return voiceOn;},get speechOn(){return voiceOn&&!muted;},
     say(...words){if(!muted)voice?.say(...words);},
     speakDino(...words){if(!muted)voice?.dino(...words);},
     dinoEffect(word){

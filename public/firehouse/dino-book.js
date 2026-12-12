@@ -2,11 +2,22 @@ import {PAGES,WORDS,title} from './dino-words.js';
 import {wordPicture} from './valley.js';
 import {DINO_LINES} from './dino-lines.js';
 
-export function makeBook(dialog,sounds,progress,reduced){
+export function makeBook(dialog,sounds,progress,reduced,toggleSound){
   const grid=dialog.querySelector('.word-grid');
   const tabs=[...dialog.querySelectorAll('nav button')];
   let selected,frame,readingSentence,resetPicture;
   const caption=dialog.querySelector('.sr');
+  const speaker=dialog.querySelector('#book-sound');
+  speaker.append(document.querySelector('#sound svg').cloneNode(true));
+  let current=['book'];
+  function soundState(){
+    speaker.setAttribute('aria-pressed',String(sounds.speechOn));
+    speaker.setAttribute('aria-label',sounds.speechOn?'Mute sound':'Turn on sound and Pip’s voice');
+  }
+  speaker.addEventListener('click',()=>{
+    toggleSound();soundState();
+    if(sounds.speechOn){sounds.wake();sounds.speakDino(...current);}
+  });
   function pictureTab(tab,index){
     const picture=document.createElement('canvas');
     picture.width=108;picture.height=74;
@@ -25,7 +36,7 @@ export function makeBook(dialog,sounds,progress,reduced){
     sounds.quiet();
   }
   function page(index){
-    stop();
+    stop();current=['book'];
     tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===index)));
     grid.replaceChildren();
     for(const word of PAGES[index]){
@@ -49,10 +60,9 @@ export function makeBook(dialog,sounds,progress,reduced){
         readingSentence=selected===button && !readingSentence;
         stop();sounds.wake();
         selected=button;resetPicture=draw;button.classList.add('selected');
-        if(readingSentence){
-          const key='use_'+word;
-          caption.textContent=DINO_LINES[key][2];sounds.speakDino(key);
-        }else sounds.speakDino('n'+number,word);
+        current=readingSentence?['use_'+word]:['n'+number,word];
+        if(readingSentence)caption.textContent=DINO_LINES[current[0]][2];
+        sounds.speakDino(...current);
         if(reduced)return;
         const start=performance.now();
         function animate(now){
@@ -72,6 +82,6 @@ export function makeBook(dialog,sounds,progress,reduced){
   return function open(index=0){
     progress.sync();sounds.wake();
     dialog.querySelector('output').textContent=progress.known.size+' / '+WORDS.length;
-    page(index);dialog.showModal();sounds.speakDino('book');
+    page(index);soundState();dialog.showModal();sounds.speakDino(...current);
   };
 }
