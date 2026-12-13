@@ -148,7 +148,8 @@ export function readRide(level, ride) {
     (ride.path === 0 || ride.path === 1)
       ? ride.path
       : null
-  if (phase === 'leave')
+  // Older saves could be waiting at the pictures after a route was picked.
+  if (phase === 'leave' || (index === 1 && phase === 'hello' && path !== null && !queued))
     return index < 2 ? { order, made, unfinished, index: index + 1, hugs: index + 1, path } : null
   return {
     path,

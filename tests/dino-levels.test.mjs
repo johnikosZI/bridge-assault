@@ -663,7 +663,7 @@ test('Replay rotates the leader unless Oliver has chosen a specific friend', () 
   }
 })
 
-test('All twenty route choices help build the second sticker and survive a reload until replay', async () => {
+test('All twenty route choices start the ride on the first tap and survive a reload', async () => {
   const { readRide, checkpointFor } = await import('../dino-ride/levels.js')
   for (const level of levels)
     for (const path of [0, 1]) {
@@ -684,18 +684,23 @@ test('All twenty route choices help build the second sticker and survive a reloa
       game.play()
       game.choose(path)
       assert.equal(game.state.path, path)
-      game.step(2.8)
-      game.choose(1 - path)
-      assert.equal(game.state.path, 1 - path)
-      game.choose(path)
+      assert.equal(game.state.phase, 'leave')
+      for (let n = 0; n < 6; n++) {
+        game.step(0.1, true, true)
+        game.choose(n % 2)
+      }
+      assert.equal(game.state.path, path)
       assert.deepEqual(prizes, [1])
       assert.equal(game.state.hugs, 2)
       const data = checkpointFor(game.state)
       const restored = ride(() => {}, level, readRide(level, data))
       restored.play()
       assert.equal(restored.state.path, path)
-      restored.step(4.7)
-      restored.step(1)
+      assert.equal(restored.state.index, 2)
+      assert.equal(restored.state.phase, 'cruise')
+      const oldSave = readRide(level, { ...data, phase: 'hello' })
+      assert.equal(oldSave.index, 2)
+      assert.equal(oldSave.path, path)
       waitForFriend(restored)
       assert.equal(restored.state.path, path)
       sayHello(restored)
@@ -770,9 +775,16 @@ test('The dinosaur and bell leave both routes open until Oliver chooses a pictur
   assert.equal(game.state.path, pick)
   assert.equal(game.state.hugs, 2)
   assert.deepEqual(prizes, [1])
-  game.step(5)
-  game.choose(1 - pick)
+  assert.equal(game.state.phase, 'leave')
+  for (let n = 0; n < 8; n++) {
+    game.choose(pick)
+    game.choose(1 - pick)
+    game.step(0.1)
+  }
   assert.equal(game.state.path, pick)
+  assert.equal(game.state.phase, 'cruise')
+  assert.equal(game.state.index, 2)
+  assert.deepEqual(prizes, [1])
 })
 
 test('The last friend receives the completed toy after the handoff, with or without a tap', () => {

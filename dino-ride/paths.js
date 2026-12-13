@@ -1,5 +1,5 @@
 import { face } from './friends.js'
-import { outingTime, flightTime } from './ride.js'
+import { flightTime } from './ride.js'
 import { challenge } from './levels.js'
 import { drawings, sprite } from './pictures.js'
 import { project } from './projects.js'
@@ -123,14 +123,8 @@ export function routes(canvas, game, audio, reduce) {
     return 'Tap a picture! ' + a[0] + ' or ' + b[0].toLowerCase() + '?'
   }
   function update([x, y]) {
-    const secondChance =
-      game.awaitingChoice() ||
-      (state.index === 1 && state.phase === 'hello' && !state.queued && state.age < outingTime)
-    const open = state.mode === 'ride' && (state.phase === 'waiting' || secondChance) && !!question()
-    if (open === !fork.hidden) {
-      if (open && secondChance) showPick()
-      return
-    }
+    const open = state.mode === 'ride' && (state.phase === 'waiting' || game.awaitingChoice()) && !!question()
+    if (open === !fork.hidden) return
     fork.hidden = !open
     if (!open) return
     fork.replaceChildren()
@@ -151,7 +145,6 @@ export function routes(canvas, game, audio, reduce) {
       b.onclick = opening ? () => game.opening(i === 1) : () => game.choose(i)
       fork.append(b)
     }
-    if (secondChance) showPick()
     if (reduce.matches) return
     for (const [i, b] of [...fork.children].entries()) {
       const r = b.getBoundingClientRect()
@@ -207,14 +200,6 @@ export function routes(canvas, game, audio, reduce) {
         { duration: 780, delay: i * 220, fill: 'both', easing: 'ease-out' },
       )
       flight.onfinish = () => star.remove()
-    }
-  }
-  function showPick() {
-    if (state.path === null) return
-    if (fork.children[state.path]?.getAttribute('aria-pressed') === 'true') return
-    for (const [i, b] of [...fork.children].entries()) {
-      b.classList.remove('offered')
-      b.setAttribute('aria-pressed', String(state.path === i))
     }
   }
   function restart() {

@@ -206,7 +206,7 @@ function resize() {
 }
 function event(type, i, fresh) {
   if (
-    ['hit', 'join', 'call', 'hello', 'cruise', 'arrive', 'leave', 'switch', 'reveal'].includes(type) ||
+    ['hit', 'join', 'call', 'hello', 'cruise', 'arrive', 'leave', 'reveal'].includes(type) ||
     (type === 'mode' && i === 'paused')
   )
     book.saveRide(state)
@@ -342,11 +342,6 @@ function event(type, i, fresh) {
       show.build()
       showKeepsake()
       album.earn(state.level, i, activity.origin)
-      break
-    case 'switch':
-      audio.answered()
-      together.clear()
-      show.trigger(i)
       break
     case 'call':
       faces.update()

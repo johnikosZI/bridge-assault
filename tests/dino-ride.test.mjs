@@ -52,7 +52,7 @@ test('Dino Ride waits for each friend, pauses safely and resets the first prank 
   assert.equal(loop.state.mode, 'home')
 })
 
-test('The green arrow ends the activity and rides both full legs, even under rapid taps', async () => {
+test('The green arrow and a route tap each start a full leg, even under rapid taps', async () => {
   const { levels, challenge } = await import('../dino-ride/levels.js')
   for (const level of levels) {
     for (const boost of [false, true]) {
@@ -62,10 +62,14 @@ test('The green arrow ends the activity and rides both full legs, even under rap
       game.step(2)
       for (const index of [1, 2]) {
         game.greet()
-        if (index === 2) game.choose(1)
         game.step(3, false, true)
-        game.rideOn()
-        game.rideOn()
+        if (index === 2) {
+          game.choose(1)
+          game.choose(0)
+        } else {
+          game.rideOn()
+          game.rideOn()
+        }
         assert.equal(game.state.phase, 'leave')
         game.step(0.8)
         assert.equal(game.state.phase, 'cruise')

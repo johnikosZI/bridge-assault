@@ -620,12 +620,7 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley[data-outing=peek] .eyes{animation:peek 2.1s ease-in-out infinite;transform-origin:center}
 @keyframes peek{30%,60%{translate:4px 1px}38%{scale:1 .16}45%{scale:1}}
 #valley #fork .spark{position:absolute;width:46%;pointer-events:none}
-#valley #fork [aria-pressed] .spark{display:none}
 #valley #fork button.offered{border-color:#ffff92;box-shadow:0 1.1cqmin #0d5685,0 0 0 1cqmin white,0 0 3cqmin 1.5cqmin #ffe141}
-#valley #fork button[aria-pressed=true]{outline:.88cqmin solid #ffdb14}
-#valley #fork button[aria-pressed=true]::after{content:'✓';position:absolute;right:0;bottom:-4%;display:grid;place-items:center;color:white;
-  width:34%;aspect-ratio:1;border:.45cqmin solid white;border-radius:50%;font:700 clamp(18px,5cqmin,42px)/1 Fredoka,sans-serif;background:#099759}
-#valley #fork button[aria-pressed=false]{opacity:.83}
 #valley #orbits button svg{width:100%}
 #valley[data-mode=ride]:not([data-outing=""]) #activity button{animation:none}
 #valley[data-mode=ride]:not([data-outing=""]) #workshop #puppet{visibility:hidden;pointer-events:none}

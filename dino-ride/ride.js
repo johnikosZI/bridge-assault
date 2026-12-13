@@ -7,8 +7,8 @@ export const arrival = 1.32
 export const departure = 0.77
 export const inReach = 0.44
 // The opening scene can hold the ride indefinitely. Calling the next friend
-// overrides any remaining play time. Keep the route editable for one greeting.
-export const outingTime = 4.6
+// overrides any remaining play time.
+const outingTime = 4.6
 const playWindow = 6
 export const flightTime = 4.6
 const expressTime = 0.18
@@ -242,15 +242,12 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
   function choose(path) {
     if (state.mode !== 'ride' || state.index !== 1 || state.queued) return
     if (path !== 0 && path !== 1) return
-    if (state.phase === 'waiting') {
-      state.path = path
-      greet()
-    } else if (state.phase === 'hello' && (awaitingChoice() || state.age < outingTime)) {
-      state.path = path
-      state.age = 0
-      emit('switch', path)
-    } else return
+    if (state.phase !== 'waiting' && !awaitingChoice()) return
+    // The picture is the go button. Leave before another tap can change the route.
+    if (state.phase === 'waiting') greet()
+    state.path = path
     join()
+    rideOn()
   }
   function greet() {
     if (state.mode !== 'ride') return
