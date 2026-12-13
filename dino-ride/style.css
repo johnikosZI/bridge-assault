@@ -35,7 +35,7 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   font-size:clamp(14px,2.3cqmin,20px);font-weight:600
 }
 #valley .toy{width:clamp(70px,16.5cqmin,138px);bottom:max(5cqmin,env(safe-area-inset-bottom))}
-#valley #prank{right:max(4cqmin,env(safe-area-inset-right));width:clamp(79px,18.5cqmin,154px);background:linear-gradient(#ff72c6,#ff276f);--edge:#a22256;--lower:#e10e60}
+#valley #prank{z-index:1;right:max(4cqmin,env(safe-area-inset-right));width:clamp(79px,18.5cqmin,154px);background:linear-gradient(#ff72c6,#ff276f);--edge:#a22256;--lower:#e10e60}
 #valley #bell{left:max(4cqmin,env(safe-area-inset-left))}
 #valley button:active{translate:0 .81cqmin;scale:.94;filter:brightness(1.07)}
 #valley #sound[aria-pressed=false] #off,#valley #sound[aria-pressed=true] #on{display:none}
@@ -678,7 +678,8 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 }
 
 /* Give the keyboard the full width of the road. */
-#valley #keys,#valley[data-mode=ride][data-outing=cave] :is(#bell,#prank,#companion){display:none}
+#valley #keys,#valley[data-mode=ride][data-outing=cave] :is(#bell,#companion){display:none}
+#valley[data-outing=cave] #prank{bottom:33cqh;width:clamp(48px,16cqmin,106px)}
 #valley[data-mode=ride][data-outing=cave] #keys{display:flex;position:absolute;left:0;right:0;bottom:0;touch-action:none;z-index:1}
 #valley #keys button{position:relative;flex:1;aspect-ratio:auto;border-radius:1cqmin;border:none;background:none;box-shadow:none;touch-action:none}
 #valley #keys button:focus-visible{outline:4px solid white;outline-offset:-5px}
@@ -702,7 +703,7 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley #keys .follow::after{content:'★';color:#fff720;position:absolute;inset:28% 0 0;display:grid;place-items:center;font:700 12cqmin/1 Fredoka,sans-serif;-webkit-text-stroke:.7cqmin #78380a;filter:drop-shadow(0 .6cqmin white)}
 #valley #keys .follow{box-shadow:inset 0 0 0 1cqmin white}
 @container (aspect-ratio >= .81) {
-  #valley[data-mode=ride]:has(#wave:not([hidden])) #delivery{left:auto;right:6cqmin;top:48%}
+  #valley[data-mode=ride]:not([data-outing=cave]):has(#wave:not([hidden])) #delivery{left:auto;right:6cqmin;top:48%}
 }
 @container (.5 <= aspect-ratio < .81) {
   #valley[data-mode=ride]:not([data-outing=""]) #activity[data-targets="3"] button{top:0}
@@ -853,8 +854,8 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley[data-mode=paused] #nest{right:calc(50% + min(24cqw, max(75px,20cqmin)))}
 #valley[data-mode=paused] #dress-up{left:calc(50% + min(24cqw, max(75px,20cqmin)))}
 
-/* Play on the picture itself. There is only one persistent control. */
-#valley.simple:is([data-mode=ride],[data-mode=win]) :is(#stickers,#sound,#companion,#hop,#prank,#bell,#shelf,.keepsake),
+/* Keep pause and the pink joke button available throughout every ride. */
+#valley.simple:is([data-mode=ride],[data-mode=win]) :is(#stickers,#sound,#companion,#hop,#bell,#shelf,.keepsake),
 #valley.simple.exploring[data-mode=ride] #workshop{display:none}
 /* Keep toys clear of Dad's helmet as the bikes crest the bridge on tablets. */
 @container (.61 <= aspect-ratio < 1.46) {
@@ -875,7 +876,6 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley.simple #wave .ride-on{position:static;width:94%;background:none;border:none;box-shadow:none}
 #valley.simple:not(.onward) #wave .ride-on svg{animation:none}
 @container (aspect-ratio < .81) {
-  #valley.simple:not([data-outing=cave]) #wave{top:auto;bottom:max(5cqh,env(safe-area-inset-bottom))}
   #valley.simple[data-mode=ride] #workshop:has(#fork:not([hidden])){left:50%}
 }
 

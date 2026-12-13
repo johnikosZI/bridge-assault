@@ -2,9 +2,9 @@
 
 [Dino Ride](https://johnikoszi.github.io/bridge-assault/dino-ride/) launches separately from the other games, like Firehouse. It has its own Home Screen icon, install scope and offline cache. Open it online once to cache the game.
 
-Press Play to ride or tap the map to pick a destination. The bikes move on their own. On the road, tap Dad’s face for a prank, tap his front wheel for the bell or tap the ground to jump. Slide a finger across the sky to paint a musical rainbow. Say hello by tapping the dinosaur or its orange arrow. Use the green arrow to leave the first activity. At the second stop, tap either route picture to ride on.
+Press Play to ride or tap the map to pick a destination. The bikes move on their own. Tap the pink laughing face for a joke anytime during a ride. On the road, you can also tap Dad’s face for a joke, his front wheel for the bell or the ground to jump. Slide a finger across the sky to paint a musical rainbow. Say hello by tapping the dinosaur or its orange arrow. Use the green arrow to leave the first activity. At the second stop, tap either route picture to ride on.
 
-Open the gear on the title screen or pause any ride to change the sound, choose a bike or trailer, visit the nursery or dress up. **Extra buttons** is off by default. Turn it on to bring back the friend portraits, bell, pink prank button, baby, early toy prompts and sticker shelf. The game remembers this choice on the device when storage is available.
+Open the gear on the title screen or pause any ride to change the sound, choose a bike or trailer, visit the nursery or dress up. **Extra buttons** is off by default. Turn it on to bring back the friend portraits, bell, baby, early toy prompts and sticker shelf. The game remembers this choice on the device when storage is available.
 
 ## Choosing friends
 

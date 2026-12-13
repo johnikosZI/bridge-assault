@@ -499,7 +499,11 @@ $('play').onclick = () => game.play()
 $('pause').onclick = game.pause
 $('home').onclick = () => game.home()
 $('restart').onclick = game.restart
-$('prank').onclick = () => game.prank()
+function prankDad() {
+  // A joke on the approach shouldn't finish a toy that hasn't appeared yet.
+  game.prank(!simple() || outing.active() || (state.index > 0 && !followingFlyer()))
+}
+$('prank').onclick = prankDad
 $('bell').onclick = () => game.bell()
 $('hop').onclick = () => game.jump()
 function ringBell() {
@@ -548,7 +552,7 @@ function tapRider(x, y) {
   if (simple() && !outing.active()) {
     const near = ([cx, cy], radius) => Math.hypot(x - cx, y - cy) < Math.max(24, unit * radius)
     if (near(point(dad.face, 0), 0.71)) {
-      game.prank(state.index > 0 && !followingFlyer())
+      prankDad()
       return true
     }
     if (near(point(dad.frontWheel, 0), 0.72)) {
