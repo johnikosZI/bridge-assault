@@ -7,6 +7,7 @@ import { createSupplyOrder } from './ui/supplyOrder';
 import { createAppearance } from './ui/appearance';
 import { equippedLoadout } from './game/gear';
 import { telemetry } from './game/telemetry';
+import { createLeaderboard } from './ui/leaderboard';
 import { TRAILS, trailImage } from './game/trails';
 import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
@@ -1283,6 +1284,8 @@ function trackRun(prev: HudSnapshot['phase'] | undefined, snap: HudSnapshot): vo
       stars: snap.phase === 'victory' ? snap.earnedStars : undefined,
       loadout: buildRunLoadout(snap),
     });
+    if (snap.phase === 'defeat' && snap.isEndless) void leaderboard.endlessRunEnded(snap.endlessDaily);
+    else leaderboard.hideDefeatLine();
   }
 }
 
@@ -1509,6 +1512,7 @@ document.addEventListener('click', event => {
 
 // v2: the title screen builds a bridge immediately, so let the surface photos arrive first.
 await Promise.all([detailTexturesReady(), preloadModels()]);
+const leaderboard = createLeaderboard(save);
 const engine = new BridgeGameEngine(canvasHost, save, handleHud, spawnPopup, playFx);
 telemetry.setEnabled(save.shareDiagnostics !== false);
 telemetry.sessionStart(engine.glContext(), () => engine.renderStats());
@@ -1623,6 +1627,10 @@ btnPlay.addEventListener('click', playSelectedMission);
 btnMarketPlay.addEventListener('click', playSelectedMission);
 
 btnEndlessQuick.addEventListener('click', openEndless);
+document.getElementById('endless-board')!.addEventListener('click', () => {
+  endlessDialog.close();
+  leaderboard.open('daily');
+});
 
 
 const startTutorial = () => {
