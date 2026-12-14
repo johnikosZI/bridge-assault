@@ -287,34 +287,38 @@
         </section>
 
         <dialog id="endless-launch" class="mode-picker" aria-labelledby="endless-title">
-          <header><h2 id="endless-title">Endless Bridge</h2>
-            <form method="dialog"><button class="look-close" aria-label="Close Endless">×</button></form>
-          </header>
-          <button class="mode-option" id="endless-classic"><strong>Classic</strong><small>Wave 1 · New layout every run</small></button>
-          <button class="mode-option" id="endless-daily"><strong>Daily bridge</strong><small id="endless-daily-detail"></small></button>
-          <button class="mode-option" id="endless-veteran"><strong>Veteran</strong><small id="endless-veteran-detail"></small></button>
-          <button class="mode-option board-entry hidden" id="endless-board"><strong>Leaderboard</strong><small>Today&rsquo;s Daily bridge and all-time best</small></button>
-        </dialog>
-
-        <dialog id="leaderboard" class="mode-picker" aria-labelledby="board-title">
-          <header><h2 id="board-title">Leaderboard</h2>
-            <form method="dialog"><button class="look-close" aria-label="Close Leaderboard">×</button></form>
-          </header>
-          <div class="board-tabs" role="tablist">
-            <button role="tab" data-board="daily" aria-selected="true">Today</button>
-            <button role="tab" data-board="lifetime" aria-selected="false">All time</button>
+          <div id="endless-modes" class="endless-view">
+            <header><h2 id="endless-title">Endless Bridge</h2>
+              <button type="button" id="endless-board" class="board-badge hidden" aria-label="Leaderboard">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v3a5 5 0 0 1-10 0V4Zm10 1h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3m5 2v4m-4 4h8m-6 0 .5-4h3l.5 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
+              <button type="button" class="look-close endless-close" aria-label="Close Endless">×</button>
+            </header>
+            <button class="mode-option" id="endless-classic"><strong>Classic</strong><small>Wave 1 · New layout every run</small></button>
+            <button class="mode-option" id="endless-daily"><strong>Daily bridge</strong><small id="endless-daily-detail"></small></button>
           </div>
-          <small id="board-caption" class="board-caption"></small>
-          <ol id="board-rows" class="board-rows"></ol>
-          <div id="board-who" class="board-who hidden">Playing as <b id="board-who-name"></b>
-            <button type="button" id="board-change" class="btn-ghost">Change</button></div>
-          <form id="board-name-form" class="board-name-form hidden">
-            <div class="board-name-row">
-              <input id="board-name" maxlength="16" minlength="3" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Your name" aria-label="Your leaderboard name" required>
-              <button class="btn-primary">Save</button>
+          <div id="endless-board-view" class="endless-view board-view hidden">
+            <header>
+              <button type="button" id="board-back" class="look-close board-back" aria-label="Back to Endless modes">‹</button>
+              <h2 id="board-title">Leaderboard</h2>
+              <button type="button" class="look-close endless-close" aria-label="Close Leaderboard">×</button>
+            </header>
+            <div class="board-tabs" role="tablist">
+              <button type="button" role="tab" data-board="daily" aria-selected="true">Today</button>
+              <button type="button" role="tab" data-board="lifetime" aria-selected="false">All time</button>
             </div>
-            <small id="board-name-msg" class="board-name-msg" aria-live="polite"></small>
-          </form>
+            <small id="board-caption" class="board-caption"></small>
+            <ol id="board-rows" class="board-rows"></ol>
+            <div id="board-who" class="board-who hidden">Playing as <b id="board-who-name"></b>
+              <button type="button" id="board-change" class="btn-ghost">Change</button></div>
+            <form id="board-name-form" class="board-name-form hidden">
+              <div class="board-name-row">
+                <input id="board-name" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Your name" aria-label="Your leaderboard name">
+                <button type="submit" class="btn-primary">Save</button>
+              </div>
+              <small id="board-name-msg" class="board-name-msg" aria-live="polite"></small>
+            </form>
+          </div>
         </dialog>
 
         <dialog id="prototype-levels" class="mode-picker" aria-labelledby="prototype-title">
