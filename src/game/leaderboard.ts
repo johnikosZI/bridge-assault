@@ -13,7 +13,14 @@ const STORE_KEY = 'bridge_assault_board';
 
 export type Board = 'daily' | 'lifetime';
 export interface BoardRow { name: string; metres: number }
-export interface BoardView { board: Board; day: string; rows: BoardRow[] }
+export interface BoardView {
+  board: Board;
+  day: string;
+  /** Top 5. */
+  rows: BoardRow[];
+  /** This player's own place, only when they are below the top 5. */
+  me: (BoardRow & { rank: number }) | null;
+}
 export type Placing = { metres: number; rank: number } | null;
 export interface Placings { daily: Placing; lifetime: Placing }
 
@@ -46,10 +53,8 @@ async function post<T>(path: string, body: object): Promise<T> {
   return data as T;
 }
 
-export async function fetchBoard(board: Board): Promise<BoardView> {
-  const res = await fetch(`${BASE}/v1/leaderboard?board=${board}`, { cache: 'no-store' });
-  if (!res.ok) throw new Error('Could not reach the leaderboard.');
-  return res.json();
+export function fetchBoard(board: Board): Promise<BoardView> {
+  return post<BoardView>('/v1/leaderboard/view', { board, key: identity().key });
 }
 
 /** Saves the name and returns it as the server tidied it. Throws with a message to show on refusal. */

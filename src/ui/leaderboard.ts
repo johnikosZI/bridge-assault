@@ -54,13 +54,22 @@ export function createLeaderboard(save: SaveData) {
       if (ticket !== request) return;
       caption.textContent = CAPTION[board](view.day);
       const me = playerName()?.toLowerCase();
-      rows.replaceChildren(...view.rows.map((row, i) => {
+      const row = (rank: number, name: string, metres: number, mine: boolean) => {
         const li = document.createElement('li');
-        li.classList.toggle('me', row.name.toLowerCase() === me);
-        li.innerHTML = `<span class="board-rank">${i + 1}</span><span class="board-name"></span><span class="board-metres">${row.metres}m</span>`;
-        li.querySelector('.board-name')!.textContent = row.name;
+        li.classList.toggle('me', mine);
+        li.innerHTML = `<span class="board-rank">${rank}</span><span class="board-name"></span><span class="board-metres">${metres}m</span>`;
+        li.querySelector('.board-name')!.textContent = name;
         return li;
-      }));
+      };
+      const items = view.rows.map((r, i) => row(i + 1, r.name, r.metres, r.name.toLowerCase() === me));
+      if (view.me) {
+        const gap = document.createElement('li');
+        gap.className = 'board-gap';
+        gap.setAttribute('aria-hidden', 'true');
+        gap.textContent = '⋯';
+        items.push(gap, row(view.me.rank, view.me.name, view.me.metres, true));
+      }
+      rows.replaceChildren(...items);
       if (!view.rows.length) rows.innerHTML = `<li class="board-empty">${board === 'daily' ? 'No runs on today’s bridge yet.' : 'No runs yet.'} Be first.</li>`;
     } catch {
       if (ticket === request) rows.innerHTML = '<li class="board-empty">Could not reach the leaderboard. Check your connection.</li>';
