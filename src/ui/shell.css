@@ -793,13 +793,14 @@ button:active:enabled { transform: scale(.98); }
 .board-tabs button { min-height: 40px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: 650 14px 'Inter', sans-serif; }
 .board-tabs button[aria-selected=true] { background: #2c3a4d; color: var(--text); }
 .board-caption { color: var(--muted); font-size: 12px; }
-.board-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 46dvh; overflow-y: auto; }
+.board-rows { list-style: none; margin: 0; padding: 2px; display: grid; gap: 2px; max-height: 46dvh; overflow-y: auto; }
 .board-rows li { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; min-height: 38px; padding: 0 10px; border-radius: 10px; font-size: 14px; }
 .board-rows li:nth-child(-n+3) .board-rank { color: var(--gold); }
-.board-rows li.me { background: #24352c; outline: 1px solid var(--accent); }
+.board-rows li.me { background: #24352c; outline: 1px solid var(--accent); outline-offset: -1px; }
 .board-rank { color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
 .board-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-metres { font-weight: 700; font-variant-numeric: tabular-nums; }
+.board-rows li.board-gap { display: block; min-height: 0; padding: 0; text-align: center; color: var(--muted); line-height: 1; }
 .board-rows li.board-empty { display: block; padding: 12px 10px; color: var(--muted); }
 .board-who { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); white-space: nowrap; }
 .board-who b { overflow: hidden; text-overflow: ellipsis; }

@@ -4,7 +4,8 @@
 //   POST /v1/events   {install, session, build, variant, events: [{kind, t, ...}]}
 //   GET  /v1/summary  (Authorization: Bearer $ADMIN_TOKEN) quick health numbers
 //   GET  /v1/query?sql=SELECT...  (Bearer token) read-only ad hoc query
-//   GET  /v1/leaderboard?board=daily|lifetime  top 25 named players (public)
+//   GET  /v1/leaderboard?board=daily|lifetime  top 5 named players (public)
+//   POST /v1/leaderboard/view   {board, key}  top 5 plus the caller's own place when they are below it
 //   POST /v1/leaderboard/name   {key, name}   pick or change a name (checked by nameFilter.mjs)
 //   POST /v1/leaderboard/score  {key, daily: {day, metres}, lifetime}   keeps each player's best
 //   POST /v1/leaderboard/hide   {name, hidden}  (Bearer token) take a name off the boards
@@ -137,7 +138,7 @@ async function ingest(req, res) {
 // Days are Pacific, matching the game's Daily bridge. Scores are trusted from the client; MAX_METRES and
 // the hide endpoint are the guard against made-up ones.
 const MAX_METRES = 20000;
-const BOARD_SIZE = 25;
+const BOARD_SIZE = 5;
 const pacific = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
 const pacificDay = (ms = Date.now()) => pacific.format(new Date(ms));
 const playerId = key => (typeof key === 'string' && /^[A-Za-z0-9-]{20,64}$/.test(key) ? createHash('sha256').update(key).digest('hex') : null);
@@ -167,11 +168,28 @@ async function jsonBody(req) {
   }
 }
 
-function boardView(res, url) {
-  const board = url.searchParams.get('board') === 'lifetime' ? 'lifetime' : 'daily';
+function boardData(requested, id) {
+  const board = requested === 'lifetime' ? 'lifetime' : 'daily';
   const day = board === 'daily' ? pacificDay() : '';
+  const out = { board, day, rows: stmt.top.all(board, day), me: null };
+  const player = id && stmt.player.get(id);
+  const mine = player && !player.hidden && stmt.myScore.get(id, board, day);
+  if (mine && !out.rows.some(r => r.name === player.name)) {
+    out.me = { name: player.name, metres: mine.metres, rank: stmt.rank.get(board, day, mine.metres).rank };
+  }
+  return out;
+}
+
+function boardView(res, url) {
   res.setHeader('Cache-Control', 'no-store');
-  send(res, 200, JSON.stringify({ board, day, rows: stmt.top.all(board, day) }), 'application/json');
+  send(res, 200, JSON.stringify(boardData(url.searchParams.get('board'))), 'application/json');
+}
+
+async function boardViewFor(req, res, ip) {
+  if (!allow(ip)) return send(res, 429, 'slow down');
+  const body = await jsonBody(req);
+  res.setHeader('Cache-Control', 'no-store');
+  send(res, 200, JSON.stringify(boardData(body?.board, playerId(body?.key))), 'application/json');
 }
 
 async function setName(req, res, ip) {
@@ -261,6 +279,7 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/v1/events') return await ingest(req, res);
     const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0];
     if (req.method === 'GET' && url.pathname === '/v1/leaderboard') return boardView(res, url);
+    if (req.method === 'POST' && url.pathname === '/v1/leaderboard/view') return await boardViewFor(req, res, ip);
     if (req.method === 'POST' && url.pathname === '/v1/leaderboard/name') return await setName(req, res, ip);
     if (req.method === 'POST' && url.pathname === '/v1/leaderboard/score') return await postScore(req, res, ip);
     if (req.method === 'POST' && url.pathname === '/v1/leaderboard/hide') return await hideName(req, res);
