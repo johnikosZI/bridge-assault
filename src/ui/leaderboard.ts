@@ -9,9 +9,14 @@ const CAPTION: Record<Board, (day: string) => string> = {
   lifetime: () => 'Best Endless distance, any mode',
 };
 
-/** The leaderboard dialog, the Endless menu entry and the line on the Endless defeat card. */
+/**
+ * The leaderboard view inside the Endless dialog (opened from the badge in its header) and the line on
+ * the Endless defeat card. It shares the Endless dialog instead of stacking a second one on top.
+ */
 export function createLeaderboard(save: SaveData) {
-  const dialog = document.querySelector<HTMLDialogElement>('#leaderboard')!;
+  const dialog = document.querySelector<HTMLDialogElement>('#endless-launch')!;
+  const modesView = document.getElementById('endless-modes')!;
+  const boardView = document.getElementById('endless-board-view')!;
   const rows = document.getElementById('board-rows')!;
   const caption = document.getElementById('board-caption')!;
   const tabs = [...dialog.querySelectorAll<HTMLButtonElement>('[data-board]')];
@@ -62,12 +67,24 @@ export function createLeaderboard(save: SaveData) {
     }
   }
 
+  function showModes(): void {
+    boardView.classList.add('hidden');
+    modesView.classList.remove('hidden');
+  }
+
   function open(start: Board = board): void {
     board = start;
     showName();
-    dialog.showModal();
+    modesView.classList.add('hidden');
+    boardView.classList.remove('hidden');
+    if (!dialog.open) dialog.showModal();
     void render();
   }
+
+  menuEntry.addEventListener('click', () => open('daily'));
+  document.getElementById('board-back')!.addEventListener('click', showModes);
+  for (const close of dialog.querySelectorAll('.endless-close')) close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', showModes);
 
   for (const tab of tabs) tab.addEventListener('click', () => {
     board = tab.dataset.board as Board;
@@ -112,6 +129,7 @@ export function createLeaderboard(save: SaveData) {
 
   return {
     open,
+    showModes,
     /** Called once when an Endless run ends: sends the bests and fills the defeat card line. */
     async endlessRunEnded(daily: boolean): Promise<void> {
       if (!leaderboardAvailable()) return;

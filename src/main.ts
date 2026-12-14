@@ -1,7 +1,7 @@
 import { veteranGuard } from './game/campaign';
 import { renderKeepResult, type KeepRecord } from './ui/keepResult';
 import { LINKED_GATE_TRIAL, RAIDERS } from './game/linkedGates';
-import { endlessDay, VETERAN_START_REINFORCEMENTS, VETERAN_WAVE, veteranUnlocked, type EndlessMode } from './game/endless';
+import { endlessDay, type EndlessMode } from './game/endless';
 import { CROSSINGS, CROSSING_BORDER, beyondCrossing, canCross, nextAfterBoss, crossingAfter, crossingById } from './game/crossings';
 import { createSupplyOrder } from './ui/supplyOrder';
 import { createAppearance } from './ui/appearance';
@@ -1598,14 +1598,10 @@ function openEndless(): void {
   const best = save.dailyEndlessBest;
   const dailyDetail = document.getElementById('endless-daily-detail')!;
   dailyDetail.textContent = `Wave 1 · ${day} PT · ${best?.day === day ? 'Best ' + best.metres + 'm' : 'Shared layout'}`;
-  const canSkip = veteranUnlocked(save);
-  document.querySelector<HTMLButtonElement>('#endless-veteran')!.disabled = !canSkip;
-  document.getElementById('endless-veteran-detail')!.textContent = canSkip
-    ? `Wave ${VETERAN_WAVE} · +${VETERAN_START_REINFORCEMENTS} starting troops · New layout`
-    : `Clear Stage ${STAGES.length} to start at Wave ${VETERAN_WAVE}`;
+  leaderboard.showModes();
   endlessDialog.showModal();
 }
-for (const mode of ['classic', 'daily', 'veteran'] satisfies EndlessMode[]) {
+for (const mode of ['classic', 'daily'] satisfies EndlessMode[]) {
   document.getElementById('endless-' + mode)!.addEventListener('click', () => {
     endlessDialog.close();
     engine.startGame(99, mode);
@@ -1627,10 +1623,6 @@ btnPlay.addEventListener('click', playSelectedMission);
 btnMarketPlay.addEventListener('click', playSelectedMission);
 
 btnEndlessQuick.addEventListener('click', openEndless);
-document.getElementById('endless-board')!.addEventListener('click', () => {
-  endlessDialog.close();
-  leaderboard.open('daily');
-});
 
 
 const startTutorial = () => {
