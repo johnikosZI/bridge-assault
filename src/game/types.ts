@@ -264,6 +264,8 @@ export interface HudSnapshot {
   biome: BiomeId;
   laneCount: 2 | 3;
   isEndless: boolean;
+  /** An Endless run on today's shared Daily bridge layout. */
+  endlessDaily: boolean;
   /** Boot Camp (stage id 0). */
   isTutorial: boolean;
   trial: { remaining: number; recruits: number; missed: number; shattered: number; sealed: boolean; progress: number } | null;

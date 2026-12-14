@@ -4,8 +4,14 @@
 //   POST /v1/events   {install, session, build, variant, events: [{kind, t, ...}]}
 //   GET  /v1/summary  (Authorization: Bearer $ADMIN_TOKEN) quick health numbers
 //   GET  /v1/query?sql=SELECT...  (Bearer token) read-only ad hoc query
+//   GET  /v1/leaderboard?board=daily|lifetime  top 25 named players (public)
+//   POST /v1/leaderboard/name   {key, name}   pick or change a name (checked by nameFilter.mjs)
+//   POST /v1/leaderboard/score  {key, daily: {day, metres}, lifetime}   keeps each player's best
+//   POST /v1/leaderboard/hide   {name, hidden}  (Bearer token) take a name off the boards
 //   GET  /health
 import http from 'node:http';
+import { createHash } from 'node:crypto';
+import { checkName } from './nameFilter.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -32,6 +38,23 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS events_kind_time ON events (kind, received_at);
   CREATE INDEX IF NOT EXISTS events_session ON events (session);
+  CREATE TABLE IF NOT EXISTS players (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE IF NOT EXISTS scores (
+    player TEXT NOT NULL,
+    board TEXT NOT NULL,
+    day TEXT NOT NULL,
+    metres INTEGER NOT NULL,
+    at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (player, board, day)
+  );
+  CREATE INDEX IF NOT EXISTS scores_board ON scores (board, day, metres DESC);
 `);
 const insert = db.prepare('INSERT INTO events (client_at, install, session, build, variant, kind, data) VALUES (?, ?, ?, ?, ?, ?, ?)');
 // A read-only handle for ad hoc queries, so /v1/query can never change data.
@@ -58,7 +81,7 @@ function cors(req, res) {
   if (origin && ORIGINS.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   }
 }
@@ -110,6 +133,89 @@ async function ingest(req, res) {
   send(res, 204);
 }
 
+// Leaderboard. A player is the SHA-256 of a random key their browser keeps, so nobody can post as them.
+// Days are Pacific, matching the game's Daily bridge. Scores are trusted from the client; MAX_METRES and
+// the hide endpoint are the guard against made-up ones.
+const MAX_METRES = 20000;
+const BOARD_SIZE = 25;
+const pacific = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
+const pacificDay = (ms = Date.now()) => pacific.format(new Date(ms));
+const playerId = key => (typeof key === 'string' && /^[A-Za-z0-9-]{20,64}$/.test(key) ? createHash('sha256').update(key).digest('hex') : null);
+const nameKey = name => name.toLowerCase().replace(/[\s._-]+/g, '');
+const metresOk = m => Number.isInteger(m) && m > 0 && m <= MAX_METRES;
+
+const stmt = {
+  player: db.prepare('SELECT name, hidden FROM players WHERE id = ?'),
+  nameOwner: db.prepare('SELECT id FROM players WHERE name_key = ?'),
+  upsertPlayer: db.prepare(`INSERT INTO players (id, name, name_key) VALUES (?, ?, ?)
+    ON CONFLICT (id) DO UPDATE SET name = excluded.name, name_key = excluded.name_key, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`),
+  upsertScore: db.prepare(`INSERT INTO scores (player, board, day, metres) VALUES (?, ?, ?, ?)
+    ON CONFLICT (player, board, day) DO UPDATE SET metres = excluded.metres, at = excluded.at WHERE excluded.metres > scores.metres`),
+  myScore: db.prepare('SELECT metres FROM scores WHERE player = ? AND board = ? AND day = ?'),
+  rank: db.prepare(`SELECT count(*) + 1 AS rank FROM scores s JOIN players p ON p.id = s.player
+    WHERE s.board = ? AND s.day = ? AND p.hidden = 0 AND s.metres > ?`),
+  top: db.prepare(`SELECT p.name, s.metres FROM scores s JOIN players p ON p.id = s.player
+    WHERE s.board = ? AND s.day = ? AND p.hidden = 0 ORDER BY s.metres DESC, s.at ASC LIMIT ${BOARD_SIZE}`),
+  hide: db.prepare('UPDATE players SET hidden = ? WHERE name_key = ?'),
+};
+
+async function jsonBody(req) {
+  try {
+    return JSON.parse(await readBody(req, 4096));
+  } catch {
+    return null;
+  }
+}
+
+function boardView(res, url) {
+  const board = url.searchParams.get('board') === 'lifetime' ? 'lifetime' : 'daily';
+  const day = board === 'daily' ? pacificDay() : '';
+  res.setHeader('Cache-Control', 'no-store');
+  send(res, 200, JSON.stringify({ board, day, rows: stmt.top.all(board, day) }), 'application/json');
+}
+
+async function setName(req, res, ip) {
+  if (!allow(ip)) return send(res, 429, 'slow down');
+  const body = await jsonBody(req);
+  const id = playerId(body?.key);
+  if (!id) return send(res, 400, JSON.stringify({ error: 'Bad request.' }), 'application/json');
+  const checked = checkName(body.name);
+  if (checked.error) return send(res, 400, JSON.stringify(checked), 'application/json');
+  const owner = stmt.nameOwner.get(nameKey(checked.name));
+  if (owner && owner.id !== id) return send(res, 409, JSON.stringify({ error: 'That name is taken.' }), 'application/json');
+  stmt.upsertPlayer.run(id, checked.name, nameKey(checked.name));
+  send(res, 200, JSON.stringify({ name: checked.name }), 'application/json');
+}
+
+async function postScore(req, res, ip) {
+  if (!allow(ip)) return send(res, 429, 'slow down');
+  const body = await jsonBody(req);
+  const id = playerId(body?.key);
+  const player = id && stmt.player.get(id);
+  if (!player) return send(res, 400, JSON.stringify({ error: 'Pick a name first.' }), 'application/json');
+  // A run that started before midnight may finish after it, so yesterday's daily still counts.
+  const days = [pacificDay(), pacificDay(Date.now() - 864e5)];
+  const out = {};
+  const daily = body.daily;
+  if (daily && days.includes(daily.day) && metresOk(daily.metres)) {
+    stmt.upsertScore.run(id, 'daily', daily.day, daily.metres);
+  }
+  if (metresOk(body.lifetime)) stmt.upsertScore.run(id, 'lifetime', '', body.lifetime);
+  for (const [board, day] of [['daily', days[0]], ['lifetime', '']]) {
+    const mine = stmt.myScore.get(id, board, day);
+    out[board] = mine && !player.hidden ? { metres: mine.metres, rank: stmt.rank.get(board, day, mine.metres).rank } : null;
+  }
+  send(res, 200, JSON.stringify(out), 'application/json');
+}
+
+async function hideName(req, res) {
+  if (!authed(req)) return send(res, 401, 'no');
+  const body = await jsonBody(req);
+  if (typeof body?.name !== 'string') return send(res, 400, 'name required');
+  const { changes } = stmt.hide.run(body.hidden === false ? 0 : 1, nameKey(body.name));
+  send(res, 200, JSON.stringify({ changed: changes }), 'application/json');
+}
+
 const authed = req => ADMIN_TOKEN && req.headers.authorization === `Bearer ${ADMIN_TOKEN}`;
 
 function summary(req, res) {
@@ -153,6 +259,11 @@ http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     if (req.method === 'OPTIONS') return send(res, 204);
     if (req.method === 'POST' && url.pathname === '/v1/events') return await ingest(req, res);
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0];
+    if (req.method === 'GET' && url.pathname === '/v1/leaderboard') return boardView(res, url);
+    if (req.method === 'POST' && url.pathname === '/v1/leaderboard/name') return await setName(req, res, ip);
+    if (req.method === 'POST' && url.pathname === '/v1/leaderboard/score') return await postScore(req, res, ip);
+    if (req.method === 'POST' && url.pathname === '/v1/leaderboard/hide') return await hideName(req, res);
     if (req.method === 'GET' && url.pathname === '/v1/summary') return summary(req, res);
     if (req.method === 'GET' && url.pathname === '/v1/query') return query(req, res, url);
     if (url.pathname === '/health') return send(res, 200, 'ok');

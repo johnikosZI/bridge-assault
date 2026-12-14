@@ -9,6 +9,19 @@ Stored per event: random install id, session id, build, variant (main; older row
 
 Env: `DB_PATH` (/data/telemetry.db), `ADMIN_TOKEN` (for `GET /v1/summary`), optional `ALLOWED_ORIGINS`.
 
+## Leaderboard
+
+The same service runs the Endless leaderboards (today's Daily bridge, Pacific days, and best Endless
+distance of all time). Tables `players` and `scores`. A player is the SHA-256 of a random key their browser
+keeps; only the name they pick is shown. `nameFilter.mjs` refuses derogatory names (look-alike spellings
+included); test it with `node --test tests/leaderboard-names.test.mjs` from the repo root. To take a name
+off the boards:
+
+    curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"name":"Some Name"}' .../v1/leaderboard/hide
+
+Send `"hidden": false` to put it back. Scores come from the game and are not verified; anything over
+20,000 m is ignored.
+
 ## Deployment
 
 Railway project `bridge-assault-telemetry` (personal workspace), service `collector`, volume at `/data`,

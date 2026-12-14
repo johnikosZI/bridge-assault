@@ -293,6 +293,28 @@
           <button class="mode-option" id="endless-classic"><strong>Classic</strong><small>Wave 1 · New layout every run</small></button>
           <button class="mode-option" id="endless-daily"><strong>Daily bridge</strong><small id="endless-daily-detail"></small></button>
           <button class="mode-option" id="endless-veteran"><strong>Veteran</strong><small id="endless-veteran-detail"></small></button>
+          <button class="mode-option board-entry hidden" id="endless-board"><strong>Leaderboard</strong><small>Today&rsquo;s Daily bridge and all-time best</small></button>
+        </dialog>
+
+        <dialog id="leaderboard" class="mode-picker" aria-labelledby="board-title">
+          <header><h2 id="board-title">Leaderboard</h2>
+            <form method="dialog"><button class="look-close" aria-label="Close Leaderboard">×</button></form>
+          </header>
+          <div class="board-tabs" role="tablist">
+            <button role="tab" data-board="daily" aria-selected="true">Today</button>
+            <button role="tab" data-board="lifetime" aria-selected="false">All time</button>
+          </div>
+          <small id="board-caption" class="board-caption"></small>
+          <ol id="board-rows" class="board-rows"></ol>
+          <div id="board-who" class="board-who hidden">Playing as <b id="board-who-name"></b>
+            <button type="button" id="board-change" class="btn-ghost">Change</button></div>
+          <form id="board-name-form" class="board-name-form hidden">
+            <div class="board-name-row">
+              <input id="board-name" maxlength="16" minlength="3" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Your name" aria-label="Your leaderboard name" required>
+              <button class="btn-primary">Save</button>
+            </div>
+            <small id="board-name-msg" class="board-name-msg" aria-live="polite"></small>
+          </form>
         </dialog>
 
         <dialog id="prototype-levels" class="mode-picker" aria-labelledby="prototype-title">
@@ -481,6 +503,7 @@
                 <span class="stat-lbl">GOLD</span>
               </div>
             </div>
+            <button id="def-board" class="board-callout hidden" type="button"></button>
             <div class="modal-actions">
               <button id="btn-retry" class="btn-primary">Retry</button>
               <button id="btn-defeat-camp" class="btn-secondary">Home</button>

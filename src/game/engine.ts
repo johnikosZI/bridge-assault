@@ -7240,6 +7240,7 @@ export class BridgeGameEngine {
       graduationBonus: this.graduationBonus,
       crowns: this.crowns,
       endlessWave: this.endlessCurrentWave,
+      endlessDaily: !!day,
       distanceMeters: Math.round(this.distance),
       bestEndlessDistance: bestDistance,
       squadCount: Math.max(0, Math.floor(this.squadCount)),
