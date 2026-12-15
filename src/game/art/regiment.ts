@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applySquadAnimShader, type SquadAnimUniforms } from '../soldiers';
 import { Facets, painted } from './facets';
 
 const gold = 0xffb533,
@@ -98,19 +99,18 @@ export class Regiment {
   private carriers = [0, 0, 0];
   private previous = -1;
 
-  constructor(private bodies: THREE.InstancedMesh) {
+  constructor(private bodies: THREE.InstancedMesh, squadAnim?: SquadAnimUniforms) {
     this.mail = [false, true].map((elite) => {
-      const mesh = new THREE.InstancedMesh(
-        armor(elite).geometry(),
-        new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-        1,
-      );
+      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+      if (squadAnim) applySquadAnimShader(mat, squadAnim, 'body');
+      const mesh = new THREE.InstancedMesh(armor(elite).geometry(), mat, 1);
       mesh.instanceMatrix = bodies.instanceMatrix;
       mesh.frustumCulled = false;
       mesh.visible = false;
       return mesh;
     });
     // Borrow the first three soldier transforms. No extra animation or instance uploads.
+    if (squadAnim) applySquadAnimShader(this.guard.material as THREE.Material, squadAnim, 'body');
     this.guard.instanceMatrix = bodies.instanceMatrix;
     this.guard.frustumCulled = false;
     this.guard.visible = false;

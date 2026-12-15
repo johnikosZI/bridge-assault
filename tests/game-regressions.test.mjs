@@ -547,3 +547,118 @@ test('the Compactor commits to its warning, rewards a dodge once and resets both
   assert.equal(boss.progress, 0);
   assert.deepEqual(boss.health, [hp, hp]);
 });
+
+test('HordeBatch packs multiple hordes into one instanced batch with mobile distant LOD', async () => {
+  const { HordeBatch, buildFormationSlots } = await server.ssrLoadModule('/src/game/soldiers.ts');
+  const batch = new HordeBatch(true, 160);
+  assert.equal(batch.root.children.length, 4);
+  const offsetsA = buildFormationSlots(18, 0.5, 0.4, 1.2);
+  const offsetsB = buildFormationSlots(12, 0.5, 0.4, 1.2);
+  const offsetsFar = buildFormationSlots(15, 0.5, 0.4, 1.2);
+  batch.sync([
+    { x: -2, z: -12, count: 18, dead: false, drawn: true, appearScale: 1, marching: true, offsets: offsetsA },
+    { x: 2, z: -20, count: 10, dead: false, drawn: true, appearScale: 1, marching: true, offsets: offsetsB },
+    { x: 0, z: -45, count: 15, dead: false, drawn: true, appearScale: 1, marching: false, offsets: offsetsFar },
+    { x: 0, z: -10, count: 12, dead: true, drawn: false, appearScale: 1, marching: false, offsets: offsetsB },
+  ], 1.5, -36, 0.045);
+  const [nearBodies, nearLegs, nearShadows, distantBodies] = batch.root.children;
+  assert.equal(nearBodies.count, 28);
+  assert.equal(nearLegs.count, 56);
+  assert.equal(nearShadows.count, 28);
+  assert.equal(distantBodies.count, 15);
+  batch.reset();
+  assert.equal(nearBodies.count, 0);
+  assert.equal(distantBodies.count, 0);
+});
+
+test('CounterBatch draws all active HP bars and squad counter in one instanced mesh and detaches on dispose', async (t) => {
+  const { Group } = await import('three');
+  const {
+    CounterBatch,
+    setActiveCounterBatch,
+    createHpBarSprite,
+    createBarrelHpSprite,
+    createSquadCounterSprite,
+  } = await server.ssrLoadModule('/src/game/textures.ts');
+  const { disposeObject3D } = await server.ssrLoadModule('/src/game/models.ts');
+  const ctx = { strokeText() {}, fillText() {} };
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  const batch = new CounterBatch(32);
+  setActiveCounterBatch(batch);
+  t.after(() => {
+    setActiveCounterBatch(null);
+    delete globalThis.document;
+  });
+
+  const scene = new Group();
+  const enemyRoot = new Group();
+  enemyRoot.position.set(2, 0, -15);
+  const enemy = createHpBarSprite(45, 100);
+  enemy.sprite.position.set(0, 4.7, 0);
+  enemyRoot.add(enemy.sprite);
+
+  const barrelRoot = new Group();
+  barrelRoot.position.set(-2, 0, -22);
+  const barrel = createBarrelHpSprite(88);
+  barrelRoot.add(barrel.sprite);
+
+  const squadRoot = new Group();
+  const squad = createSquadCounterSprite();
+  squad.update(75);
+  squadRoot.add(squad.sprite);
+
+  scene.add(enemyRoot, barrelRoot, squadRoot);
+  batch.sync(scene);
+  assert.equal(batch.mesh.count, 3);
+  // Squad counter is written last so it always renders above enemy bars
+  const meta = batch.mesh.geometry.getAttribute('aMeta').array;
+  assert.equal(meta[2 * 4 + 2], -2);
+
+  // Hiding an enemy removes it from the active draw range
+  enemyRoot.visible = false;
+  batch.sync(scene);
+  assert.equal(batch.mesh.count, 2);
+
+  // Disposing detaches the entry permanently
+  scene.remove(barrelRoot);
+  disposeObject3D(barrelRoot);
+  enemyRoot.visible = true;
+  batch.sync(scene);
+  assert.equal(batch.mesh.count, 2);
+});
+
+test('shootable add gates refresh digits via shader uniforms without canvas texture re-uploads', async (t) => {
+  let drawCalls = 0;
+  const ctx = {
+    clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+    fill() {}, stroke() {}, save() {}, restore() {}, clip() {}, translate() {}, scale() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
+    measureText: (s) => ({ width: s.length * 10 }),
+    strokeText() { drawCalls++; },
+    fillText() { drawCalls++; },
+  };
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
+  const { buildGateModel } = await server.ssrLoadModule('/src/game/models.ts');
+  const { disposeGateTextures } = await server.ssrLoadModule('/src/game/textures.ts');
+  t.after(() => {
+    disposeGateTextures();
+    delete globalThis.document;
+  });
+
+  const gate = buildGateModel('add', -4, 3.9, false, true, false);
+  const initialDraws = drawCalls;
+  // Pre-warm both positive and maxed backdrops, then charge repeatedly
+  gate.refresh('add', -3, false);
+  gate.refresh('add', -2, false);
+  gate.refresh('add', -1, false);
+  assert.equal(drawCalls, initialDraws, 'charging within negative state must not redraw any canvas');
+  gate.refresh('add', 1, false);
+  const afterPosDraws = drawCalls;
+  gate.refresh('add', 2, false);
+  gate.refresh('add', 5, false);
+  assert.equal(drawCalls, afterPosDraws, 'charging within positive state must not redraw any canvas');
+  gate.refresh('add', 10, true);
+  const afterMaxDraws = drawCalls;
+  gate.refresh('add', 10, true);
+  assert.equal(drawCalls, afterMaxDraws, 'maxed state reuses cached backdrop');
+});

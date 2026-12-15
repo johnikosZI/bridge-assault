@@ -716,6 +716,7 @@ export interface GateDrawOptions {
   shootable?: boolean;
   isMaxed?: boolean;
   moving?: boolean;
+  noNumber?: boolean;
 }
 
 export function drawGateCanvas(
@@ -828,6 +829,16 @@ export function drawGateCanvas(
   const topY = innerPad;
   const bottomY = h - innerPad - captionH;
   const boxH = bottomY - topY;
+
+  if (opts.noNumber) {
+    if (captionH > 0) {
+      const caption = isMaxed ? '★ MAXED' : '▲ SHOOT TO CHARGE';
+      fitFont(ctx, caption, w - innerPad * 2 - 6, 22, 12);
+      ctx.fillStyle = isMaxed ? '#ffea75' : positive ? '#d8f6ff' : '#ffe2b8';
+      ctx.fillText(caption, w / 2, h - innerPad - captionH * 0.42);
+    }
+    return;
+  }
 
   const drawLine = (text: string, cy: number, startPx: number, minPx: number, maxPx: number, stroke: number) => {
     fitFont(ctx, text, maxTextWidth, Math.min(startPx, maxPx), minPx);
@@ -979,6 +990,144 @@ const mysteryFrameCache = new Map<string, Map<number, THREE.CanvasTexture>>();
 // Chargeable gates repaint their own card. Ordinary repeated gates share an
 // immutable texture for the stage. Bound the pool even in an endless run.
 const gateCards = new Map<string, THREE.CanvasTexture>();
+const shootableBackdrops = new Map<string, THREE.CanvasTexture>();
+let gateGlyphStrip: THREE.CanvasTexture | undefined;
+
+/** Immutable 12-cell glyph strip ("0"-"9", "+", "−") for shader-drawn shootable gate numbers. */
+export function getGateGlyphStrip(): THREE.CanvasTexture {
+  if (gateGlyphStrip) return gateGlyphStrip;
+  const glyphs = '0123456789+\u2212';
+  const cellW = 72;
+  const cellH = 112;
+  const [canvas, ctx] = makeCanvas(cellW * glyphs.length, cellH);
+  ctx.font = `900 76px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = 'rgba(7, 17, 36, 0.9)';
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < glyphs.length; i++) {
+    const cx = cellW * (i + 0.5);
+    ctx.strokeText(glyphs[i], cx, cellH * 0.52);
+    ctx.fillText(glyphs[i], cx, cellH * 0.52);
+  }
+  gateGlyphStrip = new THREE.CanvasTexture(canvas);
+  gateGlyphStrip.colorSpace = THREE.SRGBColorSpace;
+  gateGlyphStrip.userData.shared = true;
+  return gateGlyphStrip;
+}
+
+/** Cached backdrop texture (frame, gradient, arrows, caption — no digits) for shootable gates. */
+export function getShootableGateBackdrop(
+  w: number,
+  h: number,
+  compact: boolean,
+  moving: boolean,
+  positive: boolean,
+  isMaxed: boolean
+): THREE.CanvasTexture {
+  const key = `${w}x${h}/${compact ? 1 : 0}/${moving ? 1 : 0}/${positive ? 1 : 0}/${isMaxed ? 1 : 0}`;
+  let tex = shootableBackdrops.get(key);
+  if (tex) return tex;
+  const [canvas] = makeCanvas(w, h);
+  drawGateCanvas(canvas, 'add', positive ? 1 : -1, { compact, shootable: true, moving, isMaxed, noNumber: true });
+  tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
+  shootableBackdrops.set(key, tex);
+  return tex;
+}
+
+export interface GateDigitUniforms {
+  uGlyphMap: { value: THREE.CanvasTexture };
+  uGateGlyphs: { value: THREE.Vector4 };
+  uGateGlyphCount: { value: number };
+  uGateBox: { value: THREE.Vector4 };
+}
+
+/** Encodes a signed integer (+N or -N) into the 4-slot shader glyph vector (0-9, 10='+', 11='−'). */
+export function encodeGateNumber(value: number, out: THREE.Vector4): number {
+  const signGlyph = value < 0 ? 11 : 10;
+  const abs = Math.min(999, Math.abs(Math.round(value)));
+  const str = String(abs);
+  const count = Math.min(4, 1 + str.length);
+  const g0 = signGlyph;
+  const g1 = str.charCodeAt(0) - 48;
+  const g2 = str.length > 1 ? str.charCodeAt(1) - 48 : 0;
+  const g3 = str.length > 2 ? str.charCodeAt(2) - 48 : 0;
+  out.set(g0, g1, g2, g3);
+  return count;
+}
+
+/** Composites crisp signed numbers from the shared glyph strip directly over the gate backdrop. */
+export function applyShootableGateShader(
+  material: THREE.MeshBasicMaterial,
+  w: number,
+  h: number,
+  compact: boolean,
+  moving: boolean,
+  initialValue: number
+): { update: (value: number) => void } {
+  const glyphVec = new THREE.Vector4();
+  const count = encodeGateNumber(initialValue, glyphVec);
+  const borderWidth = compact ? 6 : 5;
+  const innerPad = 8 + borderWidth + 6;
+  const arrowReserve = moving && !compact ? 26 : 0;
+  const captionH = !compact ? 34 : 0;
+  const centerY = compact ? 0.5 : 1 - (innerPad + (h - innerPad * 2 - captionH) * 0.5 + 3) / h;
+  const safeW = (w - (innerPad + arrowReserve) * 2 - 12) / w;
+  const safeH = ((h - innerPad * 2 - captionH) * 0.84) / h;
+
+  const uniforms: GateDigitUniforms = {
+    uGlyphMap: { value: getGateGlyphStrip() },
+    uGateGlyphs: { value: glyphVec },
+    uGateGlyphCount: { value: count },
+    uGateBox: { value: new THREE.Vector4(centerY, safeW, safeH, w / h) },
+  };
+  material.customProgramCacheKey = () => 'shootable-gate-digits';
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.fragmentShader =
+      /* glsl */ `
+uniform sampler2D uGlyphMap;
+uniform vec4 uGateGlyphs;
+uniform float uGateGlyphCount;
+uniform vec4 uGateBox;
+` +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+#include <map_fragment>
+{
+  float gCount = uGateGlyphCount;
+  float cy = uGateBox.x;
+  float safeW = uGateBox.y;
+  float safeH = uGateBox.z;
+  float aspect = uGateBox.w;
+  float glyphAspect = 72.0 / 112.0;
+  float charW = min(safeW / gCount, (safeH * glyphAspect) / aspect);
+  float charH = (charW * aspect) / glyphAspect;
+  float relX = (vMapUv.x - 0.5) / charW + 0.5 * gCount;
+  float relY = (vMapUv.y - cy) / charH + 0.5;
+  if (relX >= 0.0 && relX < gCount && relY >= 0.0 && relY <= 1.0) {
+    float idx = floor(relX);
+    float g = idx < 0.5 ? uGateGlyphs.x : idx < 1.5 ? uGateGlyphs.y : idx < 2.5 ? uGateGlyphs.z : uGateGlyphs.w;
+    vec2 cellUv = vec2((g + fract(relX)) / 12.0, relY);
+    vec4 ink = texture2D(uGlyphMap, cellUv);
+    diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb, ink.a);
+    diffuseColor.a = max(diffuseColor.a, ink.a);
+  }
+}
+`
+      );
+  };
+  return {
+    update(value: number) {
+      uniforms.uGateGlyphCount.value = encodeGateNumber(value, uniforms.uGateGlyphs.value);
+    },
+  };
+}
 
 export function getMysteryFrameTexture(w: number, h: number, moving: boolean, frame: number, jackpotGold?: number): THREE.CanvasTexture {
   const key = `${w}x${h}${moving ? 'm' : ''}`;
@@ -1008,14 +1157,49 @@ export function getMysteryFrameTexture(w: number, h: number, moving: boolean, fr
   return texture;
 }
 
-/** Frees the cached cards and reel frames (called between stages, once no gate references them any more). */
-export function disposeGateTextures(): void {
+export function prewarmMysteryTextures(
+  w: number,
+  h: number,
+  moving: boolean,
+  initTexture: (tex: THREE.Texture) => void,
+  jackpotGold?: number
+): void {
+  // Pre-draw & upload all 6 reel prizes (normal + locked) before gameplay starts so mid-run
+  // mystery gates and rolls never stall WebKit with 2D-canvas -> WebGL texSubImage2D syncs.
+  for (let i = 1; i < MYSTERY_REEL.length; i++) {
+    initTexture(getMysteryFrameTexture(w, h, moving, i, jackpotGold));
+    initTexture(getMysteryFrameTexture(w, h, moving, i + MYSTERY_LOCKED_FRAME, jackpotGold));
+  }
+}
+
+export function prewarmShootableBackdrops(
+  w: number,
+  h: number,
+  compact: boolean,
+  moving: boolean,
+  initTexture: (tex: THREE.Texture) => void
+): void {
+  initTexture(getGateGlyphStrip());
+  initTexture(getShootableGateBackdrop(w, h, compact, moving, false, false));
+  initTexture(getShootableGateBackdrop(w, h, compact, moving, true, false));
+  initTexture(getShootableGateBackdrop(w, h, compact, moving, true, true));
+}
+
+export function getDigitStripTexture(): THREE.CanvasTexture {
+  return getDigitStrip();
+}
+
+/** Frees the cached cards and reel frames when explicitly cleared or over budget. */
+export function disposeGateTextures(force = true): void {
+  if (!force && gateCards.size < 96) return;
   for (const frames of mysteryFrameCache.values()) {
     for (const texture of frames.values()) texture.dispose();
   }
   mysteryFrameCache.clear();
   for (const texture of gateCards.values()) texture.dispose();
   gateCards.clear();
+  for (const texture of shootableBackdrops.values()) texture.dispose();
+  shootableBackdrops.clear();
 }
 
 /** Canvas size for a gate card: the aspect matches the 3D card so text is never stretched or squeezed. */
@@ -1042,7 +1226,7 @@ export function createGateTexture(
   drawGateCanvas(canvas, op, value, opts);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  if (key && gateCards.size < 24) {
+  if (key && gateCards.size < 128) {
     texture.userData.shared = true;
     gateCards.set(key, texture);
   }
@@ -1116,9 +1300,289 @@ export interface HpBarSprite {
 
 const rankColors = [0x47c1ff, 0xa6efff, 0x45ffe7, 0xffb04c, 0xffef75];
 
+interface BatchedCounterEntry {
+  sprite: THREE.Sprite;
+  digits: Float32Array;
+  digitCount: number;
+  fillRatio: number;
+  rankIndex: number;
+  isSquad: boolean;
+}
+
+let activeCounterBatch: CounterBatch | null = null;
+let sharedBatchedSpriteMat: THREE.SpriteMaterial | null = null;
+
+function getSharedBatchedSpriteMaterial(): THREE.SpriteMaterial {
+  if (!sharedBatchedSpriteMat) {
+    sharedBatchedSpriteMat = new THREE.SpriteMaterial({ visible: false });
+    sharedBatchedSpriteMat.userData.shared = true;
+  }
+  return sharedBatchedSpriteMat;
+}
+
+export function setActiveCounterBatch(batch: CounterBatch | null): void {
+  activeCounterBatch = batch;
+}
+
+export function detachBatchedCounter(entry: unknown): void {
+  if (activeCounterBatch && entry) activeCounterBatch.remove(entry as BatchedCounterEntry);
+}
+
+/**
+ * Renders every active HP bar, barrel/keg/turret counter, and squad counter in a single
+ * instanced billboard draw call, sharing the immutable digit strip texture.
+ */
+export class CounterBatch {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly entries = new Set<BatchedCounterEntry>();
+  private readonly posScale: THREE.InstancedBufferAttribute;
+  private readonly meta: THREE.InstancedBufferAttribute;
+  private readonly d0: THREE.InstancedBufferAttribute;
+  private readonly d1: THREE.InstancedBufferAttribute;
+  private readonly d2: THREE.InstancedBufferAttribute;
+  private readonly max: number;
+
+  constructor(max = 96) {
+    this.max = max;
+    const geo = new THREE.PlaneGeometry(1, 1);
+    this.posScale = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
+    this.meta = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
+    this.d0 = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
+    this.d1 = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
+    this.d2 = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
+    for (const attr of [this.posScale, this.meta, this.d0, this.d1, this.d2]) {
+      attr.setUsage(THREE.DynamicDrawUsage);
+    }
+    geo.setAttribute('aPosScale', this.posScale);
+    geo.setAttribute('aMeta', this.meta);
+    geo.setAttribute('aD0', this.d0);
+    geo.setAttribute('aD1', this.d1);
+    geo.setAttribute('aD2', this.d2);
+
+    const rankLinear = rankColors.map((hex) => new THREE.Color(hex));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        map: { value: getDigitStrip() },
+        uRankColors: { value: rankLinear },
+      },
+      vertexShader: /* glsl */ `
+        attribute vec4 aPosScale;
+        attribute vec4 aMeta;
+        attribute vec4 aD0;
+        attribute vec4 aD1;
+        attribute vec4 aD2;
+        varying vec2 vUv;
+        varying vec4 vMeta;
+        varying vec4 vD0;
+        varying vec4 vD1;
+        varying vec4 vD2;
+        void main() {
+          vUv = uv;
+          vMeta = aMeta;
+          vD0 = aD0;
+          vD1 = aD1;
+          vD2 = aD2;
+          vec4 mvPosition = modelViewMatrix * vec4(aPosScale.xyz, 1.0);
+          mvPosition.xy += position.xy * vec2(aPosScale.w, aMeta.x);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D map;
+        uniform vec3 uRankColors[5];
+        varying vec2 vUv;
+        varying vec4 vMeta;
+        varying vec4 vD0;
+        varying vec4 vD1;
+        varying vec4 vD2;
+
+        float pickDigit(int idx) {
+          if (idx < 4) {
+            if (idx == 0) return vD0.x;
+            if (idx == 1) return vD0.y;
+            if (idx == 2) return vD0.z;
+            return vD0.w;
+          }
+          if (idx < 8) {
+            if (idx == 4) return vD1.x;
+            if (idx == 5) return vD1.y;
+            if (idx == 6) return vD1.z;
+            return vD1.w;
+          }
+          if (idx == 8) return vD2.x;
+          if (idx == 9) return vD2.y;
+          if (idx == 10) return vD2.z;
+          return vD2.w;
+        }
+
+        void main() {
+          float digitCount = vMeta.y;
+          float fillRatio = vMeta.z;
+          int rankIdx = int(clamp(floor(vMeta.w + 0.5), 0.0, 4.0));
+          bool bar = fillRatio >= 0.0;
+          bool squad = fillRatio < -1.5;
+          vec2 p = (vUv - 0.5) * (squad ? vec2(200., 74.) : bar ? vec2(256., 76.) : vec2(220., 96.));
+          float stepX = squad ? min(26., 124. / digitCount) : min(bar ? 32. : 42., (bar ? 220. : 196.) / digitCount);
+          vec2 cell = vec2(p.x, p.y - (bar ? 8. : -2.)) / stepX;
+          float slot = cell.x + 0.5 * digitCount;
+          float index = clamp(floor(slot), 0., digitCount - 1.);
+          vec2 local = (cell - vec2(index + 0.5 - digitCount * 0.5, 0.)) * vec2(42. / 64., 42. / 96.);
+          vec2 uv = vec2(pickDigit(int(index)) * 0.1, 0.) + (local + 0.5) * vec2(0.1, 1.);
+          vec2 scale = vec2(42. / 640., 42. / 96.);
+          vec4 ink = textureGrad(map, uv, dFdx(cell) * scale, dFdy(cell) * scale);
+          if (max(abs(local.x), abs(local.y)) >= 0.5) ink = vec4(0.);
+          vec4 base = vec4(0.);
+          if (squad) {
+            float radius = length(vec2(max(abs(p.x) - 53., 0.), p.y));
+            vec3 rc = uRankColors[0];
+            if (rankIdx == 1) rc = uRankColors[1];
+            else if (rankIdx == 2) rc = uRankColors[2];
+            else if (rankIdx == 3) rc = uRankColors[3];
+            else if (rankIdx == 4) rc = uRankColors[4];
+            base = mix(vec4(.003, .009, .042, .88), vec4(rc, 1.), smoothstep(22., 24., radius));
+            base.a *= 1. - smoothstep(26., 28., radius);
+          } else if (bar && abs(p.x) <= 115.5 && abs(p.y + 5.) <= 16.5) {
+            base = vec4(0.012, 0.0015, 0.0015, 1.);
+            if (abs(p.x) < 112. && abs(p.y + 5.) < 13.) {
+              vec3 red = mix(vec3(.58, .006, .006), vec3(1., .033, .02), (p.y + 18.) / 26.);
+              base = p.x + 112. < 224. * fillRatio ? vec4(red, 1.) : vec4(.023, .002, .002, .9);
+            }
+          }
+          float outA = ink.a + base.a * (1. - ink.a);
+          if (outA < 0.01) discard;
+          gl_FragColor = vec4(mix(base.rgb, ink.rgb, ink.a), outA);
+          #include <colorspace_fragment>
+        }
+      `,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
+    });
+
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 25;
+    this.mesh.count = 0;
+  }
+
+  add(entry: BatchedCounterEntry): void {
+    this.entries.add(entry);
+  }
+
+  remove(entry: BatchedCounterEntry): void {
+    this.entries.delete(entry);
+  }
+
+  sync(sceneRoot: THREE.Object3D): void {
+    const posArr = this.posScale.array as Float32Array;
+    const metaArr = this.meta.array as Float32Array;
+    const d0Arr = this.d0.array as Float32Array;
+    const d1Arr = this.d1.array as Float32Array;
+    const d2Arr = this.d2.array as Float32Array;
+    let drawn = 0;
+    let squadEntry: BatchedCounterEntry | null = null;
+
+    const write = (entry: BatchedCounterEntry): void => {
+      if (drawn >= this.max) return;
+      const s = entry.sprite;
+      if (!s.visible) return;
+      // Walk up the short parent chain (1-3 hops) to verify visibility and compute world transform
+      let wx = s.position.x;
+      let wy = s.position.y;
+      let wz = s.position.z;
+      let sx = s.scale.x;
+      let sy = s.scale.y;
+      let cur = s.parent;
+      let inScene = false;
+      while (cur) {
+        if (!cur.visible) return;
+        wx = cur.position.x + wx * cur.scale.x;
+        wy = cur.position.y + wy * cur.scale.y;
+        wz = cur.position.z + wz * cur.scale.z;
+        sx *= cur.scale.x;
+        sy *= cur.scale.y;
+        if (cur === sceneRoot) {
+          inScene = true;
+          break;
+        }
+        cur = cur.parent;
+      }
+      if (!inScene || sx <= 0.002 || sy <= 0.002) return;
+
+      const o = drawn * 4;
+      posArr[o] = wx;
+      posArr[o + 1] = wy;
+      posArr[o + 2] = wz;
+      posArr[o + 3] = sx;
+      metaArr[o] = sy;
+      metaArr[o + 1] = entry.digitCount;
+      metaArr[o + 2] = entry.fillRatio;
+      metaArr[o + 3] = entry.rankIndex;
+      const dig = entry.digits;
+      d0Arr[o] = dig[0]; d0Arr[o + 1] = dig[1]; d0Arr[o + 2] = dig[2]; d0Arr[o + 3] = dig[3];
+      d1Arr[o] = dig[4]; d1Arr[o + 1] = dig[5]; d1Arr[o + 2] = dig[6]; d1Arr[o + 3] = dig[7];
+      d2Arr[o] = dig[8]; d2Arr[o + 1] = dig[9]; d2Arr[o + 2] = dig[10]; d2Arr[o + 3] = dig[11];
+      drawn++;
+    };
+
+    for (const entry of this.entries) {
+      if (entry.isSquad) {
+        squadEntry = entry;
+        continue;
+      }
+      write(entry);
+    }
+    // Always draw the squad counter last so it renders on top of enemy HP bars
+    if (squadEntry) write(squadEntry);
+
+    this.mesh.count = drawn;
+    if (drawn === 0) return;
+    const floats = drawn * 4;
+    for (const attr of [this.posScale, this.meta, this.d0, this.d1, this.d2]) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, floats);
+      attr.needsUpdate = true;
+    }
+  }
+}
+
 function targetCounter(initial: number, maximum: number | null, squad = false): HpBarSprite {
   const bar = maximum !== null;
   const digits = new Float32Array(12);
+
+  if (activeCounterBatch) {
+    const sprite = new THREE.Sprite(getSharedBatchedSpriteMaterial());
+    sprite.layers.set(1);
+    sprite.scale.set(bar ? 3.4 : 2.3, 1, 1);
+    sprite.renderOrder = bar ? 20 : 22;
+    const entry: BatchedCounterEntry = {
+      sprite,
+      digits,
+      digitCount: 1,
+      fillRatio: squad ? -2 : -1,
+      rankIndex: 0,
+      isSquad: squad,
+    };
+    sprite.userData.counterEntry = entry;
+    activeCounterBatch.add(entry);
+
+    let last = -1;
+    const update = (hp: number) => {
+      if (maximum !== null) entry.fillRatio = THREE.MathUtils.clamp(hp / Math.max(1, maximum), 0, 1);
+      const rounded = Math.min(999_999_999_999, Math.max(0, squad ? Math.floor(hp) : Math.ceil(hp)));
+      if (rounded === last) return;
+      last = rounded;
+      if (squad) entry.rankIndex = regimentRank(rounded);
+      const text = String(rounded);
+      entry.digitCount = text.length;
+      for (let i = 0; i < text.length; i++) digits[i] = text.charCodeAt(i) - 48;
+    };
+    update(initial);
+    return { sprite, update, reset(hp, maxHp) { maximum = maxHp; update(hp); } };
+  }
+
   const digitCount = { value: 1 };
   const fillRatio = { value: squad ? -2 : -1 };
   const rankColor = { value: new THREE.Color() };
@@ -1177,47 +1641,68 @@ export const WEAPON_LABELS: Record<CacheReward, string> = {
   tesla: 'TESLA CANNON',
 };
 
+const rewardLabelMaterials = new Map<string, THREE.SpriteMaterial>();
+
 export function createRewardLabelSprite(kind: CacheReward, label = WEAPON_LABELS[kind]): THREE.Sprite {
-  const [canvas, ctx] = makeCanvas(256, 68);
-  const accent = isAmmo(kind) ? `#${AMMO_COLORS[kind].toString(16).padStart(6, '0')}` : '#ffef6b';
+  const key = `${kind}|${label}`;
+  let mat = rewardLabelMaterials.get(key);
+  if (!mat) {
+    const [canvas, ctx] = makeCanvas(256, 68);
+    const accent = isAmmo(kind) ? `#${AMMO_COLORS[kind].toString(16).padStart(6, '0')}` : '#ffef6b';
 
-  // Compact dark pill with subtle accent rim so the weapon name stays legible on any deck
-  ctx.save();
-  ctx.fillStyle = 'rgba(14, 16, 22, 0.82)';
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 3.5;
-  ctx.shadowColor = accent;
-  ctx.shadowBlur = 10;
-  ctx.beginPath();
-  ctx.roundRect(10, 12, 236, 44, 14);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
+    // Compact dark pill with subtle accent rim so the weapon name stays legible on any deck
+    ctx.save();
+    ctx.fillStyle = 'rgba(14, 16, 22, 0.82)';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3.5;
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.roundRect(10, 12, 236, 44, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
 
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  fitFont(ctx, label, 214, 26, 15);
-  ctx.lineWidth = 6;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-  ctx.strokeText(label, 128, 35);
-  ctx.fillStyle = isAmmo(kind) ? '#ffffff' : '#fff08a';
-  ctx.fillText(label, 128, 35);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    fitFont(ctx, label, 214, 26, 15);
+    ctx.lineWidth = 6;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.strokeText(label, 128, 35);
+    ctx.fillStyle = isAmmo(kind) ? '#ffffff' : '#fff08a';
+    ctx.fillText(label, 128, 35);
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({
-    map: tex,
-    transparent: true,
-    depthWrite: false,
-  });
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.userData.shared = true;
+    mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      alphaTest: 0.02,
+      depthWrite: false,
+    });
+    mat.userData.shared = true;
+    rewardLabelMaterials.set(key, mat);
+  }
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(2.8, 0.74, 1);
   return sprite;
 }
 
+export function prewarmRewardLabelTextures(initTexture: (tex: THREE.Texture) => void): void {
+  for (const kind of Object.keys(WEAPON_LABELS) as CacheReward[]) {
+    const sprite = createRewardLabelSprite(kind);
+    const map = sprite.material.map;
+    if (map) initTexture(map);
+  }
+}
+
+let hazardStripeTexCache: THREE.CanvasTexture | null = null;
+
 /** Red-and-black diagonal hazard tape texture for solid indestructible lane blockers. */
 export function createHazardStripeTexture(): THREE.CanvasTexture {
+  if (hazardStripeTexCache) return hazardStripeTexCache;
   const [canvas, ctx] = makeCanvas(256, 256);
   ctx.fillStyle = 'rgba(20, 6, 8, 0.85)';
   ctx.fillRect(0, 0, 256, 256);
@@ -1240,6 +1725,8 @@ export function createHazardStripeTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
+  hazardStripeTexCache = tex;
   return tex;
 }
 

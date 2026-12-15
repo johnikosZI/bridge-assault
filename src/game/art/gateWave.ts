@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { QUALITY } from '../perf';
 
-const segments = 96;
+const segments = QUALITY.mobile ? 48 : 96;
 
 /** One reusable mesh. The lead pulse, orbiting crests and outer echo share a buffer. */
 function ribbons() {
@@ -72,8 +73,10 @@ export class GateWave {
       varying float offset;
       void main() {
         float glow = 1. - abs(offset);
+        float outA = ink.a * glow;
+        if (outA < 0.01) discard;
         float core = smoothstep(0.67, 0.98, glow);
-        gl_FragColor = vec4(mix(ink.rgb, vec3(1.), core * 0.82), ink.a * glow);
+        gl_FragColor = vec4(mix(ink.rgb, vec3(1.), core * 0.82), outA);
       }`,
   }));
   private streak = 0;

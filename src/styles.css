@@ -146,6 +146,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  contain: layout style;
 }
 
 .hud-row {
@@ -231,10 +232,13 @@ body {
 
 .progress-fill {
   height: 100%;
-  width: 0%;
+  width: 100%;
   border-radius: 99px;
   background: linear-gradient(90deg, var(--biome), #8df2ff);
-  transition: width 0.08s linear;
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 0.08s linear;
+  will-change: transform;
 }
 
 .hud-actions {
@@ -305,7 +309,10 @@ body {
   height: 100%;
   width: 100%;
   background: linear-gradient(90deg, #ff2e2e, #ff8833);
-  transition: width 0.08s linear;
+  transform-origin: left center;
+  transform: scaleX(1);
+  transition: transform 0.08s linear;
+  will-change: transform;
 }
 
 .boss-bar.midboss {
@@ -1224,6 +1231,9 @@ a.btn-secondary {
   width: 100%;
   border-radius: 3px;
   background: #8fb4d8;
+  transform-origin: left center;
+  transform: scaleX(1);
+  will-change: transform;
 }
 
 .combo-hud.hot {
@@ -1402,6 +1412,28 @@ a.btn-secondary {
   .ult-btn.coach-spot::after,
   .scb-btn.ready {
     animation: none;
+  }
+}
+
+/* iOS Safari CoreAnimation fast-path: avoid full-screen 3x inset box-shadow blurs and
+   continuous DOM keyframe animations compositing over WebGL during active combat. */
+@media (pointer: coarse) {
+  .fever-vignette {
+    box-shadow: none;
+    border: 4px solid rgba(255, 188, 38, 0.58);
+    animation: none;
+    opacity: 0.88;
+  }
+  .screen-flash.flash-red {
+    box-shadow: none;
+  }
+  .ult-btn.ready,
+  .ult-btn.ready .ult-ring,
+  .combo-hud.fever {
+    animation: none;
+  }
+  .float-popup {
+    text-shadow: 0 2px 3px rgba(0, 0, 0, 0.9);
   }
 }
 

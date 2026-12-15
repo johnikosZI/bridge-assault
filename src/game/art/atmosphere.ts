@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../types';
+import { QUALITY } from '../perf';
 import { noise } from './facets';
 
 // Ambient motes, wind-borne debris, rolling banks and the storm's backlight.
@@ -18,13 +19,18 @@ export function atmosphere(biome: BiomeId, edge: number) {
   const random = noise(702);
   const positions: number[] = [];
   const kinds: number[] = [];
-  for (let i = 0; i < 296; i++) {
-    const flurry = i >= 160;
+  // Mobile TBDR GPUs are fill-rate sensitive to stacked full-screen transparent points.
+  const moteLimit = QUALITY.mobile ? 150 : 296;
+  const flurryStart = QUALITY.mobile ? 88 : 160;
+  const mistLimit = QUALITY.mobile ? 12 : 24;
+  const maxPointPx = QUALITY.mobile ? '112.' : '190.';
+  for (let i = 0; i < moteLimit; i++) {
+    const flurry = i >= flurryStart;
     const x = flurry ? random() * 26 - 13 : (i % 2 ? 1 : -1) * (edge + 0.9 + random() * 5);
     positions.push(x, random() * 12, random() * 64);
     kinds.push(flurry ? 1 : 0);
   }
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < mistLimit; i++) {
     positions.push((i % 2 ? 1 : -1) * (edge + 1 + random() * 5), 1 + random() * 4, random() * 15 - 7.5);
     kinds.push(2);
   }
@@ -109,9 +115,14 @@ export function atmosphere(biome: BiomeId, edge: number) {
           ink.a *= abs(strike);
         }
         ink.a *= strength;
+        if (ink.a < 0.005) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          gl_PointSize = 0.0;
+          return;
+        }
         vec4 view = modelViewMatrix * vec4(p, 1.);
         gl_Position = projectionMatrix * view;
-        gl_PointSize = ink.a < 0.001 ? 1. : clamp(size * diameter / -view.z, 1., 190.);
+        gl_PointSize = clamp(size * diameter / -view.z, 1., ${maxPointPx});
       }`,
     fragmentShader: `
       varying vec4 ink;
@@ -119,7 +130,9 @@ export function atmosphere(biome: BiomeId, edge: number) {
       void main() {
         vec2 p = 2. * gl_PointCoord - 1.;
         p.y *= stretch;
-        float a = max(0., 1. - dot(p, p));
+        float r2 = dot(p, p);
+        if (r2 >= 1.0) discard;
+        float a = 1. - r2;
         gl_FragColor = vec4(ink.rgb, ink.a * a * a);
       }`,
   });

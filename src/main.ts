@@ -1118,7 +1118,8 @@ function playFx(fx: FxKind): void {
 
 function renderCrazyHud(snap: HudSnapshot): void {
   const live = snap.phase === 'playing' && !snap.trial && !crossingById(snap.stageId);
-  const pct = Math.round(snap.overdrive * 100);
+  const rawPct = Math.round(snap.overdrive * 100);
+  const pct = rawPct >= 100 ? 100 : (rawPct & ~1);
   const ready = live && snap.ultimateReady;
   const ultSignature = `${live}|${ready}|${snap.ultimateActive}|${snap.ultimateKind}|${pct}`;
   if (ultSignature !== lastUltSignature) {
@@ -1144,7 +1145,7 @@ function renderCrazyHud(snap: HudSnapshot): void {
     comboMult.textContent = `×${snap.comboMult}`;
     comboLabel.textContent = snap.fever ? `FEVER · ${snap.combo}` : `COMBO ${snap.combo}`;
   }
-  if (showCombo) setStyle(comboFill, 'width', `${Math.round(snap.comboRatio * 100)}%`);
+  if (showCombo) setStyle(comboFill, 'transform', `scaleX(${Math.max(0, Math.min(1, snap.comboRatio)).toFixed(3)})`);
 
   feverVignette.classList.toggle('hidden', !(live && snap.fever));
 }
@@ -1345,7 +1346,7 @@ function handleHud(snap: HudSnapshot): void {
     setText(hudSquadInline, snap.bossHpValue !== null ? `${snap.squadCount} ${snap.squadCount === 1 ? 'troop' : 'troops'}` : String(snap.squadCount));
   }
   const progress = snap.trial ? Math.max(snap.trial.progress, 1 - snap.trial.remaining / RAIDERS) : snap.progress;
-  setStyle(hudProgressFill, 'width', `${Math.round(progress * 100)}%`);
+  setStyle(hudProgressFill, 'transform', `scaleX(${Math.max(0, Math.min(1, progress)).toFixed(3)})`);
   setStyle(hudTop, '--biome', BIOME_THEMES[snap.biome].accentCss);
 
   setText(btnQuitPause, snap.isEndless ? 'SAVE & HOME' : 'HOME');
@@ -1365,7 +1366,7 @@ function handleHud(snap: HudSnapshot): void {
       setText(bossName, `${prefix}${snap.bossName ?? 'BOSS'}`);
     }
     setText(bossHpText, snap.bossHpValue.toLocaleString() + ' HP');
-    setStyle(bossFill, 'width', `${Math.round(snap.bossHpRatio * 100)}%`);
+    setStyle(bossFill, 'transform', `scaleX(${Math.max(0, Math.min(1, snap.bossHpRatio)).toFixed(3)})`);
   } else {
     bossBar.classList.add('hidden');
   }

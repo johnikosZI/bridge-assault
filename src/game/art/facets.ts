@@ -16,10 +16,14 @@ export class Facets {
     return this.positions.length / 3;
   }
 
-  triangle(a: Point, b: Point, c: Point, color: number, light = 1) {
+  triangle(a: Point, b: Point, c: Point, color: number, light = 1, twoSided = false) {
     this.positions.push(...a, ...b, ...c);
     const { r, g, b: blue } = this.ink.setHex(color);
     for (let i = 0; i < 3; i++) this.colors.push(r * light, g * light, blue * (0.15 + light * 0.85));
+    if (twoSided) {
+      this.positions.push(...a, ...c, ...b);
+      for (let i = 0; i < 3; i++) this.colors.push(r * light, g * light, blue * (0.15 + light * 0.85));
+    }
   }
 
   loft(x: number, z: number, sides: number, rings: Ring[], spin = 0) {
@@ -87,12 +91,12 @@ export function noise(seed: number) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
-export function painted(b: Facets) {
+export function painted(b: Facets, doubleSided = true) {
   return new THREE.Mesh(
     b.geometry(),
     new THREE.MeshBasicMaterial({
       vertexColors: true,
-      side: THREE.DoubleSide,
+      side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
       toneMapped: false,
     }),
   );
