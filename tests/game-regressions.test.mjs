@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { after, test } from 'node:test';
 import { createServer } from 'vite';
 
@@ -659,6 +660,15 @@ test('shootable add gates refresh digits via shader uniforms without canvas text
   assert.equal(drawCalls, afterPosDraws, 'charging within positive state must not redraw any canvas');
   gate.refresh('add', 10, true);
   const afterMaxDraws = drawCalls;
-  gate.refresh('add', 10, true);
-  assert.equal(drawCalls, afterMaxDraws, 'maxed state reuses cached backdrop');
+  gate.refresh('add', 32, true);
+  gate.refresh('add', 100, true);
+  assert.equal(drawCalls, afterMaxDraws, 'maxed state reuses cached backdrop across 2/3/4-char values');
+});
+
+test('retiring Endless via Save & go home and opening leaderboard both sync local Endless bests', async () => {
+  const mainSrc = await readFile(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const boardUiSrc = await readFile(new URL('../src/ui/leaderboard.ts', import.meta.url), 'utf8');
+  assert.match(mainSrc, /engine\.retireEndlessRun\(\);\s*void leaderboard\.syncBests\(\);/);
+  assert.match(boardUiSrc, /function open\([\s\S]*?void syncBests\(\);\s*void render\(\);/);
+  assert.match(boardUiSrc, /if \(pendingSync\) await pendingSync;\s*const view = await fetchBoard\(board\);/);
 });

@@ -997,23 +997,26 @@ let gateGlyphStrip: THREE.CanvasTexture | undefined;
 export function getGateGlyphStrip(): THREE.CanvasTexture {
   if (gateGlyphStrip) return gateGlyphStrip;
   const glyphs = '0123456789+\u2212';
-  const cellW = 72;
-  const cellH = 112;
+  const cellW = 84;
+  const cellH = 108;
   const [canvas, ctx] = makeCanvas(cellW * glyphs.length, cellH);
-  ctx.font = `900 76px ${FONT_STACK}`;
+  ctx.font = `900 92px ${FONT_STACK}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 12;
-  ctx.strokeStyle = 'rgba(7, 17, 36, 0.9)';
+  ctx.strokeStyle = 'rgba(7, 17, 36, 0.88)';
   ctx.fillStyle = '#ffffff';
   for (let i = 0; i < glyphs.length; i++) {
     const cx = cellW * (i + 0.5);
-    ctx.strokeText(glyphs[i], cx, cellH * 0.52);
-    ctx.fillText(glyphs[i], cx, cellH * 0.52);
+    ctx.strokeText(glyphs[i], cx, cellH * 0.5);
+    ctx.fillText(glyphs[i], cx, cellH * 0.5);
   }
   gateGlyphStrip = new THREE.CanvasTexture(canvas);
   gateGlyphStrip.colorSpace = THREE.SRGBColorSpace;
+  gateGlyphStrip.generateMipmaps = false;
+  gateGlyphStrip.minFilter = THREE.LinearFilter;
+  gateGlyphStrip.magFilter = THREE.LinearFilter;
   gateGlyphStrip.userData.shared = true;
   return gateGlyphStrip;
 }
@@ -1072,18 +1075,26 @@ export function applyShootableGateShader(
   const glyphVec = new THREE.Vector4();
   const count = encodeGateNumber(initialValue, glyphVec);
   const borderWidth = compact ? 6 : 5;
+  const strokeWidth = compact ? 13 : 11;
   const innerPad = 8 + borderWidth + 6;
   const arrowReserve = moving && !compact ? 26 : 0;
   const captionH = !compact ? 34 : 0;
-  const centerY = compact ? 0.5 : 1 - (innerPad + (h - innerPad * 2 - captionH) * 0.5 + 3) / h;
-  const safeW = (w - (innerPad + arrowReserve) * 2 - 12) / w;
-  const safeH = ((h - innerPad * 2 - captionH) * 0.84) / h;
+  const boxH = h - innerPad * 2 - captionH;
+  const canvasCenterY = compact ? h / 2 + 2 : innerPad + boxH * 0.5 + 3;
+  const centerY = 1 - canvasCenterY / h;
+  const safeW = (w - (innerPad + arrowReserve) * 2 - strokeWidth) / w;
+  // Match drawGateCanvas font sizing (92px glyph drawn inside a 108px atlas cell)
+  const cellHeightForCount = (n: number): number => {
+    const startPx = compact ? 83 : n > 3 ? 84 : 96;
+    const fontPx = Math.min(startPx, boxH * 0.86);
+    return (fontPx * (108 / 92)) / h;
+  };
 
   const uniforms: GateDigitUniforms = {
     uGlyphMap: { value: getGateGlyphStrip() },
     uGateGlyphs: { value: glyphVec },
     uGateGlyphCount: { value: count },
-    uGateBox: { value: new THREE.Vector4(centerY, safeW, safeH, w / h) },
+    uGateBox: { value: new THREE.Vector4(centerY, safeW, cellHeightForCount(count), w / h) },
   };
   material.customProgramCacheKey = () => 'shootable-gate-digits';
   material.onBeforeCompile = (shader) => {
@@ -1103,20 +1114,41 @@ uniform vec4 uGateBox;
   float gCount = uGateGlyphCount;
   float cy = uGateBox.x;
   float safeW = uGateBox.y;
-  float safeH = uGateBox.z;
+  float maxCellH = uGateBox.z;
   float aspect = uGateBox.w;
-  float glyphAspect = 72.0 / 112.0;
-  float charW = min(safeW / gCount, (safeH * glyphAspect) / aspect);
-  float charH = (charW * aspect) / glyphAspect;
-  float relX = (vMapUv.x - 0.5) / charW + 0.5 * gCount;
-  float relY = (vMapUv.y - cy) / charH + 0.5;
-  if (relX >= 0.0 && relX < gCount && relY >= 0.0 && relY <= 1.0) {
-    float idx = floor(relX);
-    float g = idx < 0.5 ? uGateGlyphs.x : idx < 1.5 ? uGateGlyphs.y : idx < 2.5 ? uGateGlyphs.z : uGateGlyphs.w;
-    vec2 cellUv = vec2((g + fract(relX)) / 12.0, relY);
-    vec4 ink = texture2D(uGlyphMap, cellUv);
-    diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb, ink.a);
-    diffuseColor.a = max(diffuseColor.a, ink.a);
+  float glyphAspect = 84.0 / 108.0;
+  float strideFrac = 0.68;
+  float spanCells = (gCount - 1.0) * strideFrac + 0.86;
+  float cellW = min(safeW / spanCells, (maxCellH * glyphAspect) / aspect);
+  float cellH = (cellW * aspect) / glyphAspect;
+  float relY = (vMapUv.y - cy) / cellH + 0.5;
+  if (relY > 0.01 && relY < 0.99) {
+    float advW = cellW * strideFrac;
+    float slotX = (vMapUv.x - 0.5) / advW + 0.5 * (gCount - 1.0);
+    float i0 = floor(slotX);
+    float i1 = i0 + 1.0;
+    vec4 ink0 = vec4(0.0);
+    vec4 ink1 = vec4(0.0);
+    float u0 = (slotX - i0) * strideFrac + 0.5;
+    if (i0 >= 0.0 && i0 < gCount && u0 > 0.01 && u0 < 0.99) {
+      float g0 = i0 < 0.5 ? uGateGlyphs.x : i0 < 1.5 ? uGateGlyphs.y : i0 < 2.5 ? uGateGlyphs.z : uGateGlyphs.w;
+      ink0 = texture2D(uGlyphMap, vec2((g0 + u0) / 12.0, relY));
+    }
+    float u1 = (slotX - i1) * strideFrac + 0.5;
+    if (i1 >= 0.0 && i1 < gCount && u1 > 0.01 && u1 < 0.99) {
+      float g1 = i1 < 0.5 ? uGateGlyphs.x : i1 < 1.5 ? uGateGlyphs.y : i1 < 2.5 ? uGateGlyphs.z : uGateGlyphs.w;
+      ink1 = texture2D(uGlyphMap, vec2((g1 + u1) / 12.0, relY));
+    }
+    float p0 = ink0.r * ink0.a;
+    float p1 = ink1.r * ink1.a;
+    vec4 top = p0 >= p1 ? ink0 : ink1;
+    vec4 bot = p0 >= p1 ? ink1 : ink0;
+    float outA = top.a + bot.a * (1.0 - top.a);
+    if (outA > 0.005) {
+      vec3 outRgb = (top.rgb * top.a + bot.rgb * bot.a * (1.0 - top.a)) / outA;
+      diffuseColor.rgb = mix(diffuseColor.rgb, outRgb, outA);
+      diffuseColor.a = max(diffuseColor.a, outA);
+    }
   }
 }
 `
@@ -1124,7 +1156,9 @@ uniform vec4 uGateBox;
   };
   return {
     update(value: number) {
-      uniforms.uGateGlyphCount.value = encodeGateNumber(value, uniforms.uGateGlyphs.value);
+      const nextCount = encodeGateNumber(value, uniforms.uGateGlyphs.value);
+      uniforms.uGateGlyphCount.value = nextCount;
+      uniforms.uGateBox.value.z = cellHeightForCount(nextCount);
     },
   };
 }

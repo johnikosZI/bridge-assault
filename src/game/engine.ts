@@ -1812,7 +1812,9 @@ export class BridgeGameEngine {
     this.spawnInstant = false;
 
     this.syncTrophy();
-    this.prewarmStageAssets();
+    try {
+      this.prewarmStageAssets();
+    } catch { /* Prewarming is best-effort; never block stage or title transitions. */ }
     this.phase = startPlaying ? 'playing' : 'title';
     this.cullDistantEntities();
     this.updatePlayerSquadVisuals(0);
@@ -2306,7 +2308,6 @@ export class BridgeGameEngine {
     if (v.rushArrow) v.rushArrow.mesh.visible = false;
     if (v.castOrb) v.castOrb.scale.setScalar(1);
     for (const mat of v.flashMaterials) {
-      mat.color.setHex(v.bodyColor).multiplyScalar(albedoScale(mat));
       mat.emissive.setHex(v.baseEmissive);
       mat.emissiveIntensity = v.baseEmissiveIntensity;
     }
@@ -2744,6 +2745,8 @@ export class BridgeGameEngine {
     this.save.gold += this.runCoins;
     this.recordEndlessDistance();
     writeSave(this.save);
+    this.isEndless = false;
+    this.runCoins = 0;
     this.returnToTitle();
   }
 
