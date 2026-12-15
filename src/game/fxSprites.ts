@@ -75,7 +75,7 @@ class SpriteLayer {
         );
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vFxAlpha;')
-        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vFxAlpha;');
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vFxAlpha;\nif (diffuseColor.a < 0.01) discard;');
     };
     mat.customProgramCacheKey = () => (additive ? 'fx-glow' : 'fx-smoke');
     if (flat) {
@@ -120,10 +120,15 @@ class SpriteLayer {
     this.mesh.count = 0;
   }
 
-  update(dt: number, camQuat: THREE.Quaternion, dummy: THREE.Object3D, spinQ: THREE.Quaternion, axis: THREE.Vector3, scroll = 0): void {
+  update(dt: number, camBasis: number[], scroll = 0): void {
     let drawn = 0;
     const tiles = this.tileAttr.array as Float32Array;
     const alphas = this.alphaAttr.array as Float32Array;
+    const m = this.mesh.instanceMatrix.array as Float32Array;
+    const col = this.mesh.instanceColor!.array as Float32Array;
+    const rx = camBasis[0], ry = camBasis[1], rz = camBasis[2];
+    const ux = camBasis[4], uy = camBasis[5], uz = camBasis[6];
+    const fx = camBasis[8], fy = camBasis[9], fz = camBasis[10];
     for (const s of this.sprites) {
       if (!s.active) continue;
       s.life -= dt;
@@ -148,13 +153,24 @@ class SpriteLayer {
         ? (t < 0.04 ? t / 0.04 : t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4)
         : t < 0.12 ? t / 0.12 : 1 - (t - 0.12) / 0.88;
 
-      dummy.position.set(s.x, s.y, s.z);
-      if (this.flat) dummy.quaternion.setFromEuler(FLAT_EULER.set(-Math.PI / 2, 0, s.rot));
-      else dummy.quaternion.copy(camQuat).multiply(spinQ.setFromAxisAngle(axis, s.rot));
-      dummy.scale.set(size, size, size);
-      dummy.updateMatrix();
-      this.mesh.setMatrixAt(drawn, dummy.matrix);
-      this.mesh.setColorAt(drawn, s.color);
+      const c = Math.cos(s.rot) * size;
+      const sn = Math.sin(s.rot) * size;
+      const o = drawn * 16;
+      if (this.flat) {
+        // Plane rotated -PI/2 around X then s.rot around local Z:
+        // col0 = (c, 0, -sn), col1 = (-sn, 0, -c), col2 = (0, size, 0)
+        m[o] = c;     m[o + 1] = 0;    m[o + 2] = -sn;  m[o + 3] = 0;
+        m[o + 4] = -sn; m[o + 5] = 0;  m[o + 6] = -c;   m[o + 7] = 0;
+        m[o + 8] = 0; m[o + 9] = size; m[o + 10] = 0;   m[o + 11] = 0;
+      } else {
+        // Billboard aligned to camera basis, rotated by s.rot around camera Z
+        m[o]     = rx * c + ux * sn;  m[o + 1]  = ry * c + uy * sn;  m[o + 2]  = rz * c + uz * sn;  m[o + 3]  = 0;
+        m[o + 4] = -rx * sn + ux * c; m[o + 5]  = -ry * sn + uy * c; m[o + 6]  = -rz * sn + uz * c; m[o + 7]  = 0;
+        m[o + 8] = fx * size;         m[o + 9]  = fy * size;         m[o + 10] = fz * size;         m[o + 11] = 0;
+      }
+      m[o + 12] = s.x; m[o + 13] = s.y; m[o + 14] = s.z; m[o + 15] = 1;
+      const co = drawn * 3;
+      col[co] = s.color.r; col[co + 1] = s.color.g; col[co + 2] = s.color.b;
       tiles[drawn] = s.tile;
       alphas[drawn] = s.alpha * Math.max(0, fade);
       drawn++;
@@ -179,7 +195,6 @@ class SpriteLayer {
 }
 
 const SMOKE_GREY = new THREE.Color(0x3a3734);
-const FLAT_EULER = new THREE.Euler();
 const MUZZLE_WARM = new THREE.Color(0xffd27a);
 const BLACK = new THREE.Color(0, 0, 0);
 
@@ -190,10 +205,8 @@ export class FxSprites {
   private scorch: SpriteLayer;
   /** Half the deck width: scorch marks only land on the bridge. */
   private deckHalf = 4.5;
-  private dummy = new THREE.Object3D();
-  private spinQ = new THREE.Quaternion();
-  private axis = new THREE.Vector3(0, 0, 1);
   private tint = new THREE.Color();
+  private camMat = new THREE.Matrix4();
 
   constructor() {
     const texture = new THREE.TextureLoader().load(ATLAS_URL);
@@ -307,9 +320,10 @@ export class FxSprites {
   /** `scroll` is how far the bridge moved toward the camera this frame (scorch marks ride along). */
   update(dt: number, camera: THREE.Camera, scroll = 0, deckHalf = this.deckHalf): void {
     this.deckHalf = deckHalf;
-    this.scorch.update(dt, camera.quaternion, this.dummy, this.spinQ, this.axis, scroll);
-    this.smoke.update(dt, camera.quaternion, this.dummy, this.spinQ, this.axis);
-    this.glow.update(dt, camera.quaternion, this.dummy, this.spinQ, this.axis);
+    const e = this.camMat.makeRotationFromQuaternion(camera.quaternion).elements;
+    this.scorch.update(dt, e, scroll);
+    this.smoke.update(dt, e);
+    this.glow.update(dt, e);
   }
 
   reset(): void {

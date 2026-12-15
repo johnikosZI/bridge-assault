@@ -14,13 +14,15 @@ export const colors = {
 function standard(b: Facets, x: number, y: number, z: number, w: number, h: number, cloth: number, trim: number) {
   b.block(x, y, z, w * 2.6, 0.13, 0.16, trim);
   for (const s of [-1, 1]) {
-    b.triangle([x, y - h, z + 0.24], [x + s * w, y - h * 0.72, z], [x + s * w, y, z], cloth, 1 + s * 0.22);
-    b.triangle([x, y - h, z + 0.24], [x + s * w, y, z], [x, y, z + 0.24], cloth, 1 + s * 0.22);
+    b.triangle([x, y - h, z + 0.24], [x + s * w, y - h * 0.72, z], [x + s * w, y, z], cloth, 1 + s * 0.22, true);
+    b.triangle([x, y - h, z + 0.24], [x + s * w, y, z], [x, y, z + 0.24], cloth, 1 + s * 0.22, true);
     b.triangle(
       [x, y - h * 0.72, z + 0.26],
       [x + s * w * 0.6, y - h * 0.26, z + 0.14],
       [x, y - h * 0.41, z + 0.26],
       trim,
+      1,
+      true,
     );
   }
 }
@@ -63,7 +65,7 @@ function smelter(b: Facets, x: number, z: number, s: number) {
       [5.33,.32,.32,steel,side*.45],[6.47,0,0,gold,side*.33],
     ]);
     for (const [w, y, dz, tint] of [[1.15,2.85,1.9,iron],[.92,2.66,1.93,hot],[.68,2.55,1.95,core]]) {
-      b.triangle([side*.13+x,2.03,z+dz],[side*w+x,y,z+dz],[side*.85*w+x,1.94,z+dz],tint);
+      b.triangle([side*.13+x,2.03,z+dz],[side*w+x,y,z+dz],[side*.85*w+x,1.94,z+dz],tint,1,true);
     }
     b.block(x+side*.94,1.29,z+1.67,.33,1.14,.34,gold,.67);
     b.gem(x+side*.93,.64,z+1.78,.16,.82,core);
@@ -283,8 +285,11 @@ export class LivingSpan extends THREE.Group {
     private pieces: Piece[],
   ) {
     super();
-    const mesh = painted(b);
+    const mesh = painted(b, false);
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
     this.vertices = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    this.vertices.setUsage(THREE.DynamicDrawUsage);
     this.add(mesh);
   }
 
@@ -321,6 +326,8 @@ export class LivingSpan extends THREE.Group {
   ) {
     const jet = biome === 'magma' || biome === 'toxic';
     const pos = this.vertices;
+    let dirtyMin = Infinity;
+    let dirtyMax = 0;
     for (const p of this.pieces) {
       const z = p.z + this.position.z;
       if (!p.rail && p.time < 0 && z >= -42 && z < -20) {
@@ -344,13 +351,19 @@ export class LivingSpan extends THREE.Group {
       const a = Math.cos(angle),
         b = Math.sin(angle);
       const fall = p.rail ? t * (2 - 10 * t) : -11 * t * t;
-      for (let i = 0, j = p.start * 3; i < rest.length; i += 3, j += 3) {
+      const startOff = p.start * 3;
+      for (let i = 0, j = startOff; i < rest.length; i += 3, j += 3) {
         const x = rest[i] - p.x,
           y = rest[i + 1];
         pos.array[j] = p.x + x * a - y * b + (p.rail ? s * 3 * t : 0);
         pos.array[j + 1] = x * b + y * a + fall;
       }
-      pos.addUpdateRange(p.start * 3, rest.length);
+      if (startOff < dirtyMin) dirtyMin = startOff;
+      if (startOff + rest.length > dirtyMax) dirtyMax = startOff + rest.length;
+    }
+    if (dirtyMax > dirtyMin) {
+      pos.clearUpdateRanges();
+      pos.addUpdateRange(dirtyMin, dirtyMax - dirtyMin);
       pos.needsUpdate = true;
     }
   }
@@ -376,7 +389,7 @@ export function buildCitadel(edge: number, biome: BiomeId) {
   root.add(
     new THREE.Mesh(
       b.geometry(),
-      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide, toneMapped: false }),
     ),
   );
   return root;

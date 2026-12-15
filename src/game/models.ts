@@ -9,6 +9,7 @@ import { Facets } from './art/facets';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { QUALITY, addContactShadow, lit, mergeStaticMeshes, paint, type LitMaterial } from './perf';
 import {
+  applyShootableGateShader,
   BIOME_THEMES,
   createBarrelHpSprite,
   createBridgeTexture,
@@ -18,8 +19,11 @@ import {
   createHazardStripeTexture,
   createHpBarSprite,
   createRewardLabelSprite,
+  detachBatchedCounter,
   drawGateCanvas,
+  gateCanvasSize,
   getMysteryFrameTexture,
+  getShootableGateBackdrop,
   isGatePositive,
   type BiomeTheme,
   type HpBarSprite,
@@ -242,6 +246,8 @@ export function buildBridgeEnvironment(
   const deck = new THREE.Mesh(surface, deckMat);
   deck.position.set(0, -0.6, centerZ);
   deck.receiveShadow = true;
+  deck.matrixAutoUpdate = false;
+  deck.updateMatrix();
   root.add(deck);
 
   if (stretch?.fadeIntoNext) {
@@ -263,6 +269,8 @@ export function buildBridgeEnvironment(
     material.depthWrite = false;
     const blend = new THREE.Mesh(surface, material);
     blend.position.set(0, .012, -stretch.to - blendLength / 2);
+    blend.matrixAutoUpdate = false;
+    blend.updateMatrix();
     root.add(blend);
   }
 
@@ -273,11 +281,13 @@ export function buildBridgeEnvironment(
   );
   chasm.rotation.x = -Math.PI / 2;
   chasm.position.set(0, -18, centerZ);
+  chasm.matrixAutoUpdate = false;
+  chasm.updateMatrix();
   root.add(chasm);
 
   if (theme.haze !== null) {
     const haze = new THREE.Mesh(
-      new THREE.PlaneGeometry(170, chasmLength),
+      new THREE.PlaneGeometry(QUALITY.mobile ? 96 : 170, chasmLength),
       new THREE.MeshBasicMaterial({
         color: theme.haze,
         transparent: true,
@@ -288,6 +298,8 @@ export function buildBridgeEnvironment(
     );
     haze.rotation.x = -Math.PI / 2;
     haze.position.set(0, -8, centerZ);
+    haze.matrixAutoUpdate = false;
+    haze.updateMatrix();
     root.add(haze);
   }
 
@@ -1019,39 +1031,55 @@ function buildFallbackGunPickupModel(): THREE.Group {
   return root;
 }
 
-/** Builds a spinning 3D pickup model for every cache reward (no 2D weapon icons). */
-export function buildRewardPickupModel(reward: CacheReward): THREE.Object3D {
+const rewardPickupPrototypes = new Map<CacheReward, THREE.Object3D>();
+
+function buildRewardPickupPrototype(reward: CacheReward): THREE.Object3D {
+  let proto: THREE.Object3D;
   if (isAmmo(reward)) {
-    return normalizePickupModel(buildAmmoPickupModel(reward), 2.1, 0.22);
-  }
-  if (reward === 'helicopter') {
-    return normalizePickupModel(buildHelicopterModel().root, 2.75, 0.26);
-  }
-  if (reward === 'tank') {
-    return normalizePickupModel(buildTankModel(false).root, 2.45, 0.28);
-  }
-  if (reward === 'airstrike') {
-    return normalizePickupModel(buildJetModel().root, 2.65, 0.38);
-  }
-  if (reward === 'drone') {
+    proto = normalizePickupModel(buildAmmoPickupModel(reward), 2.1, 0.22);
+  } else if (reward === 'helicopter') {
+    proto = normalizePickupModel(buildHelicopterModel().root, 2.75, 0.26);
+  } else if (reward === 'tank') {
+    proto = normalizePickupModel(buildTankModel(false).root, 2.45, 0.28);
+  } else if (reward === 'airstrike') {
+    proto = normalizePickupModel(buildJetModel().root, 2.65, 0.38);
+  } else if (reward === 'drone') {
     const pair = new THREE.Group();
     const left = buildDroneModel().root;
     left.position.set(-0.85, 0.14, 0.12);
     const right = buildDroneModel().root;
     right.position.set(0.85, -0.1, -0.12);
     pair.add(left, right);
-    return normalizePickupModel(pair, 2.55, 0.28);
+    proto = normalizePickupModel(pair, 2.55, 0.28);
+  } else {
+    const blaster = blasterModel(reward);
+    if (blaster) {
+      const spinGroup = new THREE.Group();
+      blaster.scale.multiplyScalar(2.55);
+      blaster.rotation.x = 0.2;
+      spinGroup.add(blaster);
+      proto = spinGroup;
+    } else {
+      proto = normalizePickupModel(buildFallbackGunPickupModel(), 2.4, 0.2);
+    }
   }
+  proto.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.userData.shared = true;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.userData.shared = true;
+  });
+  return proto;
+}
 
-  const blaster = blasterModel(reward);
-  if (blaster) {
-    const spinGroup = new THREE.Group();
-    blaster.scale.multiplyScalar(2.55);
-    blaster.rotation.x = 0.2;
-    spinGroup.add(blaster);
-    return spinGroup;
+/** Builds a spinning 3D pickup model for every cache reward from a cached shared prototype. */
+export function buildRewardPickupModel(reward: CacheReward): THREE.Object3D {
+  let proto = rewardPickupPrototypes.get(reward);
+  if (!proto) {
+    proto = buildRewardPickupPrototype(reward);
+    rewardPickupPrototypes.set(reward, proto);
   }
-  return normalizePickupModel(buildFallbackGunPickupModel(), 2.4, 0.2);
+  return proto.clone(true);
 }
 
 function buildBarrelDrums(rolling = false, gold = false) {
@@ -1143,6 +1171,32 @@ function getGateFrameGeometry(width: number, height: number, depth: number, comp
   return merged;
 }
 
+const gateSlabGeometries = new Map<string, THREE.PlaneGeometry>();
+const gateRailGeometries = new Map<string, THREE.BoxGeometry>();
+let gateRailMaterial: THREE.MeshBasicMaterial | null = null;
+
+function getGateSlabGeometry(width: number, height: number): THREE.PlaneGeometry {
+  const key = `${width.toFixed(2)}|${height.toFixed(2)}`;
+  let geo = gateSlabGeometries.get(key);
+  if (!geo) {
+    geo = new THREE.PlaneGeometry(width, height);
+    geo.userData.shared = true;
+    gateSlabGeometries.set(key, geo);
+  }
+  return geo;
+}
+
+function getGateRailGeometry(width: number): THREE.BoxGeometry {
+  const key = width.toFixed(2);
+  let geo = gateRailGeometries.get(key);
+  if (!geo) {
+    geo = new THREE.BoxGeometry(width + 0.5, 0.07, 0.5);
+    geo.userData.shared = true;
+    gateRailGeometries.set(key, geo);
+  }
+  return geo;
+}
+
 export function buildGateModel(
   op: GateOp,
   value: number,
@@ -1154,15 +1208,31 @@ export function buildGateModel(
   const root = new THREE.Group();
   const height = compact ? 1.75 : 2.85;
   const depth = compact ? 0.07 : 0.24;
-  const { canvas, texture } = createGateTexture(op, value, {
-    compact,
-    shootable,
-    moving,
-    aspect: width / height,
-  });
-
+  const shaderShootable = shootable && op === 'add';
   const positive = isGatePositive(op, value);
   const mystery = op === 'mystery';
+
+  let canvas: HTMLCanvasElement;
+  let texture: THREE.CanvasTexture;
+  let gateW = 0;
+  let gateH = 0;
+  if (shaderShootable) {
+    const size = gateCanvasSize(compact, width / height);
+    gateW = size.w;
+    gateH = size.h;
+    texture = getShootableGateBackdrop(gateW, gateH, compact, moving, positive, false);
+    canvas = texture.image as HTMLCanvasElement;
+  } else {
+    const created = createGateTexture(op, value, {
+      compact,
+      shootable,
+      moving,
+      aspect: width / height,
+    });
+    canvas = created.canvas;
+    texture = created.texture;
+  }
+
   const frameMat = lit({
     color: mystery ? 0xffc93a : positive ? 0x20a8ff : 0xff3b3b,
     emissive: mystery ? 0x8a3cff : positive ? 0x064c9e : 0x7a0808,
@@ -1171,16 +1241,22 @@ export function buildGateModel(
     metalness: 0.4,
   });
 
+  // Non-triggered gate cards are fully opaque rectangles (#081431 background), so keeping
+  // transparent=false until pickup gives hardware Early-Z rejection across stacked staircases.
   const panelMat = new THREE.MeshBasicMaterial({
     map: texture,
-    transparent: true,
-    opacity: 0.97,
+    transparent: false,
+    opacity: 1,
     toneMapped: false,
     fog: false,
   });
 
-  // Main energy slab
-  const slab = new THREE.Mesh(new THREE.PlaneGeometry(width, height), panelMat);
+  const digitOverlay = shaderShootable
+    ? applyShootableGateShader(panelMat, gateW, gateH, compact, moving, value)
+    : null;
+
+  // Main energy slab (shared PlaneGeometry per size)
+  const slab = new THREE.Mesh(getGateSlabGeometry(width, height), panelMat);
   slab.position.y = height / 2 + 0.05;
   root.add(slab);
 
@@ -1188,11 +1264,12 @@ export function buildGateModel(
   root.add(new THREE.Mesh(getGateFrameGeometry(width, height, depth, compact), frameMat));
 
   if (moving) {
-    // Hover rail under sliding gates
-    const rail = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.5, 0.07, 0.5),
-      new THREE.MeshBasicMaterial({ color: 0xffe46b, transparent: true, opacity: 0.85 })
-    );
+    if (!gateRailMaterial) {
+      gateRailMaterial = new THREE.MeshBasicMaterial({ color: 0xffe46b, transparent: true, opacity: 0.85 });
+      gateRailMaterial.userData.shared = true;
+    }
+    // Hover rail under sliding gates (shared geometry & material)
+    const rail = new THREE.Mesh(getGateRailGeometry(width), gateRailMaterial);
     rail.position.y = 0.06;
     root.add(rail);
   }
@@ -1202,9 +1279,14 @@ export function buildGateModel(
       panelMat.map = getMysteryFrameTexture(canvas.width, canvas.height, moving, nextVal, jackpotGold);
       return;
     }
-    drawGateCanvas(canvas, nextOp, nextVal, { compact, shootable, isMaxed, moving });
-    texture.needsUpdate = true;
     const isPos = isGatePositive(nextOp, nextVal);
+    if (digitOverlay && nextOp === 'add') {
+      panelMat.map = getShootableGateBackdrop(gateW, gateH, compact, moving, isPos, isMaxed);
+      digitOverlay.update(nextVal);
+    } else {
+      drawGateCanvas(canvas, nextOp, nextVal, { compact, shootable, isMaxed, moving });
+      texture.needsUpdate = true;
+    }
     frameMat.color.setHex(isMaxed ? 0xffd447 : isPos ? 0x20a8ff : 0xff3b3b);
     frameMat.emissive.setHex(isMaxed ? 0x6b5200 : isPos ? 0x064c9e : 0x7a0808);
   };
@@ -2549,6 +2631,7 @@ export function buildShieldPylonModel(): ShieldPylonVisual {
 
 export function disposeObject3D(obj: THREE.Object3D): void {
   obj.traverse((child) => {
+    if (child.userData.counterEntry) detachBatchedCounter(child.userData.counterEntry);
     const mesh = child as THREE.Mesh;
     // Soldier geometry & horde materials are shared between armies: never free those here.
     // (Every THREE.Sprite shares one built-in quad: freeing it just forces a re-upload next frame.)

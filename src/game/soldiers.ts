@@ -769,6 +769,367 @@ export function createRifleMaterial(): LitMaterial {
   });
 }
 
+// ---------------------------------------------------------------------------
+// GPU-driven stride animation for player squad & batched enemy hordes
+// ---------------------------------------------------------------------------
+
+export interface SquadAnimUniforms {
+  uSquadTime: { value: number };
+  uSquadStride: { value: number };
+  uSquadBackpedal: { value: number };
+}
+
+export function createSquadAnimUniforms(): SquadAnimUniforms {
+  return {
+    uSquadTime: { value: 0 },
+    uSquadStride: { value: 0 },
+    uSquadBackpedal: { value: 0 },
+  };
+}
+
+/**
+ * Animates instanced squad bodies, rifles, regiment mail, and legs on the GPU using gl_InstanceID,
+ * so static formation instance matrices only upload when head-count, spread, or Titan scale changes.
+ */
+export function applySquadAnimShader(
+  material: THREE.Material,
+  uniforms: SquadAnimUniforms,
+  kind: 'body' | 'leg'
+): void {
+  const isLeg = kind === 'leg';
+  const prevKey = material.customProgramCacheKey?.bind(material);
+  material.customProgramCacheKey = () => `${prevKey ? prevKey() + '|' : ''}squad-anim-${kind}`;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    const decl = /* glsl */ `
+uniform float uSquadTime;
+uniform float uSquadStride;
+uniform float uSquadBackpedal;
+`;
+    const poseCalc = isLeg
+      ? /* glsl */ `
+  float sSlot = floor(float(gl_InstanceID) * 0.5);
+  float sSide = mod(float(gl_InstanceID), 2.0) * 2.0 - 1.0;
+  float sPhase = fract(sin(sSlot * 12.9898 + 1.0) * 43758.5453) * 1.6;
+  float sW = uSquadTime * 11.5 + sPhase;
+  float sDir = uSquadBackpedal > 0.5 ? -0.78 : 0.78;
+  float sSwing = sin(sW) * sDir * uSquadStride;
+  float sBob = abs(cos(sW)) * 0.055 * uSquadStride + sin(uSquadTime * 2.4 + sPhase * 4.0) * 0.012 * (1.0 - uSquadStride);
+  float sC = cos(sSwing);
+  float sS = sin(sSwing);
+`
+      : /* glsl */ `
+  float sPhase = fract(sin(float(gl_InstanceID) * 12.9898 + 1.0) * 43758.5453) * 1.6;
+  float sW = uSquadTime * 11.5 + sPhase;
+  float sDir = uSquadBackpedal > 0.5 ? -0.78 : 0.78;
+  float sSwing = sin(sW) * sDir * uSquadStride;
+  float sBob = abs(cos(sW)) * 0.055 * uSquadStride + sin(uSquadTime * 2.4 + sPhase * 4.0) * 0.012 * (1.0 - uSquadStride);
+  float sTilt = (uSquadBackpedal > 0.5 ? 0.09 : -0.14) * uSquadStride;
+  float sTurn = sSwing * 0.09;
+  float sCa = cos(sTilt), sSa = sin(sTilt);
+  float sCc = cos(sTurn), sSc = sin(sTurn);
+`;
+    const rotateVec = (v: string) =>
+      isLeg
+        ? /* glsl */ `
+  {
+    float ny = sC * ${v}.y + sSide * sS * ${v}.z;
+    float nz = -sSide * sS * ${v}.y + sC * ${v}.z;
+    ${v}.y = ny;
+    ${v}.z = nz;
+  }
+`
+        : /* glsl */ `
+  {
+    float rx = sCc * ${v}.x + sSc * ${v}.z;
+    float rz = -sSc * ${v}.x + sCc * ${v}.z;
+    float ry = sCa * ${v}.y - sSa * rz;
+    float rz2 = sSa * ${v}.y + sCa * rz;
+    ${v} = vec3(rx, ry, rz2);
+  }
+`;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${decl}`);
+    const isLit = !(material as THREE.MeshBasicMaterial).isMeshBasicMaterial && shader.vertexShader.includes('#include <beginnormal_vertex>');
+    if (isLit) {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>\n${poseCalc}\n${rotateVec('objectNormal')}`
+      );
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\n${rotateVec('transformed')}\ntransformed.y += sBob;`
+      );
+    } else {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\n${poseCalc}\n${rotateVec('transformed')}\ntransformed.y += sBob;`
+      );
+    }
+  };
+}
+
+/** Writes a pure uniform-scale + translation matrix directly into an InstancedMesh buffer. */
+export function writeStaticSlot(
+  mesh: THREE.InstancedMesh,
+  slot: number,
+  x: number,
+  y: number,
+  z: number,
+  scale: number
+): void {
+  const m = mesh.instanceMatrix.array;
+  const i = slot * 16;
+  m[i] = scale;
+  m[i + 1] = 0;
+  m[i + 2] = 0;
+  m[i + 3] = 0;
+  m[i + 4] = 0;
+  m[i + 5] = scale;
+  m[i + 6] = 0;
+  m[i + 7] = 0;
+  m[i + 8] = 0;
+  m[i + 9] = 0;
+  m[i + 10] = scale;
+  m[i + 11] = 0;
+  m[i + 12] = x;
+  m[i + 13] = y;
+  m[i + 14] = z;
+  m[i + 15] = 1;
+}
+
+function wrapSharedBufferGeometry(src: THREE.BufferGeometry): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(src.attributes)) geo.setAttribute(name, attr);
+  if (src.index) geo.setIndex(src.index);
+  if (src.boundingSphere) geo.boundingSphere = src.boundingSphere.clone();
+  geo.userData.shared = true;
+  return geo;
+}
+
+function applyRaiderAnimShader(
+  material: THREE.Material,
+  timeUniform: { value: number },
+  kind: 'body' | 'leg'
+): void {
+  const isLeg = kind === 'leg';
+  const prevKey = material.customProgramCacheKey?.bind(material);
+  material.customProgramCacheKey = () => `${prevKey ? prevKey() + '|' : ''}raider-anim-${kind}`;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uRaiderTime = timeUniform;
+    const decl = /* glsl */ `
+uniform float uRaiderTime;
+attribute vec2 aRaiderAnim;
+`;
+    const poseCalc = isLeg
+      ? /* glsl */ `
+  float rPhase = aRaiderAnim.x;
+  float rMarch = abs(aRaiderAnim.y);
+  float rSide = aRaiderAnim.y >= 0.0 ? 1.0 : -1.0;
+  float rW = uRaiderTime * 9.5 + rPhase;
+  float rSwing = sin(rW) * 0.72 * rMarch;
+  float rBob = abs(cos(rW)) * 0.05 * rMarch;
+  float rC = cos(rSwing), rS = sin(rSwing);
+`
+      : /* glsl */ `
+  float rPhase = aRaiderAnim.x;
+  float rMarch = aRaiderAnim.y;
+  float rW = uRaiderTime * 9.5 + rPhase;
+  float rSwing = sin(rW) * 0.72 * rMarch;
+  float rBob = abs(cos(rW)) * 0.05 * rMarch;
+  float rTilt = 0.15 * rMarch;
+  float rTurn = rSwing * 0.12;
+  float rRoll = rSwing * 0.06;
+  float rCa = cos(rTilt), rSa = sin(rTilt);
+  float rCc = cos(rTurn), rSc = sin(rTurn);
+  float rCe = cos(rRoll), rSe = sin(rRoll);
+`;
+    const rotateVec = (v: string) =>
+      isLeg
+        ? /* glsl */ `
+  {
+    float ny = rC * ${v}.y + rSide * rS * ${v}.z;
+    float nz = -rSide * rS * ${v}.y + rC * ${v}.z;
+    ${v}.y = ny;
+    ${v}.z = nz;
+  }
+`
+        : /* glsl */ `
+  {
+    float x1 = rCe * ${v}.x - rSe * ${v}.y;
+    float y1 = rSe * ${v}.x + rCe * ${v}.y;
+    float x2 = rCc * x1 + rSc * ${v}.z;
+    float z2 = -rSc * x1 + rCc * ${v}.z;
+    float y3 = rCa * y1 - rSa * z2;
+    float z3 = rSa * y1 + rCa * z2;
+    ${v} = vec3(x2, y3, z3);
+  }
+`;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${decl}`);
+    const isLit = !(material as THREE.MeshBasicMaterial).isMeshBasicMaterial && shader.vertexShader.includes('#include <beginnormal_vertex>');
+    if (isLit) {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>\n${poseCalc}\n${rotateVec('objectNormal')}`
+      );
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\n${rotateVec('transformed')}\ntransformed.y += rBob;`
+      );
+    } else {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\n${poseCalc}\n${rotateVec('transformed')}\ntransformed.y += rBob;`
+      );
+    }
+  };
+}
+
+export interface BatchedHordeSource {
+  x: number;
+  z: number;
+  count: number;
+  dead: boolean;
+  drawn: boolean;
+  appearScale: number;
+  marching: boolean;
+  offsets: FormationSlot[];
+}
+
+/**
+ * Renders every active raider horde on the bridge in a single global batch (3 draw calls on desktop,
+ * up to 4 on mobile with distant proxy LOD), animating the charge cycle on the GPU.
+ */
+export class HordeBatch {
+  readonly root = new THREE.Group();
+  private timeUniform = { value: 0 };
+  private nearBodies: THREE.InstancedMesh;
+  private nearLegs: THREE.InstancedMesh;
+  private nearShadows: THREE.InstancedMesh;
+  private distantBodies: THREE.InstancedMesh | null;
+  private bodyAnim: THREE.InstancedBufferAttribute;
+  private legAnim: THREE.InstancedBufferAttribute;
+  private maxRaiders: number;
+
+  constructor(mobile: boolean, maxRaiders: number) {
+    this.maxRaiders = maxRaiders;
+    const raiderGeo = mobile ? getMarchingRaider() : getRaiderGeometry();
+    const baseMats = getRaiderMaterials();
+
+    const bodyMat = shared(baseMats.body.clone());
+    applyRaiderAnimShader(bodyMat, this.timeUniform, 'body');
+    const legMat = shared(baseMats.body.clone());
+    applyRaiderAnimShader(legMat, this.timeUniform, 'leg');
+
+    const bodyGeo = wrapSharedBufferGeometry(raiderGeo.body);
+    this.bodyAnim = new THREE.InstancedBufferAttribute(new Float32Array(maxRaiders * 2), 2);
+    this.bodyAnim.setUsage(THREE.DynamicDrawUsage);
+    bodyGeo.setAttribute('aRaiderAnim', this.bodyAnim);
+
+    const legGeo = wrapSharedBufferGeometry(raiderGeo.leg);
+    this.legAnim = new THREE.InstancedBufferAttribute(new Float32Array(maxRaiders * 4), 2);
+    this.legAnim.setUsage(THREE.DynamicDrawUsage);
+    legGeo.setAttribute('aRaiderAnim', this.legAnim);
+
+    this.nearBodies = new THREE.InstancedMesh(bodyGeo, bodyMat, maxRaiders);
+    this.nearLegs = new THREE.InstancedMesh(legGeo, legMat, maxRaiders * 2);
+    this.nearShadows = new THREE.InstancedMesh(getContactShadowGeometry(), baseMats.shadow, maxRaiders);
+    this.nearShadows.renderOrder = 1;
+
+    this.distantBodies = mobile
+      ? new THREE.InstancedMesh(getDistantRaider(), baseMats.body, maxRaiders)
+      : null;
+
+    for (const inst of [this.nearBodies, this.nearLegs, this.nearShadows, ...(this.distantBodies ? [this.distantBodies] : [])]) {
+      inst.frustumCulled = false;
+      inst.count = 0;
+      inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.root.add(inst);
+    }
+  }
+
+  reset(): void {
+    this.nearBodies.count = 0;
+    this.nearLegs.count = 0;
+    this.nearShadows.count = 0;
+    if (this.distantBodies) this.distantBodies.count = 0;
+  }
+
+  sync(hordes: readonly BatchedHordeSource[], animTime: number, distantZ: number, shadowY: number): void {
+    this.timeUniform.value = animTime;
+    let nearCount = 0;
+    let distantCount = 0;
+    const bodyAnimArr = this.bodyAnim.array as Float32Array;
+    const legAnimArr = this.legAnim.array as Float32Array;
+    const max = this.maxRaiders;
+
+    for (let hIdx = 0; hIdx < hordes.length; hIdx++) {
+      const h = hordes[hIdx];
+      if (h.dead || !h.drawn) continue;
+      const vis = Math.max(0, Math.min(Math.ceil(h.count), h.offsets.length));
+      if (vis === 0) continue;
+      const s = h.appearScale;
+      const useDistant = this.distantBodies !== null && h.z < distantZ;
+
+      if (useDistant) {
+        const dst = this.distantBodies!;
+        for (let i = 0; i < vis && distantCount < max; i++) {
+          const o = h.offsets[i];
+          writeStaticSlot(dst, distantCount++, h.x + o.ox * s, SOLDIER_HIP_Y * s, h.z + o.oz * s, s);
+        }
+        continue;
+      }
+
+      const march = h.marching ? 1 : 0;
+      const hipY = SOLDIER_HIP_Y * s;
+      const legDx = SOLDIER_LEG_X * s;
+      const shadowScale = 1.08 * s;
+
+      for (let i = 0; i < vis && nearCount < max; i++) {
+        const o = h.offsets[i];
+        const rx = h.x + o.ox * s;
+        const rz = h.z + o.oz * s;
+        const slot = nearCount++;
+        writeStaticSlot(this.nearBodies, slot, rx, hipY, rz, s);
+        bodyAnimArr[slot * 2] = o.phase;
+        bodyAnimArr[slot * 2 + 1] = march;
+
+        const legBase = slot * 2;
+        writeStaticSlot(this.nearLegs, legBase, rx - legDx, hipY, rz, s);
+        writeStaticSlot(this.nearLegs, legBase + 1, rx + legDx, hipY, rz, s);
+        legAnimArr[legBase * 2] = o.phase;
+        legAnimArr[legBase * 2 + 1] = -march;
+        legAnimArr[(legBase + 1) * 2] = o.phase;
+        legAnimArr[(legBase + 1) * 2 + 1] = march;
+
+        writeStaticSlot(this.nearShadows, slot, rx, shadowY, rz, shadowScale);
+      }
+    }
+
+    this.commit(this.nearBodies, nearCount);
+    if (nearCount > 0) {
+      this.bodyAnim.clearUpdateRanges();
+      this.bodyAnim.addUpdateRange(0, nearCount * 2);
+      this.bodyAnim.needsUpdate = true;
+    }
+    this.commit(this.nearLegs, nearCount * 2);
+    if (nearCount > 0) {
+      this.legAnim.clearUpdateRanges();
+      this.legAnim.addUpdateRange(0, nearCount * 4);
+      this.legAnim.needsUpdate = true;
+    }
+    this.commit(this.nearShadows, nearCount);
+    if (this.distantBodies) this.commit(this.distantBodies, distantCount);
+  }
+
+  private commit(mesh: THREE.InstancedMesh, count: number): void {
+    mesh.count = count;
+    if (count === 0) return;
+    mesh.instanceMatrix.clearUpdateRanges();
+    mesh.instanceMatrix.addUpdateRange(0, count * 16);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
 let raiderMatCache: { body: LitMaterial; shadow: THREE.MeshBasicMaterial } | null = null;
 
 /** One material pair shared by every horde on the bridge. */

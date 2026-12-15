@@ -304,7 +304,7 @@ function getBlobMaterial(): THREE.MeshBasicMaterial {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 64);
   const texture = new THREE.CanvasTexture(canvas);
-  blobMat = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false });
+  blobMat = new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.02, depthWrite: false });
   blobMat.userData.shared = true;
   return blobMat;
 }
