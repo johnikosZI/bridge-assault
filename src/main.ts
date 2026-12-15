@@ -1291,8 +1291,8 @@ function trackRun(prev: HudSnapshot['phase'] | undefined, snap: HudSnapshot): vo
 }
 
 function handleHud(snap: HudSnapshot): void {
-  trackRun(lastSnap?.phase, snap);
-  const wasTitle = lastSnap?.phase === 'title';
+  const prevPhase = lastSnap?.phase;
+  const wasTitle = prevPhase === 'title';
   lastSnap = snap;
   const isPlaying = snap.phase === 'playing';
   const isTitle = snap.phase === 'title';
@@ -1303,6 +1303,10 @@ function handleHud(snap: HudSnapshot): void {
   overlayPause.classList.toggle('hidden', snap.phase !== 'paused');
   overlayVictory.classList.toggle('hidden', snap.phase !== 'victory');
   overlayDefeat.classList.toggle('hidden', snap.phase !== 'defeat');
+
+  try {
+    trackRun(prevPhase, snap);
+  } catch { /* Never let telemetry or leaderboard side-effects block phase transitions. */ }
 
   renderCrazyHud(snap);
   renderCoach(snap);
@@ -1349,7 +1353,7 @@ function handleHud(snap: HudSnapshot): void {
   setStyle(hudProgressFill, 'transform', `scaleX(${Math.max(0, Math.min(1, progress)).toFixed(3)})`);
   setStyle(hudTop, '--biome', BIOME_THEMES[snap.biome].accentCss);
 
-  setText(btnQuitPause, snap.isEndless ? 'SAVE & HOME' : 'HOME');
+  setText(btnQuitPause, snap.isEndless ? 'END RUN' : 'HOME');
   setText(btnRestartPause, 'RESTART');
 
   if (snap.bossHpRatio !== null && snap.bossHpValue !== null) {
@@ -1818,10 +1822,19 @@ function confirmAction(title: string, detail: string, accept: string): Promise<b
   if (dialog.open) return Promise.resolve(false);
   document.getElementById('confirm-title')!.textContent = title;
   document.getElementById('confirm-detail')!.textContent = detail;
-  document.getElementById('confirm-accept')!.textContent = accept;
+  const acceptBtn = document.getElementById('confirm-accept')!;
+  acceptBtn.textContent = accept;
   dialog.returnValue = 'cancel';
   return new Promise(resolve => {
-    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'accept'), {once: true});
+    const onAccept = (event: Event) => {
+      event.preventDefault();
+      dialog.close('accept');
+    };
+    acceptBtn.addEventListener('click', onAccept);
+    dialog.addEventListener('close', () => {
+      acceptBtn.removeEventListener('click', onAccept);
+      resolve(dialog.returnValue === 'accept');
+    }, {once: true});
     dialog.showModal();
   });
 }
@@ -1835,12 +1848,15 @@ btnRestartPause.addEventListener('click', async () => {
 btnQuitPause.addEventListener('click', async () => {
   const endless = lastSnap?.isEndless;
   const gold = engine.campaignRetreatGold;
-  const detail = endless ? 'Your distance and gold will be saved.' : gold > 0
-    ? `Bank ${gold.toLocaleString()} G, half your earnings so far. This stage will start over.`
-    : 'This round will start over.';
-  if (!await confirmAction('End this run?', detail, endless || gold > 0 ? 'Save & go home' : 'Go home')) return;
+  const detail = endless
+    ? 'Ends this run here and banks your gold and distance record. You cannot resume from this wave.'
+    : gold > 0
+      ? `Bank ${gold.toLocaleString()} G, half your earnings so far. This stage will start over.`
+      : 'This round will start over.';
+  if (!await confirmAction('End this run?', detail, 'End run')) return;
   if (endless) {
     engine.retireEndlessRun();
+    void leaderboard.syncBests();
   } else {
     engine.retreatToTitle();
   }

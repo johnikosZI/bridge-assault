@@ -29,8 +29,20 @@ export function createLeaderboard(save: SaveData) {
   const menuEntry = document.getElementById('endless-board')!;
   let board: Board = 'daily';
   let request = 0;
+  let pendingSync: Promise<Placings | null> | null = null;
 
   menuEntry.classList.toggle('hidden', !leaderboardAvailable());
+
+  /** Uploads local Endless bests (e.g. after Save & go home or when opening the board). */
+  function syncBests(): Promise<Placings | null> {
+    if (!leaderboardAvailable() || !playerName()) return Promise.resolve(null);
+    if (!save.bestEndlessDistance && !save.dailyEndlessBest?.metres) return Promise.resolve(null);
+    if (pendingSync) return pendingSync;
+    pendingSync = submitBests(save)
+      .catch(() => null)
+      .finally(() => { pendingSync = null; });
+    return pendingSync;
+  }
 
   function showName(editing = !playerName()): void {
     const name = playerName();
@@ -50,6 +62,7 @@ export function createLeaderboard(save: SaveData) {
     caption.textContent = CAPTION[board]('');
     rows.innerHTML = '<li class="board-empty">Loading…</li>';
     try {
+      if (pendingSync) await pendingSync;
       const view = await fetchBoard(board);
       if (ticket !== request) return;
       caption.textContent = CAPTION[board](view.day);
@@ -87,6 +100,8 @@ export function createLeaderboard(save: SaveData) {
     modesView.classList.add('hidden');
     boardView.classList.remove('hidden');
     if (!dialog.open) dialog.showModal();
+    // Sync any local bests saved via "Save & go home" or while offline before fetching rankings.
+    void syncBests();
     void render();
   }
 
@@ -139,12 +154,13 @@ export function createLeaderboard(save: SaveData) {
   return {
     open,
     showModes,
+    syncBests,
     /** Called once when an Endless run ends: sends the bests and fills the defeat card line. */
     async endlessRunEnded(daily: boolean): Promise<void> {
       if (!leaderboardAvailable()) return;
       defeatLine.dataset.board = daily ? 'daily' : 'lifetime';
       describe(null);
-      describe(await submitBests(save).catch(() => null));
+      describe(await syncBests());
     },
     hideDefeatLine(): void {
       defeatLine.classList.add('hidden');
