@@ -1,4 +1,7 @@
 const shapes = {
+  power: '<path fill="#fff841" d="M24 2L6 28H20L14 46L43 17H28L36 2Z"/>',
+  laugh:
+    '<circle cx="24" cy="24" r="21" fill="#ffe55b"/><path fill="none" d="M10 19Q15 10 20 19M28 19Q33 10 38 19"/><path fill="#33164a" d="M10 25Q24 29 38 25C33 45 15 45 10 25Z"/><path stroke="none" fill="#ff5795" d="M17 34Q24 29 31 34Q24 40 17 34"/>',
   star: '<path fill="#ffdd32" d="M24 2L31 16L46 18L35 29L38 45L24 37L10 45L13 29L2 18L17 16Z"/>',
   play: '<path fill="currentColor" d="M10 6Q10 1 15 4L42 21Q46 24 42 27L15 44Q10 47 10 42Z"/>',
   tools:

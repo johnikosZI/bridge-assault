@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
+    <canvas id="stadium" aria-hidden="true" hidden></canvas>
     <canvas id="world" aria-hidden="true"></canvas>
     <main>
       <header>
@@ -83,7 +84,8 @@
         <button id="roar" aria-label="Make the truck roar"></button>
         <div class="dock">
           <button id="garage-open" class="tile purple" data-icon="tools">Garage</button>
-          <button id="play" class="green" data-icon="play">Play</button>
+          <button id="play" class="tile green" data-icon="play">Park</button>
+          <button id="chase" class="tile pink" data-icon="monster">Chase</button>
           <button id="tracks-open" class="tile blue" data-icon="flag">Tracks</button>
         </div>
       </section>
@@ -91,7 +93,7 @@
         <div class="workbench">
           <div class="caption">
             <span id="part"></span
-            ><button id="done" class="green" aria-label="Drive truck" data-icon="play"></button>
+            ><button id="done" class="green" aria-label="Drive in park" data-icon="play"></button>
           </div>
           <div id="picks"></div>
           <div id="tabs"></div>
@@ -99,6 +101,10 @@
       </section>
       <section id="tracks" hidden><div id="routes"></div></section>
       <section id="drive" hidden>
+        <div id="specials">
+          <button id="power" class="pad" aria-label="Monster power" data-icon="power"></button>
+          <button id="silly" class="pad pink" aria-label="Silly surprise" data-icon="laugh"></button>
+        </div>
         <div id="controls">
           <div class="cluster">
             <button id="left" class="pad" aria-label="Steer left" data-icon="left"></button>

@@ -1,3 +1,4 @@
+import { narrator } from '../dino-ride/narrator.js';
 import { soundtrack } from './music.js';
 
 const roars = [
@@ -11,6 +12,12 @@ const roars = [
 
 // Local synth: cartoon glissandos, a little engine and reward arpeggios.
 const voices = {
+  burp: [158, 41, 0.53, 'sawtooth'],
+  laugh: [463, 876, 0.14, 'triangle'],
+  sneeze: [840, 185, 0.21, 'sawtooth'],
+  snore: [68, 148, 0.65, 'triangle'],
+  bones: [788, 176, 0.09, 'triangle'],
+  crash: [198, 46, 0.2, 'sawtooth'],
   pumpkin: [175, 42, 0.21, 'sawtooth'],
   ghost: [480, 1200, 0.38],
   potty: [122, 38, 0.41, 'sawtooth'],
@@ -26,9 +33,9 @@ const voices = {
   ramp: [110, 1030, 0.6],
   tap: [470, 780, 0.09],
 };
-export function sound(playback) {
+export function sound(playback, bank) {
   const level = 0.68;
-  let ctx, master, engine, motor, music;
+  let ctx, master, engine, motor, music, dadVoice;
   let muted = false,
     driving = false,
     track = null;
@@ -90,6 +97,7 @@ export function sound(playback) {
         limiter.ratio.value = 12;
         master.connect(limiter).connect(ctx.destination);
         music = soundtrack(ctx, master);
+        dadVoice = narrator(ctx, master, bank, window.speechSynthesis);
         engine = ctx.createOscillator();
         engine.type = 'triangle';
         motor = ctx.createGain();
@@ -125,6 +133,20 @@ export function sound(playback) {
     o.stop(t + length + 0.07);
   }
   function play(name) {
+    if (muted || !ctx || document.hidden) return;
+    if (
+      name === 'laugh' ||
+      name === 'bones' ||
+      name === 'burp' ||
+      name === 'snore' ||
+      name === 'crash' ||
+      name === 'sneeze'
+    ) {
+      const [low, high, d, type] = voices[name];
+      for (let j = 0; j < 4; j++)
+        tone(low * (1 + 0.24 * Math.sin(j * 2)), high, d, type, j * d * (name === 'laugh' ? 1.13 : 0.38), 0.23);
+      return;
+    }
     if (name === 'win') {
       [523, 659, 784, 1047, 1318].forEach((n, i) => tone(n, n, 0.37, 'triangle', i * 0.092, 0.44));
     } else {
@@ -150,10 +172,20 @@ export function sound(playback) {
     sleep,
     prepare,
     roar,
+    quietDad() {
+      dadVoice?.clear();
+    },
+    dad() {
+      if (!muted && dadVoice) {
+        music.duck(3.6);
+        dadVoice.say(['sundae'], 'Hey! Who covered me in ice cream?', 'prank', 1.03);
+      }
+    },
     race(course, running) {
       track = course;
       driving = running;
       if (!running) {
+        dadVoice?.clear();
         stopRoar();
         rev(0);
       }
@@ -163,6 +195,7 @@ export function sound(playback) {
       muted = value;
       if (master) master.gain.value = value ? 0 : level;
       if (muted) {
+        dadVoice?.clear();
         stopRoar();
         rev(0);
         playback.stop();

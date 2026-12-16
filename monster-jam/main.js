@@ -1,3 +1,8 @@
+import { stadium } from './stadium.js';
+import { activate, drivePark, jokes, launch, playground, powers, tease } from './park.js';
+import { poke } from './pranks.js';
+import { loadVoice } from '../dino-ride/voice.js';
+import { unpack } from '../dino-ride/narrator.js';
 import {
   bodies,
   colors,
@@ -35,7 +40,32 @@ function persist() {
   } catch {}
 }
 const world = scene($('world')),
-  audio = sound(mobilePlayback(quiet));
+  audio = sound(
+    mobilePlayback(quiet),
+    loadVoice()
+      .then((bank) => (bank ? unpack(bank) : null))
+      .catch(() => null),
+  );
+let arena,
+  jokeIndex = 0,
+  idle = 0;
+const face = { dx: 0, dy: 0, mood: '', time: 0, air: false };
+function react(mood, seconds = 1) {
+  face.mood = mood;
+  face.time = seconds;
+}
+function wake() {
+  idle = 0;
+  if (face.mood === 'sleep') react('');
+}
+addEventListener('pointermove', (e) => {
+  const pos = world.position();
+  if (!pos) return;
+  face.dx = Math.max(-1, Math.min(1, (e.clientX - pos.x) / (pos.width * 0.35)));
+  face.dy = Math.max(-1, Math.min(1, (e.clientY - pos.y + pos.width * 0.45) / (pos.width * 0.3)));
+  wake();
+});
+addEventListener('pointerdown', wake, { capture: true });
 let page = 'home',
   ride = newRide(save.track),
   tab = 'monster',
@@ -65,6 +95,8 @@ function show(id) {
   holds.clear();
   document.querySelectorAll('.held').forEach((b) => b.classList.remove('held'));
   page = id;
+  wake();
+  $('stadium').hidden = !(ride.park && (id === 'drive' || id === 'pause-screen'));
   for (const section of document.querySelectorAll('section')) section.hidden = section.id !== id;
   $('back').hidden = !['tracks', 'garage'].includes(id);
   $('pause').hidden = id !== 'drive';
@@ -77,6 +109,7 @@ function show(id) {
   }
   audio.race(id === 'drive' || id === 'pause-screen' ? save.track : null, id === 'drive');
   if (id === 'home') {
+    react('');
     world.clear();
     disableTilt();
   }
@@ -88,12 +121,25 @@ function show(id) {
   }
   if (id === 'pause-screen') updateMode();
 }
-function start() {
+function start(mode = 'park') {
   ride = newRide(save.track);
+  if (mode !== 'race') {
+    try {
+      arena ??= stadium($('stadium'));
+      ride.park = playground(mode === 'chase', save);
+    } catch {
+      // Keep the four canvas races playable if WebGL isn't available.
+      arena = null;
+    }
+  }
+  react('');
+  $('horn').classList.remove('call');
   show('drive');
   updateMode();
-  if (save.mode === 'pedals') note('Hold ⇈ to drive');
-  else pop('GO!', '#cefc39');
+  if (ride.park?.rival) $('horn').classList.add('call');
+  if (!ride.park && mode !== 'race') note('3D unavailable · Race time!');
+  else if (save.mode === 'pedals') note('Hold ⇈ to drive');
+  else if (!ride.park?.rival) pop('GO!', '#cefc39');
 }
 function updateSound() {
   $('sound').innerHTML = icon(save.muted ? 'off' : 'on');
@@ -116,10 +162,11 @@ $('sound').onclick = () => {
   audio.start();
   audio.play('tap');
 };
-$('play').onclick = start;
+$('play').onclick = () => start();
+$('chase').onclick = () => start('chase');
 $('garage-open').onclick = () => show('garage');
 $('tracks-open').onclick = () => show('tracks');
-$('done').onclick = start;
+$('done').onclick = () => start();
 $('back').onclick = $('exit').onclick = () => show('home');
 $('pause').onclick = () => show('pause-screen');
 $('resume').onclick = () => show('drive');
@@ -128,7 +175,9 @@ $('counter').onclick = () => {
   persist();
   updateMode();
 };
-$('roar').onclick = horn;
+$('roar').onclick = (e) => {
+  if (!e.detail || !touchTruck(e)) horn();
+};
 document.addEventListener('click', (e) => {
   if (e.target.closest('button') && !e.target.closest('#roar,#sound,.pad')) audio.play('tap');
 });
@@ -151,7 +200,7 @@ function showRoutes() {
       () => {
         save.track = i;
         persist();
-        start();
+        start('race');
       },
       save.track === i,
     );
@@ -311,13 +360,45 @@ $('manual').onclick = () => {
   persist();
 };
 
+function special() {
+  $('note').textContent = '';
+  activate(ride, save.monster, event);
+  react('roar');
+  audio.play(['burp', 'chicken', 'ghost', 'fish', 'bones', 'land'][save.monster]);
+  pop(powers[save.monster], '#ffec39');
+  $('power').classList.add('active');
+}
+function silly() {
+  $('note').textContent = '';
+  ride.joke = jokeIndex++ % jokes.length;
+  ride.jokeTime = 3.8;
+  audio.play(['potty', 'duck', 'hop', 'jelly', 'chicken', 'laugh'][ride.joke]);
+  if (ride.joke === 2) audio.dad();
+  else audio.quietDad();
+  pop(jokes[ride.joke], '#ff98d1');
+  react('laugh');
+}
+function touchTruck(e) {
+  const action = poke(world.position(), e.clientX, e.clientY);
+  if (!action) return false;
+  if (action === 'roar') horn();
+  else {
+    react(action);
+    world.wiggle();
+    audio.play(action);
+    if (page === 'drive') pop(action === 'laugh' ? 'HEE HEE!' : 'ACHOO!');
+  }
+  return true;
+}
 function horn() {
+  tease(ride.park);
+  react('roar');
   audio.roar(save.monster);
   if (page === 'drive') pop('ROOOAR!', '#ffafde');
   else world.wiggle();
 }
 function hop() {
-  if (jump(ride)) audio.play('hop');
+  if (ride.park ? launch(ride) : jump(ride)) audio.play('hop');
 }
 function release(pointer) {
   const id = holds.get(pointer);
@@ -330,13 +411,19 @@ for (const button of document.querySelectorAll('.pad')) {
     button.setPointerCapture(e.pointerId);
     holds.set(e.pointerId, button.id);
     button.classList.add('held');
+    if (button.id === 'power') special();
+    if (button.id === 'silly') silly();
     if (button.id === 'hop') hop();
     if (button.id === 'horn') horn();
   };
   button.onlostpointercapture = button.onpointercancel = button.onpointerup = (e) => release(e.pointerId);
 }
 $('drive').onpointerdown = (e) => {
-  if (e.target === $('drive')) hop();
+  if (e.target !== $('drive') || touchTruck(e)) return;
+  if (ride.park) {
+    if (arena.tap(e.clientX, e.clientY) === 'thief') horn();
+    else audio.play('tap');
+  } else hop();
 };
 const keys = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'gas', ArrowDown: 'brake' };
 addEventListener('keydown', (e) => {
@@ -350,6 +437,8 @@ addEventListener('keydown', (e) => {
     hop();
   }
   if (e.code === 'KeyH') horn();
+  if (e.code === 'KeyP') special();
+  if (e.code === 'KeyS') silly();
   if (e.key === 'Escape') show('pause-screen');
 });
 addEventListener('keyup', (e) => release(e.code));
@@ -382,7 +471,44 @@ function reward(n) {
   }
 }
 function event(name, item) {
-  if (name === 'smash') {
+  if (name === 'wheel') {
+    pop(item.wheels + ' / 3', '#f9fc41');
+    world.burst();
+    audio.play('win');
+  } else if (name === 'friend') {
+    $('horn').classList.remove('call');
+    const alreadyUnlocked = save.stars >= costs[item.monster];
+    const gained = Math.max(3, costs[item.monster] - save.stars);
+    reward(gained);
+    note(monsters[item.monster] + ' is your buddy!');
+    $('note').prepend(shell(item.monster, save.paint, save.body));
+    pop('CAUGHT!', '#baff37');
+    if (alreadyUnlocked) audio.play('win');
+    world.burst();
+  } else if (name === 'crush') {
+    if (item.style === 'chicken') {
+      world.burst('chicken');
+      audio.play('chicken');
+    } else if (item.style === 'bite') {
+      audio.play('burp');
+      pop('BURP!');
+    } else if (item.kind === 'cake') {
+      world.burst('cake');
+      audio.play('cake');
+    } else {
+      audio.play('crash');
+      pop(item.kind === 'car' ? 'CRUNCH!' : 'KABOOM!', '#ffdf42');
+    }
+    if (!ride.park.rival || ride.park.rival.caught) reward(1);
+  } else if (name === 'mud' || name === 'wash') {
+    pop(name === 'mud' ? 'SPLAT!' : 'TICKLES!');
+    audio.play(name === 'mud' ? 'pumpkin' : 'laugh');
+    if (name === 'wash') react('laugh', 1.6);
+  } else if (name === 'spring') {
+    pop('BOING!');
+    audio.play('jelly');
+    react('scared');
+  } else if (name === 'smash') {
     world.burst(item.kind, Math.sign(item.x - ride.x));
     pop(...gags[item.kind]);
     audio.play(item.kind);
@@ -394,10 +520,13 @@ function event(name, item) {
     reward(3);
   } else {
     audio.play(name);
-    if (name === 'ramp') pop('WHEEE!', '#fffd64');
-    else {
+    if (name === 'ramp') {
+      pop('WHEEE!', '#fffd64');
+      react('scared');
+    } else {
       world.burst();
-      reward(1);
+      if (item) pop(item === 1 ? 'BACKFLIP!' : 'BARREL ROLL!', '#51ffdb');
+      if (!ride.park?.rival || ride.park.rival.caught) reward(1);
     }
   }
 }
@@ -414,19 +543,30 @@ function frame(now) {
     input.auto = save.mode === 'auto';
     input.gas = pressed('gas');
     input.brake = pressed('brake');
+    ride.jokeTime = Math.max(0, ride.jokeTime - dt);
+    ride.powerTime = Math.max(0, ride.powerTime - dt);
+    if (!ride.powerTime && $('power').classList.contains('active')) $('power').classList.remove('active');
     remaining += dt;
     while (remaining >= 1 / 120) {
-      step(ride, 1 / 120, input, event);
+      if (ride.park) drivePark(ride, 1 / 120, input, event);
+      else step(ride, 1 / 120, input, event);
       remaining -= 1 / 120;
     }
     if (frames % 6 === 0) audio.rev(ride.speed);
   }
-  world.draw(
-    page === 'pause-screen' ? 0 : dt,
-    ride,
-    page === 'garage' ? { ...save, monster: preview } : save,
-    page,
-  );
+  const elapsed = page === 'pause-screen' ? 0 : dt;
+  face.time -= elapsed;
+  if (face.time <= 0) face.mood = '';
+  face.air = page === 'drive' && ride.height > 1.4;
+  if (page === 'home' || (page === 'drive' && ride.speed < 0.25)) {
+    idle += elapsed;
+    if (idle > 7 && face.mood !== 'sleep') {
+      react('sleep', 2.6);
+      audio.play('snore');
+    }
+  } else idle = 0;
+  const position = $('stadium').hidden ? null : arena.draw(elapsed, ride, save, face);
+  world.draw(elapsed, ride, page === 'garage' ? { ...save, monster: preview } : save, page, face, position);
   frames++;
   if (now - since >= 1000) {
     if (save.fps) $('fps').textContent = Math.round((frames * 1000) / (now - since)) + ' FPS';

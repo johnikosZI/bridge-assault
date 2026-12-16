@@ -1,3 +1,4 @@
+import { overlay } from './pranks.js';
 import { art, brush, ink, shell, tire, truck } from './art.js';
 import { tracks, obstacle, spacing, lap } from './game.js';
 import { scenery, prop, gags } from './props.js';
@@ -114,7 +115,7 @@ export function getProp(kind) {
   return props.get(kind);
 }
 export function scene(canvas) {
-  const c = canvas.getContext('2d', { alpha: false });
+  const c = canvas.getContext('2d');
   let w,
     h,
     scale,
@@ -156,11 +157,19 @@ export function scene(canvas) {
       });
     if (particles.length > 120) particles.splice(0, particles.length - 120);
   }
-  function draw(dt, ride, look, screen) {
+  let location;
+  function draw(dt, ride, look, screen, face, parkPosition) {
     clock += dt;
     const garage = screen === 'garage',
       home = screen === 'home',
       menu = garage || home || screen === 'tracks';
+    if (parkPosition) {
+      location = parkPosition;
+      c.clearRect(0, 0, w, h);
+      overlay(c, w, h, location, ride, clock, getProp);
+      effects(dt, location.width, location.x, location.y, ride);
+      return;
+    }
     const wide = w > h * 1.22;
     const horizon = Math.round(h * (garage && !wide ? 0.37 : menu ? 0.51 : wide ? 0.3 : 0.345));
     if (!sky || track !== look.track || skyHeight !== horizon) {
@@ -171,9 +180,10 @@ export function scene(canvas) {
     }
     const key = [look.monster, look.paint, look.body, look.wheel].join();
     if (bodyKey !== key) {
-      parts = { shell: shell(look.monster, look.paint, look.body), tire: tire(look.wheel) };
+      parts = { monster: look.monster, shell: shell(look.monster, look.paint, look.body), tire: tire(look.wheel) };
       bodyKey = key;
     }
+    const power = ride.powerTime > 0 ? ride.power : -1;
     const spec = tracks[track],
       road = Math.min(w * 0.68, h * 0.85);
     const distance = menu ? 0 : ride.distance;
@@ -302,7 +312,7 @@ export function scene(canvas) {
         const size = r * 0.51;
         shadow(ox, oy, size * 0.39);
         c.drawImage(
-          getProp(item.kind),
+          getProp(power === 1 ? 'chicken' : item.kind),
           ox - size / 2,
           oy - size * (1.04 + 0.045 * Math.sin(clock * 6 + n)),
           size,
@@ -323,6 +333,7 @@ export function scene(canvas) {
         h * (garage ? (wide ? 0.84 : 0.48) : wide ? 0.85 : 0.49),
         680,
       );
+      location = { x, y, width: size };
       wiggle = Math.max(0, wiggle - dt * 2);
       shadow(x, y, size * 0.52);
       truck(
@@ -333,10 +344,13 @@ export function scene(canvas) {
         size,
         clock,
         Math.sin(clock * 2) * 0.28 + wiggle * Math.sin(clock * 30),
+        0,
+        0,
+        face,
       );
       return;
     }
-    const width = Math.min(road * 0.69, h * 0.425);
+    const width = Math.min(road * 0.69, h * 0.425) * (power === 5 ? 1.62 : 1);
     shadow(center, base, width * (0.49 - ride.height * 0.037));
     const lift = ride.height * Math.min(road * 0.111, h * 0.061);
     if (ride.speed > 4) {
@@ -354,7 +368,12 @@ export function scene(canvas) {
         c.fill();
       }
     }
-    truck(c, parts, center, base - lift, width, clock, ride.vx * 0.57, ride.bounce, distance);
+    location = { x: center, y: base - lift, width };
+    truck(c, parts, center, base - lift, width, clock, ride.vx * 0.57, ride.bounce, distance, face, ride);
+    overlay(c, w, h, location, ride, clock, getProp);
+    effects(dt, width, center, base, ride);
+  }
+  function effects(dt, width, center, base, ride) {
     for (let i = flying.length - 1; i >= 0; i--) {
       const obj = flying[i],
         f = (obj.age += dt);
@@ -391,6 +410,7 @@ export function scene(canvas) {
   }
   return {
     resize,
+    position: () => location,
     draw,
     burst,
     wiggle() {

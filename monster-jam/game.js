@@ -106,7 +106,21 @@ export function obstacle(track, i) {
   return { kind: spec.props[(i + Math.floor(i / 5)) % 3], x: i === 0 ? 0 : x };
 }
 export function newRide(track) {
-  return { track, distance: 0, next: 0, x: 0, vx: 0, height: 0, lift: 0, speed: 0, bounce: 0 };
+  return {
+    track,
+    joke: -1,
+    jokeTime: 0,
+    power: -1,
+    powerTime: 0,
+    distance: 0,
+    next: 0,
+    x: 0,
+    vx: 0,
+    height: 0,
+    lift: 0,
+    speed: 0,
+    bounce: 0,
+  };
 }
 export function jump(ride, ramp = false) {
   if (ride.height > 0 || ride.lift > 0) return false;
@@ -114,7 +128,8 @@ export function jump(ride, ramp = false) {
   return true;
 }
 export function step(ride, dt, input, emit) {
-  const speed = input.brake ? 0 : input.gas ? 29 : input.auto ? 21 : 0;
+  const power = ride.powerTime > 0 ? ride.power : -1;
+  const speed = input.brake ? 0 : ride.joke === 0 && ride.jokeTime > 0 ? 39 : input.gas ? 29 : input.auto ? 21 : 0;
   ride.speed += (speed - ride.speed) * (1 - Math.exp(-dt * (input.brake ? 8 : 3)));
   const target = input.turn * 1.65 * Math.min(1, ride.speed / 6);
   ride.vx += (target - ride.vx) * (1 - Math.exp(-dt * 12));
@@ -123,7 +138,10 @@ export function step(ride, dt, input, emit) {
   const before = ride.distance;
   ride.distance += ride.speed * dt;
   ride.bounce *= Math.exp(-dt * 9);
-  if (ride.lift || ride.height) {
+  if (power === 2) {
+    ride.height += (3.7 - ride.height) * dt * 7;
+    ride.lift = 0;
+  } else if (ride.lift || ride.height) {
     ride.height += ride.lift * dt;
     ride.lift -= dt * (ride.track === 3 ? 19 : 25);
     if (ride.height <= 0) {
@@ -135,7 +153,11 @@ export function step(ride, dt, input, emit) {
   if (ride.distance >= ride.next * spacing + 24) {
     const item = obstacle(ride.track, ride.next++);
     const ramp = item.kind === 'ramp';
-    if (Math.abs(item.x - ride.x) <= (ramp ? 0.62 : 0.38) && ride.height < (ramp ? 0.4 : 1.5)) {
+    if (power === 1 && !ramp) item.kind = 'chicken';
+    if (
+      (!ramp && power >= 0 && power !== 2) ||
+      (Math.abs(item.x - ride.x) <= (ramp ? 0.62 : 0.38) && ride.height < (ramp ? 0.4 : 1.5))
+    ) {
       if (ramp) {
         if (jump(ride, true)) emit('ramp');
       } else {

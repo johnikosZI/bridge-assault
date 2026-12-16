@@ -28,6 +28,7 @@ body {
 [hidden] {
   display: none !important;
 }
+canvas#stadium,
 canvas#world,
 main {
   position: fixed;
@@ -183,11 +184,11 @@ button svg,
   bottom: 6%;
   width: 100%;
   justify-content: center;
-  gap: 2.4vmin;
+  gap: min(1.65vmin, 13px);
 }
 .tile {
-  width: min(23vw, 120px);
-  height: min(22vw, 14vh, 105px);
+  width: min(23%, 119px);
+  height: min(23vw, 14vh, 108px);
   border-radius: 24%;
   gap: 3px;
 }
@@ -195,7 +196,6 @@ button svg,
   width: 65%;
   height: 59%;
 }
-#play,
 #resume {
   flex-direction: row;
   gap: 5%;
@@ -204,7 +204,6 @@ button svg,
   height: min(25vw, 15vh, 112px);
   border-radius: 28px;
 }
-#play svg,
 #resume svg {
   width: 25%;
   height: 50%;
@@ -454,12 +453,8 @@ h1 {
     gap: 1.5vw;
   }
   .tile {
-    width: min(12vw, 24vh, 130px);
-    height: min(24vh, 120px);
-  }
-  #play {
-    width: min(20vw, 240px);
-    height: min(26vh, 135px);
+    height: min(22vh, 118px);
+    font-size: min(3.6vh, 21px);
   }
   .workbench {
     left: auto;
@@ -512,4 +507,67 @@ h1 {
   #picks {
     height: 37vh;
   }
+}
+
+#play {
+  order: -1;
+}
+#garage-open {
+  order: 2;
+}
+#play svg {
+  color: #211039;
+}
+#specials {
+  position: absolute;
+  display: flex;
+  justify-content: space-between;
+  bottom: calc(1% + var(--pad) + 12px);
+  width: 100%;
+  pointer-events: none;
+}
+#specials button {
+  width: calc(var(--pad) * 0.87);
+  height: calc(var(--pad) * 0.87);
+  border-radius: 50%;
+}
+.manual #specials {
+  justify-content: flex-start;
+  gap: var(--gap);
+}
+#power {
+  --face: #ff8419;
+  --bottom: #cc3e1a;
+  animation: glow 1.1s ease-in-out infinite alternate;
+}
+#power svg {
+  width: 88%;
+  height: 88%;
+}
+#power.active {
+  --face: #ff3e7e;
+}
+#horn {
+  --face: #6a43c7;
+  --bottom: #452b89;
+}
+@keyframes glow {
+  to {
+    box-shadow:
+      inset 0 3px #fff6,
+      inset 0 -5px #cd491f,
+      0 3px #331345,
+      0 0 12px 5px #ffe74c;
+  }
+}
+@media (max-width: 390px) {
+  .dock .tile {
+    font-size: 3.55vw;
+  }
+}
+body:has(#horn.call) #fps {
+  top: calc(var(--unit) + 4px);
+}
+#horn.call {
+  animation: glow 0.62s ease-in-out infinite alternate;
 }

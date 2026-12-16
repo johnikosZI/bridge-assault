@@ -1,4 +1,5 @@
 // Draw the illustrated parts once. Only the suspension, tread and poses move per frame.
+import { expression } from './pranks.js';
 import { paints } from './game.js';
 export const ink = '#1a1032';
 export function art(w, h, draw, scale = 2) {
@@ -227,7 +228,7 @@ export function shell(monster, paint, body) {
     });
   });
 }
-export function truck(c, parts, x, y, width, time, lean = 0, bounce = 0, spin = 0) {
+export function truck(c, parts, x, y, width, time, lean = 0, bounce = 0, spin = 0, face = null, ride = null) {
   c.save();
   c.translate(x, y);
   c.scale(width / 400, width / 400);
@@ -235,10 +236,18 @@ export function truck(c, parts, x, y, width, time, lean = 0, bounce = 0, spin = 
   c.fillRect(-114, -60, 228, 29);
   for (const s of [-1, 1]) {
     c.save();
-    c.translate(s * 138, 0);
+    const loose = ride?.power === 4 && ride.powerTime > 0 ? Math.sin((ride.powerTime * Math.PI) / 3.4) : 0;
+    c.translate(s * (138 + loose * 92), -loose * 86);
     c.rotate(-lean * 0.09);
     c.drawImage(parts.tire, -50, -136, 100, 136);
-    if (spin) {
+    if (ride?.joke === 3 && ride.jokeTime > 0) {
+      const { oval } = brush(c);
+      oval(0, -70, 60, 70, '#ffae43', 6);
+      oval(0, -70, 49, 59, '#ff72ab', 5);
+      oval(0, -70, 19, 24, ink, 4);
+      for (let i = 0; i < 11; i++)
+        oval(37 * Math.sin(i * 7), -70 + 39 * Math.cos(i * 7), 5, 6, i % 2 ? '#fffb72' : '#66fce8');
+    } else if (spin) {
       c.fillStyle = '#f4eeff4d';
       for (let i = 0; i < 5; i++) c.fillRect(-30, -116 + ((i * 22 + spin * 9) % 110), 60, 3);
     }
@@ -247,5 +256,6 @@ export function truck(c, parts, x, y, width, time, lean = 0, bounce = 0, spin = 
   c.translate(lean * 10, -287 + Math.sin(time * 5) * 3 + bounce * 17);
   c.rotate(lean * 0.055);
   c.drawImage(parts.shell, -200, 0, 400, 250);
+  if (face) expression(c, face, parts.monster, time);
   c.restore();
 }
