@@ -20,6 +20,11 @@
     <div id="app">
       <div id="game-shell">
         <div id="canvas-host"></div>
+        <section id="world-intro" aria-label="World introduction" hidden>
+          <div id="intro-location"><small></small><strong></strong></div>
+          <div id="intro-quote"><small></small><strong></strong></div>
+          <button type="button" id="intro-skip">Skip <span aria-hidden="true">››</span></button>
+        </section>
         <div id="popup-layer"></div>
 
         <!-- FEVER MODE edge glow + one-shot screen flashes -->
@@ -253,6 +258,7 @@
                 <span aria-hidden="true" class="uniform-arrow">›</span>
               </button>
               </li></ul></section>
+              <button id="world-film" type="button"><span aria-hidden="true">▶</span> Watch introduction</button>
               <div id="world-stages-grid" class="world-stages-grid"></div>
 
               <section class="world-extras" aria-labelledby="crossing-heading">

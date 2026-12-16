@@ -4,6 +4,7 @@ import { GateWave } from './art/gateWave';
 import { Battlefield } from './art/battlefield';
 import { crownGold, crownRoute, recordKeep, veteranGuard } from './campaign';
 import { gateCrown, Regiment } from './art/regiment';
+import { WorldIntro } from './art/worldIntro';
 import { Legend } from './art/legend';
 import { Downfall } from './art/downfall';
 import { Ascension } from './art/ascension';
@@ -16,7 +17,7 @@ import { ownedTrail } from './trails';
 import { initPreloadedModelTextures } from './characterModels';
 import { SquadTrophy } from './trophies';
 import { equippedLoadout } from './gear';
-import { AMMO_COLORS, AMMO_SECONDS, CONTRACTS, MASTERIES, canOrder, hasAmmo, isAmmo } from './mastery';
+import { AMMO_COLORS, AMMO_SECONDS, CONTRACTS, MASTERIES, clearedStage, canOrder, hasAmmo, isAmmo } from './mastery';
 import type { AmmoKind, CacheReward } from './types';
 import * as THREE from 'three';
 import { bankCrossing, canCross, nextAfterBoss, crossingById, CROSSING_BORDER, type Crossing } from './crossings';
@@ -52,7 +53,7 @@ import {
   getEndlessThreat,
   mobHealth,
   seededRandom,
-  STAGES,
+  STAGES, WORLDS,
   TUTORIAL_STAGE,
   TUTORIAL_STAGE_ID,
 } from './levels';
@@ -993,6 +994,8 @@ export class BridgeGameEngine {
   private recruited: CommanderId | null = null;
   private uniformReward: HudSnapshot['uniformReward'] = null;
   private musicMode: MusicMode = 'off';
+  private intro: WorldIntro | null = null;
+  private readonly watchedOpenings = new Set<number>();
 
   private fireAccumulator = 0;
   private animTime = 0;
@@ -1287,7 +1290,7 @@ export class BridgeGameEngine {
         this.endTriumph();
         return;
       }
-      if (this.phase !== 'playing' || this.perkDraft) return;
+      if (this.intro || this.phase !== 'playing' || this.perkDraft) return;
       this.dragging = true;
       this.lastPointerX = e.clientX;
       dom.setPointerCapture?.(e.pointerId);
@@ -1318,6 +1321,13 @@ export class BridgeGameEngine {
 
     window.addEventListener('keydown', (e) => {
       const key = e.key.toLowerCase();
+      if (this.intro) {
+        if ([' ', 'escape', 'enter'].includes(key)) {
+          e.preventDefault();
+          if (!e.repeat) this.endIntro();
+        }
+        return;
+      }
       this.keys.add(key);
       // Desktop: Space / E fires the ultimate (Space must not also "click" a focused HUD button)
       if (key === ' ' && this.phase === 'playing') e.preventDefault();
@@ -1641,7 +1651,7 @@ export class BridgeGameEngine {
   // Stage loading & streaming
   // -------------------------------------------------------------------------
 
-  loadStage(stageId: number, startPlaying: boolean, orderedReward: CacheReward | null = null): void {
+  loadStage(stageId: number, startPlaying: boolean, orderedReward: CacheReward | null = null, introduceWorld = false): void {
     this.clearStage();
     this.isEndless = stageId === 99;
     // Separate course drops and terrain from frame-dependent combat and particle randomness.
@@ -1818,6 +1828,17 @@ export class BridgeGameEngine {
     this.phase = startPlaying ? 'playing' : 'title';
     this.cullDistantEntities();
     this.updatePlayerSquadVisuals(0);
+    const opening = introduceWorld && WORLDS.find(w => w.stageIds[0] === stageId);
+    if (opening && !clearedStage(this.save, stageId) && !this.watchedOpenings.has(stageId)
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.watchedOpenings.add(stageId);
+      this.dragging = false;
+      this.keys.clear();
+      this.refreshCameraTargets(true);
+      this.intro = new WorldIntro(opening, this.endIntro, this.env);
+      this.syncCombatAudio();
+      return; // Start the HUD and run timer once the player has control.
+    }
     this.emitHud();
   }
 
@@ -2566,6 +2587,7 @@ export class BridgeGameEngine {
   }
 
   private clearStage(): void {
+    if (this.intro) this.endIntro();
     this.endTriumph();
     this.winningSquad = null;
     this.gateWave.reset();
@@ -2677,12 +2699,48 @@ export class BridgeGameEngine {
   // Flow control
   // -------------------------------------------------------------------------
 
+  replayIntro(worldId: number): void {
+    const world = WORLDS.find(w => w.id === worldId);
+    if (!world || this.phase !== 'title' || this.intro || this.startingRun) return;
+    sound.unlock();
+    this.intro = new WorldIntro(world, this.endIntro);
+    this.syncCombatAudio();
+  }
+
+  private endIntro = (): void => {
+    if (!this.intro) return;
+    this.intro.dispose();
+    this.intro = null;
+    this.lastFrameTime = performance.now();
+    if (this.phase === 'playing') {
+      this.squadCounter.sprite.visible = true;
+      this.camera.position.x = this.playerX * this.camFollow;
+      this.updateCamera(0);
+      this.emitHud();
+    } else this.syncCombatAudio();
+  };
+
+  /** Crane from the squad's back rank to the exact gameplay rig without advancing combat. */
+  private frameOpeningSquad = (progress: number): void => {
+    const lerp = THREE.MathUtils.lerp;
+    const camX = this.playerX * this.camFollow;
+    this.camera.position.set(
+      lerp(this.playerX - .65, camX, progress), lerp(2.4, this.camY, progress),
+      lerp(this.squadRearZ + 4.2, this.camZ, progress));
+    this.camera.lookAt(lerp(this.playerX, camX * .35, progress), lerp(.85, CAM_LOOK_Y, progress),
+      lerp(-2, this.bridgeLookZ, progress));
+    this.squadCounter.sprite.visible = progress > .92;
+    this.hordeBatch.sync(this.hordes, this.animTime, -36, CONTACT_SHADOW_Y);
+    this.counterBatch.sync(this.scene);
+    this.renderer.render(this.scene, this.camera);
+  };
+
   async startGame(stageId?: number, endlessMode: EndlessMode = 'classic'): Promise<void> {
     const targetStage = stageId ?? this.save.selectedStage;
     const course = crossingById(targetStage);
     if (course && !canCross(this.save, course)) return;
     if (STAGES.some(s => s.id === targetStage) && targetStage > this.save.unlockedStage) return;
-    if (this.startingRun) return;
+    if (this.startingRun || this.intro) return;
     let reward: CacheReward | null = null;
     this.startingRun = true;
     try {
@@ -2703,7 +2761,7 @@ export class BridgeGameEngine {
       const mode = endlessMode === 'veteran' && !veteranUnlocked(this.save) ? 'classic' : endlessMode;
       this.endlessRun = createEndlessRun(mode);
     }
-    this.loadStage(targetStage, true, reward);
+    this.loadStage(targetStage, true, reward, true);
     if (this.isGateTrial) return;
     if (course) {
       this.showBanner('GROW YOUR SQUAD · BREAK THE RED ARMY');
@@ -2724,6 +2782,7 @@ export class BridgeGameEngine {
   }
 
   setPaused(paused: boolean): void {
+    if (this.intro) return;
     if (this.phase === 'playing' && paused) {
       this.phase = 'paused';
       this.dragging = false;
@@ -2820,6 +2879,11 @@ export class BridgeGameEngine {
     this.rafId = requestAnimationFrame(this.loop);
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
+    if (this.intro) {
+      if (document.hidden) return;
+      if (!this.intro.frame(rawDt, this.renderer, this.camera.aspect, this.frameOpeningSquad)) this.endIntro();
+      return;
+    }
     // The illustrated menus are opaque. Keep the clock current without drawing a hidden bridge.
     if (this.phase === 'title') return;
     if (this.phase === 'playing' && !this.perkDraft) telemetry.frame(rawDt * 1000);
@@ -7471,6 +7535,7 @@ export class BridgeGameEngine {
   }
 
   private emitHud(): void {
+    if (this.intro) return;
     this.syncCombatAudio();
     const boss = this.knights.find((k) => k.isBoss && !k.dead && k.z > -54);
     const day = this.isEndless ? this.endlessRun.day : null;
@@ -7599,7 +7664,7 @@ export class BridgeGameEngine {
   private syncCombatAudio = (): void => {
     const playing = this.phase === 'playing' && !document.hidden;
     const fighting = playing && !this.perkDraft;
-    sound.setRunSpeed(this.runSpeed);
+    sound.setRunSpeed(this.intro ? 1 : this.runSpeed);
     sound.setCombatLoops(fighting && this.chopperTime > 0, fighting && this.riflePickup === 'minigun');
     let mode: MusicMode = 'off';
     if (playing) {
@@ -7615,6 +7680,7 @@ export class BridgeGameEngine {
         }
       }
     }
+    if (this.intro && !document.hidden && this.phase !== 'paused') mode = 'boss';
     if (mode === this.musicMode) return;
     this.musicMode = mode;
     sound.setMusicMode(mode);

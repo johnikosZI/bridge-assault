@@ -816,3 +816,43 @@ button:active:enabled { transform: scale(.98); }
 .board-callout { display: block; width: 100%; margin: 4px 0 10px; min-height: 42px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--text); font: 600 14px 'Inter', sans-serif; }
 .board-callout b { color: var(--gold); }
 .board-callout.hidden { display: none; }
+
+#world-film {
+  width: 100%; min-height: 42px; margin: 0 0 7px; border-radius: 12px;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--biome) 18%, transparent), #ffffff06);
+  color: #fff; border: 1px solid color-mix(in srgb, var(--biome) 36%, transparent);
+  font: 750 13px Inter, sans-serif; cursor: pointer;
+}
+#world-film span { color: var(--biome); margin-right: 6px; }
+#game-shell.watching-intro > :not(#canvas-host, #world-intro) { visibility: hidden; }
+#world-intro {
+  position: absolute; inset: 0; z-index: 100; touch-action: none; overflow: hidden;
+  color: white; text-align: center; text-shadow: 0 2px 10px #0009;
+  background: linear-gradient(#050710 5%, #05071044 19%, transparent 36% 51%, #050710bf 81%, #050710 94%);
+}
+#world-intro::before, #world-intro::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+}
+#world-intro::before { background: var(--flare); opacity: var(--pulse, 0); }
+#world-intro::after { background: #050710; opacity: var(--black); }
+#intro-location, #intro-quote { position: absolute; left: 5%; width: 90%; bottom: 17%; }
+#world-intro small {
+  display: flex; align-items: center; justify-content: center; gap: 14px; color: var(--flare);
+  font: 850 clamp(11px, 3.3cqw, 16px) Inter, sans-serif; letter-spacing: .26em; text-transform: uppercase;
+}
+#world-intro small::before, #world-intro small::after {
+  content: ""; width: 12%; height: 1px; background: currentColor;
+}
+#world-intro strong { display: block; margin-top: 10px; text-wrap: balance; }
+#intro-location strong { font: 400 10.6cqw/.98 "Russo One", sans-serif; text-transform: uppercase; }
+#intro-quote strong { font: 720 5.2cqw/1.22 Inter, sans-serif; letter-spacing: -.025em; }
+#intro-skip {
+  position: absolute; z-index: 1; bottom: max(2%, env(safe-area-inset-bottom)); right: 5%;
+  height: 44px; min-width: 76px; background: transparent; color: #fff; overflow: hidden;
+  font: 650 13px Inter, sans-serif; border: 0; border-radius: 0; cursor: pointer;
+}
+#intro-skip span { margin-left: 5px; color: var(--flare); font-size: 19px; vertical-align: -1px; }
+#intro-skip::after {
+  content: ""; position: absolute; inset: auto 0 2px; height: 2px; background: var(--flare);
+  transform: scaleX(var(--progress, 0)); transform-origin: left;
+}
