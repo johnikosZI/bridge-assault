@@ -384,10 +384,22 @@ function settings(){
   ${level('effects',tr('Ηχητικά εφέ','Sound effects'))}
   <label class="voice"><input id="voice" type="checkbox" ${prefs.voice?'checked':''}>${tr('Ελληνική φωνή','Greek voice')}</label>
   <p class="muted-note" id="voice-note" hidden>${tr('Δεν βρέθηκε ελληνική φωνή στη συσκευή.','No Greek voice found on this device.')}</p>
-  <p class="muted-note" id="muted" ${prefs.sound?'hidden':''}>${tr('Ο ήχος είναι σε σίγαση.','Sound is muted.')}</p>
+  <button id="test-sound">${prefs.sound?tr('Δοκιμή ήχου','Test sound'):tr('Ενεργοποίηση και δοκιμή ήχου','Unmute and test sound')}</button>
+  <p class="muted-note" id="sound-note" role="status" hidden></p>
   <p>${tr('Σύνολο προηγούμενων γύρων','Previous rounds')}</p>${scoreLine(game.total)}
   <button id="back" class="primary">${tr('Συνέχεια','Continue')}</button>
   <button id="restart">${tr('Νέο παιχνίδι','New game')}</button>`)
+ $('test-sound').onclick=()=>{
+  if(!prefs.sound){
+   prefs.sound=true
+   updateSound()
+   save()
+   $('test-sound').textContent=tr('Δοκιμή ήχου','Test sound')
+  }
+  audio.testSound()
+  $('sound-note').hidden=false
+  $('sound-note').textContent=tr('Θα ακούσεις τρεις νότες. Αν δεν τις ακούς, έλεγξε την ένταση πολυμέσων και το Bluetooth.','Listen for three notes. If you hear nothing, check media volume and Bluetooth.')
+ }
  function showVoice(){
   if(!$('voice'))return
   $('voice').disabled=!audio.greekVoice()
