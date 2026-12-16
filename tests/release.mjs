@@ -149,6 +149,13 @@ test('Λέξεις στο Αιγαίο stays unlisted and has its own Greek offl
   assert.equal(manifest.start_url, './');
   const worker = await read('aigaio/sw.js');
   const files = JSON.parse(worker.match(/const paths = (\[.*?\]);/)[1]);
+  assert.match(page, /id="language"/);
+  assert.match(page, /id="keyboard" lang="el"/);
+  assert.match(page, /id="tiles" lang="el"/);
+  assert.ok(files.some(file => file.endsWith('.mp3')), 'Music is available offline');
+  for (const cue of ['buy', 'land', 'miss', 'found', 'win', 'round', 'zero']) {
+    assert.ok(files.some(file => file.startsWith('assets/' + cue + '-') && file.endsWith('.wav')), cue);
+  }
   for (const asset of page.matchAll(/(?:src|href)="\.\/([^"]+)"/g)) assert.ok(files.includes(asset[1]));
   for (const icon of manifest.icons) assert.ok(files.includes(icon.src.slice(2)));
 });
