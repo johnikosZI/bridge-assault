@@ -13,7 +13,6 @@ const shapes = {
   hop: '<path d="M4 25L24 4L44 25H32V43H16V25Z"/>',
   stop: '<rect x="7" y="7" width="34" height="34" rx="6"/>',
   gas: '<path d="M2 22L24 2L46 22L35 25L24 15L13 25ZM2 42L24 22L46 42L35 45L24 35L13 45Z"/>',
-  horn: '<path fill="#ffd226" d="M12 18L38 5V40L12 30Z"/><circle fill="#ff5261" cx="12" cy="24" r="10"/><rect x="34" y="3" width="8" height="40" rx="4"/>',
   tilt: '<g transform="rotate(24 24 24)"><rect x="12" y="3" width="24" height="42" rx="5"/><rect fill="#51cfff" x="16" y="8" width="16" height="28" rx="2"/></g><path d="M4 6L16 9L6 17ZM44 42L32 39L42 31Z"/>',
   home: '<path d="M3 22L24 3L45 22H39V43H29V29H19V43H9V22Z"/>',
   monster:

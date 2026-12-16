@@ -19,6 +19,8 @@ import { gags } from './props.js';
 import { getProp, scene } from './world.js';
 import { icon } from './icons.js';
 import { sound } from './audio.js';
+import { mobilePlayback } from '../dino-ride/playback.js';
+import quiet from '../dino-ride/quiet.wav?inline';
 
 const $ = (id) => document.getElementById(id);
 const key = 'monster-ruckus-v1';
@@ -33,7 +35,7 @@ function persist() {
   } catch {}
 }
 const world = scene($('world')),
-  audio = sound();
+  audio = sound(mobilePlayback(quiet));
 let page = 'home',
   ride = newRide(save.track),
   tab = 'monster',
@@ -73,7 +75,7 @@ function show(id) {
     frames = 0;
     remaining = 0;
   }
-  if (id !== 'drive') audio.rev(0);
+  audio.race(id === 'drive' || id === 'pause-screen' ? save.track : null, id === 'drive');
   if (id === 'home') {
     world.clear();
     disableTilt();
@@ -97,12 +99,16 @@ function updateSound() {
   $('sound').innerHTML = icon(save.muted ? 'off' : 'on');
   toggle('sound', !save.muted);
   audio.mute(save.muted);
+  audio.prepare(save.monster);
 }
 for (const el of document.querySelectorAll('[data-icon]'))
   el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 $('stars').textContent = save.stars;
 updateSound();
-addEventListener('pointerdown', audio.start, { capture: true });
+// Touch browsers can defer user activation until the finger lifts.
+for (const gesture of ['pointerdown', 'pointerup', 'touchend', 'click']) {
+  addEventListener(gesture, audio.start, { capture: true, passive: true });
+}
 $('sound').onclick = () => {
   save.muted = !save.muted;
   updateSound();
@@ -196,6 +202,7 @@ function showGarage() {
         if (tab === 'monster') preview = i;
         if (!needsStars) {
           save[tab] = i;
+          if (tab === 'monster') audio.prepare(i);
           persist();
         }
         showGarage();
@@ -304,11 +311,9 @@ $('manual').onclick = () => {
   persist();
 };
 
-let hornIndex = 0;
 function horn() {
-  const name = ['honk', 'duck', 'potty', 'chicken', 'alien'][hornIndex++ % 5];
-  audio.play(name);
-  if (page === 'drive') pop(name === 'honk' ? 'HONK!' : gags[name][0], '#ffafde');
+  audio.roar(save.monster);
+  if (page === 'drive') pop('ROOOAR!', '#ffafde');
   else world.wiggle();
 }
 function hop() {
@@ -353,7 +358,10 @@ function pause() {
 }
 addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause();
+  if (document.hidden) {
+    pause();
+    audio.sleep();
+  }
 });
 addEventListener('resize', world.resize);
 addEventListener('orientationchange', () => {

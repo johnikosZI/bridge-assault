@@ -1,4 +1,15 @@
-// Local synth: wobbling honks, cartoon glissandos, a little engine and reward arpeggios.
+import { soundtrack } from './music.js';
+
+const roars = [
+  new URL('./roars/chomp.wav', import.meta.url),
+  new URL('./roars/cyclops.wav', import.meta.url),
+  new URL('./roars/vamp.wav', import.meta.url),
+  new URL('./roars/sea-beast.wav', import.meta.url),
+  new URL('./roars/bones.wav', import.meta.url),
+  new URL('./roars/yeti.wav', import.meta.url),
+];
+
+// Local synth: cartoon glissandos, a little engine and reward arpeggios.
 const voices = {
   pumpkin: [175, 42, 0.21, 'sawtooth'],
   ghost: [480, 1200, 0.38],
@@ -14,32 +25,92 @@ const voices = {
   land: [105, 35, 0.18, 'triangle'],
   ramp: [110, 1030, 0.6],
   tap: [470, 780, 0.09],
-  honk: [340, 257, 0.28, 'square'],
 };
-export function sound() {
-  let ctx,
-    master,
-    engine,
-    motor,
-    muted = false;
-  function start() {
-    if (!window.AudioContext || muted) return;
-    if (!ctx) {
-      ctx = new AudioContext();
-      master = ctx.createGain();
-      master.gain.value = 0.32;
-      master.connect(ctx.destination);
-      engine = ctx.createOscillator();
-      engine.type = 'triangle';
-      motor = ctx.createGain();
-      motor.gain.value = 0;
-      engine.connect(motor).connect(master);
-      engine.start();
+export function sound(playback) {
+  const level = 0.68;
+  let ctx, master, engine, motor, music;
+  let muted = false,
+    driving = false,
+    track = null;
+  const clips = new Map();
+  let growl,
+    request = 0;
+  function stopRoar() {
+    request++;
+    growl?.stop();
+    growl = null;
+  }
+  function prepare(monster) {
+    if (muted || clips.has(monster)) return;
+    const clip = fetch(roars[monster])
+      .then((response) => {
+        if (!response.ok) throw new Error('Roar unavailable');
+        return response.arrayBuffer();
+      })
+      .catch(() => {
+        clips.delete(monster);
+        return null;
+      });
+    clips.set(monster, clip);
+  }
+  async function roar(monster) {
+    if (!ctx || muted || document.hidden) return;
+    stopRoar();
+    const current = request;
+    prepare(monster);
+    try {
+      const clip = await clips.get(monster);
+      if (!clip) return;
+      const buffer = clip instanceof ArrayBuffer ? await ctx.decodeAudioData(clip.slice(0)) : clip;
+      clips.set(monster, buffer);
+      if (request !== current) return;
+      growl = ctx.createBufferSource();
+      growl.buffer = buffer;
+      growl.playbackRate.value = 0.94 + Math.random() * 0.12;
+      growl.connect(master);
+      music.duck(buffer.duration * 0.63);
+      growl.start();
+    } catch {
+      clips.delete(monster);
     }
-    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  }
+  function sync() {
+    music?.update(track, driving && !muted && !document.hidden);
+  }
+  function start() {
+    if (muted || document.hidden) return;
+    playback.start();
+    try {
+      if (!ctx || ctx.state === 'closed') {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        master = ctx.createGain();
+        master.gain.value = level;
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -7;
+        limiter.ratio.value = 12;
+        master.connect(limiter).connect(ctx.destination);
+        music = soundtrack(ctx, master);
+        engine = ctx.createOscillator();
+        engine.type = 'triangle';
+        motor = ctx.createGain();
+        motor.gain.value = 0;
+        engine.connect(motor).connect(master);
+        engine.start();
+      }
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
+      sync();
+    } catch {
+      // A disabled audio device must not prevent the player from driving.
+    }
+  }
+  function sleep() {
+    stopRoar();
+    playback.stop();
+    sync();
+    if (ctx && ctx.state !== 'closed') ctx.suspend().catch(() => {});
   }
   function tone(a, b, length, type = 'sine', delay = 0, volume = 0.32) {
-    if (!ctx || muted) return;
+    if (!ctx || muted || document.hidden || ctx.state === 'closed') return;
     const o = ctx.createOscillator(),
       gain = ctx.createGain(),
       t = ctx.currentTime + delay;
@@ -58,7 +129,7 @@ export function sound() {
       [523, 659, 784, 1047, 1318].forEach((n, i) => tone(n, n, 0.37, 'triangle', i * 0.092, 0.44));
     } else {
       tone(...voices[name]);
-      if (['duck', 'chicken', 'honk', 'fish', 'alien'].includes(name)) {
+      if (['duck', 'chicken', 'fish', 'alien'].includes(name)) {
         const [a, b, length, type] = voices[name];
         tone(a * 1.23, b * 0.95, length * 1.6, type, length * 0.84);
       }
@@ -68,17 +139,35 @@ export function sound() {
     }
   }
   function rev(speed) {
-    if (!ctx) return;
+    if (!engine || (muted && speed)) return;
     engine.frequency.setTargetAtTime(48 + speed * 3.8, ctx.currentTime, 0.06);
-    motor.gain.setTargetAtTime(speed > 1 ? 0.1 : 0, ctx.currentTime, 0.06);
+    motor.gain.setTargetAtTime(speed > 1 ? 0.063 : 0, ctx.currentTime, 0.06);
   }
   return {
     start,
     play,
     rev,
+    sleep,
+    prepare,
+    roar,
+    race(course, running) {
+      track = course;
+      driving = running;
+      if (!running) {
+        stopRoar();
+        rev(0);
+      }
+      sync();
+    },
     mute(value) {
       muted = value;
-      if (master) master.gain.value = value ? 0 : 0.32;
+      if (master) master.gain.value = value ? 0 : level;
+      if (muted) {
+        stopRoar();
+        rev(0);
+        playback.stop();
+        sync();
+      }
     },
   };
 }
