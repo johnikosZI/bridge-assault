@@ -126,6 +126,10 @@ test('Monster Ruckus stays unlisted with its own offline install in either orien
   for (const asset of page.matchAll(/(?:src|href)="\.\/([^"]+)"/g)) assert.ok(files.includes(asset[1]));
   for (const icon of manifest.icons) assert.ok(files.includes(icon.src.slice(2)));
   assert.ok(files.some(file => file.endsWith('.woff2')));
+  for (const id of ['play', 'chase', 'power', 'silly', 'tracks-open', 'stadium']) {
+    assert.ok(page.includes('id="' + id + '"'), id);
+  }
+  assert.ok(files.some(file => file.endsWith('.bin')), 'Encrypted family audio is available offline');
   assert.equal(files.filter(file => file.endsWith('.mp3')).length, 4, 'One song per course');
   assert.equal(files.filter(file => file.endsWith('.wav')).length, 6, 'One roar per monster');
 });
