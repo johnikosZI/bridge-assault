@@ -223,7 +223,7 @@ export function sound(muted = false) {
   function jingle() {
     const notes = [523, 587, 659, 698, 784]
     for (const [i, key] of [...'222-222-24012---'].entries()) {
-      if (key !== '-') chime(notes[key], 0.125, i * 0.193 + 0.16, 0.63)
+      if (key !== '-') chime(notes[key], 0.074, i * 0.193 + 0.16, 0.63)
     }
   }
   function hooray() {

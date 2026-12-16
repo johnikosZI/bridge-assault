@@ -272,7 +272,7 @@ function event(type, i, fresh) {
           promptTarget = null
           faces.reset()
           show.reset()
-          dadLines.start(state.peek, state.phase === 'cruise' && !state.index)
+          dadLines.start(state.peek, state.phase === 'cruise' && !state.index, state.level.id)
         }
       }
       if (i === 'win') {
@@ -409,7 +409,8 @@ function event(type, i, fresh) {
         joy = 1.34
         if (!game.openingComplete() && !state.revealed.length) dadLines.greet(i, state.level.id, true, state.peek, state.made[0])
       } else if (state.index === 2) {
-        if (!state.made[2] && !simple()) dadLines.greet(i, state.level.id, false, false)
+        if (!state.made[2] && !simple() && state.level.id !== 'peaks')
+          dadLines.greet(i, state.level.id, false, false)
         celebrate(i)
       }
       break

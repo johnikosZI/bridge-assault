@@ -304,3 +304,33 @@ test('Starting to paint during the flag bell cancels the upcoming rainbow invita
   assert.ok(voice.started[0].stopped)
   assert.equal(voice.busy(), false)
 })
+
+test('Dad introduces Santa’s Village and prompts the snowball only during its own activity', () => {
+  const lines = []
+  const dad = dialogue((ids, text) => lines.push([ids, text]))
+  dad.start(false, true, 'peaks')
+  dad.start(false, false, 'peaks')
+  dad.greet(0, 'peaks', true, false, false)
+  dad.start(true, true, 'peaks')
+  dad.greet(0, 'peaks', true, true)
+  dad.start(false, true, 'bay')
+  assert.deepEqual(lines.map(([ids]) => ids), [
+    ['santaRide'], ['snowball'], ['santaRide'], ['peek', 'findFriends'], ['ready'],
+  ])
+  assert.match(lines[0][1], /Santa/)
+  assert.match(lines[1][1], /snowball/)
+})
+
+test('A quick launch lets Dad finish the invitation before Merry Christmas', async () => {
+  const clips = new Map([['flySanta', new Int16Array(2)], ['merryChristmas', new Int16Array(3)]])
+  const voice = reader(Promise.resolve(clips))
+  voice.say(['flySanta'], '', 'follow')
+  await Promise.resolve()
+  voice.ctx.currentTime = 0.3
+  voice.answered()
+  voice.say(['merryChristmas'], '', 'follow', 0.58)
+  assert.equal(voice.started.length, 1)
+  assert.ok(!voice.started[0].stopped)
+  voice.started[0].onended()
+  assert.deepEqual(voice.started.map((node) => node.buffer.length), [2, 3])
+})

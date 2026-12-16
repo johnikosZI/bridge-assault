@@ -29,7 +29,7 @@ const invitations = {
   valley: ['bubbles', 'Pop the space bubbles!'],
   bay: [null, 'Slide up and down to swim with Dad!'],
   hills: [null, 'Tap a flower!'],
-  peaks: [null, 'Roll a snowball!'],
+  peaks: ['snowball', 'Roll a snowball!'],
   candy: ['laugh', 'Bounce on the jelly!'],
   canyon: [null, 'All aboard!'],
   pond: [null, 'Light up the pond!'],
@@ -54,10 +54,11 @@ export function dialogue(say) {
     say([id], '', mode, delay)
   }
   return {
-    start(replay = false, introduce = true) {
+    start(replay = false, introduce = true, level) {
       prankCount = jumpCount = 0
       if (!introduce) return
-      if (replay) say(['find'], 'Let’s find some dinosaurs!')
+      if (level === 'peaks') say(['santaRide'], 'Ollie! Let’s ride to Santa’s house!')
+      else if (replay) say(['find'], 'Let’s find some dinosaurs!')
       else say(['ready'], 'Oliver! A bike ride with Dad!')
     },
     prank(i) {

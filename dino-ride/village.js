@@ -3,13 +3,13 @@ import { flyingTeam, hero, picture, piece } from './christmas-art.js'
 import './village.css'
 
 const scenes = [
-  ['Decorate the tree!', 'Hang', ['red ornament', 'blue ornament', 'gold ornament']],
-  ['Ring the bells!', 'Ring', ['low bell', 'middle bell', 'high bell']],
-  ['Feed the reindeer!', 'Feed', ['carrot', 'apple', 'hay']],
-  ['Wrap the toys!', 'Wrap', ['drum', 'rocket', 'kite']],
-  ['A snack for Santa!', 'Give Santa', ['cookie', 'milk', 'star cookie']],
-  ['Pack the sleigh!', 'Pack', ['red gift', 'blue gift', 'gold gift']],
-  ['Tap Santa to fly!', 'Launch Santa’s sleigh', []],
+  ['tree', 'Decorate the tree!', 'Hang', ['red ornament', 'blue ornament', 'gold ornament']],
+  ['bells', 'Ring the bells!', 'Ring', ['low bell', 'middle bell', 'high bell']],
+  ['reindeer', 'Feed the reindeer!', 'Feed', ['carrot', 'apple', 'hay']],
+  ['wrap', 'Wrap the toys!', 'Wrap', ['drum', 'rocket', 'kite']],
+  ['santaSnack', 'A snack for Santa!', 'Give Santa', ['cookie', 'milk', 'star cookie']],
+  ['packSleigh', 'Pack the sleigh!', 'Pack', ['red gift', 'blue gift', 'gold gift']],
+  ['flySanta', 'Tap Santa to fly!', 'Launch Santa’s sleigh', []],
 ]
 
 export function village(view, state, audio, fx, reduce, save) {
@@ -35,7 +35,7 @@ export function village(view, state, audio, fx, reduce, save) {
   function show({ scene: next, hits }) {
     release()
     scene = next
-    const [title, verb, items] = scenes[scene]
+    const [cue, title, verb, items] = scenes[scene]
     stage.hidden = false
     view.classList.add('christmas-time')
     stage.dataset.scene = scene
@@ -52,7 +52,7 @@ export function village(view, state, audio, fx, reduce, save) {
       stage.querySelector('.presents').append(b)
       return b
     })
-    audio.say([], scene === 4 ? 'Ho, ho, ho! A snack for Santa!' : title, 'follow')
+    audio.say([cue], cue === 'santaSnack' ? 'Ho, ho, ho! A snack for Santa!' : title, 'follow')
   }
   function delivery(b, i) {
     const rect = b.getBoundingClientRect()
@@ -100,10 +100,12 @@ export function village(view, state, audio, fx, reduce, save) {
     if (scene === 6) {
       stage.classList.add('flying')
       stage.querySelector('strong').textContent = 'Merry Christmas!'
+      // Let the invitation finish if Ollie launches the sleigh immediately.
+      audio.say(['merryChristmas'], 'Merry Christmas, Ollie!', 'follow', 0.58)
       audio.bell()
       audio.jingle()
       fx.burst(view.clientWidth / 2, view.clientHeight * 0.33, 'confetti', 32)
-      delay = 3.4
+      delay = 3.85
       return
     }
     const hits = (state.christmas >> ((scene % 2) * 3)) & 7
