@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#180e38" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Monster Ruckus</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="icon" href="./icon-192.png" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <canvas id="world" aria-hidden="true"></canvas>
+    <main>
+      <header>
+        <button id="back" class="round" aria-label="Back" data-icon="back" hidden></button>
+        <button id="pause" class="round" aria-label="Pause" data-icon="pause" hidden></button>
+        <div class="score"><i data-icon="star"></i><span id="stars">0</span></div>
+        <div class="spacer"></div>
+        <button id="sound" class="round" aria-label="Sound"></button>
+      </header>
+      <section id="home">
+        <svg id="logo" viewBox="0 0 400 180" role="img" aria-label="Monster Ruckus">
+          <defs>
+            <linearGradient id="slime" x2="0" y2="100%">
+              <stop stop-color="#faff64" />
+              <stop offset=".55" stop-color="#b6ff29" />
+              <stop offset="1" stop-color="#57ca10" />
+            </linearGradient>
+            <linearGradient id="ice" x2="0" y2="100%">
+              <stop stop-color="#fff" />
+              <stop offset=".5" stop-color="#fff" />
+              <stop offset="1" stop-color="#a59bf0" />
+            </linearGradient>
+            <g id="words" stroke-linejoin="round" text-anchor="middle">
+              <text
+                x="200"
+                y="77"
+                font-size="69"
+                letter-spacing="-2"
+                textLength="355"
+                lengthAdjust="spacingAndGlyphs"
+              >
+                MONSTER
+              </text>
+              <text
+                x="199"
+                y="148"
+                font-size="92"
+                letter-spacing="-3"
+                textLength="363"
+                lengthAdjust="spacingAndGlyphs"
+              >
+                RUCKUS
+              </text>
+            </g>
+          </defs>
+          <g transform="rotate(-4 200 90) skewX(-4) translate(7 0)">
+            <use href="#words" stroke="#130b2a" stroke-width="21" y="8" />
+            <use href="#words" stroke="#130b2a" stroke-width="20" />
+            <use href="#words" stroke="#7461c3" stroke-width="3" fill="#7461c3" y="5" />
+            <use href="#words" fill="url(#ice)" />
+            <text
+              x="199"
+              y="148"
+              font-size="92"
+              letter-spacing="-3"
+              text-anchor="middle"
+              textLength="363"
+              lengthAdjust="spacingAndGlyphs"
+              fill="url(#slime)"
+            >
+              RUCKUS
+            </text>
+          </g>
+        </svg>
+        <button id="roar" aria-label="Honk the truck"></button>
+        <div class="dock">
+          <button id="garage-open" class="tile purple" data-icon="tools">Garage</button>
+          <button id="play" class="green" data-icon="play">Play</button>
+          <button id="tracks-open" class="tile blue" data-icon="flag">Tracks</button>
+        </div>
+      </section>
+      <section id="garage" hidden>
+        <div class="workbench">
+          <div class="caption">
+            <span id="part"></span
+            ><button id="done" class="green" aria-label="Drive truck" data-icon="play"></button>
+          </div>
+          <div id="picks"></div>
+          <div id="tabs"></div>
+        </div>
+      </section>
+      <section id="tracks" hidden><div id="routes"></div></section>
+      <section id="drive" hidden>
+        <div id="controls">
+          <div class="cluster">
+            <button id="left" class="pad" aria-label="Steer left" data-icon="left"></button>
+            <button id="right" class="pad" aria-label="Steer right" data-icon="right"></button>
+          </div>
+          <div class="cluster">
+            <button id="horn" class="pad pink" aria-label="Silly horn" data-icon="horn"></button>
+            <button id="hop" class="pad green" aria-label="Jump" data-icon="hop"></button>
+          </div>
+        </div>
+        <div id="pedals" class="cluster" hidden>
+          <button id="brake" class="pad pink" aria-label="Brake" data-icon="stop"></button>
+          <button id="gas" class="pad green" aria-label="Gas" data-icon="gas"></button>
+        </div>
+        <button id="tilt" class="round" aria-label="Tilt steering" data-icon="tilt"></button>
+        <output id="pop"></output>
+      </section>
+      <section id="pause-screen" hidden>
+        <div class="panel">
+          <h1>Controls</h1>
+          <div id="modes">
+            <button id="auto" data-icon="left">Auto</button>
+            <button id="motion" data-icon="tilt">Tilt</button>
+            <button id="manual" data-icon="gas">Pedals</button>
+          </div>
+          <p id="hint"></p>
+          <div class="actions">
+            <button id="exit" class="round" aria-label="Home" data-icon="home"></button>
+            <button id="resume" class="green" data-icon="play">Go!</button>
+            <button id="counter" class="round">FPS</button>
+          </div>
+        </div>
+      </section>
+      <div id="note" role="status"></div>
+      <div id="fps" hidden></div>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
