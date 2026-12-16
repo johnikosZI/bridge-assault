@@ -83,6 +83,7 @@ export function checkpointFor({
   path,
   peek,
   revealed,
+  tandemDone,
 }) {
   return {
     level: level.id,
@@ -98,6 +99,7 @@ export function checkpointFor({
     path,
     peek,
     revealed: revealed?.slice(),
+    tandemDone,
   }
 }
 // Resume at the last interaction. Never trust a saved route to index into
@@ -154,6 +156,7 @@ export function readRide(level, ride) {
   return {
     path,
     peek: ride.peek === true,
+    tandemDone: index === 0 && made[0] && ride.tandemDone === true,
     revealed: Array.isArray(ride.revealed) ? [0, 1, 2].filter((i) => ride.revealed.includes(i)) : [],
     order,
     made,

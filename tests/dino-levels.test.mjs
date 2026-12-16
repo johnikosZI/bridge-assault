@@ -7,7 +7,7 @@ function waitForFriend(game) {
   const { level, index } = game.state
   if (game.state.phase === 'cruise') game.step(level.cruise[index] + 0.01)
   if (game.state.phase === 'arrive') game.step(2.26)
-  if (index !== 2 || !game.state.made[2]) game.step(90)
+  if (!game.openingComplete() && (index !== 2 || !game.state.made[2])) game.step(90)
   assert.equal(game.state.phase, 'waiting')
 }
 
@@ -217,7 +217,7 @@ test('Calling friends changes only this ride and each friend can be greeted once
   assert.deepEqual(game.state.order, route)
 })
 
-test('Finishing a toy early leaves time to ride and never times out a greeting', () => {
+test('Completing three pieces on the approach keeps the road and greets the first friend automatically', () => {
   for (const level of levels) {
     const game = ride(() => {}, level)
     game.play()
@@ -231,9 +231,17 @@ test('Finishing a toy early leaves time to ride and never times out a greeting',
     game.step(level.cruise[0])
     assert.equal(game.state.phase, 'arrive')
     game.step(2)
-    game.step(100)
-    assert.equal(game.state.phase, 'waiting')
-    assert.equal(game.state.hugs, 0)
+    game.step(0.5)
+    if (steps === 3) {
+      assert.equal(game.state.phase, 'hello')
+      assert.equal(game.state.hugs, 1)
+      game.step(2.5, true, true)
+      assert.equal(game.state.phase, 'leave')
+    } else {
+      game.step(100)
+      assert.equal(game.state.phase, 'waiting')
+      assert.equal(game.state.hugs, 0)
+    }
   }
 })
 

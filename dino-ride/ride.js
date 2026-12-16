@@ -1,7 +1,8 @@
 import { challenge, levels, checkpointFor, readRide } from './levels.js'
 
 // Each ride starts with a fitting joke. Repeated taps still find every prank.
-const openingJoke = { bay: 7, hills: 4, peaks: 6, candy: 7, canyon: 1, pond: 3, sky: 5, cave: 1, castle: 2 }
+const jokeOrder = [0, 8, 1, 2, 9, 3, 4, 10, 5, 6, 11, 7]
+const openingJoke = { bay: 7, hills: 4, peaks: 6, candy: 11, canyon: 1, pond: 3, sky: 10, cave: 5, castle: 2 }
 export const popTime = 2.12
 export const arrival = 1.32
 export const departure = 0.77
@@ -29,10 +30,11 @@ export const prankDuration = (index) => (index === 2 ? 4.55 : 3.5)
 export function ride(emit, initial = levels[0], saved = null, scores = new Map()) {
   const state = { mode: 'home' }
   let nextPrank, replies, leader, lastJoke
-  let extraTime = 0,
+  let departureAt = Infinity,
+    extraTime = 0,
     received = 0
   function reset(level) {
-    nextPrank = openingJoke[level.id] ?? 0
+    nextPrank = jokeOrder.indexOf(openingJoke[level.id] ?? 0)
     Object.assign(state, {
       level,
       phase: 'cruise',
@@ -45,6 +47,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
       path: null,
       peek: scores.has(level.id),
       revealed: [],
+      tandemDone: false,
       hugs: 0,
       made: level.stops.map(() => false),
       unfinished: level.stops.map(() => []),
@@ -61,6 +64,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
   }
   function enter(phase) {
     extraTime = 0
+    departureAt = Infinity
     if (phase === 'waiting') {
       received = 0
       replies = 0
@@ -131,8 +135,8 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
   }
   function prank(playAlong = true) {
     if (state.mode !== 'ride' || (state.prank !== -1 && state.prankAge < 0.34)) return
-    state.prank = nextPrank
-    nextPrank = (nextPrank + 1) % 8
+    state.prank = jokeOrder[nextPrank]
+    nextPrank = (nextPrank + 1) % jokeOrder.length
     state.prankAge = 0
     emit('prank', state.prank)
     if (playAlong) respond('prank')
@@ -214,6 +218,18 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     emit('join', state.index)
     emit('collect', state.index)
     return true
+  }
+  // A finished row gets one celebration, even if fingers keep tapping.
+  // The planet sticker alone is not the three space bubbles.
+  function openingComplete() {
+    if (state.index !== 0) return false
+    if (state.peek || state.level.id === 'valley') return state.revealed.length === 3
+    return state.hits.length === 3 || state.tandemDone
+  }
+  function finishTandem() {
+    if (state.mode !== 'ride' || state.index !== 0 || state.phase !== 'hello' || state.tandemDone) return
+    state.tandemDone = true
+    emit('tandemDone')
   }
   function stay() {
     if (state.mode !== 'ride' || state.phase !== 'hello' || state.queued) return
@@ -309,14 +325,24 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
         if (state.age >= arrival) enter('waiting')
         break
       case 'waiting':
-        // The finished toy is Oliver's greeting to the last friend.
-        // Give it time to land, even if it was built on the approach.
-        if (state.index === 2 && state.made[2]) {
+        // Always finish the road before handing over a toy made on the way.
+        if (openingComplete() || (state.index === 2 && state.made[2])) {
           received += dt
-          if (received >= 1.92) greet()
+          if (received >= (state.index === 0 ? 0.45 : 1.92)) greet()
         }
         break
       case 'hello':
+        if (!state.queued && openingComplete()) {
+          // Let Dad echo the piano notes before the next leg.
+          if (departureAt === Infinity)
+            departureAt = state.age - dt + (state.level.id === 'cave' && !state.peek ? 2.4 : 1.25)
+          if (state.age >= departureAt) rideOn()
+          break
+        }
+        if (state.index === 2 && state.made[2]) {
+          if (state.age >= 2.34) mode('win')
+          break
+        }
         extraTime = Math.max(0, extraTime - dt)
         if (steering && !state.queued) extraTime = Math.max(extraTime, 1.72)
         if (awaitingChoice() || (!state.queued && (playing || extraTime > 0))) break
@@ -341,6 +367,8 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     friend,
     call,
     rideOn,
+    openingComplete,
+    finishTandem,
     play,
     pause,
     home,

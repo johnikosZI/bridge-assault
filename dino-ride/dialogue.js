@@ -8,6 +8,10 @@ const pranks = [
   ['hair', 'What happened to my hair?'],
   ['sundae', 'Oliver, you turned me into ice cream!'],
   [null, 'It’s getting bigger!'],
+  ['stinker', 'Oliver! My mustache is tickling my nose!'],
+  ['laugh', 'Boing! Dad’s a bunny!'],
+  ['whee', 'Wheee! My hat’s taking off!'],
+  ['again', 'Eight arms! Who’s tickling my head?'],
 ]
 const repeats = ['dare', 'again', 'stinker', 'laugh']
 const endings = ['highFive', 'proud', 'love', 'best']
@@ -58,7 +62,7 @@ export function dialogue(say) {
     },
     prank(i) {
       const [cue, text] = pranks[i]
-      // Every ride cycles through all eight props before any can repeat.
+      // Every ride cycles through all the props before any can repeat.
       // Let the gum inflate and pop on its own in the family version.
       const repeat = prankCount++ - pranks.length
       const id = cue && repeat >= 0 && repeat % 2 === 0 ? repeats[(repeat / 2) % repeats.length] : cue
@@ -90,9 +94,6 @@ export function dialogue(say) {
       }
       const [id, text, delay] = first ? invitations[level] : greetings[i]
       say(id ? [id] : [], text, 'follow', delay)
-    },
-    rideOn() {
-      say(['arrow'], 'Tap the green arrow to ride on!', 'quiet')
     },
     tickle(i) {
       line(i === 0 ? 'roar' : 'laugh', 'bonus')

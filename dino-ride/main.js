@@ -148,7 +148,6 @@ let guest,
   demonstrated,
   promptTarget,
   promptAge = 0,
-  arrowPrompted = false,
   repeats = 0,
   lastAssist = 0
 // The bell and prank share thumb positions with replay and next. If the
@@ -206,7 +205,7 @@ function resize() {
 }
 function event(type, i, fresh) {
   if (
-    ['hit', 'join', 'call', 'hello', 'cruise', 'arrive', 'leave', 'reveal'].includes(type) ||
+    ['hit', 'join', 'call', 'hello', 'cruise', 'arrive', 'leave', 'reveal', 'tandemDone'].includes(type) ||
     (type === 'mode' && i === 'paused')
   )
     book.saveRide(state)
@@ -387,7 +386,6 @@ function event(type, i, fresh) {
       break
     case 'hello':
       idle = 0
-      arrowPrompted = false
       audio.answered()
       repeats = 0
       lastAssist = 0
@@ -405,7 +403,7 @@ function event(type, i, fresh) {
       } else if (outing.active()) {
         acts.clear()
         joy = 1.34
-        if (!state.revealed.length) dadLines.greet(i, state.level.id, true, state.peek, state.made[0])
+        if (!game.openingComplete() && !state.revealed.length) dadLines.greet(i, state.level.id, true, state.peek, state.made[0])
       } else if (state.index === 2) {
         if (!state.made[2] && !simple()) dadLines.greet(i, state.level.id, false, false)
         celebrate(i)
@@ -639,11 +637,7 @@ function draw(dt) {
   path.step(dt, greetSpot)
   if (mode === 'ride') promptAfterPause(dt)
   faces.wave()
-  // An idle child sees one invitation at a time. Keep the skip button in
-  // its own spot so the next tap can never replace a previous target.
   if (mode === 'ride') idle += dt
-  const onward = !$('wave').hidden && !state.queued && !escort.held && idle > 6.7 && (idle - 6.7) % 10 < 4.65
-  view.classList.toggle('onward', onward)
   const home = mode === 'home',
     win = mode === 'win'
   const approaching = phase === 'arrive',
@@ -836,23 +830,13 @@ function draw(dt) {
   if (win) {
     const target = album.suggest(dt)
     if (target) suggest(...target)
-  } else if (onward) {
-    const box = $('wave').getBoundingClientRect()
-    suggest(box.left + box.width * 0.48, box.top + box.height * 0.53)
-    if (!arrowPrompted) {
-      arrowPrompted = true
-      dadLines.rideOn()
-    }
-  } else if (outing.active()) {
+  } else if (outing.active() && !game.openingComplete()) {
     const invitation = family.hint()
     if (invitation)
       suggest(invitation.left + invitation.width * 0.5, invitation.top + invitation.height * 0.6)
     else if (outing.inviteKey >= 0 && (age < 5 || outing.waiting())) {
       const key = $('keys').children[outing.inviteKey].getBoundingClientRect()
       suggest(key.left + key.width * 0.5, key.top + key.height * 0.4)
-    } else if (!$('wave').hidden && (!outing.waiting() || (age > 7 && age % 6 >= 4)) && !escort.held) {
-      const box = $('wave').getBoundingClientRect()
-      suggest(box.left + box.width * 0.55, box.top + box.height * 0.65)
     } else if ((region !== 'cave' || state.peek) && age > 1.22 && age % 6 < 3.6 && !escort.held) {
       const box = $(region === 'valley' || state.peek ? 'orbits' : 'activity')
         .querySelector('button:enabled')
@@ -903,7 +887,7 @@ function draw(dt) {
     acts.pose(id)
     greetSpot = point(pal.head, -0.115, 1.099)
     if (canTap) {
-      if (!onward) path.guide(pal, greetSpot, suggest)
+      path.guide(pal, greetSpot, suggest)
       // A forgiving hit area includes the snout, head and belly.
       const [x, y] = point(pal.root, id === 1 ? 2.128 : 1.754, 0.326)
       friend.style.left = x + 'px'
@@ -968,7 +952,7 @@ function frame(now) {
     activity.step(dt)
     game.step(dt, escort.held, outing.waiting() || family.waiting())
   }
-  if (state.mode === 'ride' && state.phase === 'cruise' && state.prank === -1) audio.music(region)
+  if (state.mode === 'ride' && !nest.open) audio.music(region, outing.active() && region === 'cave' && !state.peek)
   draw(dt)
 }
 new ResizeObserver(resize).observe(view)

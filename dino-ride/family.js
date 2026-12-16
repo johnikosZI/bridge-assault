@@ -222,6 +222,7 @@ export function head(parent, dad, clothes) {
       face.rotation.y = 1.179 + sin(time * 1.81) * 0.079 - pose * 0.443
       if (dad) face.rotation.y += lookBack * (-0.064 - face.rotation.y)
       if (prank >= 4 && prank <= 6) face.rotation.y += (0.79 - face.rotation.y) * amount
+      if (prank >= 8) face.rotation.y += (0.55 - face.rotation.y) * amount
       face.rotation.x = -0.135 + sin(run * 1.97) * 0.036 - (talking ? 0.115 : 0) - pose * 0.134
       face.rotation.x += bow * 0.39
       face.rotation.z = pose * sin(time * 2) * 0.082 + amount * sin(time * 14) * 0.092

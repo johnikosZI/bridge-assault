@@ -785,17 +785,8 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
   #valley[data-mode=win] #workshop{top:50%;width:24cqw;left:14%}
 }
 
-/* Demonstrate just one choice, without moving the actual touch target. */
-#valley[data-mode=ride].onward #wave{
-  background:#7af546;
-  box-shadow:0 .87cqmin #1b9651,0 0 0 .88cqmin #12834c,0 0 0 1.6cqmin white,0 0 5cqmin 2.8cqmin #ffe834
-}
-#valley.onward #wave>svg{animation:comeAlong .8s ease-in-out infinite alternate}
-#valley.onward :is(#orbits,#tandem,#workshop,#keys){opacity:.58}
-#valley.onward #fork button.offered{border-color:white;box-shadow:0 1cqmin #0d5685}
 #valley[data-mode=ride]:is([data-cue=sticker],[data-cue=waiting]) #stickers .next-up{background:none;box-shadow:none}
 #valley[data-cue=waiting] #workshop:not(.built):not(:has(#fork:not([hidden]))){opacity:.56}
-@keyframes comeAlong{from{translate:0 5%;rotate:-8deg}to{translate:0 -11%;rotate:9deg}}
 
 /* Only the current activity moves. Its finished toy replaces the pieces. */
 #valley[data-mode=ride] #workshop:not(.built) #puppet{visibility:hidden;pointer-events:none}
@@ -874,7 +865,7 @@ html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#76d9ff}
 #valley.simple #wave>svg{display:none}
 #valley.simple #wave{width:clamp(60px,16cqmin,106px);background:#31bd47;box-shadow:0 .9cqmin #118038}
 #valley.simple #wave .ride-on{position:static;width:94%;background:none;border:none;box-shadow:none}
-#valley.simple:not(.onward) #wave .ride-on svg{animation:none}
+#valley.simple #wave .ride-on svg{animation:none}
 @container (aspect-ratio < .81) {
   #valley.simple[data-mode=ride] #workshop:has(#fork:not([hidden])){left:50%}
 }

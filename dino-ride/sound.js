@@ -29,6 +29,9 @@ export function sound(muted = false) {
   let ctx,
     master,
     reader,
+    soundtrack,
+    musicLevel,
+    retryAt = 0,
     beat = 0,
     nextBeat = 0
   function unlock(force = false) {
@@ -40,6 +43,9 @@ export function sound(muted = false) {
         ctx = new (window.AudioContext || window.webkitAudioContext)()
         master = ctx.createGain()
         master.gain.value = 0.71
+        soundtrack = ctx.createGain()
+        soundtrack.connect(master)
+        musicLevel = 1
         const limiter = ctx.createDynamicsCompressor()
         limiter.threshold.value = -9
         limiter.ratio.value = 10
@@ -72,7 +78,7 @@ export function sound(muted = false) {
     }
     return muted
   }
-  function tone(f, end, duration, volume, type = 'sine', delay = 0, quiver = 0) {
+  function tone(f, end, duration, volume, type = 'sine', delay = 0, quiver = 0, output = master) {
     if (muted || !ctx) return
     const osc = ctx.createOscillator(),
       env = ctx.createGain()
@@ -90,16 +96,16 @@ export function sound(muted = false) {
       lfo.stop(t + duration)
     }
     env.gain.setValueAtTime(0.0001, t)
-    env.gain.linearRampToValueAtTime(volume * (reader?.busy() ? 0.55 : 1), t + 0.012)
+    env.gain.linearRampToValueAtTime(volume * (output === master && reader?.busy() ? 0.55 : 1), t + 0.012)
     env.gain.exponentialRampToValueAtTime(0.0001, t + duration)
-    osc.connect(env).connect(master)
+    osc.connect(env).connect(output)
     osc.start(t)
     osc.stop(t + duration + 0.03)
   }
-  function chime(f, v = 0.17, t = 0, len = 0.68) {
-    tone(f, f, len, v, 'sine', t)
-    tone(f * 2.002, f * 2, len * 0.72, v * 0.33, 'sine', t)
-    tone(f * 3, f * 3.02, 0.151, v * 0.14, 'sine', t)
+  function chime(f, v = 0.17, t = 0, len = 0.68, output = master) {
+    tone(f, f, len, v, 'sine', t, 0, output)
+    tone(f * 2.002, f * 2, len * 0.72, v * 0.33, 'sine', t, 0, output)
+    tone(f * 3, f * 3.02, 0.151, v * 0.14, 'sine', t, 0, output)
   }
   function bell() {
     for (const delay of [0, 0.164]) {
@@ -152,6 +158,20 @@ export function sound(muted = false) {
       case 7:
         tone(232, 878, 1.94, 0.102, 'sine', 0, 5)
         break
+      case 8:
+        for (const t of [0, 0.18, 0.52]) tone(177, 486, 0.21, 0.14, 'triangle', t, 24)
+        break
+      case 9:
+        for (const t of [0, 0.37]) tone(249, 919, 0.34, 0.16, 'sine', t, 11)
+        break
+      case 10:
+        for (let n = 0; n < 10; n++)
+          tone(126 + n * 22, 88 + n * 18, 0.12, 0.11, 'triangle', n * (0.16 - n * 0.006))
+        break
+      case 11:
+        for (const [n, f] of [340, 554, 430, 720, 628, 901].entries())
+          tone(f, f * 1.73, 0.126, 0.14, 'sine', n * 0.116)
+        break
     }
   }
   function twinkle(key) {
@@ -203,23 +223,45 @@ export function sound(muted = false) {
     // Resolve before Dad's first word, even on the shortest win line.
     ;[523, 659, 784, 1047, 1319].forEach((f, i) => chime(f, 0.14, 0.105 * i, 0.35))
   }
-  function music(region) {
-    if (muted || !ctx || ctx.state !== 'running' || nextBeat > ctx.currentTime) return
+  const chords = [
+    [262, 330, 392],
+    [220, 262, 330],
+    [175, 262, 349],
+    [196, 294, 392],
+  ]
+  function music(region, piano = false) {
+    if (muted || document.hidden) return
+    if (ctx?.state !== 'running') {
+      // An interruption can end while the page is still visible. Touches
+      // also retry immediately on devices that require a user gesture.
+      if (performance.now() >= retryAt) {
+        retryAt = performance.now() + 1000
+        unlock()
+      }
+      return
+    }
+    const now = ctx.currentTime
+    const level = piano ? 0.37 : reader.busy() ? 0.5 : 1
+    if (level !== musicLevel) {
+      soundtrack.gain.setTargetAtTime(level, now, level < musicLevel ? 0.055 : 0.18)
+      musicLevel = level
+    }
+    // Schedule ahead on the audio clock so an expensive animation frame
+    // can't drop a beat. After a long stall, never play missed notes in a burst.
     const [spacing, melody] = tunes[region]
-    nextBeat = Math.max(nextBeat + spacing, ctx.currentTime + spacing * 0.7)
-    const chords = [
-      [262, 330, 392],
-      [220, 262, 330],
-      [175, 262, 349],
-      [196, 294, 392],
-    ]
-    const chord = chords[(beat >> 3) % 4]
-    const note = melody[beat % 8]
-    const v = reader?.busy() ? 0.006 : 0.031
-    if (beat % 4 === 0) tone(chord[0] / 2, chord[0] / 2, 0.649, v * 1.716, 'triangle')
-    if (beat % 4 === 2 || beat % 8 === 7) chord.forEach((f, n) => chime(f, v * 0.675, 0.022 * n, 0.39))
-    if (note !== '-') chime(chord[note] * (beat % 4 === 0 ? 1 : 2), v * 0.552, 0, 0.431)
-    beat++
+    nextBeat = Math.max(nextBeat, now)
+    while (nextBeat < now + 0.3) {
+      const delay = nextBeat - now
+      const chord = chords[(beat >> 3) % 4]
+      const note = melody[beat % 8]
+      if (beat % 4 === 0)
+        tone(chord[0] / 2, chord[0] / 2, 0.649, 0.053, 'triangle', delay, 0, soundtrack)
+      if (beat % 4 === 2 || beat % 8 === 7)
+        chord.forEach((f, n) => chime(f, 0.021, delay + 0.022 * n, 0.39, soundtrack))
+      if (note !== '-') chime(chord[note] * (beat % 4 === 0 ? 1 : 2), 0.017, delay, 0.431, soundtrack)
+      nextBeat += spacing
+      beat++
+    }
   }
   return {
     hasVoice: bank.then(Boolean),

@@ -60,7 +60,9 @@ export function friendBook(row, awards, game, simple) {
       state.phase === 'hello' &&
       !state.queued &&
       id !== undefined &&
-      state.age > (game.awaitingChoice() ? 8.8 : 2.65)
+      !game.openingComplete() &&
+      !game.awaitingChoice() &&
+      state.age > 2.65
     if (show === !waveButton.hidden) return
     waveButton.hidden = !show
     if (!show) return

@@ -122,6 +122,7 @@ export function together(canvas, game, audio, fx, reduce, album) {
         break
     }
     if (adding && mask === all && zone !== 'peaks') {
+      game.finishTandem()
       fx.burst(x, y, zone === 'castle' ? 'confetti' : 'heart', 7)
       if (zone === 'castle' && !album.stamps(state.level)[2].found) album.earn(state.level, 2, [x, y])
     }

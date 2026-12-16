@@ -40,8 +40,8 @@ test('Dino Ride waits for each friend, pauses safely and resets the first prank 
   loop.prank()
   const startPrank = loop.state.prank
   assert.equal(startPrank, 0)
-  for (let i = 0; i < 4; i++) {
-    assert.equal(loop.state.prank, (startPrank + i) % 4)
+  for (const id of [0, 8, 1, 2]) {
+    assert.equal(loop.state.prank, id)
     advance(1)
     loop.prank()
   }
@@ -131,4 +131,60 @@ test('A mid-bridge save resumes at the same spot and old saves start on solid gr
   for (const cruiseAge of [undefined, NaN, -1, 'invalid']) {
     assert.equal(readRide(level, { ...save, cruiseAge }).age, 0)
   }
+})
+
+test('Three distinct bubbles or friends start the next leg once, even through a pause and more taps', () => {
+  for (const peek of [false, true]) {
+    const events = []
+    const game = ride((event) => events.push(event))
+    game.play()
+    game.step(7)
+    game.step(2)
+    game.opening(peek)
+    for (const i of [2, 0, 2, 0]) {
+      game.reveal(i)
+      if (!peek) game.playToy('planet')
+      game.step(10, false, true)
+      assert.equal(game.state.phase, 'hello')
+    }
+    game.reveal(1)
+    if (peek) game.join()
+    game.step(0.6, true, true)
+    game.pause()
+    game.step(99)
+    assert.equal(game.state.phase, 'hello')
+    game.play()
+    for (let i = 0; i < 8; i++) {
+      game.reveal(1)
+      game.stay()
+      game.prank()
+      game.step(0.1, true, true)
+    }
+    assert.equal(game.state.phase, 'leave')
+    game.step(0.8)
+    assert.equal(game.state.index, 1)
+    assert.equal(game.state.travel, 11)
+    assert.equal(events.filter((e) => e === 'collect').length, 1)
+    assert.equal(events.filter((e) => e === 'rideOn').length, 1)
+  }
+})
+
+test('A finished shared activity still departs after a reload', async () => {
+  const { levels, checkpointFor, readRide } = await import('../dino-ride/levels.js')
+  const hills = levels.find((l) => l.id === 'hills')
+  const game = ride(() => {}, hills)
+  game.play()
+  game.step(8)
+  game.step(2)
+  game.greet()
+  game.touch(0)
+  assert.equal(game.openingComplete(), false)
+  game.finishTandem()
+  const next = ride(() => {}, hills, readRide(hills, checkpointFor(game.state)))
+  next.play()
+  next.step(1.3, true, true)
+  assert.equal(next.state.phase, 'leave')
+  next.step(1)
+  assert.equal(next.state.index, 1)
+  assert.equal(next.openingComplete(), false)
 })

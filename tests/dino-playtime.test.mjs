@@ -66,15 +66,15 @@ test('Unknown, interrupted and unwritable egg saves still allow hatching', (t) =
   assert.equal(nursery.friend, pets[0])
 })
 
-test('Every route cycles through all eight gags, using real reaction cues and public speech', () => {
+test('Every route cycles through all twelve gags, using real reaction cues and public speech', () => {
   const openers = new Set()
   for (const level of levels) {
-    const first = ['banana', 'glasses', 'rainbow', 'duck', 'chicken', 'hair', 'sundae', undefined]
+    const first = ['banana', 'glasses', 'rainbow', 'duck', 'chicken', 'hair', 'sundae', undefined, 'stinker', 'laugh', 'whee', 'again']
     const dad = dialogue(([cue], text, mode) => {
       assert.equal(mode, 'prank')
       assert.ok(text.length > 0)
       const prop = gags.at(-1)
-      assert.equal(cue, gags.length <= 8 || prop === 7 ? first[prop] : 'dare')
+      assert.equal(cue, gags.length <= first.length || prop === 7 ? first[prop] : 'dare')
     })
     const gags = []
     const game = ride((type, i) => {
@@ -84,16 +84,16 @@ test('Every route cycles through all eight gags, using real reaction cues and pu
       }
     }, level)
     game.play()
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i <= first.length; i++) {
       game.prank()
       game.prank()
       game.step(0.35)
     }
     openers.add(gags[0])
     assert.equal(gags[0], gags.pop())
-    assert.deepEqual(gags.sort(), [0, 1, 2, 3, 4, 5, 6, 7])
+    assert.deepEqual(gags.sort((a, b) => a - b), [...first.keys()])
   }
-  assert.equal(openers.size, 8)
+  assert.equal(openers.size, 10)
 })
 
 test('The gum pop follows ride time and a different prank can cancel it', () => {

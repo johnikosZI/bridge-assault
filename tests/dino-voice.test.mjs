@@ -19,16 +19,16 @@ test('Dad saves repeat jokes for returning props and resets even when resuming a
   const dad = dialogue((ids) => cues.push(ids[0]))
   dad.start()
   dad.start(true)
-  for (let i = 0; i < 16; i++) dad.prank(i % 8)
-  assert.deepEqual(cues.slice(0, 10), [
-    'ready', 'find', 'banana', 'glasses', 'rainbow', 'duck', 'chicken', 'hair', 'sundae', undefined,
+  for (let i = 0; i < 24; i++) dad.prank(i % 12)
+  assert.deepEqual(cues.slice(0, 14), [
+    'ready', 'find', 'banana', 'glasses', 'rainbow', 'duck', 'chicken', 'hair', 'sundae', undefined, 'stinker', 'laugh', 'whee', 'again',
   ])
-  assert.deepEqual(cues.slice(10), [
-    'dare', 'glasses', 'again', 'duck', 'stinker', 'hair', 'laugh', undefined,
+  assert.deepEqual(cues.slice(14), [
+    'dare', 'glasses', 'again', 'duck', 'stinker', 'hair', 'laugh', undefined, 'dare', 'laugh', 'again', 'again',
   ])
   dad.start(false, false)
   dad.prank(0)
-  assert.deepEqual(cues.slice(18), ['banana'])
+  assert.deepEqual(cues.slice(26), ['banana'])
 })
 
 test('Each win gets one sign-off, including the two new recordings', () => {
@@ -230,12 +230,11 @@ test('Songs, paint, pictures and choices use matching recordings and preserve pu
   dad.greet(0, 'castle', true)
   dad.greet(0, 'bay', true, false, false)
   dad.greet(2, 'castle', true, true)
-  dad.rideOn()
   dad.choice('Sunshine or moonlight?')
   dad.picture('flower')
   assert.deepEqual(lines.map(({ ids }) => ids), [
     ['playSong'], ['makeSong'], ['paintRainbow'], ['bubbles'], ['peek', 'findFriends'],
-    ['arrow'], ['whichWay'], [],
+    ['whichWay'], [],
   ])
   assert.ok(lines.every(({ text }) => text))
   dad.leave(true)
