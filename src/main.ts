@@ -912,6 +912,9 @@ function renderWorldsTab(): void {
   else if (tab.left < rail.left) worldTabs.scrollLeft -= rail.left - tab.left;
 
   const world = WORLDS.find((w) => w.id === selectedWorldId) ?? WORLDS[0];
+  const film = document.getElementById('world-film')!;
+  film.style.setProperty('--biome', BIOME_THEMES[world.biome].accentCss);
+  film.onclick = () => engine.replayIntro(world.id);
   const uniform = UNIFORMS[world.biome];
   const stars = worldStars(save, world);
   const maxStars = world.stageIds.length * 3;
