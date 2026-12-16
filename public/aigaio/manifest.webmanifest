@@ -1,0 +1,23 @@
+{
+  "name": "Λέξεις στο Αιγαίο",
+  "short_name": "Αιγαίο",
+  "display": "standalone",
+  "orientation": "any",
+  "scope": "./",
+  "start_url": "./",
+  "background_color": "#84cfee",
+  "theme_color": "#92d7f3",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "lang": "el"
+}

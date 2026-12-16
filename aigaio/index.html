@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#92d7f3">
+<title>Λέξεις στο Αιγαίο</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+ <div class="pill" id="round"></div>
+ <h1><svg viewBox="0 0 60 48" aria-hidden="true"><path d="M8 30a22 22 0 0 1 44 0" fill="#ffb22e"/><path d="M3 30q7-6 14 0t14 0t14 0t13 0M8 39q6-5 12 0t12 0t12 0t9 0" fill="none" stroke="#086e9e" stroke-width="5" stroke-linecap="round"/></svg>Λέξεις στο Αιγαίο</h1>
+ <nav>
+ <button id="sound" aria-label="Ήχος"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3Z" fill="currentColor"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
+ <button id="help" aria-label="Οδηγίες">?</button>
+ <button id="settings" aria-label="Ρυθμίσεις"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/><path d="M8 4v4m8 2v4m-6 2v4" stroke-width="4"/></svg></button>
+ </nav>
+</header>
+<main>
+<section id="board">
+ <h2><span id="symbol"></span><span id="category"></span></h2>
+ <div id="tiles" aria-label="Πίνακας λέξεων"></div>
+</section>
+<section id="console">
+ <div id="wheelArea">
+  <button id="wheel" aria-label="Γύρισε τον τροχό">
+   <svg viewBox="-200 -200 400 400" aria-hidden="true">
+    <defs>
+     <linearGradient id="gold" x2=".22" y2="1"><stop stop-color="#ffef93"/><stop offset=".42" stop-color="#f7b12e"/><stop offset=".73" stop-color="#c47a13"/><stop offset="1" stop-color="#ffe681"/></linearGradient>
+     <radialGradient id="shine"><stop stop-color="#fff" stop-opacity=".34"/><stop offset=".78" stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="#00294c" stop-opacity=".21"/></radialGradient>
+    </defs>
+    <circle r="198" fill="#163c62"/><circle r="194" fill="#0c4367" stroke="url(#gold)" stroke-width="7"/>
+    <g id="lights"></g>
+    <g id="disc"></g>
+    <circle r="171" fill="url(#shine)" stroke="url(#gold)" stroke-width="5"/>
+    <circle r="51" fill="#00294c" opacity=".32" cy="4"/>
+    <circle r="48" fill="#063456" stroke="url(#gold)" stroke-width="6"/>
+    <circle r="39" fill="#0d6085" stroke="#6cabc4" stroke-width="1.5"/>
+    <path d="M-1-31L7-8 30 0 7 8 0 31-7 8-30 0-7-8Z" fill="#fff4b8"/>
+    <path d="M0-31V0L7-8M30 0H0L7 8M0 31V0L-7 8M-30 0H0L-7-8" fill="#efa723"/>
+    <circle r="5" fill="#0f5986" stroke="#fff6da" stroke-width="2"/>
+   </svg>
+   <svg id="arrow" viewBox="0 0 52 65"><path d="M26 61L5 29A22 22 0 1 1 47 29Z" fill="#e34839" stroke="#762e20" stroke-width="3"/><path d="M26 55L8 27A19 19 0 1 1 44 27Z" fill="none" stroke="#ffdf85" stroke-width="3"/><circle cx="26" cy="22" r="8" fill="#fff3c1"/></svg>
+  </button>
+ </div>
+ <div id="scores">
+  <div class="score" id="player">
+   <svg viewBox="0 0 64 64" aria-hidden="true"><circle r="32" cx="32" cy="32" fill="#b3e5ed"/><circle cx="32" cy="12" r="11" fill="#687690"/><path d="M6 64Q32 33 58 64" fill="#d04464"/><path d="M15 47Q4 36 14 19Q32 1 50 19Q61 35 49 47" fill="#52627b"/><ellipse cx="32" cy="34" rx="18" ry="20" fill="#ffc699"/><path d="M12 32Q9 9 32 12Q53 10 52 32Q36 26 35 18Q27 29 12 32" fill="#76849a"/><path d="M15 27Q16 14 32 14Q23 23 15 27" fill="#b8c4cf"/><g stroke="#2b324d" fill="none" stroke-width="2"><circle r="7" cx="24" cy="35"/><circle r="7" cx="40" cy="35"/><path d="M30 35h4M28 45q4 5 9 0"/></g><g fill="#343249"><circle r="2" cx="24" cy="35"/><circle r="2" cx="40" cy="35"/></g><circle fill="white" r="3" cx="13" cy="44"/><circle fill="white" r="3" cx="51" cy="44"/></svg>
+   <div><b>Εσύ</b><strong id="pMoney"></strong></div>
+  </div>
+  <div class="score" id="cpu">
+   <svg viewBox="0 0 64 64" aria-hidden="true"><circle r="32" cx="32" cy="32" fill="#ffdfa4"/><path d="M11 12L25 20H40L54 12L52 41Q48 61 32 61Q16 60 12 41Z" fill="#9b5034"/><ellipse cx="32" cy="46" rx="13" ry="14" fill="#f0ae59"/><g fill="#fff3cf"><circle r="14" cx="21" cy="32"/><circle r="14" cx="43" cy="32"/></g><g fill="#153351"><circle r="8" cx="22" cy="32"/><circle r="8" cx="42" cy="32"/></g><g fill="white"><circle r="3" cx="24" cy="30"/><circle r="3" cx="44" cy="30"/></g><path d="M26 41L32 37L38 41L32 48Z" fill="#f78823"/></svg>
+   <div><b>Αθηνά</b><strong id="cMoney"></strong></div>
+  </div>
+ </div>
+ <div id="status" role="status"></div>
+ <div id="keyboard"></div>
+ <div id="actions">
+  <button id="spin" class="primary"><svg viewBox="0 0 24 24"><path d="M21 10a9 9 0 1 0-2 8M21 4v7h-7"/></svg>Γύρισε</button>
+  <button id="buy">Φωνήεν <small>100 €</small></button>
+  <button id="solve">Λύσε το</button>
+ </div>
+ <div id="editing" hidden>
+  <button id="cancel">Πίσω</button><button id="erase">Σβήσε</button><button id="check" class="primary">Έλεγχος</button>
+ </div>
+</section>
+</main>
+<dialog id="modal" aria-labelledby="heading"><form method="dialog"><button id="close" aria-label="Κλείσιμο">×</button></form><h3 id="heading"></h3><div id="content"></div></dialog>
+<div id="confetti" aria-hidden="true"></div>
+<script type="module" src="./game.js"></script>
+</body></html>
