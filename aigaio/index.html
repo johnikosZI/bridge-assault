@@ -17,6 +17,7 @@
  <div class="pill" id="round"></div>
  <h1><svg viewBox="0 0 60 48" aria-hidden="true"><path d="M8 30a22 22 0 0 1 44 0" fill="#ffb22e"/><path d="M3 30q7-6 14 0t14 0t14 0t13 0M8 39q6-5 12 0t12 0t12 0t9 0" fill="none" stroke="#086e9e" stroke-width="5" stroke-linecap="round"/></svg>Λέξεις στο Αιγαίο</h1>
  <nav>
+ <button id="language" lang="en" aria-label="English">EN</button>
  <button id="sound" aria-label="Ήχος"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3Z" fill="currentColor"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
  <button id="help" aria-label="Οδηγίες">?</button>
  <button id="settings" aria-label="Ρυθμίσεις"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/><path d="M8 4v4m8 2v4m-6 2v4" stroke-width="4"/></svg></button>
@@ -25,7 +26,7 @@
 <main>
 <section id="board">
  <h2><span id="symbol"></span><span id="category"></span></h2>
- <div id="tiles" aria-label="Πίνακας λέξεων"></div>
+ <div id="tiles" lang="el" aria-label="Πίνακας λέξεων"></div>
 </section>
 <section id="console">
  <div id="wheelArea">
@@ -60,7 +61,7 @@
   </div>
  </div>
  <div id="status" role="status"></div>
- <div id="keyboard"></div>
+ <div id="keyboard" lang="el"></div>
  <div id="actions">
   <button id="spin" class="primary"><svg viewBox="0 0 24 24"><path d="M21 10a9 9 0 1 0-2 8M21 4v7h-7"/></svg>Γύρισε</button>
   <button id="buy">Φωνήεν <small>100 €</small></button>

@@ -1,3 +1,5 @@
+import { createAudio } from './audio.js'
+import { categories, englishRules } from './language.js'
 import puzzles from './puzzles.json'
 import landscape from './scenery.svg?raw'
 
@@ -10,7 +12,7 @@ const $ = id => document.getElementById(id)
 const alphabet = 'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ'
 const vowel = l => 'ΑΕΗΙΟΥΩ'.includes(l)
 const clean = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()
-const money = n => n.toLocaleString('el-GR')+' €'
+const money = n => prefs.english ? '€'+n.toLocaleString('en') : n.toLocaleString('el-GR')+' €'
 const pick = array => array[Math.floor(Math.random()*array.length)]
 const puzzlesList = Object.entries(puzzles).flatMap(([category,list])=>list.map(answer=>({category,answer})))
 const symbols = [
@@ -27,8 +29,9 @@ function drawWheel(){
  let segments='',lights=''
  wedges.forEach((n,i)=>{
    const angle=i*360/16, x=171*Math.sin(Math.PI/16), y=-171*Math.cos(Math.PI/16)
+   const label=typeof n==='number'?money(n):n==='ΠΑΣΟ'?tr(n,'PASS'):tr(n,'ZERO')
    const fg=[2,7,12].includes(i)?'#593513':'#fff'
-   segments+='<g transform="rotate('+angle+')"><path d="M0 0L-'+x+' '+y+'A171 171 0 0 1 '+x+' '+y+'Z" stroke="#fff3c0" stroke-width="1.9" fill="'+paints[i]+'"/><text transform="translate(0 -116) rotate(90)" text-anchor="middle" dominant-baseline="central" fill="'+fg+'">'+n+(typeof n==='number'?' €':'')+'</text></g>'
+   segments+='<g transform="rotate('+angle+')"><path d="M0 0L-'+x+' '+y+'A171 171 0 0 1 '+x+' '+y+'Z" stroke="#fff3c0" stroke-width="1.9" fill="'+paints[i]+'"/><text transform="translate(0 -116) rotate(90)" text-anchor="middle" dominant-baseline="central" fill="'+fg+'">'+label+'</text></g>'
  })
  for(let j=0;j<32;j++) lights+='<circle transform="rotate('+11.25*j+')" cy="-182" r="4.8" stroke="#efaa4a" fill="#fff5be"/>'
  $('disc').innerHTML=segments
@@ -54,26 +57,34 @@ function scenery(){
  $('homes').innerHTML=homes
  $('flowers').innerHTML=flowers
 }
-drawWheel()
 scenery()
-let audio=null
 const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches
-function startAudio(){
- if(!prefs.sound)return
- try{audio??=new AudioContext(); if(audio.state==='suspended')audio.resume()}catch{}
-}
-function ping(freq,duration=.12,delay=0,volume=.05){
- if(!audio||!prefs.sound||audio.state!=='running')return
- const t=audio.currentTime+delay, osc=audio.createOscillator(), gain=audio.createGain()
- osc.type='sine';osc.frequency.value=freq
- gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(volume,t+.008)
- gain.gain.exponentialRampToValueAtTime(.001,t+duration)
- osc.connect(gain).connect(audio.destination);osc.start(t);osc.stop(t+duration+.04)
-}
-const melody=notes=>notes.forEach((note,i)=>ping(note,.28,i*.13,.07))
 function load(key){try{return JSON.parse(localStorage.getItem('aigaio1.'+key))}catch{return null}}
 function store(key,value){try{localStorage.setItem('aigaio1.'+key,JSON.stringify(value))}catch{}}
-let prefs=load('prefs')||{sound:true,easy:true,history:[]}
+const prefs={sound:true,easy:true,history:[],english:false,music:35,effects:75,voice:true,...load('prefs')}
+const audio=createAudio(prefs)
+const tr=(el,en)=>prefs.english?en:el
+function language(){
+ document.documentElement.lang=tr('el','en')
+ document.title=tr('Λέξεις στο Αιγαίο','Aegean Words')
+ document.querySelector('h1').lastChild.textContent=document.title
+ $('language').textContent=tr('EN','ΕΛ')
+ $('language').lang=tr('en','el')
+ $('language').title=tr('English','Ελληνικά')
+ $('language').setAttribute('aria-label',$('language').title)
+ for(const [id,label] of Object.entries({
+  sound:tr('Ήχος','Sound'), help:tr('Οδηγίες','Instructions'), settings:tr('Ρυθμίσεις','Settings'),
+  close:tr('Κλείσιμο','Close'), tiles:tr('Πίνακας λέξεων','Word board'), wheel:tr('Γύρισε τον τροχό','Spin the wheel')
+ })) $(id).setAttribute('aria-label',label)
+ $('player').querySelector('b').textContent=tr('Εσύ','You')
+ $('cpu').querySelector('b').textContent=tr('Αθηνά','Athena')
+ $('spin').lastChild.textContent=tr('Γύρισε','Spin')
+ $('solve').textContent=tr('Λύσε το','Solve')
+ $('cancel').textContent=tr('Πίσω','Back')
+ $('erase').textContent=tr('Σβήσε','Erase')
+ $('check').textContent=tr('Έλεγχος','Check')
+ drawWheel()
+}
 let game=load('game'), timer, motion, degree=0, draft=[], cursor=0, phaseBefore='', lastHit=''
 function save(){
  if(game.phase==='edit')store('game',{...game,phase:phaseBefore})
@@ -152,23 +163,36 @@ function displayTiles(){
 }
 function promptText(){
  const value=money(game.amount)
+ const name=ours()?'':tr('Αθηνά · ','Athena · ')
+ const {kind,letter,count,prize}=game.notice||{}
  switch(game.phase){
-  case 'spin':return ours()?'Ο τροχός γυρίζει…':'Η Αθηνά γυρίζει τον τροχό…'
-  case 'choose':return value+(ours()?' · Διάλεξε σύμφωνο':' · Η Αθηνά διαλέγει σύμφωνο…')
-  case 'vowel':return ours()?'Διάλεξε φωνήεν'+(cost()?' για 100 €':' δωρεάν'):'Η Αθηνά διαλέγει φωνήεν…'
-  case 'edit':return 'Συμπλήρωσε τα κενά με τα γράμματα.'
-  case 'over':return game.turn?'Η Αθηνά βρήκε τη λύση!':'Μπράβο! Βρήκες τη λύση!'
-  case 'pass':case 'hit':case 'think':return game.notice
+  case 'spin':return ours()?tr('Ο τροχός γυρίζει…','Spinning…'):tr('Η Αθηνά γυρίζει τον τροχό…','Athena is spinning…')
+  case 'choose':return value+' · '+(ours()?tr('Διάλεξε σύμφωνο','Pick a consonant'):tr('Η Αθηνά διαλέγει σύμφωνο…','Athena is picking a consonant…'))
+  case 'vowel':return ours()?tr('Διάλεξε φωνήεν'+(cost()?' για 100 €':' δωρεάν'),cost()?'Pick a vowel for €100':'Pick a free vowel'):tr('Η Αθηνά διαλέγει φωνήεν…','Athena is picking a vowel…')
+  case 'edit':return tr('Συμπλήρωσε τα κενά με τα γράμματα.','Fill the blanks with Greek letters.')
+  case 'over':return ours()?tr('Μπράβο! Βρήκες τη λύση!','Well done! You solved it!'):tr('Η Αθηνά βρήκε τη λύση!','Athena solved it!')
+  case 'think':return tr('Η Αθηνά προσπαθεί να λύσει τον γρίφο…','Athena is trying to solve it…')
+  case 'pass':{
+   const lost=ours()?tr('Χάνεις τη σειρά σου.','You lose a turn.'):tr('Η Αθηνά χάνει τη σειρά της.','Athena loses a turn.')
+   if(kind==='zero')return tr('Μηδέν στον γύρο! ','Round score reset! ')+lost
+   if(kind==='pass')return tr('Πάσο! ','Pass! ')+lost
+   if(kind==='wrong')return tr('Δεν είναι αυτή η λύση. Σειρά της Αθηνάς.','Incorrect solution. Athena’s turn.')
+   if(kind==='miss')return name+tr('Δεν υπάρχει το '+letter+'.','No '+letter+' in this puzzle.')
+   return tr(game.notice,lost)
+  }
+  case 'hit':
+   if(!letter)return tr(game.notice,'Correct!')
+   return name+tr('Το '+letter+' υπάρχει '+(count===1?'μία φορά':count+' φορές'),letter+' appears '+(count===1?'once':count+' times'))+'!'+(prize?' +'+money(prize):'')
   default:
-   if(!ours())return 'Σειρά της Αθηνάς…'
-   if(!canSpin())return 'Μένουν μόνο φωνήεντα. Διάλεξε δωρεάν!'
-   return game.notice||'Σειρά σου! Γύρισε τον τροχό.'
+   if(!ours())return tr('Σειρά της Αθηνάς…','Athena’s turn…')
+   if(!canSpin())return tr('Μένουν μόνο φωνήεντα. Διάλεξε δωρεάν!','Only vowels left. Pick one for free!')
+   return tr('Σειρά σου! Γύρισε τον τροχό.','Your turn! Spin the wheel.')
  }
 }
 function render(){
  const {round,phase,bank,category,used}=game
- $('round').innerHTML='Γύρος '+round+'/3'+[1,2,3].map(i=>'<i class="'+(i<round?'done':i===round?'now':'')+'"></i>').join('')
- $('category').textContent=category
+ $('round').innerHTML=tr('Γύρος ','Round ')+round+'/3'+[1,2,3].map(i=>'<i class="'+(i<round?'done':i===round?'now':'')+'"></i>').join('')
+ $('category').textContent=tr(category,categories[category])
  $('symbol').innerHTML='<svg viewBox="0 0 24 24"><path d="'+symbols[Object.keys(puzzles).indexOf(category)]+'"/></svg>'
  displayTiles()
  $('player').classList.toggle('active',ours())
@@ -179,7 +203,7 @@ function render(){
  const ready=ours()&&phase==='ready',editing=phase==='edit',buying=ours()&&phase==='vowel'
  $('spin').disabled=$('wheel').disabled=!ready||!canSpin()
  $('buy').disabled=!buying&&(!ready||!canBuy())
- $('buy').innerHTML=buying?'Πίσω':'Φωνήεν <small>'+(cost()?'100 €':'δωρεάν')+'</small>'
+ $('buy').innerHTML=buying?tr('Πίσω','Back'):tr('Φωνήεν','Vowel')+' <small>'+(cost()?money(cost()):tr('δωρεάν','free'))+'</small>'
  $('solve').disabled=!ready
  $('actions').hidden=editing
  $('editing').hidden=!editing
@@ -208,7 +232,7 @@ function spin(){
   const angle=start+distance*(1-(1-t)**3.3)
   $('disc').setAttribute('transform','rotate('+(reduced?end:angle)+')')
   const tick=Math.floor((angle+11.25)/22.5)
-  if(!reduced&&tick!==previous){previous=tick;ping(730,.045,0,.025)}
+  if(!reduced&&tick!==previous){previous=tick;audio.cue('tick')}
   if(t<1)frame=requestAnimationFrame(animate)
   else{degree=end;motion=null;later(land,140)}
  }
@@ -216,19 +240,21 @@ function spin(){
  motion={cancel:()=>cancelAnimationFrame(frame)}
 }
 function land(){
- const who=ours()?'Χάνεις τη σειρά σου.':'Η Αθηνά χάνει τη σειρά της.'
  if(game.amount==='ΜΗΔΕΝ'){
    game.bank[game.turn]=0
-   pass('Μηδέν στον γύρο! '+who)
- }else if(game.amount==='ΠΑΣΟ')pass('Πάσο! '+who)
+   pass('zero')
+ }else if(game.amount==='ΠΑΣΟ')pass('pass')
  else{
-  ping(587,.22)
+  audio.cue('land')
   game.phase='choose';render()
   if(!ours())later(computerLetter,1150)
  }
 }
-function pass(message){
- game.phase='pass';game.notice=message;melody([330,247]);render()
+function pass(kind,letter){
+ game.phase='pass';game.notice={kind,letter}
+ audio.cue(kind==='zero'?'zero':'miss')
+ if(ours()&&kind==='pass')audio.say('Πάσο!')
+ render()
  later(switchPlayer,1750)
 }
 function switchPlayer(){
@@ -246,14 +272,14 @@ function guess(l){
  if(vowel(l))game.bank[game.turn]-=cost()
  game.used+=l
  const count=answer().split(l).length-1
- const name=ours()?'':'Αθηνά · '
- if(!count)return pass(name+'Δεν υπάρχει το '+l+'.')
+ if(!count)return pass('miss',l)
  lastHit=l
  const prize=vowel(l)?0:count*game.amount
  game.bank[game.turn]+=prize
- melody([523,659,784])
  if(!remainingLetters().length)return finish()
- game.phase='hit';game.notice=name+'Το '+l+' υπάρχει '+(count===1?'μία φορά':count+' φορές')+(prize?'! +'+money(prize):'!')
+ audio.cue('found')
+ if(ours()&&count>1)audio.say('Μπράβο!')
+ game.phase='hit';game.notice={kind:'hit',letter:l,count,prize}
  render()
  later(nextTurn,Math.max(1450,520+count*110))
 }
@@ -261,7 +287,7 @@ function computer(){
  const hidden=answer().split('').filter(l=>l!==' '&&!game.used.includes(l)).length
  const fraction=hidden/answer().replaceAll(' ','').length
  if(fraction<(prefs.easy?.17:.34)&&Math.random()<(prefs.easy?.36:.72)){
-   game.phase='think';game.notice='Η Αθηνά προσπαθεί να λύσει τον γρίφο…';render()
+   game.phase='think';render()
    later(finish,1400)
  }else if(canBuy()&&(!canSpin()||Math.random()<.31)){
    game.phase='vowel';render();later(computerLetter,1000)
@@ -298,7 +324,7 @@ function cancel(){
 function check(){
  if(!complete())return
  if(blanks().every(i=>answer()[i]===draft[i]))finish()
- else pass('Δεν είναι αυτή η λύση. Σειρά της Αθηνάς.')
+ else pass('wrong')
  draft=[]
 }
 function finish(){
@@ -307,8 +333,11 @@ function finish(){
  game.bank[game.turn]+=500
  game.total=game.total.map((n,i)=>n+game.bank[i])
  render()
- if(ours()){melody([523,659,784,1047]);celebrate()}
- else melody([392,494,587])
+ if(ours()){
+  audio.cue('win')
+  audio.say('Μπράβο! Το βρήκες!')
+  celebrate()
+ }else audio.cue('round')
  later(result,850)
 }
 function celebrate(){
@@ -324,25 +353,71 @@ function dialog(title,html,locked=false){
 }
 function result(){
  const {total,round,answer}=game, last=round===3
- const title=last?(total[0]===total[1]?'Ισοπαλία!':total[0]>total[1]?'Νίκησες!':'Νίκησε η Αθηνά!'):ours()?'Μπράβο!':'Η Αθηνά το βρήκε!'
- dialog(title,'<p class="answer">«'+answer+'»</p><p>'+(ours()?'Κέρδισες':'Η Αθηνά κέρδισε')+' 500 € για τη λύση.</p><b>'+(last?'Τελικό σκορ':'Σύνολο μέχρι τώρα')+'</b><p>Εσύ <b>'+money(total[0])+'</b> · Αθηνά <b>'+money(total[1])+'</b></p><button class="primary" id="next">'+(last?'Παίξε ξανά':'Επόμενος γύρος')+'</button>',true)
+ const title=last?(total[0]===total[1]?tr('Ισοπαλία!','A tie!'):total[0]>total[1]?tr('Νίκησες!','You won!'):tr('Νίκησε η Αθηνά!','Athena won!')):ours()?tr('Μπράβο!','Well done!'):tr('Η Αθηνά το βρήκε!','Athena solved it!')
+ const bonus=ours()?tr('Κέρδισες 500 € για τη λύση.','You earned €500 for solving it.'):tr('Η Αθηνά κέρδισε 500 € για τη λύση.','Athena earned €500 for solving it.')
+ dialog(title,'<p class="answer" lang="el">«'+answer+'»</p><p>'+bonus+'</p><b>'+(last?tr('Τελικό σκορ','Final score'):tr('Σύνολο μέχρι τώρα','Score so far'))+'</b><p>'+scoreLine(total)+'</p><button class="primary" id="next">'+(last?tr('Παίξε ξανά','Play again'):tr('Επόμενος γύρος','Next round'))+'</button>',true)
  $('next').onclick=()=>{
   $('modal').close()
+  audio.cue('round')
   if(last)newRound()
   else newRound(round+1,total,game.categories)
  }
 }
 function help(){
- dialog('Πώς παίζεις','<div class="rules"><p>Παίζεις με την Αθηνά, την κουκουβάγια του υπολογιστή. Έχεις όσο χρόνο θέλεις!</p><p><b>Γύρισε</b> τον τροχό και διάλεξε σύμφωνο. Κερδίζεις το ποσό για κάθε φορά που εμφανίζεται. Αν το βρεις, ξαναπαίζεις.</p><p><b>Φωνήεν</b> αγοράζεις με 100 € πριν γυρίσεις τον τροχό. Όταν μείνουν μόνο φωνήεντα, είναι δωρεάν.</p><p><b>Λύσε το</b> πατώντας τα γράμματα που λείπουν με τη σειρά. Πάτησε ένα τετράγωνο για διόρθωση και μετά «Έλεγχος».</p><p>Με λάθος γράμμα, λάθος λύση ή <b>ΠΑΣΟ</b> χάνεις τη σειρά σου. Το <b>ΜΗΔΕΝ</b> μηδενίζει και το ποσό σου στον γύρο.</p><p>Και οι δύο κρατάτε τα ποσά σας. Η λύση δίνει 500 € επιπλέον. Κερδίζει όποιος έχει τα περισσότερα μετά από τρεις γύρους.</p></div><button id="ok" class="primary">Πάμε!</button>')
+ const rules=tr('<p>Παίζεις με την Αθηνά, την κουκουβάγια του υπολογιστή. Έχεις όσο χρόνο θέλεις!</p><p><b>Γύρισε</b> τον τροχό και διάλεξε σύμφωνο. Κερδίζεις το ποσό για κάθε φορά που εμφανίζεται. Αν το βρεις, ξαναπαίζεις.</p><p><b>Φωνήεν</b> αγοράζεις με 100 € πριν γυρίσεις τον τροχό. Όταν μείνουν μόνο φωνήεντα, είναι δωρεάν.</p><p><b>Λύσε το</b> πατώντας τα γράμματα που λείπουν με τη σειρά. Πάτησε ένα τετράγωνο για διόρθωση και μετά «Έλεγχος».</p><p>Με λάθος γράμμα, λάθος λύση ή <b>ΠΑΣΟ</b> χάνεις τη σειρά σου. Το <b>ΜΗΔΕΝ</b> μηδενίζει και το ποσό σου στον γύρο.</p><p>Και οι δύο κρατάτε τα ποσά σας. Η λύση δίνει 500 € επιπλέον. Κερδίζει όποιος έχει τα περισσότερα μετά από τρεις γύρους.</p>',englishRules)
+ dialog(tr('Πώς παίζεις','How to play'),'<div class="rules">'+rules+'</div><button id="ok" class="primary">'+tr('Πάμε!','Let’s play!')+'</button>')
  $('ok').onclick=()=>$('modal').close()
 }
+function scoreLine(total){
+ return tr('Εσύ','You')+' <b>'+money(total[0])+'</b> · '+tr('Αθηνά','Athena')+' <b>'+money(total[1])+'</b>'
+}
 function settings(){
- dialog('Ρυθμίσεις','<label>Δυσκολία<select id="level"><option value="easy">Εύκολη</option><option value="normal">Κανονική</option></select></label><p>Σύνολο προηγούμενων γύρων</p><b>Εσύ '+money(game.total[0])+' · Αθηνά '+money(game.total[1])+'</b><button id="back" class="primary">Συνέχεια</button><button id="restart">Νέο παιχνίδι</button>')
+ const level=(id,label)=>`<label class="audio-level">${label}
+   <input id="${id}" type="range" min="0" max="100" step="5" value="${prefs[id]}">
+   <output id="${id}-value">${prefs[id]}%</output></label>`
+ dialog(tr('Ρυθμίσεις','Settings'),`
+  <label>${tr('Δυσκολία','Difficulty')}<select id="level">
+   <option value="easy">${tr('Εύκολη','Easy')}</option>
+   <option value="normal">${tr('Κανονική','Normal')}</option>
+  </select></label>
+  ${level('music',tr('Μουσική','Music'))}
+  ${level('effects',tr('Ηχητικά εφέ','Sound effects'))}
+  <label class="voice"><input id="voice" type="checkbox" ${prefs.voice?'checked':''}>${tr('Ελληνική φωνή','Greek voice')}</label>
+  <p class="muted-note" id="voice-note" hidden>${tr('Δεν βρέθηκε ελληνική φωνή στη συσκευή.','No Greek voice found on this device.')}</p>
+  <p class="muted-note" id="muted" ${prefs.sound?'hidden':''}>${tr('Ο ήχος είναι σε σίγαση.','Sound is muted.')}</p>
+  <p>${tr('Σύνολο προηγούμενων γύρων','Previous rounds')}</p>${scoreLine(game.total)}
+  <button id="back" class="primary">${tr('Συνέχεια','Continue')}</button>
+  <button id="restart">${tr('Νέο παιχνίδι','New game')}</button>`)
+ function showVoice(){
+  if(!$('voice'))return
+  $('voice').disabled=!audio.greekVoice()
+  $('voice-note').hidden=!$('voice').disabled
+ }
+ showVoice()
+ window.speechSynthesis?.addEventListener('voiceschanged',showVoice)
+ $('modal').addEventListener('close',()=>window.speechSynthesis?.removeEventListener('voiceschanged',showVoice),{once:true})
+ for(const key of ['music','effects']){
+  $(key).oninput=()=>{
+   prefs[key]=Number($(key).value)
+   $(key+'-value').value=prefs[key]+'%'
+   audio.sync()
+   save()
+  }
+ }
+ $('effects').onchange=()=>audio.cue('found')
+ $('voice').onchange=()=>{
+  prefs.voice=$('voice').checked
+  audio.sync()
+  if(prefs.voice)audio.say('Καλή τύχη!')
+  save()
+ }
  $('level').value=prefs.easy?'easy':'normal'
  $('level').onchange=()=>{prefs.easy=$('level').value==='easy';save()}
  $('back').onclick=()=>$('modal').close()
  $('restart').onclick=()=>{
-  dialog('Νέο παιχνίδι;','<p>Θα χαθεί το σκορ του τρέχοντος παιχνιδιού.</p><button id="resume" class="primary">Συνέχεια παιχνιδιού</button><button id="confirm">Ξεκίνα από την αρχή</button>')
+  dialog(tr('Νέο παιχνίδι;','New game?'),`<p>${tr('Θα χαθεί το σκορ του τρέχοντος παιχνιδιού.','This will clear your current score.')}</p>
+   <button id="resume" class="primary">${tr('Συνέχεια παιχνιδιού','Keep playing')}</button>
+   <button id="confirm">${tr('Ξεκίνα από την αρχή','Start over')}</button>`)
   $('resume').onclick=()=>$('modal').close()
   $('confirm').onclick=()=>{$('modal').close();newRound()}
  }
@@ -352,12 +427,13 @@ function updateSound(){
  $('waves').setAttribute('d',prefs.sound?'M16 8q4 4 0 8M19 5q7 7 0 14':'M16 9l6 6m0-6-6 6')
 }
 $('modal').oncancel=e=>{if($('close').hidden)e.preventDefault()}
+$('language').onclick=()=>{prefs.english=!prefs.english;language();render()}
 $('help').onclick=help
 $('settings').onclick=settings
-$('sound').onclick=()=>{prefs.sound=!prefs.sound;updateSound();save();startAudio();ping(523)}
+$('sound').onclick=()=>{prefs.sound=!prefs.sound;updateSound();save();if(prefs.sound)audio.unlock();else audio.sync();audio.cue('buy')}
 $('spin').onclick=$('wheel').onclick=()=>{if(ours())spin()}
 $('solve').onclick=edit
-$('buy').onclick=()=>{game.phase=game.phase==='vowel'?'ready':'vowel';render()}
+$('buy').onclick=()=>{game.phase=game.phase==='vowel'?'ready':'vowel';if(game.phase==='vowel')audio.cue('buy');render()}
 $('cancel').onclick=cancel
 $('erase').onclick=erase
 $('check').onclick=check
@@ -372,10 +448,8 @@ for(const l of alphabet){
  key.onclick=()=>{if(game.phase==='edit')typeLetter(l);else if(ours())guess(l)}
  $('keyboard').append(key)
 }
-document.addEventListener('pointerdown',startAudio)
 document.addEventListener('keydown',e=>{
  if($('modal').open||e.ctrlKey||e.metaKey||e.altKey||!ours())return
- startAudio()
  if(e.key==='Escape'&&game.phase==='edit')cancel()
  if(e.key==='Backspace'&&game.phase==='edit'){e.preventDefault();erase()}
  if(e.key.length!==1||e.repeat)return
@@ -399,5 +473,6 @@ function restore(){
   case 'choose':case 'vowel':if(!ours())later(computerLetter,1000);break
  }
 }
+language()
 updateSound()
 restore()
