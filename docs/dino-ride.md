@@ -6,13 +6,19 @@ Press Play to ride or tap the map to pick a destination. The bikes move on their
 
 Open the gear on the title screen or pause any ride to change the sound, choose a bike or trailer, visit the nursery or dress up. **Extra buttons** is off by default. Turn it on to bring back the friend portraits, bell, baby, early toy prompts and sticker shelf. The game remembers this choice on the device when storage is available.
 
+## Santa’s Village
+
+Pick Santa on the map for ride 4. Finish the snowman or find the three hidden friends, then decorate the tree and ring the bells. At the next stop, catch the snowflakes or greet the dinosaur. Feed the reindeer and wrap the drum, rocket and kite. Pick either route to meet Santa. Give him cookies and milk, load the three gifts and tap the sleigh to send him flying.
+
+Tap the pictures in any order, tap the big character or keep tapping a favorite. You can also drag the snacks and presents. Let go anywhere to deliver them. The game waits for Oliver and saves each piece. Existing Snowy Peaks stars, stickers and in-progress rides stay in the same map slot.
+
 ## Choosing friends
 
 With **Extra buttons** on, tap a dinosaur portrait at the top during travel to call that friend over. Tap the dinosaur, the bouncing orange arrow or its portrait to say hello. The game waits as long as the child needs. When the next portrait waves, tap it to bring that friend over immediately. Tapping a different portrait while a friend waits brings the chosen dinosaur over. Oliver can still meet the first friend later. Every ride visits all three friends. When a dinosaur is waiting, it answers the bell, jumps, pranks and taps on the baby. Three exchanges also count as a greeting. A dinosaur copies Dad’s jokes. Tap with a pause between jokes to let it reply. The three egg taps only hatch the baby.
 
 The finish shows three stars for the three friends. With **Extra buttons** on, their portraits appear above the stars. Tap the orange replay button to try again or the green postcard to visit the next destination. After Rainbow Castle the green arrow opens the map. If Oliver is still tapping at the finish, the replay and next buttons wait for a short break. The map remembers completed rides and the best star count on this device.
 
-Tap the friend or arrow, or drag from the project to a friend. Keep a finger on the dinosaur to steer alongside Dad. Slide left, right or up to move, then release to keep riding. Each friend rides something local, like a surfboard in Bubble Bay or a sled in Snowy Peaks. A tap on Oliver gives him a hop and a cheer. Try feeding a dinosaur in Candy Lane, playing leapfrog at Lily Pond and conducting a musical echo in Crystal Cave. With **Extra buttons** on, tap a portrait at the finish to play together again and choose who leads the replay. Otherwise, a different friend leads each replay. The matching souvenir appears on that ride’s map tile.
+Tap the friend or arrow, or drag from the project to a friend. Keep a finger on the dinosaur to steer alongside Dad. Slide left, right or up to move, then release to keep riding. Each friend rides something local, like a surfboard in Bubble Bay or a sled in Santa’s Village. A tap on Oliver gives him a hop and a cheer. Try feeding a dinosaur in Candy Lane, playing leapfrog at Lily Pond and conducting a musical echo in Crystal Cave. With **Extra buttons** on, tap a portrait at the finish to play together again and choose who leads the replay. Otherwise, a different friend leads each replay. The matching souvenir appears on that ride’s map tile.
 
 Between friends, follow the pink flying dinosaur. Tap it for a loop. Ride over the wooden bridge and look for footprints on the far bank. The last crossing takes the bikes over the clouds on a rainbow. Each trip between friends takes 10–12 seconds at normal speed. Ringing the bell or jumping gives the bikes a burst of speed.
 
@@ -50,7 +56,7 @@ With **Extra buttons** on, a friend at the finish offers a big picture of a miss
 | Dino Valley | Jump to the planet | Catch three stars | Launch a rocket |
 | Bubble Bay | Pop bubbles | Free the fish | Grow a giant bubble |
 | Honey Hills | Ring the bell for a bee | Pick flowers | Tap three bees or ring for them |
-| Snowy Peaks | Build a snowman | Catch snowflakes | Build a second snowman |
+| Santa’s Village | Build a snowman, decorate a tree and ring bells | Catch snowflakes, feed a reindeer and wrap toys | Share a snack with Santa, pack his sleigh and launch it |
 | Candy Lane | Prank Dad | Choose ice cream cones | Grow a giant candy |
 | Cactus Canyon | Jump for a flower | Make a cactus bloom | Pick three flowers |
 | Lily Pond | Light fireflies | Jump with a frog | Make three frogs leap |

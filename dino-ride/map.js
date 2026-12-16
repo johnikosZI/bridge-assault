@@ -1,3 +1,4 @@
+import { picture, santa } from './christmas-art.js'
 import { levels } from './levels.js'
 import { valley } from './valley.js'
 import { souvenir } from './playmates.js'
@@ -21,6 +22,8 @@ export function rideMap(game, book, album) {
       scenery.resize(320, 164, 21, 0.86, level.id)
       scenery.paint(0)
       tile.querySelector('canvas').getContext('2d').drawImage(preview, 0, 0)
+      if (level.id === 'peaks')
+        tile.insertAdjacentHTML('beforeend', `<span class="santa">${picture(santa())}</span>`)
       tile.onclick = () => {
         picker.close()
         game.home(level, book.resume(level))

@@ -219,6 +219,13 @@ export function sound(muted = false) {
     chime(f, 0.17, delay, crystal ? 1.2 : 0.5)
     if (!crystal) chime(f * 1.5, 0.14, 0.09)
   }
+  // The opening of Jingle Bells, played on the same offline chimes as the bikes.
+  function jingle() {
+    const notes = [523, 587, 659, 698, 784]
+    for (const [i, key] of [...'222-222-24012---'].entries()) {
+      if (key !== '-') chime(notes[key], 0.125, i * 0.193 + 0.16, 0.63)
+    }
+  }
   function hooray() {
     // Resolve before Dad's first word, even on the shortest win line.
     ;[523, 659, 784, 1047, 1319].forEach((f, i) => chime(f, 0.14, 0.105 * i, 0.35))
@@ -287,6 +294,7 @@ export function sound(muted = false) {
     hello,
     pop,
     prize,
+    jingle,
     hooray,
     music,
   }

@@ -1,0 +1,63 @@
+#valley:not([data-mode=ride]) #christmas:not([hidden]),
+#valley.christmas-time[data-mode=ride] :is(#workshop,#friend,#wave,#tandem,#hint,#stickers,#hop){display:none}
+#valley #christmas:not([hidden]){
+  position:absolute;inset:0 0 46%;z-index:1;display:flex;align-items:center;justify-content:center;
+  gap:3cqmin;touch-action:none;padding-top:3cqh;
+  background:linear-gradient(#132755ed,#16438bd9 63%,#2875bb00);
+}
+#valley #christmas .host{
+  position:relative;width:min(39cqw,39cqh);background:none;border:0;box-shadow:none;
+  filter:drop-shadow(0 1cqmin .5cqmin #10204277);
+}
+#valley #christmas .host svg{width:100%;filter:none}
+#valley .gifts{display:grid;justify-items:center;gap:3cqmin}
+#valley .gifts strong{
+  font-size:min(5.65cqh,5.2cqw);line-height:1.15;color:#fff9d2;text-align:center;
+  text-shadow:0 .1em #102954;paint-order:stroke;-webkit-text-stroke:.15em #102954
+}
+#valley .presents{display:flex;gap:2cqmin}
+#valley #christmas .presents button{
+  position:relative;width:min(15cqw,20cqh);border-color:white;
+  --edge:#026675;--lower:#65cbdc;background:linear-gradient(white,#bcf8ff);touch-action:none
+}
+#valley #christmas .presents button svg{width:77%}
+#valley #christmas .presents .done{
+  background:#8dffb0;--edge:#14635a;--lower:#3cc591
+}
+#valley .presents .done::after{
+  content:'✓';position:absolute;right:-3%;bottom:-4%;border-radius:50%;font:bold 4cqmin/1.3 sans-serif;
+  color:white;background:#048c62;width:1.3em;border:2px solid white
+}
+#valley .delivery{position:absolute;pointer-events:none}
+#valley .host .nose{animation:glow-nose .75s ease-in-out infinite alternate}
+@keyframes glow-nose{to{fill:#ff6351;filter:drop-shadow(0 0 5px #ff3d14)}}
+#valley .host .mitten{transform-origin:17px 82px;animation:wave-santa .75s alternate infinite ease-in-out}
+#valley .host .gallop{animation:prance .55s alternate infinite ease-in-out}
+#valley #christmas[data-scene="6"]{flex-direction:column-reverse;gap:1cqmin}
+#valley #christmas[data-scene="6"] .host{width:min(68cqw,60cqh);aspect-ratio:200/108}
+#valley #christmas[data-scene="6"] .gifts{gap:0}
+#valley #christmas.flying .host{animation:takeoff 3.35s ease-in-out forwards}
+#valley .flying .host::before{
+  content:'✦  ✧  ✦  ✧  ✦';position:absolute;right:97%;top:53%;white-space:pre;color:#fff991;
+  font-size:5cqmin;text-shadow:0 0 2cqmin #ffce21
+}
+@keyframes wave-santa{from{rotate:-18deg}to{rotate:20deg}}
+@keyframes prance{to{translate:0 -5px;rotate:-2deg}}
+@keyframes takeoff{
+  0%{transform:translate(0,0)}
+  30%{transform:translate(-17cqw,4cqh) rotate(6deg)}
+  56%{transform:translate(0,-4cqh) rotate(-12deg)}
+  100%{transform:translate(90cqw,-18cqh) rotate(-9deg) scale(.55)}
+}
+@container (aspect-ratio < .88){
+  #valley #christmas:not([hidden]){flex-direction:column;gap:1.5cqh;inset:0 0 48%;padding-top:2cqh}
+  #valley #christmas .host{width:min(52cqw,25cqh)}
+  #valley .gifts strong{font-size:min(4cqh,7cqw)}
+  #valley #christmas .presents button{width:min(24cqw,13cqh)}
+  #valley .presents{gap:4cqw}
+  #valley #christmas[data-scene="6"]:not([hidden]){flex-direction:column-reverse}
+}
+@media(prefers-reduced-motion:reduce){
+  #valley #christmas *{animation:none!important}
+}
+#destinations .santa{position:absolute;top:8%;left:34%;width:34%;filter:drop-shadow(0 2px 2px #1d235085)}

@@ -1,10 +1,12 @@
+import { readChristmas } from './christmas.js'
+
 // Each entry is a whole ride. Stops index the same friends as the recorded
 // prompts, so a different route never changes what a dinosaur sounds like.
 export const levels = [
   { id: 'valley', name: 'Dino Valley', activity: 'star', stops: [0, 1, 2], cruise: [6.5, 11, 12] },
   { id: 'bay', name: 'Bubble Bay', activity: 'bubbles', stops: [1, 2, 0], cruise: [7, 10, 12] },
   { id: 'hills', name: 'Honey Hills', activity: 'bee', stops: [2, 0, 1], cruise: [7, 11, 11] },
-  { id: 'peaks', name: 'Snowy Peaks', activity: 'snowman', stops: [0, 2, 1], cruise: [7, 12, 10] },
+  { id: 'peaks', name: 'Santa’s Village', activity: 'snowman', stops: [0, 2, 1], cruise: [7, 12, 10] },
   { id: 'candy', name: 'Candy Lane', activity: 'candy', stops: [2, 1, 0], cruise: [6.5, 10, 11] },
   { id: 'canyon', name: 'Cactus Canyon', activity: 'flower', stops: [1, 0, 2], cruise: [7, 11, 12] },
   { id: 'pond', name: 'Lily Pond', activity: 'fireflies', stops: [0, 1, 2], cruise: [7.5, 12, 11] },
@@ -83,6 +85,7 @@ export function checkpointFor({
   path,
   peek,
   revealed,
+  christmas,
   tandemDone,
 }) {
   return {
@@ -99,6 +102,7 @@ export function checkpointFor({
     path,
     peek,
     revealed: revealed?.slice(),
+    christmas: level.id === 'peaks' ? christmas : undefined,
     tandemDone,
   }
 }
@@ -156,6 +160,7 @@ export function readRide(level, ride) {
   return {
     path,
     peek: ride.peek === true,
+    christmas: level.id === 'peaks' ? readChristmas(ride.christmas, index) : 0,
     tandemDone: index === 0 && made[0] && ride.tandemDone === true,
     revealed: Array.isArray(ride.revealed) ? [0, 1, 2].filter((i) => ride.revealed.includes(i)) : [],
     order,

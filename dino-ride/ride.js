@@ -47,6 +47,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
       path: null,
       peek: scores.has(level.id),
       revealed: [],
+      christmas: 0,
       tandemDone: false,
       hugs: 0,
       made: level.stops.map(() => false),
@@ -306,7 +307,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     }
     emit('call', id)
   }
-  function step(dt, steering = false, playing = false) {
+  function step(dt, steering = false, playing = false, visiting = false) {
     if (state.mode !== 'ride' && state.mode !== 'win') return
     // Let a last-second jump land and a prank finish during the celebration.
     state.jumpAge += dt
@@ -317,6 +318,8 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
     state.age += state.phase === 'cruise' ? dt * cruiseRate(state.pedal) : dt
     state.elapsed += dt
     state.pedal = Math.max(0, state.pedal - dt)
+    // Let the riders and jokes animate while the Christmas toys wait for a touch.
+    if (visiting) return
     switch (state.phase) {
       case 'cruise':
         if (state.age >= state.travel) enter('arrive')
@@ -354,6 +357,7 @@ export function ride(emit, initial = levels[0], saved = null, scores = new Map()
       case 'leave':
         if (state.age >= departure) {
           state.index++
+          state.christmas = 0
           state.travel = state.queued ? expressTime : state.level.cruise[state.index]
           state.queued = false
           state.hits = []

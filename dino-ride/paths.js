@@ -122,8 +122,8 @@ export function routes(canvas, game, audio, reduce) {
     const [a, b] = current()
     return 'Tap a picture! ' + a[0] + ' or ' + b[0].toLowerCase() + '?'
   }
-  function update([x, y]) {
-    const open = state.mode === 'ride' && (state.phase === 'waiting' || game.awaitingChoice()) && !!question()
+  function update([x, y], visiting) {
+    const open = !visiting && state.mode === 'ride' && (state.phase === 'waiting' || game.awaitingChoice()) && !!question()
     if (open === !fork.hidden) return
     fork.hidden = !open
     if (!open) return
@@ -208,8 +208,8 @@ export function routes(canvas, game, audio, reduce) {
     time = 0
     count = 0
   }
-  function step(dt, friend) {
-    update(friend)
+  function step(dt, friend, visiting) {
+    update(friend, visiting)
     if (state.mode !== 'ride' && state.mode !== 'win') return
     time += dt
     if (state.path === null) return

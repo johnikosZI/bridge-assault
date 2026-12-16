@@ -3,7 +3,7 @@
 const colors = {
   bay: ['#268dfa', '#60e7ff', '#fffec5', '#5bcbe0', '#209ec6', '#fff193', '#f49951', '#fff4c7', '#ffb15a'],
   hills: ['#5cbcff', '#b8f2fc', '#fff5a6', '#c7e753', '#50ad51', '#ffd835', '#ee8b20', '#ffe7a2', '#e89645'],
-  peaks: ['#4488ea', '#8ae4ff', '#fff5fc', '#c4faff', '#7fb1ea', '#f8ffff', '#8ac7ff', '#ecfbff', '#89cfee'],
+  peaks: ['#162660', '#346eb8', '#ffbbe1', '#c4faff', '#7fb1ea', '#f8ffff', '#8ac7ff', '#ecfbff', '#89cfee'],
   candy: ['#f690cd', '#ffc1e5', '#fff8cc', '#f5a8f4', '#ac66cf', '#ffeffb', '#f377b7', '#ffdeac', '#e59181'],
   canyon: ['#b571ce', '#ff9058', '#ffe288', '#feac62', '#cb5141', '#ffbd4b', '#d6532d', '#ffd683', '#ee8541'],
   pond: ['#332782', '#6269dc', '#ffc59f', '#1a8faa', '#16547e', '#6ac6ad', '#00526b', '#e4becc', '#937abb'],
@@ -20,7 +20,7 @@ export function landscape(
   { layer, rand, gradient, ellipse, path, local, cloud, palm, flower, shrub },
 ) {
   const [sky, middle, horizon, hill, shade, grass, edge, sand, dirt] = colors[id]
-  const dark = id === 'pond' || id === 'cave'
+  const dark = id === 'peaks' || id === 'pond' || id === 'cave'
   const sea = id === 'bay' || id === 'pond' || id === 'cave'
   // Landmarks use a 100-unit drawing grid with the origin at ground level.
   function place(x, y, scale, draw) {
@@ -47,7 +47,33 @@ export function landscape(
             'M-35 -12 Q-13 -42 -4 -69 Q1 -78 6 -66 Q19 -30 35 -12 Q24 -5 14 -13 Q2 0 -10 -14 Q-26 -7 -35 -12',
             gradient(0, -41, 0, -10, '#ffffff', '#b6e5ff'),
           )
+          for (let j = -1; j <= 1; j++) {
+            const y = -1 - j * j * 5
+            ellipse(j * 24, y, 6, 6, '#ffdf7566')
+            ellipse(j * 24, y, 3.8, 3.8, ['#ff4766', '#ffe657', '#51ffd0'][j + 1])
+          }
         })
+      path('M0 -129L4 -119L15 -119L7 -112L10 -102L0 -108L-10 -102L-7 -112L-15 -119L-4 -119Z', '#ffe45a')
+    })
+  }
+  function cottage(x, y, size, color) {
+    place(x, y, size, () => {
+      path('M-44 0V-49L0 -91L44 -49V0Z', color)
+      path('M20 -60V-90H34V-51Z', '#aa3354')
+      path('M17 -91H37V-84H17Z', '#fffef5')
+      path('M-55 -47L0 -102L55 -47L48 -38L0 -82L-48 -38Z', '#9c2951')
+      path('M-58 -51L-4 -104Q0 -108 4 -104L58 -51Q54 -40 44 -47L0 -87L-44 -47Q-56 -39 -58 -51', '#f7feff')
+      path('M-11 0V-25A11 11 0 0 1 11 -25V0Z', '#633456')
+      ellipse(0, -58, 11, 11, '#fff0a1')
+      ellipse(0, -58, 7, 7, '#138454')
+      ellipse(0, -51, 3, 3, '#ff3844')
+      for (const sign of [-1, 1]) local(27 * sign, -22, 1, () => {
+        path('M-10 -12H10V12H-10Z', '#fffae6')
+        path('M-8 -10H8V10H-8Z', '#ffcb48')
+        path('M-1 -11H1V11H-1ZM-8 -1H8V1H-8Z', '#fff9b5')
+        for (let n = 0; n < 5; n++)
+          ellipse((12 - n * 8) * sign, -19 - n * 7, 2.6, 3, ['#ffdd37','#fff9b5','#4dffcc'][n % 3])
+      })
     })
   }
   function balloon(x, y, size, red, gold) {
@@ -272,8 +298,12 @@ export function landscape(
         ellipse(x, bank - k * 0.62, k * 0.102, k * 0.102, '#9a431f')
       }
       if (id === 'peaks') {
-        pine(x, bank, k)
-        pine(x + 0.68, bank, k * 0.68)
+        if (f === 0.19 || f === 0.54) {
+          cottage(x + 0.55, bank, 1.8, f === 0.19 ? '#dc4656' : '#008c85')
+        } else {
+          pine(x, bank, k)
+          pine(x + 0.68, bank, k * 0.68)
+        }
       }
       if (id === 'candy') {
         sweet(x, bank, k, '#fe327b', c)

@@ -1,5 +1,6 @@
 // One illustration grows over all three stops. Its large missing pieces are
 // the activity buttons. A friend can finish a step for a rider who skips it.
+import { santa } from './christmas-art.js'
 import { drawings } from './pictures.js'
 
 const colors = ['#ff4079', '#ff982e', '#ffdf19', '#6adc4b', '#25cdff', '#9567fd']
@@ -51,7 +52,7 @@ const projects = {
     return `<ellipse cx="120" cy="126" rx="108" ry="19" fill="#f2ffff" stroke="#8acfef" stroke-width="3"/>
       ${stage ? toy('snowman', stage === 1 ? 119 : 85, 73, 131) : ''}
       ${stage > 1 ? toy('flakes', 41, 49, 36) + toy('flakes', 200, 50, 40, 1) : ''}
-      ${stage === 3 ? toy('snowman', 159, 94, 88) : ''}`
+      ${stage === 3 ? '<g transform="translate(116 30)">' + santa(true) + '</g>' : ''}`
   },
   candy(stage, flavor) {
     return `<ellipse cx="120" cy="132" rx="105" ry="12" fill="#68e5ee" stroke="#278abf" stroke-width="4"/>

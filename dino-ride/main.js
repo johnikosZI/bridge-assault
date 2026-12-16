@@ -1,3 +1,4 @@
+import { village } from './village.js'
 import { isolateDialogs } from './dialogs.js'
 import { scrapbook } from './scrapbook.js'
 import { ride, prankDuration, arrival, departure, inReach, cruiseRate, flightTime, onJourney } from './ride.js'
@@ -136,6 +137,7 @@ let oliverFace = [0, 0],
 const faces = friendBook($('stickers'), $('awards'), game, simple)
 const hint = $('hint')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const christmas = village(view, state, audio, fx, reduceMotion, book.saveRide)
 const escort = rideAlong(reduceMotion)
 const acts = tricks(pals, audio, reduceMotion)
 const outing = outings($('scenery'), game, audio, fx, reduceMotion)
@@ -225,6 +227,7 @@ function event(type, i, fresh) {
       $('play').classList.remove('continue')
       trail.clear()
       activity.release()
+      christmas.release()
       show.release()
       escort.release()
       hint.hidden = true
@@ -235,6 +238,7 @@ function event(type, i, fresh) {
         { home: 'Start the ride', paused: 'Resume', win: 'Ride again' }[i] || 'Ride',
       )
       if (i === 'home' || (i === 'ride' && fresh)) {
+        christmas.clear()
         path.restart()
         acts.clear()
         together.clear()
@@ -578,6 +582,10 @@ $('actors').addEventListener('pointerdown', (e) => {
   const rect = view.getBoundingClientRect()
   const x = e.clientX - rect.left,
     y = e.clientY - rect.top
+  if (christmas.active) {
+    tapRider(x, y)
+    return
+  }
   if (tapRider(x, y) || touchTrick(x, y) || show.catchToy(x, y)) return
   if (outing.active()) return
   if (fx.pop(x, y)) audio.pop()
@@ -634,8 +642,9 @@ function promptAfterPause(dt) {
 }
 function draw(dt) {
   const { mode, phase, age, prank, prankAge, jumpAge } = state
-  path.step(dt, greetSpot)
-  if (mode === 'ride') promptAfterPause(dt)
+  const visiting = christmas.step(dt)
+  path.step(dt, greetSpot, visiting)
+  if (mode === 'ride' && !visiting) promptAfterPause(dt)
   faces.wave()
   if (mode === 'ride') idle += dt
   const home = mode === 'home',
@@ -678,6 +687,11 @@ function draw(dt) {
   cast.scale.setScalar(portraitWin ? 0.94 - 0.19 * shelf : 1 - side * 0.22)
   cast.position.x = W * 0.105 * side
   cast.position.y = portraitWin ? 0.092 * H : 0
+  if (visiting) {
+    const tablet = compact * smooth((width / height - 0.5) / 0.23)
+    cast.scale.setScalar(0.68 + compact * 0.09 - tablet * 0.18)
+    cast.position.y = -0.087 * H
+  }
   const bridge = mode === 'ride' || mode === 'paused' ? crossing(state, W, H, reduceMotion.matches) : null
   if (bridge) {
     cast.position.y += bridge.lift
@@ -824,7 +838,7 @@ function draw(dt) {
   oliverFace = towing ? point(buggy.car, 2.083) : point(kid.face, 0)
   dadSpot = point(dad.rig, 1.72)
   const canTap =
-    mode === 'ride' && (phase === 'waiting' || phase === 'hello' || (approaching && age >= inReach))
+    !visiting && mode === 'ride' && (phase === 'waiting' || phase === 'hello' || (approaching && age >= inReach))
   friend.hidden = !canTap
   hint.hidden = true
   if (win) {
@@ -927,7 +941,7 @@ function draw(dt) {
     path.paint(width, height, base * height)
     paintCrossing($('scenery'), state, bridge, W, H, base * H, reduceMotion.matches ? 0 : time)
   }
-  if (paintedShow && $('fork').hidden) show.paint(kidSpot, dadSpot)
+  if (paintedShow && !visiting && $('fork').hidden) show.paint(kidSpot, dadSpot)
   family.paintRoad($('scenery'), width, height)
   if (paintedShow && !bridge) path.paint(width, height, base * height)
   renderer.render(scene, camera)
@@ -950,7 +964,7 @@ function frame(now) {
     joy = Math.max(0, joy - dt)
     bellAge += dt
     activity.step(dt)
-    game.step(dt, escort.held, outing.waiting() || family.waiting())
+    game.step(dt, escort.held, outing.waiting() || family.waiting(), christmas.active)
   }
   if (state.mode === 'ride' && !nest.open) audio.music(region, outing.active() && region === 'cave' && !state.peek)
   draw(dt)
