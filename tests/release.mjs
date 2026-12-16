@@ -28,13 +28,13 @@ test('the main game and existing V2 installs use the same release and retain the
 });
 
 test('each game caches only its own files and both Bridge Assault routes work offline', async () => {
-  for (const prefix of ['', 'v2/', 'firehouse/', 'rune-march/', 'dino-ride/']) {
+  for (const prefix of ['', 'v2/', 'firehouse/', 'rune-march/', 'dino-ride/', 'monster-jam/']) {
     const worker = await read(prefix + 'sw.js');
     const paths = JSON.parse(worker.match(/const paths = (\[.*?\]);/)[1]);
     assert.ok(paths.includes('index.html'));
     assert.ok(!paths.includes('build.txt'));
     for (const path of paths) {
-      assert.doesNotMatch(path, /^(v2|rune-march|firehouse|dino-ride)\//);
+      assert.doesNotMatch(path, /^(v2|rune-march|firehouse|dino-ride|monster-jam)\//);
       const bytes = await readFile(new URL(prefix + path, output));
       if (prefix === '' && !['index.html', 'manifest.webmanifest'].includes(path)) {
         assert.ok(bytes.equals(await readFile(new URL('v2/' + path, output))), path);
@@ -107,4 +107,23 @@ test('Dino Ride only activates a complete download and can reopen a family link 
     respondWith(pending) { response = pending; },
   });
   assert.equal(await response, 'cached game');
+});
+
+test('Monster Ruckus stays unlisted with its own offline install in either orientation', async () => {
+  const base = 'monster-jam/';
+  for (const prefix of ['', 'v2/']) {
+    assert.doesNotMatch(await read(prefix + 'index.html'), /monster-jam|Monster Ruckus/i);
+    assert.doesNotMatch(await read(prefix + 'sw.js'), /monster-jam/);
+  }
+  const page = await read(base + 'index.html');
+  assert.match(page, /noindex,nofollow/);
+  const manifest = JSON.parse(await read(base + 'manifest.webmanifest'));
+  assert.equal(manifest.scope, './');
+  assert.equal(manifest.start_url, './');
+  assert.equal(manifest.orientation, 'any');
+  const worker = await read(base + 'sw.js');
+  const files = JSON.parse(worker.match(/const paths = (\[.*?\]);/)[1]);
+  for (const asset of page.matchAll(/(?:src|href)="\.\/([^"]+)"/g)) assert.ok(files.includes(asset[1]));
+  for (const icon of manifest.icons) assert.ok(files.includes(icon.src.slice(2)));
+  assert.ok(files.some(file => file.endsWith('.woff2')));
 });
