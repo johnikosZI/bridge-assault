@@ -36,7 +36,7 @@ function buildSideGame(game) {
 const bundle = (async () => {
   await build({ root: fileURLToPath(root) });
   await import('./build-firehouse.mjs');
-  for (const game of ['rune-march', 'dino-ride', 'monster-jam', 'aigaio']) await buildSideGame(game);
+  for (const game of ['dino-ride', 'monster-jam', 'aigaio']) await buildSideGame(game);
   await import('./build-offline.mjs');
 })();
 
