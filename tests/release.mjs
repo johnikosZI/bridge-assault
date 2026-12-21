@@ -28,13 +28,13 @@ test('the main game and existing V2 installs use the same release and retain the
 });
 
 test('each game caches only its own files and both Bridge Assault routes work offline', async () => {
-  for (const prefix of ['', 'v2/', 'firehouse/', 'rune-march/', 'dino-ride/', 'monster-jam/', 'aigaio/']) {
+  for (const prefix of ['', 'v2/', 'firehouse/', 'dino-ride/', 'monster-jam/', 'aigaio/']) {
     const worker = await read(prefix + 'sw.js');
     const paths = JSON.parse(worker.match(/const paths = (\[.*?\]);/)[1]);
     assert.ok(paths.includes('index.html'));
     assert.ok(!paths.includes('build.txt'));
     for (const path of paths) {
-      assert.doesNotMatch(path, /^(v2|rune-march|firehouse|dino-ride|monster-jam|aigaio)\//);
+      assert.doesNotMatch(path, /^(v2|firehouse|dino-ride|monster-jam|aigaio)\//);
       const bytes = await readFile(new URL(prefix + path, output));
       if (prefix === '' && !['index.html', 'manifest.webmanifest'].includes(path)) {
         assert.ok(bytes.equals(await readFile(new URL('v2/' + path, output))), path);
@@ -135,7 +135,7 @@ test('Monster Ruckus stays unlisted with its own offline install in either orien
 });
 
 test('Λέξεις στο Αιγαίο stays unlisted and has its own Greek offline install', async () => {
-  for (const prefix of ['', 'v2/', 'firehouse/', 'rune-march/', 'dino-ride/', 'monster-jam/']) {
+  for (const prefix of ['', 'v2/', 'firehouse/', 'dino-ride/', 'monster-jam/']) {
     assert.doesNotMatch(await read(prefix + 'index.html'), /aigaio|Λέξεις στο Αιγαίο/i);
     assert.doesNotMatch(await read(prefix + 'sw.js'), /aigaio/);
   }
