@@ -935,7 +935,7 @@ export class BridgeGameEngine {
     dismiss: horde => this.retireHorde(horde),
     over: () => this.emitHud(),
     recruit: (troops, x, z) => {
-      if (this.victoryTimer >= 0) return;
+      if (this.victoryTimer >= 0 || this.squadCount <= 0) return;
       this.squadCount += troops;
       this.popText(`+${troops} FREED`, '#86eeff', x, 2.4, z, 'freed');
     },
@@ -3661,7 +3661,8 @@ export class BridgeGameEngine {
     this.updateProjectiles(dt);
     this.updateIdlePunisher(dt);
     this.updateTutorial(dt);
-    this.colossus?.update(edt, scrollDz, this.distance);
+    // Once beaten it sinks in real time, so Bullet Time cannot leave it standing behind the victory screen
+    this.colossus?.update(this.colossus.step === 'collapse' ? dt : edt, scrollDz, this.distance);
     if (this.winningSquad) this.squadCount = this.winningSquad.count;
     this.breaks.update(dt, scrollDz, this.distance, this.targetX);
     this.updatePlayerSquadVisuals(dt);

@@ -171,3 +171,10 @@ test('other stages and Endless never keep count, and a contract opens with its o
   engine.loadStage(1, false);
   assert.equal(lantern(), null);
 });
+
+test('a freed soldier cannot bring a wiped squad back to life', () => {
+  fight({ fallen: 40 });
+  engine.squadCount = 0;
+  turncoats.fell(60, 0, -5);
+  assert.equal(engine.squadCount, 0);
+});
