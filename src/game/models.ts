@@ -202,6 +202,53 @@ export function buildBridgeEnvironment(...args: Parameters<typeof bridgeEnvironm
   return finish(bridgeEnvironmentSteps(...args));
 }
 
+function deckMaterial(biome: BiomeId, map: THREE.Texture) {
+  const material = lit({
+    map,
+    roughness: biome === 'frost' ? 0.42 : biome === 'crimson' ? 0.5 : 0.88,
+    metalness: biome === 'toxic' ? 0.45 : biome === 'crimson' ? 0.25 : 0.05,
+  });
+  if (biome === 'magma') {
+    material.emissive.setHex(0xff4a10);
+    material.emissiveMap = map;
+    material.emissiveIntensity = 0.22;
+  } else if (biome === 'toxic') {
+    material.emissive.setHex(0x4dff3a);
+    material.emissiveMap = map;
+    material.emissiveIntensity = 0.2;
+  }
+  return material;
+}
+
+function hazeMaterial(biome: BiomeId) {
+  return new THREE.MeshBasicMaterial({
+    color: BIOME_THEMES[biome].haze ?? 0xffffff,
+    vertexColors: true,
+    transparent: true,
+    opacity: BIOME_THEMES[biome].hazeOpacity,
+    depthWrite: false,
+    blending: biome === 'frost' ? THREE.NormalBlending : THREE.AdditiveBlending,
+  });
+}
+
+/**
+ * Something for the shader warm-up to keep per world. Worlds differ in which deck, haze and blocker shaders they
+ * use, so without this a world change frees the ones it leaves and the next change builds them again mid-run.
+ */
+export function buildEnvironmentStandIns(): THREE.Group {
+  const root = new THREE.Group();
+  const blank = new THREE.Texture();
+  const plane = new THREE.PlaneGeometry();
+  const veil = plane.clone();
+  veil.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(1), 4));
+  for (const biome of Object.keys(BIOME_THEMES) as BiomeId[]) {
+    const deck = new THREE.Mesh(plane, deckMaterial(biome, blank));
+    deck.receiveShadow = true;
+    root.add(deck, new THREE.Mesh(veil, hazeMaterial(biome)), buildObstacleModel(biome, 3.5).root);
+  }
+  return root;
+}
+
 /**
  * Finite stretches meet at the world border. Ordinary stages recycle one endless deck.
  * Each `yield` is a point where the build may pause until a later frame.
@@ -236,25 +283,14 @@ export function* bridgeEnvironmentSteps(
     chasmTexture.repeat.y *= chasmLength / 280;
   }
   // Main bridge deck
-  const deckMat = lit({
-    map: bridgeTexture,
-    roughness: biome === 'frost' ? 0.42 : biome === 'crimson' ? 0.5 : 0.88,
-    metalness: biome === 'toxic' ? 0.45 : biome === 'crimson' ? 0.25 : 0.05,
-  });
+  const deckMat = deckMaterial(biome, bridgeTexture);
   if (stretch?.treasury) {
     deckMat.color.setHex(0xffdc92);
-    deckMat.emissive.setHex(0xdca54a);
-    deckMat.emissiveMap = bridgeTexture;
-    deckMat.emissiveIntensity = 0.36;
-  }
-  if (biome === 'magma') {
-    deckMat.emissive.setHex(0xff4a10);
-    deckMat.emissiveMap = bridgeTexture;
-    deckMat.emissiveIntensity = 0.22;
-  } else if (biome === 'toxic') {
-    deckMat.emissive.setHex(0x4dff3a);
-    deckMat.emissiveMap = bridgeTexture;
-    deckMat.emissiveIntensity = 0.2;
+    if (!deckMat.emissiveMap) {
+      deckMat.emissive.setHex(0xdca54a);
+      deckMat.emissiveMap = bridgeTexture;
+      deckMat.emissiveIntensity = 0.36;
+    }
   }
   const surface = stretch?.fork ? splitDeck(width, stretch.from, stretch.to) : new THREE.BoxGeometry(width, 1.2, deckLength);
   if (stretch?.fork) root.add(drawFork(stretch.fork));
@@ -310,17 +346,7 @@ export function* bridgeEnvironmentSteps(
       veil.push(1, 1, 1, stretch ? 1 : THREE.MathUtils.smoothstep(centerZ + rows.getY(i), -150, -40));
     }
     plane.setAttribute('color', new THREE.Float32BufferAttribute(veil, 4));
-    const haze = new THREE.Mesh(
-      plane,
-      new THREE.MeshBasicMaterial({
-        color: theme.haze,
-        vertexColors: true,
-        transparent: true,
-        opacity: theme.hazeOpacity,
-        depthWrite: false,
-        blending: biome === 'frost' ? THREE.NormalBlending : THREE.AdditiveBlending,
-      })
-    );
+    const haze = new THREE.Mesh(plane, hazeMaterial(biome));
     haze.rotation.x = -Math.PI / 2;
     haze.position.set(0, -8, centerZ);
     haze.matrixAutoUpdate = false;
