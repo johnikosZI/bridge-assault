@@ -1,7 +1,7 @@
 {
   "name": "Bridge Assault",
   "short_name": "Bridge Assault",
-  "description": "Lead your squad through 35 campaign stages across five worlds, or take on the Endless Bridge.",
+  "description": "Lead your squad through 49 campaign stages across seven worlds, or take on the Endless Bridge.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

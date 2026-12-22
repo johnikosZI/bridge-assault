@@ -281,7 +281,8 @@ export class BridgeBreaks {
           root.position.x = a.x;
         } else if (plan.kind === 'tilt') {
           const m = slope(plan, u, s);
-          root.position.y = m * (a.x + plan.side * plan.half);
+          // Gates are already lifted clear of the squad this frame: lean on top of that
+          root.position.y = (kind === 'gates' ? root.position.y : 0) + m * (a.x + plan.side * plan.half);
           if (kind !== 'knights') root.rotation.z = Math.atan(m);
         }
         if (!open || !this.unsupported(run, a.x, s)) continue;

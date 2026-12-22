@@ -76,7 +76,10 @@ export function loadSave(): SaveData {
     if (save.unlockedStage > commander.bossStage || save.stageStars[commander.bossStage] > 0) grantCommander(save, commander);
   }
   // Everyone who finished the original campaign walks straight into the worlds added after it.
-  if (save.stageStars[BASE_CAMPAIGN] > 0) save.unlockedStage = Math.max(save.unlockedStage, BASE_CAMPAIGN + 1);
+  if (save.stageStars[BASE_CAMPAIGN] > 0 && save.unlockedStage <= BASE_CAMPAIGN) {
+    save.unlockedStage = BASE_CAMPAIGN + 1;
+    if (save.selectedStage === BASE_CAMPAIGN) save.selectedStage = BASE_CAMPAIGN + 1;
+  }
   return remember(save);
 }
 const OWNED_LISTS = ['masteryWins', 'contracts', 'trophies', 'ownedGear', 'unlockedCommanders'] as const;
