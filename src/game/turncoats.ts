@@ -13,7 +13,6 @@ import { buildFormationSlots, type FormationSlot } from './soldiers';
 export const GRAVE_LIMIT = 4;
 /** Most that can ever rise against one boss. */
 export const MAX_RISEN = 36;
-export const CLEAN_GOLD = 120;
 /** Contracts start at the boss, so they open with this many already in the ground. */
 export const CONTRACT_FALLEN = 12;
 /** One soldier in this many shot down comes to his senses and rejoins: more often when few are left to do the shooting. */
@@ -81,7 +80,8 @@ export interface TurncoatField {
   /** The finisher skips the regular HUD ticks, so the lantern has to be told. */
   over(): void;
   recruit(troops: number, x: number, z: number): void;
-  reward(gold: number): void;
+  /** Pays for reaching a boss with nobody lost, and says how much that was. */
+  reward(): number;
   banner(text: string): void;
   sound(cue: 'rise' | 'land' | 'rest'): void;
   burst(x: number, y: number, z: number, color: number, amount: number): void;
@@ -223,8 +223,8 @@ export class Turncoats {
       this.field.banner('YOUR FALLEN RISE');
       this.field.sound('rise');
     } else if (this.clean) {
-      this.field.reward(CLEAN_GOLD);
-      this.field.banner(`NONE FALLEN · THE GRAVES SLEEP · +${CLEAN_GOLD} G`);
+      const gold = this.field.reward();
+      this.field.banner(`NONE FALLEN · THE GRAVES SLEEP · +${gold.toLocaleString('en-US')} G`);
       this.field.sound('rest');
     } else {
       this.field.banner('THE GRAVES STAY SHUT');

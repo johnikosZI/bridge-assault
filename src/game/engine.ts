@@ -921,8 +921,10 @@ export class BridgeGameEngine {
       this.squadCount += troops;
       this.popText(`+${troops} FREED`, '#86eeff', x, 2.4, z, 'freed');
     },
-    reward: gold => {
+    reward: () => {
+      const gold = Math.max(120, Math.round(this.stage.clearBonusCoins * 0.12 / 25) * 25);
       this.runCoins += gold;
+      return gold;
     },
     banner: text => this.showBanner(text),
     sound: cue => cue === 'rise' ? sound.playSummon() : cue === 'land' ? sound.playMaceSlam() : sound.playPowerup(),
@@ -2182,7 +2184,8 @@ export class BridgeGameEngine {
     if (!next || next.curse === this.greed.stacks) return;
     curseBoss(next, next.spec, this.greed.stacks);
     this.curseCrown.removeFromParent();
-    if (!next.curse) return;
+    // The giant has no helmet to crown: its banner says it instead
+    if (!next.curse || next.giant !== undefined) return;
     // Worn on the torso group, which holds the head, so it nods and leans with the boss
     const { torso } = next.visual;
     this.curseCrown.position.y = helmetTop(torso) - 0.95;
@@ -3587,7 +3590,10 @@ export class BridgeGameEngine {
       get bossNear() { return engine.knights.some(k => k.isBoss && !k.dead && k.z > -45); },
       addTroops: n => { this.squadCount += n; },
       loseTroops: n => {
-        const loss = this.applyTroopDamage(n, 'colossus');
+        // Greed makes the giant hit harder too, but only once it is the boss
+        const curse = this.knights.find(k => k.giant === CHEST && !k.dead)?.curse ?? 0;
+        const blow = curse ? Math.round(this.squadCount * cursedBlow(n / Math.max(1, this.squadCount), curse)) : n;
+        const loss = this.applyTroopDamage(blow, 'colossus');
         if (loss > 0) this.breakCombo();
         return loss;
       },
