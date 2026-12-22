@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildCitadel, buildSpan, SPAN_LENGTH, type LivingSpan } from './art/spans';
+import { sculptBreaker, sculptWarden } from './art/worldCommanders';
 import { paintSky } from './art/sky';
 import { sculptGuard, type EnemyPalette } from './art/guard';
 import { sculptBombardier, sculptCharger, sculptNecromancer, sculptSawblade } from './art/warband';
@@ -1989,7 +1990,7 @@ export function buildCoachMarker(): CoachMarkerVisual {
  * Collects painted primitives and bakes them into ONE geometry, so a whole commander body is a
  * single draw call no matter how many plates, capes and weapon parts it is sculpted from.
  */
-class Sculpt {
+export class Sculpt {
   private parts: THREE.BufferGeometry[] = [];
 
   private add(
@@ -2041,7 +2042,7 @@ class Sculpt {
   }
 }
 
-interface CommanderPalette {
+export interface CommanderPalette {
   suit: number;
   plate: number;
   light: number;
@@ -2123,7 +2124,7 @@ let commanderBlobMat: THREE.MeshBasicMaterial | null = null;
  * rail-carbine. Built in trooper proportions; the engine scales the root to ~1.42x a trooper.
  */
 export function buildCommanderModel(id: CommanderId, blob = false): CommanderVisual {
-  const c = COMMANDER_PALETTES[id] ?? COMMANDER_PALETTES.vanguard;
+  const c = COMMANDER_PALETTES[id];
   const b = new Sculpt();
   const g = new Sculpt();
   const spark = new THREE.Vector3();
@@ -2208,7 +2209,12 @@ export function buildCommanderModel(id: CommanderId, blob = false): CommanderVis
       .box(0.03, 0.03, 0.72, 0.06, 0.623, -0.6, 0x2a2640);
     g.box(0.02, 0.024, 0.7, 0.06, 0.655, -0.6, violet).box(0.05, 0.09, 0.03, 0.06, 0.655, -0.97, cyan);
     spark.set(0.06, 0.655, -1.0);
+  } else if (id === 'warden') {
+    sculptWarden(b, g, c, spark);
+  } else if (id === 'breaker') {
+    sculptBreaker(b, g, c, spark);
   } else {
+    id satisfies 'vanguard';
     const cyan = 0x7fe9ff;
     // Faceted captain's helm with a tall gold crest
     b.cyl(0.115, 0.145, 0.2, 8, 0, 0.975, 0, c.plate)
@@ -2271,7 +2277,7 @@ export function buildCommanderModel(id: CommanderId, blob = false): CommanderVis
   root.add(leftLeg, rightLeg);
   chest.castShadow = leftLeg.castShadow = rightLeg.castShadow = true;
 
-  return { id, root, torso, leftLeg, rightLeg, armorMat, glowMat, accent: COMMANDER_ACCENTS[id] ?? 0x38b6ff, spark };
+  return { id, root, torso, leftLeg, rightLeg, armorMat, glowMat, accent: COMMANDER_ACCENTS[id], spark };
 }
 
 // ---------------------------------------------------------------------------

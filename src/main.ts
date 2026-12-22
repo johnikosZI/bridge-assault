@@ -998,7 +998,7 @@ function renderWorldsTab(): void {
       const trail = TRAILS.find(t => t.trophy === c.trophy);
       if (trail) names.push(trail.name + ' · Trail');
       const earned = !!save.trophies?.includes(c.trophy);
-      const hint = save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss + ' contract';
+      const hint = save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss.replace(/^The /, '') + ' contract';
       return names.map(name => ({name, earned, hint}));
     }),
   ];
@@ -1189,7 +1189,7 @@ function renderCrazyHud(snap: HudSnapshot): void {
     btnUltimate.classList.toggle('active', snap.ultimateActive);
     btnUltimate.disabled = !ready;
     btnUltimate.style.setProperty('--p', `${pct}%`);
-    const meta = ULTIMATE_META[snap.ultimateKind] ?? ULTIMATE_META.mech;
+    const meta = ULTIMATE_META[snap.ultimateKind];
     ultIcon.textContent = ready ? meta.icon : '⚡';
     ultLabel.textContent = ready ? 'TAP!' : snap.ultimateActive ? 'LIVE' : `${pct}%`;
     ultName.textContent = ready ? meta.name : 'OVERDRIVE';
