@@ -26,6 +26,8 @@ import { CrossingBattle } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
 import { GroundShadows, shadowStandIn } from './groundShadows';
+import { GhostArmy } from './art/ghostArmy';
+import { GhostRun } from './ghosts';
 import { albedoScale, BattleScene, createGameRenderer, QUALITY, sceneryCut, type LitMaterial } from './perf';
 import { ResolutionGovernor } from './governor';
 import { FramePacer } from './pacing';
@@ -679,6 +681,8 @@ export class BridgeGameEngine {
   private sun: THREE.DirectionalLight;
   private rim: THREE.DirectionalLight;
   private readonly groundShadows = new GroundShadows();
+  private readonly ghostArmy = new GhostArmy();
+  private readonly ghosts = new GhostRun(this.ghostArmy);
   private env!: BridgeEnvironment;
   private arrivalEnv: BridgeEnvironment | null = null;
   private layout: LaneLayout = getLaneLayout(2);
@@ -1081,7 +1085,7 @@ export class BridgeGameEngine {
     this.rim.position.set(-16, 12, -20);
     this.scene.add(this.rim);
 
-    this.scene.add(this.groundShadows.strip);
+    this.scene.add(this.groundShadows.strip, this.ghostArmy.mesh);
     this.scene.onBeforeRender = (renderer) => this.groundShadows.render(
       renderer, this.scene, this.camera, this.sun.position, this.hemi.groundColor, this.layout.bridgeWidth);
 
@@ -1714,6 +1718,7 @@ export class BridgeGameEngine {
     this.spawnLaneCount = laneCount;
 
     this.distance = 0;
+    this.ghosts.start(startPlaying && this.isEndless ? this.endlessRun.day : null);
     this.retreatFraming = 0;
     this.playerX = laneCount === 2 && (this.stage.id === 1 || this.isEndless) ? 2.0 : 0;
     if (this.isGateTrial) this.playerX = -3.15;
@@ -3329,6 +3334,7 @@ export class BridgeGameEngine {
     this.updateTutorial(dt);
     if (this.winningSquad) this.squadCount = this.winningSquad.count;
     this.updatePlayerSquadVisuals(dt);
+    this.ghosts.step(dt, this.distance, this.playerX, this.squadCount, clampX);
 
     // Periodic memory cleanup for retired entities (crucial for long stages & infinite Endless runs!)
     this.cleanupTimer += dt;
@@ -7437,6 +7443,7 @@ export class BridgeGameEngine {
     this.save.bestEndlessDistance = Math.max(this.save.bestEndlessDistance, metres);
     if (this.endlessRun.day) {
       this.save.dailyEndlessBest = betterDailyBest(this.save.dailyEndlessBest, { day: this.endlessRun.day, metres });
+      this.ghosts.finish(this.distance, this.phase === 'defeat');
     }
   }
 
@@ -7563,6 +7570,7 @@ export class BridgeGameEngine {
       crowns: this.crowns,
       endlessWave: this.endlessCurrentWave,
       endlessDaily: !!day,
+      race: this.ghosts.view,
       distanceMeters: Math.round(this.distance),
       bestEndlessDistance: bestDistance,
       squadCount: Math.max(0, Math.floor(this.squadCount)),

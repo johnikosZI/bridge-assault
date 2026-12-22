@@ -288,6 +288,8 @@ export interface HudSnapshot {
   isEndless: boolean;
   /** An Endless run on today's shared Daily bridge layout. */
   endlessDaily: boolean;
+  /** The ghost army being raced on the Daily bridge, if any (see ghosts.ts). */
+  race: import('./ghosts').RaceView | null;
   /** Boot Camp (stage id 0). */
   isTutorial: boolean;
   trial: { remaining: number; recruits: number; missed: number; shattered: number; sealed: boolean; progress: number } | null;
