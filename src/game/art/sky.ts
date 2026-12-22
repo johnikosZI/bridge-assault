@@ -9,6 +9,8 @@ const skies = {
   frost: ['#25205a', '#368ec7', '#94fff6', '#4c89c2', '#274579', '#edffff'],
   toxic: ['#161b3c', '#176058', '#b1ec68', '#297068', '#163746', '#efffa3'],
   crimson: ['#260f42', '#b02356', '#ffad71', '#872252', '#411838', '#fff9bd'],
+  hollow: ['#0c1030', '#323a7c', '#a9b4ec', '#3b3f78', '#1b1d44', '#f2f6ff'],
+  titan: ['#0a2230', '#1f5f6c', '#9fd6c8', '#2b6470', '#12333f', '#fff0c4'],
 };
 
 /** Where the painted world stands. The deck stops five metres short of it, at y = 0. */

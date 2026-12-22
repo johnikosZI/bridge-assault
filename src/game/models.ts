@@ -381,6 +381,8 @@ const BOSS_PALETTES: Record<BiomeId, EnemyPalette> = {
   frost: { main: 0x8fc4e6, dark: 0x2f5f8a, trim: 0xeefaff, visor: 0x9ff6ff, emissive: 0x1a6fa8, emissiveIntensity: 0.16 },
   toxic: { main: 0x3d6b2f, dark: 0x1e3319, trim: 0xb6ff3a, visor: 0xc8ff5a, emissive: 0x2aa01a, emissiveIntensity: 0.1 },
   crimson: { main: 0x6a1236, dark: 0x2c0d20, trim: 0xf0c040, visor: 0xff4a5a, emissive: 0x4a0818, emissiveIntensity: 0.2 },
+  hollow: { main: 0x4a4f86, dark: 0x1c1e3c, trim: 0xb9c4d8, visor: 0x9dffd2, emissive: 0x1a4a3c, emissiveIntensity: 0.18 },
+  titan: { main: 0x2f7076, dark: 0x12303a, trim: 0xd49a52, visor: 0xaefcf2, emissive: 0x0e4a4c, emissiveIntensity: 0.16 },
 };
 
 function buildSlamTelegraph(root: THREE.Group, scale: number): { slamRing: THREE.Mesh; slamFill: THREE.Mesh } {
@@ -2062,6 +2064,8 @@ const COMMANDER_PALETTES: Record<CommanderId, CommanderPalette> = {
   paladin: { suit: 0xd9a52a, plate: 0xffffff, light: 0xffffff, trim: 0xffbb1a, dark: 0x8a6a1c, lift: 0x5e5848 },
   pyromancer: { suit: 0x2a100d, plate: 0xc8201a, light: 0xee4a2c, trim: 0xff7a1a, dark: 0x180806, lift: 0x581408 },
   chrono: { suit: 0x0b0a12, plate: 0x1f1b30, light: 0x40386a, trim: 0x9a5cff, dark: 0x050409, lift: 0x30206a },
+  warden: { suit: 0x1b1e38, plate: 0x3a3f6b, light: 0x8d98c8, trim: 0x9dffd2, dark: 0x0d0f20, lift: 0x23406a },
+  breaker: { suit: 0x123038, plate: 0xb87a3c, light: 0xe0b070, trim: 0x5fe0d6, dark: 0x0a1c22, lift: 0x4a3418 },
 };
 
 const COMMANDER_ACCENTS: Record<CommanderId, number> = {
@@ -2070,6 +2074,8 @@ const COMMANDER_ACCENTS: Record<CommanderId, number> = {
   paladin: 0xffd447,
   pyromancer: 0xff6a2b,
   chrono: 0xb47aff,
+  warden: 0x9dffd2,
+  breaker: 0x5fe0d6,
 };
 
 let commanderBlobGeo: THREE.BufferGeometry | null = null;

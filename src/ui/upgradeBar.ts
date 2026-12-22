@@ -30,6 +30,8 @@ export const upgradeIcons: Record<Upgrade, string> = {
   cryoAmmo: symbol('M4 9 12 2l8 7v12H4zM12 9v9m-4-7 8 5m-8 0 8-5'),
   corrosive: marketSymbols.blight,
   piercing: symbol('M4 20 20 4m-8 1 8-1-1 8M3 7l3 3m8 8 3 3M2 13l1 1m6 6 1 1'),
+  spectral: symbol('M5 21V10a7 7 0 0 1 14 0v11l-3-2-2 2-2-2-2 2-2-2zM9 10h.1M15 10h.1'),
+  quake: symbol('M2 14h5l2-6 4 12 3-9 1 3h5M3 21h18'),
   helicopter: marketSymbols.helicopter,
   tank: symbol('M5 13h14a4 4 0 0 1 0 8H5a4 4 0 0 1 0-8zM5 10l2-5h7l2 5M15 7l7-3M6 17h.5m5.5 0h.5m5.5 0h.5'),
   minigun: symbol('M2 7h8l4 5-4 5H2l4-5zM12 5l6 7-6 7M17 5l6 7-6 7'),

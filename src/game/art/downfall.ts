@@ -8,6 +8,8 @@ const palettes: Record<BiomeId, [number, number]> = {
   frost: [0x2caafa, 0xc2ffff],
   toxic: [0x50db74, 0xd8ff51],
   crimson: [0xff274b, 0xffcd60],
+  hollow: [0x6fe8b4, 0xe4fff0],
+  titan: [0x2fb7b4, 0xf0c27a],
 };
 
 // Both parts are baked when the boss spawns. The killing blow only changes

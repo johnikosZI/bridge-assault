@@ -352,6 +352,8 @@ const ULTIMATE_META: Record<UltimateKind, { icon: string; name: string }> = {
   napalm: { icon: '🔥', name: 'NAPALM' },
   bloom: { icon: '🧪', name: 'SPORE BLOOM' },
   chrono: { icon: '⏱️', name: 'BULLET TIME' },
+  muster: { icon: '👻', name: 'MIDNIGHT MUSTER' },
+  fist: { icon: '✊', name: 'TITAN FIST' },
 };
 
 const textCache = new WeakMap<HTMLElement, string>();
