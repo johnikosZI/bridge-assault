@@ -5093,8 +5093,9 @@ export class BridgeGameEngine {
     const total = this.breachTally.add(loss);
     const label = this.crossing
       ? `BREACH · ${this.squadCount + total} − ${total} = ${this.squadCount}`
-      : `${total > loss ? '' : `${enemy.toUpperCase()} `}BREACH · −${total} ${total === 1 ? 'TROOP' : 'TROOPS'}`;
-    this.popText(label, '#ff92a0', x, 0.7, DEFENSE_LINE_Z - 0.6, 'breach');
+      : `${total > loss ? '' : `${enemy.toUpperCase()} `}BREACH · −${total}`;
+    // Short and near the middle: the overdrive button covers the right end of this row on small phones
+    this.popText(label, '#ff92a0', x * 0.15, 0.7, DEFENSE_LINE_Z - 0.6, 'breach');
   }
 
   /** Calm cyan pulse that snaps to a thick crimson flare whenever the line is breached. */
