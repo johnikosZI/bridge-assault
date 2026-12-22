@@ -63,6 +63,8 @@ export interface GateSpec {
   mystery?: MysteryEffect;
   /** Multiplies the squad, and doubles the health of the next boss. */
   greed?: boolean;
+  /** Only stands while the next boss is cursed: gives the greed troops back, pays gold and lifts the curse. */
+  cashOut?: boolean;
 }
 
 export type FrostBossMove = 'charge' | 'disc';
@@ -342,4 +344,6 @@ export interface HudSnapshot {
   runBreaches: number;
   /** Active Aegis shield charges protecting against the next breach/slam. */
   aegisCharges: number;
+  /** Greed gates: the next boss's health multiplier (1 = no curse), what beating it pays, and jackpots won this run. */
+  greed: { multiplier: number; jackpot: number; won: number };
 }

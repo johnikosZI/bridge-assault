@@ -1,6 +1,8 @@
 import { telemetry } from './telemetry';
 import { Phoenix, GateShards } from './art/phoenix';
 import { GateWave } from './art/gateWave';
+import { buildCurseCrown, buildGreedGate, CoinShower, cursedScale } from './art/greedGate';
+import { curseBoss, cursedBlow, endlessGreedGates, GREED, GreedRun } from './greed';
 import { Battlefield } from './art/battlefield';
 import { crownGold, crownRoute, recordKeep, veteranGuard } from './campaign';
 import { gateCrown, Regiment } from './art/regiment';
@@ -200,6 +202,9 @@ const GATE_PICKUP_FLASH = 0.42;
 
 interface GateEntity {
   crowned: boolean;
+  greed: boolean;
+  /** Out of sight and out of reach until the squad is cursed. */
+  cashOut: boolean;
   rowZ: number;
   pickupFlash: number;
   z: number;
@@ -247,6 +252,9 @@ interface KnightEntity {
   isMidBoss: boolean;
   /** Set once the boss has anchored in front of the squad (arrival banner fires once). */
   bossArrived: boolean;
+  /** Greed gates already counted in this boss's health and blows. */
+  curse: number;
+  spec: KnightSpec;
   bossTitle: string;
   signatureBiome?: BiomeId;
   bloomDamage: number;
@@ -705,6 +713,9 @@ export class BridgeGameEngine {
   private phoenix = new Phoenix();
   private gateShards = new GateShards();
   private gateWave = new GateWave();
+  private readonly greed = new GreedRun();
+  private readonly curseCrown = buildCurseCrown();
+  private readonly coinShower = new CoinShower();
   private triumph: Triumph | null = null;
   private winningSquad: { count: number; titanBlend: number } | null = null;
   private stageRoot = new THREE.Group();
@@ -791,6 +802,7 @@ export class BridgeGameEngine {
   private dummy = new THREE.Object3D();
   private tmpColor = new THREE.Color();
   private tmpVec = new THREE.Vector3();
+  private readonly tmpBox = new THREE.Box3();
   private aimScratch = { x: 0, z: 0 };
 
   // Active stage entities
@@ -1085,7 +1097,7 @@ export class BridgeGameEngine {
     this.scene.onBeforeRender = (renderer) => this.groundShadows.render(
       renderer, this.scene, this.camera, this.sun.position, this.hemi.groundColor, this.layout.bridgeWidth);
 
-    this.scene.add(this.stageRoot, this.battlefield.root, this.phoenix.root, this.gateShards.mesh);
+    this.scene.add(this.stageRoot, this.battlefield.root, this.phoenix.root, this.gateShards.mesh, this.coinShower.mesh);
 
     this.initPlayerSquad();
     this.scene.add(this.playerRoot);
@@ -1484,6 +1496,7 @@ export class BridgeGameEngine {
     warm.add(buildEnemyModel('knight', 1, 1.5, { isBoss: true, biome: this.env.biome }).root);
     warm.add(buildBarrelBarricade(1, 'helicopter').root, buildBarrelBarricade(1, 'minigun').root);
     warm.add(buildGateModel('add', 1, 3.9, true).root, buildGateModel('add', 5, 3.9, false, true, true).root);
+    warm.add(buildGreedGate({ kind: 'greed', times: 3, cap: GREED.troopCap }, 3.4).root, this.curseCrown.clone());
     warm.add(buildNukeKegModel(1).root, buildTeslaTurretModel(1).root);
     warm.add(buildMortarHazardModel().root, buildMortarHazardModel('plasma').root);
     warm.add(new SquadTrail('standard').root, new GearGlints().root);
@@ -1532,6 +1545,8 @@ export class BridgeGameEngine {
     const seenShootable = new Set<string>();
 
     const prewarmGate = (spec: GateSpec, width: number, moving: boolean) => {
+      if (spec.greed) upload(buildGreedGate({ kind: 'greed', times: spec.value, cap: GREED.troopCap }, width).texture);
+      if (spec.greed || spec.cashOut) return;
       const compact = Boolean(spec.compact);
       const height = compact ? 1.75 : 2.85;
       const { w, h } = gateCanvasSize(compact, width / height);
@@ -1596,6 +1611,7 @@ export class BridgeGameEngine {
         prewarmShootableBackdrops(w, h, false, false, upload);
         prewarmMysteryTextures(w, h, false, upload, jackpot);
       }
+      if (this.endlessRun.mode !== 'daily') for (const width of [3.4, 3.6]) prewarmGate({ z: 0, lane: 'left', op: 'mul', value: 3, greed: true }, width, false);
     }
   }
 
@@ -1733,6 +1749,9 @@ export class BridgeGameEngine {
     this.runCoins = 0;
     this.kills = 0;
     this.losses.reset();
+    this.greed.reset();
+    this.coinShower.reset();
+    this.curseCrown.removeFromParent();
     this.fireRateBonus = 1;
     this.damageBonus = 1;
     this.victoryTimer = -1;
@@ -1916,6 +1935,7 @@ export class BridgeGameEngine {
       this.lootRandom = seededRandom(this.endlessRun.seed ^ Math.imul(chunk.wave, 0x43414349));
       this.spawnLaneCount = chunk.laneCount;
       this.spawnGateRows(chunk.gates, offset);
+      if (this.endlessRun.mode !== 'daily') this.spawnGateRows(endlessGreedGates(chunk, this.endlessRun.seed), offset);
       for (const k of chunk.knights) this.spawnKnightEntity(k, offset);
       for (const b of chunk.barrels) this.spawnBarrelEntity(b, offset);
       for (const h of chunk.hordes) this.spawnHordeEntity(h, offset);
@@ -1998,7 +2018,9 @@ export class BridgeGameEngine {
       const steps = Math.max(0, Math.floor((value - 15) / 5));
       value += 5 * (Math.floor(this.lootRandom() * (2 * steps + 1)) - steps);
     }
-    const visual = buildGateModel(spec.op, value, width, compact, shootable, moving);
+    const visual = spec.greed ? buildGreedGate({ kind: 'greed', times: spec.value, cap: GREED.troopCap }, width)
+      : spec.cashOut ? buildGreedGate({ kind: 'cashOut', gold: this.greed.cashValue(this.greedStake()) }, width)
+        : buildGateModel(spec.op, value, width, compact, shootable, moving);
     const z = -(spec.z - currentDistance);
     visual.root.position.set(baseX, 0, z);
     if (this.crossing && spec.z === FORK.reward && Math.sign(baseX) === this.crossing.fork.guarded) {
@@ -2013,6 +2035,8 @@ export class BridgeGameEngine {
     if (crowned) visual.root.add(gateCrown());
     const gate: GateEntity = {
       crowned,
+      greed: Boolean(spec.greed),
+      cashOut: Boolean(spec.cashOut),
       rowZ: spec.z,
       pickupFlash: 0,
       z,
@@ -2042,6 +2066,7 @@ export class BridgeGameEngine {
       visual,
     };
     if (spec.op === 'mystery') this.initMysteryGate(gate);
+    if (this.gateDormant(gate)) visual.root.visible = false;
     this.positionMovingGate(gate);
     this.gates.push(gate);
   }
@@ -2061,6 +2086,78 @@ export class BridgeGameEngine {
     }
     this.mysterySpawned += 1;
     this.showMysteryPrize(gate);
+  }
+
+  private gateDormant(gate: GateEntity): boolean {
+    return gate.cashOut && this.greed.stacks === 0;
+  }
+
+  /** What a greed jackpot is measured in. Follows the boss at the end of the cycle, so the offer holds still. */
+  private greedStake(): number {
+    if (!this.isEndless) return this.jackpotGold();
+    return 75 + Math.ceil(this.endlessCurrentWave / 3) * 90;
+  }
+
+  /** Brings the next boss and any cash-out gate in line with the gates taken so far. */
+  private syncCurse(): void {
+    for (const gate of this.gates) {
+      if (gate.cashOut && !gate.triggered) gate.visual.refresh(gate.op, this.greed.cashValue(this.greedStake()));
+    }
+    let next: KnightEntity | null = null;
+    for (const k of this.knights) if (k.isBoss && !k.dead && !k.bossArrived && (!next || k.z > next.z)) next = k;
+    if (!next || next.curse === this.greed.stacks) return;
+    curseBoss(next, next.spec, this.greed.stacks);
+    this.curseCrown.removeFromParent();
+    if (!next.curse) return;
+    this.tmpBox.setFromObject(next.visual.torso);
+    const size = next.visual.root.scale.y || 1;
+    this.curseCrown.position.set(0, (this.tmpBox.max.y - next.visual.root.position.y) / size + 0.55, 0);
+    this.curseCrown.scale.setScalar(Math.min(1.7, 0.8 * next.scale));
+    next.visual.root.add(this.curseCrown);
+  }
+
+  private claimGreed(gate: GateEntity): void {
+    this.gateWave.collect(true, this.animTime);
+    this.gateShards.open(gate.x, gate.width, true);
+    if (gate.greed) {
+      const gained = this.greed.take(this.squadCount, gate.value);
+      this.squadCount += gained;
+      sound.playGateCue('big', 'latch');
+      sound.playMaceSlam(true);
+      this.onFx('flash-gold');
+      this.shakeStrength = Math.max(this.shakeStrength, 0.42);
+      this.spawnBurst(gate.x, 1.6, 0, 0xffb52e, 18, 7);
+      this.spawnBurst(gate.x, 2.8, 0, 0xff2d3c, 10, 5);
+      this.popText(`+${gained} TROOPS`, '#ffd35c', gate.x, 1.9, 0);
+      this.showBanner(`GREED! NEXT BOSS ×${this.greed.multiplier} · JACKPOT ${this.greed.prize(this.greedStake()).toLocaleString('en-US')} G`);
+    } else {
+      const { troops, gold } = this.greed.cashOut(this.squadCount, this.greedStake());
+      this.squadCount -= troops;
+      this.runCoins += gold;
+      sound.playJackpot();
+      this.onFx('flash-gold');
+      this.coinShower.burst(gate.x, -2);
+      this.popText(`+${gold.toLocaleString('en-US')} G`, '#ffd84d', gate.x, 2.2, 0, 'jackpot');
+      this.showBanner(`CASHED OUT · ${troops} TROOPS PAID OFF · CURSE LIFTED`);
+    }
+    this.syncCurse();
+    this.emitHud();
+  }
+
+  /** The boss everyone was warned about is down. Call for any boss, cursed or not. */
+  private payGreedJackpot(x: number, z: number, midBoss: boolean): void {
+    if (!this.greed.stacks || this.squadCount <= 0) return;
+    const times = this.greed.multiplier;
+    const gold = this.greed.bossDown(this.greedStake(), midBoss);
+    this.runCoins += gold;
+    this.curseCrown.removeFromParent();
+    sound.playJackpot();
+    this.onFx('flash-gold');
+    this.coinShower.burst(x, z);
+    this.shocks.ring(x, z, 13, 0xffd447, 0.8);
+    this.spawnBurst(x, 3.4, z, 0xffd447, 26, 11);
+    this.popText(`JACKPOT! +${gold.toLocaleString('en-US')} G`, '#ffd84d', this.playerX, 3.4, 0, 'jackpot');
+    this.showBanner(`×${times} BOSS BEATEN · JACKPOT +${gold.toLocaleString('en-US')} G`);
   }
 
   private jackpotGold(): number {
@@ -2122,7 +2219,7 @@ export class BridgeGameEngine {
       spec.frostMove, visual.torso, this.layout.bridgeWidth / 2 - 0.9, this.layout.rightX,
       event => {
         if (event === 'hit') {
-          const loss = this.loseTroops(spec.slamPercent ?? 0.24, this.contract ? 4 : 5, 'boss');
+          const loss = this.loseTroops(cursedBlow(spec.slamPercent ?? 0.24, this.greed.stacks), this.contract ? 4 : 5, 'boss');
           if (loss > 0) this.popText(`ICE HIT! -${loss}`, '#ff7061', this.playerX, 2.1, 0);
         } else if (event === 'locked') {
           sound.playAction('iceChip');
@@ -2148,6 +2245,8 @@ export class BridgeGameEngine {
       isBoss,
       isMidBoss: isBoss && Boolean(spec.isMidBoss),
       bossArrived: false,
+      curse: 0,
+      spec,
       bloomDamage: 0,
       signatureBiome: recruit && !frostAttack ? (spec.bossStage ? STAGES[spec.bossStage - 1].biome : this.stage.biome) : undefined,
       bossTitle: this.contract?.boss ?? (recruit ? recruit.name + ' · ' + spec.bossTitle : spec.bossTitle ?? 'Crimson Warlord'),
@@ -2184,6 +2283,7 @@ export class BridgeGameEngine {
       shattered: false,
       visual,
     });
+    if (isBoss) this.syncCurse();
   }
 
   private spawnBarrelEntity(spec: BarrelCacheSpec, currentDistance: number): void {
@@ -2992,6 +3092,7 @@ export class BridgeGameEngine {
     this.updateParticles(dt);
     this.lightning.update(dt);
     this.shocks.update(dt, this.frameScroll);
+    this.coinShower.update(realDt, this.playerX, this.frameScroll);
     this.updateCamera(realDt);
   }
 
@@ -3003,7 +3104,7 @@ export class BridgeGameEngine {
     // Keep the full preview distance for gate choices. Even the shortest mobile
     // range gives enemies time to fade in before they start moving at 62 m.
     const far = QUALITY.mobile ? -(MOBILE_DRAW_DISTANCE[sceneryCut(this.resolution.step)] ?? 69) : -DRAW_DISTANCE;
-    for (const g of this.gates) if (!g.triggered) this.setDrawn(g, g.visual.root, g.z > -DRAW_DISTANCE);
+    for (const g of this.gates) if (!g.triggered) this.setDrawn(g, g.visual.root, g.z > -DRAW_DISTANCE && !this.gateDormant(g));
     for (const k of this.knights) {
       if (k.dead) continue;
       this.setDrawn(k, k.visual.root, k.z > far);
@@ -3983,8 +4084,9 @@ export class BridgeGameEngine {
         if (!gate.visual.panelMat.transparent) gate.visual.panelMat.transparent = true;
         gate.visual.panelMat.opacity = .97 * THREE.MathUtils.smoothstep(gate.z, 0, pickupZ);
       }
-      if (gate.z >= -1.0 && gate.z <= pickupZ) {
-        const halfW = gate.width * 0.5 + 0.35;
+      if (gate.z >= -1.0 && gate.z <= pickupZ && !this.gateDormant(gate)) {
+        // A deal like this is never struck by brushing the post
+        const halfW = gate.width * 0.5 + (gate.greed || gate.cashOut ? -0.15 : 0.35);
         if (this.crossing) {
           const x = this.crossing.formationX;
           if (gate.x * x > 0 && Math.abs(x - gate.x) <= gate.width / 2 + this.crossing.halfWidth) this.triggerGate(gate);
@@ -4004,7 +4106,7 @@ export class BridgeGameEngine {
     let best = gate;
     let bestDist = Math.abs(this.playerX - gate.x);
     for (const other of this.gates) {
-      if (other === gate || other.triggered || other.compact) continue;
+      if (other === gate || other.triggered || other.compact || this.gateDormant(other)) continue;
       if (other.rowZ !== gate.rowZ) continue;
       const d = Math.abs(this.playerX - other.x);
       if (d < bestDist && d <= other.width * 0.5 + 0.35) {
@@ -4078,6 +4180,10 @@ export class BridgeGameEngine {
       this.crowns++;
       this.showBanner(`CROWN ${this.crowns}/3 · +${crownGold(this.crowns)} G ON VICTORY`);
       this.spawnBurst(gate.x, 2.95, gate.z, 0xffcc39, 14, 4);
+    }
+    if (gate.greed || gate.cashOut) {
+      this.claimGreed(gate);
+      return;
     }
     if (gate.op === 'mystery') {
       this.claimMystery(gate);
@@ -4436,13 +4542,19 @@ export class BridgeGameEngine {
         if (!k.bossArrived) {
           k.bossArrived = true;
           if (k.isMidBoss) {
-            this.showBanner(`MID-BOSS! ${k.bossTitle.toUpperCase()}`);
+            this.showBanner(k.curse ? `MID-BOSS! CURSED ×${2 ** k.curse} · ${k.bossTitle.toUpperCase()}` : `MID-BOSS! ${k.bossTitle.toUpperCase()}`);
             this.onFx('flash-red');
             this.shakeStrength = Math.max(this.shakeStrength, 0.4);
             this.shocks.ring(k.x, k.z, 7, 0xff5a3a, 0.5);
             sound.playMaceSlam();
           } else {
-            this.showBanner(`BOSS! ${k.bossTitle.toUpperCase()}`);
+            this.showBanner(k.curse ? `BOSS! CURSED ×${2 ** k.curse} · ${k.bossTitle.toUpperCase()}` : `BOSS! ${k.bossTitle.toUpperCase()}`);
+          }
+          if (k.curse) {
+            this.onFx('flash-red');
+            this.shakeStrength = Math.max(this.shakeStrength, 0.55);
+            this.shocks.ring(k.x, k.z, 10, 0xffb52e, 0.7);
+            this.spawnBurst(k.x, 4, k.z, 0xffb52e, 22, 9);
           }
         }
         // The Dreadnought controls its own position during the charge, then retreats to this anchor.
@@ -4477,7 +4589,8 @@ export class BridgeGameEngine {
       }
 
       k.visual.root.position.set(k.x, 0, k.z);
-      k.visual.root.scale.setScalar(this.stepAppear(k, dt));
+      k.visual.root.scale.setScalar(this.stepAppear(k, dt) * cursedScale(k.curse));
+      if (k.curse) this.curseCrown.rotation.y = this.animTime * 0.9;
 
       if (k.z < -90) continue; // far up the bridge: nothing to animate yet
 
@@ -5498,6 +5611,7 @@ export class BridgeGameEngine {
 
       if (k.isMidBoss) {
         this.defeatMidBoss(k, gold);
+        this.payGreedJackpot(k.x, k.z, true);
         return;
       }
 
@@ -5526,6 +5640,7 @@ export class BridgeGameEngine {
           }
         }
       }
+      this.payGreedJackpot(k.x, k.z, false);
     }
   }
 
@@ -7603,6 +7718,7 @@ export class BridgeGameEngine {
       recruited: this.recruited,
       runBreaches: this.runBreaches,
       aegisCharges: this.aegisCharges,
+      greed: { multiplier: this.greed.multiplier, jackpot: this.greed.prize(this.greedStake(), boss?.isMidBoss), won: this.greed.won },
     });
   }
 
