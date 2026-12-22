@@ -112,7 +112,7 @@ export class WorldIntro {
       this.scene.add(this.dial);
     }
     if (biome === 'hollow') {
-      this.moon = filmMoon(13);
+      this.moon = filmMoon(16);
       this.scene.add(this.moon);
     }
     this.scene.add(this.hero.root, this.glow, this.ring, this.pieces, this.env.root);
@@ -186,8 +186,6 @@ export class WorldIntro {
       this.dial.children[3].rotation.z = 2.6 * age;
       this.dial.children[4].rotation.z = -1.2 * age;
     }
-    // The moon climbs from behind the gatehouse until it stands at his back.
-    this.moon?.position.set(side * -1.5, -6 + 15 * smooth(t, 0, CLOSE), -52);
     this.effects(biome, age);
 
     const cam = this.camera;
@@ -211,6 +209,12 @@ export class WorldIntro {
       cam.position.set(side * (3.4 - 4.8 * u), 3.1 + 1.15 * u, -5.2 - 2.1 * u);
       cam.lookAt(0, 4.56 + lift + u * .36, -16);
       cam.fov = 41;
+    }
+    if (this.moon) {
+      // From his entrance a greater moon climbs behind him. It keeps pace with the lens, always
+      // in front of the one painted on the sky, so a wide screen never shows two.
+      this.moon.visible = t >= CUT;
+      this.moon.position.set(cam.position.x + 8.5, 3 + 6 * smooth(t, CUT, CLOSE), cam.position.z - 57);
     }
     cam.updateProjectionMatrix();
     this.env.sky.scale.setScalar(1.88);

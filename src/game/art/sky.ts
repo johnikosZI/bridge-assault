@@ -99,7 +99,7 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
     ctx.beginPath();
     ctx.moveTo(-160, LOW);
     for (let x = -160; x <= 166; x += 4.4) {
-      const y = 3 - layer * 7 + Math.min(36, Math.abs(x) * 0.33) * (0.38 + rand() * 0.62);
+      const y = 3 - layer * 7 + Math.min(36, Math.abs(x) * (moonlit ? 0.13 : 0.33)) * (0.38 + rand() * 0.62);
       ctx.lineTo(x, y);
       if (biome === 'canyon') ctx.lineTo(x + 3.1, y);
     }
@@ -227,7 +227,7 @@ export function paintSky(biome: BiomeId, edge: number) {
   // its foot instead: whatever the hour or the world, the deck and the abyss fade
   // into exactly what is painted behind them.
   // The Hollow's moon sits on the horizon, so its bank stays low.
-  const bank = { value: biome === 'hollow' ? 8 : 15 };
+  const bank = { value: biome === 'hollow' ? 5 : 15 };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.bank = bank;
     shader.vertexShader = shader.vertexShader

@@ -9,6 +9,9 @@ export const HOLLOW_COLORS = [0x1c1b40, 0x41467f, 0x8389c4, 0xa9aed8, 0xc8ffe4, 
 /** The Hollow King marches under the red army's colours, bleached bone and grave light. */
 export const HOLLOW_KING = [0x24123a, 0x84172f, 0xc8283f, 0xe2e2f4, 0xb6ffdc, 0xd92a45];
 
+/** Cold turf on the cliff tops, dark enough for the pale stones to stand out on it. */
+export const TURF = 0x4a5f96;
+
 const IRON = 0x1d1c3a, BARK = 0x2a2550, BONE = 0xe2e2f4, MOSS = 0x4f8a86;
 
 type V3 = [number, number, number];
@@ -54,6 +57,9 @@ function lantern(b: Facets, x: number, y: number, z: number, s: number, tall: nu
   const cx = x + s * 0.86, cy = y + tall * 0.98 - 0.62;
   b.loft(cx, z, 5, [[cy + 0.28, 0.33, 0.33, IRON], [cy + 0.62, 0, 0, IRON]]);
   b.loft(cx, z, 5, [[cy - 0.42, 0.17, 0.17, fire], [cy + 0.02, 0.25, 0.25, fire], [cy + 0.28, 0.2, 0.2, fire]]);
+  // The pane that faces the squad burns brighter than any lit stone
+  b.triangle([cx - 0.17, cy - 0.4, z + 0.27], [cx + 0.17, cy - 0.4, z + 0.27], [cx + 0.24, cy + 0.24, z + 0.27], 0xf4fff9, 1.15);
+  b.triangle([cx - 0.17, cy - 0.4, z + 0.27], [cx + 0.24, cy + 0.24, z + 0.27], [cx - 0.24, cy + 0.24, z + 0.27], fire, 1.15);
   b.block(cx, cy - 0.47, z, 0.42, 0.1, 0.42, IRON);
   for (const k of [-1, 1]) b.block(cx + k * 0.22, cy - 0.07, z + 0.2, 0.05, 0.72, 0.05, IRON);
 }
@@ -183,8 +189,9 @@ export function graveWall(width: number) {
 // Sky
 // ---------------------------------------------------------------------------
 
-/** Where the moon stands on the painted backdrop, in metres. */
-export const MOON = { x: 23, y: 15, r: 15 };
+/** Where the moon stands on the painted backdrop, in metres. Phones only see the sky
+ * between the ridge and the status bar, so it rises right on the horizon. */
+export const MOON = { x: 27, y: 9, r: 12.5 };
 
 /** A huge pale moon, low enough to clear the HUD, with soft seas and bars of cloud across it. */
 export function paintMoon(ctx: CanvasRenderingContext2D, color: string, { x, y, r }: { x: number; y: number; r: number } = MOON) {
@@ -210,7 +217,7 @@ export function paintMoon(ctx: CanvasRenderingContext2D, color: string, { x, y, 
     disc(x + dx * r, y + dy * r, k * r);
   }
   ctx.fillStyle = 'rgba(96, 102, 178, 0.42)';
-  for (const [dy, h, dx] of [[-0.12, 0.09, -0.5], [-0.46, 0.13, 0.2], [0.3, 0.05, 0.5]]) {
+  for (const [dy, h, dx] of [[-0.3, 0.05, -0.6], [0.34, 0.09, 0.5]]) {
     ctx.beginPath();
     ctx.ellipse(x + dx * r, y + dy * r, r * 1.1, h * r, 0, 0, 2 * Math.PI);
     ctx.fill();
@@ -311,7 +318,7 @@ export function layGroundFog(haze: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBas
   const tiles = length / TILE;
   map.repeat.set(haze.geometry.parameters.width / TILE, tiles);
   haze.material.map = map;
-  haze.position.y = -3;
+  haze.position.y = -1.6;
   haze.onBeforeRender = () => {
     // The abyss is painted at 0.55 of the road's pace. The fog stands with the scenery.
     map.offset.set(elapsed.value * 0.006, ((chasm.offset.y / chasm.repeat.y) * tiles) / 0.55);
@@ -442,6 +449,17 @@ export function kingCrown(b: Facets, y: number, z: number, r: number) {
     limb(b, elbow, [x * out, y + 0.3 + h, z + (d - z) * out], 0.09, 0, trim);
   }
   b.gem(0, y + 0.62, z, r * 0.52, 1.5, fire);
+}
+
+/** A red tabard down the breastplate, so he stays the enemy's colour after his plates are shot away. */
+export function kingTabard(b: Facets) {
+  const [, stone, light, trim, , cloth] = HOLLOW_KING;
+  for (const s of [-1, 1]) {
+    b.triangle([0, 1.62, 0.9], [s * 0.62, 1.62, 0.8], [s * 0.5, -0.5, 0.92], s < 0 ? cloth : light, 1, true);
+    b.triangle([0, 1.62, 0.9], [s * 0.5, -0.5, 0.92], [0, -0.95, 1.02], s < 0 ? cloth : light, 0.92, true);
+    b.triangle([s * 0.62, 1.62, 0.82], [s * 0.5, -0.5, 0.94], [s * 0.4, -0.42, 0.96], trim, 1, true);
+    b.triangle([s * 0.5, -0.5, 0.94], [0, -0.95, 1.04], [s * 0.4, -0.42, 0.96], stone, 1, true);
+  }
 }
 
 /** The guard's mace is the world's lamp: a caged light on a short crook. Hangs from the right hand. */
