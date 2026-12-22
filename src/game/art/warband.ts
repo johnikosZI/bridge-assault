@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { lit } from '../perf';
 import { Facets } from './facets';
 import type { EnemyPalette } from './guard';
 
@@ -171,4 +173,126 @@ export function sculptSawblade({ main, dark, trim, visor }: EnemyPalette, axleY:
     glow.gem(s * 1.34, axleY + 0.04, 0.32, 0.2, 0.44, visor);
   }
   return { drum, frame, glow };
+}
+
+type Joint = [x: number, y: number, z: number, radius: number, color: number];
+
+/** Five-sided horn through a list of joints, closed at the tip. */
+function horn(b: Facets, path: Joint[]) {
+  const points = path.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+  const rings = path.map(([, , , radius], i) => {
+    const along = points[Math.min(i + 1, path.length - 1)].clone().sub(points[Math.max(i - 1, 0)]).normalize();
+    const u = new THREE.Vector3(0, 1, 0).cross(along).normalize();
+    const v = along.clone().cross(u);
+    return Array.from({ length: 5 }, (_, k): [number, number, number] => {
+      const a = (k * Math.PI * 2) / 5;
+      const p = points[i].clone().addScaledVector(u, Math.cos(a) * radius).addScaledVector(v, Math.sin(a) * radius);
+      return [p.x, p.y, p.z];
+    });
+  });
+  for (let i = 1; i < path.length; i++) {
+    const low = rings[i - 1], high = rings[i], color = path[i - 1][4];
+    for (let k = 0; k < 5; k++) {
+      const n = (k + 1) % 5;
+      b.triangle(low[k], low[n], high[k], color);
+      if (path[i][3]) b.triangle(high[k], low[n], high[n], color);
+    }
+  }
+}
+
+/** An armoured war-bull. The squad looks down on it, so it has to read from above: one long
+ * plated back with a ridge that points the way it runs, and a wide pale crescent of horns.
+ * Arms are its forelegs and swing from the chest; legs are the hindquarters. */
+export function sculptCharger({ main, dark, trim, visor, emissive, emissiveIntensity }: EnemyPalette) {
+  const hide = lit({ vertexColors: true, metalness: 0.16, roughness: 0.46, emissive, emissiveIntensity });
+  const body = new THREE.Group();
+  body.userData.scaleWith = true;
+  const hip = 1.45;
+  const joint = (parent: THREE.Group, b: Facets, x: number, y: number, z: number) => {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    const mesh = new THREE.Mesh(b.geometry(), hide);
+    mesh.castShadow = true;
+    group.add(mesh);
+    parent.add(group);
+    return group;
+  };
+
+  // Barrel and head are lofted from tail to nose, then laid along the bridge.
+  const b = new Facets(false);
+  b.loft(0, 0, 8, [
+    [-2.0, 0.3, 0.34, dark, 0, -0.36],
+    [-1.72, 0.74, 0.76, main, 0, -0.42],
+    [-0.98, 0.86, 0.84, trim, 0, -0.5],
+    [-0.88, 0.9, 0.88, dark, 0, -0.52],
+    [-0.3, 0.98, 0.98, trim, 0, -0.66],
+    [-0.2, 1.05, 1.04, main, 0, -0.7],
+    [0.52, 1.18, 1.14, trim, 0, -0.78],
+    [0.64, 1.14, 1.08, dark, 0, -0.74],
+    [1.16, 0.7, 0.72, dark, 0, -0.4],
+  ]);
+  // Lowered head: broad brow, blunt iron muzzle.
+  b.loft(0, 0, 6, [
+    [0.98, 0.6, 0.56, dark, 0, -0.3],
+    [1.3, 0.66, 0.54, main, 0, -0.2],
+    [1.78, 0.52, 0.44, trim, 0, 0.02],
+    [1.9, 0.44, 0.38, iron, 0, 0.08],
+    [2.3, 0.34, 0.28, iron, 0, 0.24],
+  ]);
+  b.lay(0);
+  // Ridge plates grow toward the hump.
+  for (const [z, y, h] of [[-1.42, 1.2, 0.5], [-0.78, 1.4, 0.66], [-0.08, 1.74, 0.86], [0.56, 1.86, 0.94]]) {
+    b.triangle([0, y + h, z - 0.34], [-0.2, y - 0.1, z + 0.22], [0.2, y - 0.1, z + 0.22], trim, 1, true);
+    b.triangle([0, y + h, z - 0.34], [0.2, y - 0.1, z + 0.22], [0, y - 0.1, z - 0.36], trim, 1, true);
+    b.triangle([0, y + h, z - 0.34], [0, y - 0.1, z - 0.36], [-0.2, y - 0.1, z + 0.22], trim, 1, true);
+  }
+  const pale = 0xffe6b4;
+  for (const s of [-1, 1]) {
+    // Out past the shoulders, then forward: a crescent, open toward the squad.
+    horn(b, [
+      [s * 0.36, 0.52, 1.3, 0.27, dark],
+      [s * 0.78, 0.66, 1.3, 0.29, trim],
+      [s * 1.3, 0.8, 1.42, 0.25, pale],
+      [s * 1.62, 0.9, 1.86, 0.19, pale],
+      [s * 1.52, 1.02, 2.4, 0.11, pale],
+      [s * 1.2, 1.14, 2.84, 0, pale],
+    ]);
+  }
+  horn(b, [
+    [0, 0.42, -1.86, 0.13, dark],
+    [0, 0.5, -2.3, 0.09, dark],
+    [0, 0.1, -2.6, 0.2, trim],
+    [0, -0.3, -2.7, 0, trim],
+  ]);
+  const torso = joint(body, b, 0, hip, 0);
+  const eyes = new Facets(false);
+  for (const s of [-1, 1]) {
+    eyes.triangle([s * 0.14, 0.38, 1.86], [s * 0.5, 0.62, 1.5], [s * 0.54, 0.34, 1.72], visor, 1, true);
+    eyes.gem(s * 0.15, -0.08, 2.3, 0.07, 0.16, visor);
+  }
+  torso.add(new THREE.Mesh(eyes.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
+
+  const limb = (fore: boolean) => {
+    const l = new Facets(false),
+      w = fore ? 1.12 : 1;
+    l.loft(0, 0, 6, [
+      [-1.44, 0.36 * w, 0.42 * w, iron, 0, 0.1],
+      [-1.18, 0.3 * w, 0.34 * w, trim, 0, 0.06],
+      [-1.06, 0.26 * w, 0.28 * w, dark],
+      [-0.5, 0.34 * w, 0.4 * w, main],
+      [0.16, 0.44 * w, 0.58 * w, main],
+      [0.5, 0.26, 0.34, main],
+    ]);
+    return l;
+  };
+  return {
+    body,
+    torso,
+    leftArm: joint(torso, limb(true), -0.88, 0, 0.62),
+    rightArm: joint(torso, limb(true), 0.88, 0, 0.62),
+    leftLeg: joint(body, limb(false), -0.7, hip, -1.2),
+    rightLeg: joint(body, limb(false), 0.7, hip, -1.2),
+    towerShield: null,
+    flashMaterials: [hide],
+  };
 }
