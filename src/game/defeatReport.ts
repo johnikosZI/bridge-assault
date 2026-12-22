@@ -18,6 +18,7 @@ const COPY = {
   gate: ['Red gates', 'Shoot a red gate until it turns blue, or take the other lane.'],
   ground: ['Lava and acid', 'Leave glowing ground right away.'],
   clash: ['The red army', 'Collect more troops before you meet the red army.'],
+  colossus: ['The colossus', 'Leave the marked lane, then shoot the hand while it is stuck.'],
 } as const;
 
 export type LossCause = keyof typeof COPY;
