@@ -295,6 +295,8 @@ export interface HudSnapshot {
   bossState: 'normal' | 'vulnerable' | 'shielded' | 'special' | null;
   bossShattered: boolean;
   bossIsMidBoss?: boolean;
+  /** One line on what ended the run, on the defeat screen only. */
+  defeatCause: string | null;
   /** OVERDRIVE meter, 0..1. */
   overdrive: number;
   ultimateReady: boolean;
