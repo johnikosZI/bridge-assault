@@ -36,6 +36,7 @@ export class TurncoatRanks {
       transparent: true,
       fog: true,
       vertexShader: `
+        #define SIZE 1.35 // A head taller than the squad, so they read from across the arena
         uniform float time;
         attribute float limb;
         attribute vec4 place; // x, y, z, alpha
@@ -54,7 +55,7 @@ export class TurncoatRanks {
           height = p.y;
           // A slow sway keeps the dead from ever standing quite still.
           p.x += sin(time * 2.1 + look.x * 4.) * .035 * p.y;
-          vec4 mvPosition = modelViewMatrix * vec4(p + place.xyz, 1.);
+          vec4 mvPosition = modelViewMatrix * vec4(p * SIZE + place.xyz, 1.);
           gl_Position = projectionMatrix * mvPosition;
           tint = color;
           facing = normalize(normalMatrix * n);
@@ -70,19 +71,23 @@ export class TurncoatRanks {
         void main() {
           vec3 n = normalize(facing);
           float light = dot(tint, vec3(.3, .59, .11));
-          float key = smoothstep(0., .62, light);
+          float key = smoothstep(.02, .8, light);
           // The kit keeps its own light and dark, so a hat or a uniform still reads through the red.
-          vec3 red = mix(vec3(.13, .004, .02), vec3(1., .17, .16), key);
+          vec3 red = mix(vec3(.07, 0., .015), vec3(1., .07, .05), key);
           vec3 blue = mix(vec3(.01, .12, .3), vec3(.42, .92, 1.), key);
-          vec3 ink = mix(mix(red, tint * vec3(1.05, .16, .18), .22), blue, freed);
+          vec3 ink = mix(mix(red, tint * vec3(1.05, .12, .1), .2), blue, freed);
           ink *= .62 + .5 * max(0., n.y * .7 + n.z * .55);
           float rim = pow(1. - abs(dot(n, normalize(toEye))), 2.);
-          ink += mix(vec3(1., .3, .42), vec3(.4, .9, 1.), freed) * rim * .55;
+          ink += mix(vec3(1., .1, .2), vec3(.4, .9, 1.), freed) * rim * .4;
+          ink = mix(ink, vec3(1., .86, .5) * 1.4, step(.98, light) * (1. - freed)); // eyes
           // Solid from the chest up, thinning to mist at the boots.
           gl_FragColor = vec4(ink, alpha * mix(.28, .95, smoothstep(.02, .5, height)));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          // They bring their own light: only half the fog reaches them.
+          vec3 clear = gl_FragColor.rgb;
           #include <fog_fragment>
+          gl_FragColor.rgb = mix(clear, gl_FragColor.rgb, .5);
         }`,
     });
     this.mesh = new THREE.Mesh(geometry, material);
