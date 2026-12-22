@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { shadowStandIn } from './groundShadows';
 import { lit, type LitMaterial } from './perf';
 import { NO_GEAR, equippedLoadout, loadoutKey, type GunId, type HatId, type Loadout, type PackId } from './gear';
+import { addAnchor, addCoffin, addDiver, addGraveWatch, addPumpkin, addTitanHunter, harpoonGun, reaperRifle } from './worldGear';
 
 /**
  * Low-poly armored infantry built from vertex-colored boxes merged into single BufferGeometries, so a
@@ -86,7 +87,7 @@ interface CullOptions {
   directional?: boolean;
 }
 
-class PartBuilder {
+export class PartBuilder {
   private parts: Part[] = [];
   private color = new THREE.Color();
 
@@ -159,6 +160,27 @@ class PartBuilder {
     const geo = new THREE.SphereGeometry(1, sides, 3, 0, Math.PI * 2, 0, Math.PI / 2);
     geo.scale(r * sx, h, r * sz);
     return this.push(geo, hex, x, y, z, 0, Math.PI / sides, 0, null);
+  }
+
+  /** Box whose top and bottom widths differ (cloaks, coat hems, coffin lids). */
+  wedge(top: number, bottom: number, h: number, d: number, x: number, y: number, z: number, hex: number, rx = 0, ry = 0, rz = 0): this {
+    const geo = new THREE.BoxGeometry(1, h, d);
+    const p = geo.getAttribute('position');
+    for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (p.getY(i) > 0 ? top : bottom));
+    geo.computeVertexNormals();
+    return this.push(geo, hex, x, y, z, rx, ry, rz, null);
+  }
+
+  /** Squashed ball with every other meridian drawn in by `rib` (a pumpkin; rib 0 is a round helmet). */
+  gourd(r: number, h: number, sides: number, x: number, y: number, z: number, hex: number, rib = 0.1): this {
+    const geo = new THREE.SphereGeometry(1, sides, 5);
+    const p = geo.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const pull = 1 - (i % (sides + 1)) % 2 * rib;
+      p.setXYZ(i, p.getX(i) * r * pull, p.getY(i) * h, p.getZ(i) * r * pull);
+    }
+    geo.computeVertexNormals();
+    return this.push(geo, hex, x, y, z, 0, 0, 0, null);
   }
 
   /** Small faceted ball (gloves, lenses). */
@@ -326,6 +348,8 @@ function mobileTrooper(uniform: BiomeId | null, gear: Loadout, turned = false): 
   }
   if (uniform === 'crimson' && !gear.pack) b.box(.26,.24,.02,0,.12,.26,a.shoulder,-.12);
   if (uniform === 'canyon' || uniform === 'frost') b.box(.26,.054,.23,0,.335,0,a.trim);
+  else if (uniform === 'hollow') addGraveWatch(b, a, {hat: !gear.hat, pack: !gear.pack}, false);
+  else if (uniform === 'titan') addTitanHunter(b, a, {hat: !gear.hat, pack: !gear.pack}, false);
   // Faces hidden from the chase camera are dropped, so a trooper marching at it needs his own cut (and eyes).
   if (turned) for (const s of [-1,1]) b.box(.062,.042,.05,s*.062,.435,-.13,0xffffff);
   const cull = {directional: true, faceCamera: turned};
@@ -402,6 +426,10 @@ export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = fa
     // Plume (on the standard helmet) and a short cape
     if (!gear.hat) upper.box(0.04, 0.1, 0.24, 0, 0.69, 0.02, armor.trim).box(0.03, 0.06, 0.18, 0, 0.75, 0.03, armor.beacon);
     if (!gear.pack) upper.box(0.26, 0.24, 0.02, 0, 0.12, 0.24, armor.shoulder, -0.12);
+  } else if (uniform === 'hollow') {
+    addGraveWatch(upper, armor, {hat: !gear.hat, pack: !gear.pack}, true);
+  } else if (uniform === 'titan') {
+    addTitanHunter(upper, armor, {hat: !gear.hat, pack: !gear.pack}, true);
   }
   const body = upper.build({ directional: !portrait });
 
@@ -489,7 +517,12 @@ function addHat(b: PartBuilder, hat: HatId | null, armor: ArmorPalette, portrait
       b.box(.119, .119, .042, 0, .563, -.202, SUN, 0, 0, Math.PI / 4)
         .box(.076, .076, .044, 0, .563, -.215, GEM, 0, 0, Math.PI / 4);
     }
+  } else if (hat === 'pumpkin') {
+    addPumpkin(b, portrait);
+  } else if (hat === 'diver') {
+    addDiver(b, portrait);
   } else {
+    hat satisfies 'wizard';
     // Wizard: wide brim, bent cone, gold band and a little star
     b.box(0.29, 0.1, 0.07, 0, 0.46, 0.1, 0x3a2a6a)
       .cyl(0.27, 0.27, 0.03, 8, 0, 0.52, 0, 0x45307d)
@@ -543,7 +576,12 @@ function addPack(b: PartBuilder, pack: PackId | null, armor: ArmorPalette, portr
     b.box(.156, .156, .046, 0, .182, .302, GOLD, 0, 0, Math.PI / 4)
       .box(.1, .1, .056, 0, .182, .319, 0x168aff, 0, 0, Math.PI / 4);
     if (portrait) b.box(.06, .06, .04, 0, .19, .344, GEM, 0, 0, Math.PI / 4);
+  } else if (pack === 'coffin') {
+    addCoffin(b, portrait);
+  } else if (pack === 'anchor') {
+    addAnchor(b, portrait);
   } else {
+    pack satisfies 'rocket';
     // Rocket pack: twin tanks, nozzles and hot exhaust glow
     b.box(0.2, 0.18, 0.06, 0, 0.22, 0.14, 0x3a4250);
     for (const side of [-1, 1]) {
@@ -610,7 +648,10 @@ function buildGun(gun: GunId | null, armor: ArmorPalette, portrait: boolean): Pa
     }
     return g;
   }
+  if (gun === 'reaper') return reaperRifle(g, x, y, portrait);
+  if (gun === 'harpoon') return harpoonGun(g, x, y, portrait);
   // Long rifle
+  gun satisfies 'sniper';
   return g
     .box(0.05, 0.11, 0.2, x + 0.012, y - 0.01, 0.06, 0x5b3d24)
     .box(0.065, 0.09, 0.22, x, y, -0.13, 0x2e343c)

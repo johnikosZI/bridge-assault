@@ -1,6 +1,7 @@
 import type { Group } from 'three';
 import type { CommanderId } from '../types';
 import { Facets, painted } from './facets';
+import { breakerRegalia, wardenRegalia } from './worldCommanders';
 
 /** The camera looks down onto the commander's back. Keep the centre open so the
  * original helm, armour and staff remain visible through the regalia. */
@@ -58,7 +59,12 @@ function regalia(id: CommanderId) {
         if (i % 2 === 0) b.triangle(point(angle - 0.11, 0.65, -0.09), point(angle + 0.11, 0.65, -0.09),
           point(angle, i % 6 ? 0.81 : 1.12, -0.09), 0x86ffff);
       }
+    } else if (id === 'warden') {
+      wardenRegalia(b, s);
+    } else if (id === 'breaker') {
+      breakerRegalia(b, s);
     } else {
+      id satisfies 'blight';
       // A carapace with luminous spore pods on hooked tendrils.
       for (let i = 0; i < 3; i++) {
         const x = s * (0.55 + 0.19 * i), y = 0.8 - i * 0.39;
@@ -70,6 +76,7 @@ function regalia(id: CommanderId) {
   }
   if (id === 'paladin') b.gem(0, 0.67, 0, 0.1, 0.48, 0xffef8c);
   if (id === 'blight') b.gem(0, 0, 0.33, 0.23, 0.67, 0x58dd62);
+  if (id === 'warden') b.gem(0, 0.86, 0, 0.11, 0.4, 0x9dffd2);
   return painted(b);
 }
 
