@@ -1116,10 +1116,12 @@ a.btn-secondary {
 }
 
 .ult-name {
+  /* Centred under the button; a name wider than this box grows left, away from the screen edge */
   position: absolute;
-  left: 50%;
+  right: -8px;
   bottom: -15px;
-  transform: translateX(-50%);
+  min-width: calc(100% + 16px);
+  text-align: center;
   font-size: 9px;
   font-weight: 900;
   letter-spacing: 0.1em;
