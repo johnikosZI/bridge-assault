@@ -1,4 +1,5 @@
 import { regimentRank } from './art/regiment';
+import { paintGraveDeck } from './art/hollow';
 import { AMMO_COLORS, isAmmo } from './mastery';
 import * as THREE from 'three';
 import { GAME_ASSET_BASE } from './assetBase';
@@ -107,6 +108,8 @@ export interface BiomeTheme {
   glowB: number;
   haze: number | null;
   hazeOpacity: number;
+  /** Tint per bridge of the world, where the shared dawn-to-dusk cycle would not fit. */
+  hours?: number[];
 }
 
 export const BIOME_ORDER: BiomeId[] = ['canyon', 'magma', 'frost', 'toxic', 'crimson', 'hollow', 'titan'];
@@ -226,23 +229,25 @@ export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
     id: 'hollow',
     label: 'Hollow',
     accentCss: '#9dffd2',
-    sky: 0x0a0d22,
-    fog: 0x5a64a6,
+    sky: 0x0b0d2c,
+    fog: 0x5a5fa8,
     fogDensity: 0.010,
-    hemiSky: 0xc9d4ff,
-    hemiGround: 0x23264a,
-    hemiIntensity: 1.0,
-    sun: 0xdfe8ff,
-    sunIntensity: 1.45,
-    rim: 0x7dffc8,
+    hemiSky: 0xe3e9ff,
+    hemiGround: 0x3a3a6c,
+    hemiIntensity: 1.05,
+    sun: 0xe9eeff,
+    sunIntensity: 1.5,
+    rim: 0x8dffd0,
     rimIntensity: 0.62,
     curb: 0x2a2d48,
     rockTint: 0x34375a,
     pillar: 0x1d1f38,
     glowA: 0x9dffd2,
     glowB: 0x8a7dff,
-    haze: 0x3c4390,
-    hazeOpacity: 0.16,
+    haze: 0xa3aae6,
+    hazeOpacity: 0.62,
+    // Always night: moonrise, violet, clear blue, teal, mist, deep blue, witching hour.
+    hours: [0, 0x6a4f9e, 0x4a64a8, 0x3f7f96, 0x7f86b8, 0x2f3f8c, 0x5a3590],
   },
   titan: {
     id: 'titan',
@@ -374,18 +379,18 @@ const DECK_STYLES: Record<BiomeId, DeckStyle> = {
   },
   hollow: {
     stops: [
-      [0, '#0e1020'],
-      [0.2, '#1d2036'],
-      [0.5, '#262a45'],
-      [0.8, '#1d2036'],
-      [1, '#0e1020'],
+      [0, '#2a2c4a'],
+      [0.2, '#4a5074'],
+      [0.5, '#5b6288'],
+      [0.8, '#4a5074'],
+      [1, '#2a2c4a'],
     ],
-    noiseLight: 'rgba(200,215,255,0.04)',
-    noiseDark: 'rgba(0,0,0,0.14)',
-    groove: 'rgba(150, 165, 220, 0.34)',
-    seam: 'rgba(150, 255, 208, 0.85)',
+    noiseLight: 'rgba(214,224,255,0.06)',
+    noiseDark: 'rgba(10,8,34,0.13)',
+    groove: 'rgba(22, 20, 54, 0.4)',
+    seam: 'rgba(150, 240, 206, 0.7)',
     seamHighlight: 'rgba(225, 255, 242, 0.55)',
-    crack: 'rgba(140, 255, 205, 0.26)',
+    crack: 'rgba(20, 18, 50, 0.45)',
     crackGlow: null,
   },
   titan: {
@@ -458,6 +463,8 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
+  } else if (biome === 'hollow') {
+    paintGraveDeck(ctx, S);
   } else if (biome === 'magma') {
     // Scorched basalt plates with ember flecks
     for (let i = 0; i < 90; i++) {
@@ -554,7 +561,7 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
       ctx.rotate(Math.PI/4);
       ctx.fillStyle = '#392a39';
       ctx.fillRect(-7,-7,14,14);
-      ctx.fillStyle = biome === 'frost' ? '#caffff' : '#ffcf69';
+      ctx.fillStyle = biome === 'frost' ? '#caffff' : biome === 'hollow' ? '#e6fff4' : '#ffcf69';
       ctx.fillRect(-4,-4,8,8);
       ctx.restore();
     }
@@ -569,7 +576,7 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
     ctx.fillRect(0,0,68,S);
     ctx.fillStyle = '#281d32aa';
     ctx.fillRect(12,0,18,S);
-    ctx.fillStyle = biome === 'frost' ? '#9aedff' : '#eda950';
+    ctx.fillStyle = biome === 'frost' ? '#9aedff' : biome === 'hollow' ? '#a9b2dc' : '#eda950';
     ctx.fillRect(14,0,2,S);
     ctx.fillRect(26,0,2,S);
     for (let y = 0; y < S; y += 16) ctx.fillRect(18,y+2,6,4);
@@ -721,6 +728,11 @@ export function createChasmTexture(biome: BiomeId): THREE.CanvasTexture {
     ctx.fillRect(0, 0, S, S);
     blobs(12, ['rgba(120,14,34,0.7)', 'rgba(70,10,24,0.7)'], 30, 80);
     veins(22, 'rgba(232, 184, 72, 0.85)', 1.6, '#f0c040');
+  } else if (biome === 'hollow') {
+    // Moonlit fog pooled in the ravine
+    ctx.fillStyle = '#23265c';
+    ctx.fillRect(0, 0, S, S);
+    blobs(22, ['rgba(128,138,214,0.5)', 'rgba(74,66,150,0.6)', 'rgba(150,232,214,0.26)'], 26, 78);
   } else {
     ctx.fillStyle = '#217b89';
     ctx.fillRect(0, 0, S, S);

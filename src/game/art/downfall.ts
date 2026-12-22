@@ -1,6 +1,7 @@
 import type { Group } from 'three';
 import type { BiomeId } from '../types';
 import { Facets, painted } from './facets';
+import { sculptCoffin } from './hollow';
 
 const palettes: Record<BiomeId, [number, number]> = {
   canyon: [0xf39b42, 0xffef91],
@@ -34,6 +35,8 @@ function sculpt(world: BiomeId) {
       crown.gem(i * 0.66, 0.34, 0, 0.37, i === 0 ? 1.98 : 1.38, light, 0.16 * i);
       crown.gem(i * 0.66, 0.32, 0.24, 0.16, 0.53, mid);
     }
+  } else if (world === 'hollow') {
+    sculptCoffin(base, crown);
   } else {
     if (world === 'magma') {
       base.loft(0, 0, 16, [
@@ -138,6 +141,21 @@ export class Downfall {
         crown.rotation.y = -2.68 * p;
         crown.position.y = 4.61 * p * s;
         break;
+      case 'hollow': {
+        // The coffin rises behind him, draws him in, and the lid slides home before it sinks.
+        const shut = ramp(p, 0.46, 0.7), sink = ramp(p, 0.78, 1) ** 1.6 * 7.6 * s;
+        const inside = ramp(p, 0.16, 0.42);
+        base.scale.setScalar(s);
+        crown.scale.setScalar(s);
+        base.position.set(0, -7.4 * s * (1 - ramp(p, 0, 0.3)) - sink, -0.9 * s);
+        crown.visible = p >= 0.4;
+        crown.position.set(5.2 * s * (1 - shut) ** 2, 0.06 * s - sink, 0.1 * s);
+        crown.rotation.z = -0.36 * (1 - shut);
+        body.scale.setScalar(this.size * (1 - 0.34 * inside));
+        body.position.set(0, 0.5 * s * inside, -0.85 * s * inside);
+        body.visible = shut < 1;
+        break;
+      }
       case 'canyon':
         body.position.y = 3.2 * p * p * s;
         body.rotation.z = p * 0.54;

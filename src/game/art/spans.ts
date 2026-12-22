@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, noise, painted } from './facets';
+import { HOLLOW_COLORS, hollowCliffTop, hollowLandmark, hollowPost, hollowSkyline } from './hollow';
 
 // Shadow, middle, light, metal, lamp, fabric
 export const colors = {
@@ -9,7 +10,7 @@ export const colors = {
   frost: [0x183261, 0x2865a8, 0x76ccf4, 0xd4ffff, 0x80fffd, 0x306ee7],
   toxic: [0x102435, 0x245359, 0x4a8990, 0xd8ae4a, 0xbfff42, 0x62e225],
   crimson: [0x211730, 0x59234b, 0xb53559, 0xffbc4d, 0xffed99, 0xe21d46],
-  hollow: [0x15163a, 0x3a3d6e, 0x7d86bf, 0x9aa3b4, 0x9dffd2, 0x5a3f9a],
+  hollow: HOLLOW_COLORS,
   titan: [0x0e2a36, 0x2c5c66, 0x6fa7a4, 0xc98b45, 0xaefcf2, 0x1f8f94],
 };
 
@@ -20,7 +21,7 @@ const air = {
   frost: [0x5fa9dc, 0xa8e2fb],
   toxic: [0x2f8a5c, 0x86c488],
   crimson: [0x7c2350, 0xe37a8d],
-  hollow: [0x2a2f66, 0x7f8ac8],
+  hollow: [0x353b82, 0x8d93cf],
   titan: [0x17505c, 0x7dbab8],
 };
 
@@ -176,6 +177,8 @@ function landmark(b: Facets, biome: BiomeId, x: number, z: number, s: number, va
     }
     b.block(x - s * 1.8, -1, z, 0.82, 0.82, 13, light);
     for (const j of [-5, -3, 3, 5]) b.block(x - s * 1.8, -1, z + j, 1, 1, 0.42, trim);
+  } else if (biome === 'hollow') {
+    hollowLandmark(b, x, z, s, variant);
   } else {
     watchtower(b, x, z, 2 + variant * 2, biome);
     watchtower(b, x + s * 3, z - 2, 6 + variant * 2, biome);
@@ -218,6 +221,8 @@ function skyline(b: Facets, biome: BiomeId, x: number, z: number, s: number, h: 
     ]);
     b.block(x - s * 2.2, h * 0.2, z + 2.9, 0.5, h * 0.9, 0.5, cloth);
     b.block(x - s * 5.2, h * 0.5, z, 5.4, 0.8, 0.8, light);
+  } else if (biome === 'hollow') {
+    hollowSkyline(b, x, z, s, h);
   } else {
     // A needle keep, far taller than the towers along the parapet.
     b.loft(x, z, 6, [
@@ -259,6 +264,7 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
         ],
         rand() * 3,
       );
+      if (biome === 'hollow') hollowCliffTop(b, x, h, z, i, rand);
       if (biome === 'frost' || biome === 'canyon') {
         for (let j = 0; j < i % 4; j++) {
           const px = x + (rand() - 0.5) * r,
@@ -318,7 +324,8 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
         b.block(x, 0.2, z, 1, 1.38, 1, dark, 0.77);
         b.block(x, 0.87, z, 0.94, 0.16, 0.94, trim);
         b.block(x, 1.02, z, 0.86, 0.21, 0.86, stone, 0.76);
-        b.gem(x, 1.37, z, 0.28, 0.72, fire);
+        if (biome === 'hollow') hollowPost(b, x, z, s);
+        else b.gem(x, 1.37, z, 0.28, 0.72, fire);
       }
       pieces.push({ start, end: b.vertexCount, x, z, rail: true, time: -1 });
     }
