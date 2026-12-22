@@ -14,10 +14,13 @@ const games = Object.fromEntries(['decent', 'novice', 'careless', 'idle'].map(bo
 const wins = bot => games[bot].filter(game => game.state === 'won').length;
 if (process.env.GRAVEYARD_TABLE) for (const bot in games) console.log(bot, wins(bot) + '/' + SEEDS.length, JSON.stringify(games[bot].map(g => [g.state, g.seconds, g.troops, g.candles, g.stolen, g.cause])));
 
+// Shares of the seeds played, so GRAVEYARD_SEEDS can change without touching the limits
+const share = bot => wins(bot) / SEEDS.length;
+
 test('Graveyard Shift: a decent player nearly always wins, a first-timer sometimes, a careless one never', () => {
-  assert.ok(wins('decent') >= 20, 'decent ' + wins('decent'));
-  assert.ok(wins('novice') >= 7 && wins('novice') <= 18, 'novice ' + wins('novice'));
-  assert.ok(wins('careless') <= 1, 'careless ' + wins('careless'));
+  assert.ok(share('decent') >= 0.83, 'decent ' + wins('decent'));
+  assert.ok(share('novice') >= 0.29 && share('novice') <= 0.75, 'novice ' + wins('novice'));
+  assert.ok(share('careless') <= 0.05, 'careless ' + wins('careless'));
   assert.equal(wins('idle'), 0);
 });
 

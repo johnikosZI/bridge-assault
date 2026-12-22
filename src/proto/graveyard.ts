@@ -23,7 +23,7 @@ const TROOP_SCALE = 1.08, BEARER_SCALE = 1.62, SHADE_SCALE = 1.05, HEAVY_SCALE =
 const CAMERA_PITCH = THREE.MathUtils.degToRad(50);
 /** Popups for soldiers freed together are added up instead of stacked. */
 const TALLY_SECONDS = 0.28;
-const WARM = new THREE.Color(1.5, 0.86, 0.36), DIM = new THREE.Color(1.15, 0.42, 0.13), FULL = new THREE.Color(1.75, 1.2, 0.66);
+const WARM = new THREE.Color(1.1, 0.62, 0.25), DIM = new THREE.Color(0.95, 0.34, 0.1), FULL = new THREE.Color(1.22, 0.83, 0.42);
 const DAWN = new THREE.Color(0.95, 0.62, 0.36);
 
 const flameIcon = symbol('M13 2c1 6-5 6-3 11-3-1-3-4-3-4C0 18 8 22 12 22c9 0 11-10 1-20ZM9 21q-2-4 3-7 5 5 2 7');
@@ -274,9 +274,10 @@ class GraveyardGame implements Game {
     stage.setProgress(run.progress);
     this.refreshBadges();
 
+    const seconds = Math.floor(run.time - run.outro);
     if (run.state !== 'night' && !this.ended && run.outro > OUTRO[run.state]) {
       this.ended = true;
-      const minutes = `${Math.floor(run.time / 60)}:${String(Math.floor(run.time % 60)).padStart(2, '0')}`;
+      const minutes = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
       if (run.state === 'won') {
         stage.end(true, 'Dawn breaks', `<b>${run.rescued}</b> soldiers freed · ${run.candlesLit} / ${CANDLES.length} candles still burning · ${minutes}`);
       } else {
@@ -323,11 +324,11 @@ class GraveyardGame implements Game {
 
     const { cam } = this, lean = run.x * 0.07;
     stage.setCamera(lean, cam.y, cam.z, lean * 0.6, 0, cam.look);
-    stage.sun.position.set(6, 15, -22);
+    stage.sun.position.set(-9, 22, -13);
     stage.sun.target.position.set(0, 0, -2);
     const d = this.dawn.value;
-    stage.sun.intensity = (1.25 + d * 0.6) * gloom;
-    stage.hemi.intensity = (0.62 + d * 0.7) * gloom;
+    stage.sun.intensity = (1.5 + d * 0.5) * gloom;
+    stage.hemi.intensity = (1.25 + d * 0.5) * gloom;
   }
 
   /** Backs the camera off until the whole yard fits: the candles above the thumb, the gate below the HUD. */
@@ -371,7 +372,7 @@ class GraveyardGame implements Game {
     this.lantern01 += (strong - this.lantern01) * fade;
     const flicker = still ? 1 : 1 + 0.035 * Math.sin(this.clock * 17) + 0.03 * Math.sin(this.clock * 29.3) - (run.gust.blow > 0 ? 0.1 + 0.08 * Math.sin(this.clock * 41) : 0);
     const warm = light.warm.value.copy(DIM).lerp(WARM, Math.min(1, this.lantern01 * 2)).lerp(FULL, Math.max(0, this.lantern01 * 2 - 1));
-    let strength = flicker * (0.85 + 0.5 * this.lantern01);
+    let strength = flicker * (0.9 + 0.3 * this.lantern01);
     if (run.state === 'lost') strength *= Math.max(0, 1 - outro * 1.6);
     light.lantern.value.set(run.lightX, run.lightZ, run.radius, strength);
     (this.lantern.userData.pane as THREE.MeshBasicMaterial).color.copy(warm).multiplyScalar(0.9 * strength);
@@ -405,13 +406,13 @@ class GraveyardGame implements Game {
     pools.clear();
     for (let i = 0; i < LAMPS.length; i++) {
       const k = this.lampGlow[i];
-      pools.add(LAMP_FLAME[i].x, LAMP_FLAME[i].z, 2.5, 0.62 * k, 0.33 * k, 0.1 * k);
+      pools.add(LAMP_FLAME[i].x, LAMP_FLAME[i].z, 2.5, 0.5 * k, 0.27 * k, 0.08 * k);
     }
     for (let i = 0; i < CANDLES.length; i++) {
       const k = this.candleGlow[i];
-      pools.add(CANDLES[i].x, CANDLES[i].z + 0.1, 1.75, 0.55 * k, 0.33 * k, 0.12 * k);
+      pools.add(CANDLES[i].x, CANDLES[i].z + 0.1, 1.7, 0.24 * k, 0.13 * k, 0.045 * k);
     }
-    for (let s = -1; s <= 1; s += 2) pools.add(s * 5.1, 5.7, 1.1, 0.4 * gloom, 0.18 * gloom, 0.03);
+    for (let s = -1; s <= 1; s += 2) pools.add(s * 5.1, 5.7, 1.1, 0.2 * gloom, 0.09 * gloom, 0.02);
     for (let g = 0; g < GRAVES.length; g++) {
       const k = Math.max(0, this.graveGlow[g]);
       if (k > 0) pools.add(GRAVES[g].x, GRAVES[g].z + 0.1, 1.5, 0.62 * k, 0.05 * k, 0.07 * k);
@@ -494,7 +495,8 @@ class GraveyardGame implements Game {
       const snuff = run.mode[i] === Shade.Snuff ? Math.min(1, run.clock[i] / T.snuffSeconds) : 0;
       // Struggling in the light: it stretches upward as it comes loose
       const twist = free > 0.02 ? Math.sin(this.clock * 26 + i) * 0.1 * Math.min(1, run.lit[i]) : 0;
-      o.rotation.set(0.12 + snuff * 0.5, Math.atan2(run.hvx[i], Math.max(0.4, run.hvz[i])) * 0.7 + twist, twist * 0.5);
+      // Leaning back a little shows the face to a camera this high
+      o.rotation.set(-0.34 + snuff * 0.7, Math.atan2(run.hvx[i], Math.max(0.4, run.hvz[i])) * 0.7 + twist, twist * 0.5);
       o.scale.set(size * (1 - free * 0.12), size * (1 + free * 0.16), size * (1 - free * 0.12));
       o.updateMatrix();
       this.shades.setMatrixAt(drawn, o.matrix);
@@ -561,7 +563,7 @@ class GraveyardGame implements Game {
     const jitter = this.calm.matches ? 0 : burn * 0.06 * Math.sin(this.clock * 47);
     const sink = king.mode === 'rise' ? (1 - ease(show)) * -3.6 : king.mode === 'down' ? (1 - show) * 1.6 : 0;
     root.position.set(king.x + jitter, sink + 0.1 + 0.1 * Math.sin(this.clock * 1.8), king.z);
-    root.rotation.set(-0.16 * burn, THREE.MathUtils.clamp((run.x - king.x) * 0.09, -0.4, 0.4), 0.03 * Math.sin(this.clock * 1.4));
+    root.rotation.set(-0.3 - 0.1 * burn, THREE.MathUtils.clamp((run.x - king.x) * 0.09, -0.4, 0.4), 0.03 * Math.sin(this.clock * 1.4));
     const widen = king.mode === 'recoil' ? 1 + (1 - show) * 0.35 : 1;
     root.scale.set(widen, 2 - widen, widen);
     // Arms reach out as he walks and come up to shield his face when it burns
@@ -580,12 +582,12 @@ class GraveyardGame implements Game {
     const { w: strength } = light.lantern.value;
     const { warm } = light;
     const lx = run.x + (POLE_TIP.x + (run.lightX - run.x) * 0.16) * BEARER_SCALE, lz = run.z + POLE_TIP.z * BEARER_SCALE;
-    glows.halo(lx, 1.85, lz, 2.6 + run.radius * 0.5, warm.value.r, warm.value.g, warm.value.b, 0.3 * strength * (1 - gone * 0.6));
+    glows.halo(lx, 1.85, lz, 2.2 + run.radius * 0.4, warm.value.r, warm.value.g, warm.value.b, 0.2 * strength * (1 - gone * 0.6));
     glows.flame(lx, 1.62, lz, 0.55, 1, 0.75, 0.3, 0.9 * Math.min(1, strength), 3, sway);
 
     for (let i = 0; i < LAMPS.length; i++) {
       const k = this.lampGlow[i], f = LAMP_FLAME[i];
-      glows.halo(f.x, f.y, f.z, 1.9, 1, 0.55, 0.18, 0.42 * k);
+      glows.halo(f.x, f.y, f.z, 1.9, 1, 0.55, 0.18, 0.24 * k);
       glows.flame(f.x, f.y - 0.12, f.z, 0.42, 1, 0.6, 0.2, k * k, i * 2.1, sway);
     }
     for (let i = 0; i < CANDLES.length; i++) {
@@ -596,10 +598,10 @@ class GraveyardGame implements Game {
         if (run.mode[j] === Shade.Snuff && Math.abs(run.hx[j] - c.x) < 0.9) k *= 1 - 0.75 * Math.min(1, run.clock[j] / T.snuffSeconds);
       }
       if (run.king.snuff > 0 && Math.abs(run.king.x - c.x) < 0.9) k *= 1 - run.king.snuff / 1.8;
-      glows.halo(c.x, CANDLE_TOP + 0.1, c.z, 1.5, 1, 0.62, 0.24, 0.42 * k);
-      glows.flame(c.x, CANDLE_TOP - 0.12, c.z, 0.62, 1, 0.68, 0.26, k, i * 1.7, sway);
+      glows.halo(c.x, CANDLE_TOP + 0.1, c.z, 1.35, 1, 0.55, 0.18, 0.2 * k);
+      glows.flame(c.x, CANDLE_TOP - 0.12, c.z, 0.6, 1, 0.62, 0.2, k, i * 1.7, sway);
     }
-    for (let s = -1; s <= 1; s += 2) glows.halo(s * 4.95, 0.3, 5.95, 0.9, 1, 0.5, 0.1, 0.55);
+    for (let s = -1; s <= 1; s += 2) glows.halo(s * 4.95, 0.3, 5.95, 0.8, 1, 0.45, 0.08, 0.3);
 
     // A heavy shade carries a candle: free it and the light goes home
     for (let i = 0; i < run.shades; i++) {
@@ -618,7 +620,7 @@ class GraveyardGame implements Game {
         glows.flame(root.position.x + cx, root.position.y + cy - 0.18, root.position.z, 0.72, 0.25, 1, 0.62, k, i * 2.4, sway);
       }
       if (king.burning) {
-        glows.halo(king.x, 2.3, king.z + 0.5, 4.6, 1, 0.6, 0.22, 0.32);
+        glows.halo(king.x, 2.3, king.z + 0.5, 4.2, 1, 0.55, 0.18, 0.16);
         if (Math.random() < dt * 14) this.fx.burst(king.x + (Math.random() - 0.5) * 1.4, 1 + Math.random() * 2, king.z + 0.5, 0xffb45a, 4, 3);
       }
     }
@@ -660,11 +662,11 @@ async function boot(): Promise<void> {
     title: 'Graveyard Shift',
     mission: 'Graveyard shift',
     objective: 'Drag the lantern. Hold red shades in the light to free your soldiers. Touch a lamp to refill. Keep the chapel candles burning till dawn.',
-    biome: 'frost',
+    biome: 'hollow',
     background: 0x1a1740,
     horizontalFov: 27,
     sky: 0x7f8df0,
-    ground: 0x2a2350,
+    ground: 0x4b4590,
     sunIntensity: 1.25,
   });
   await detailTexturesReady(1200);

@@ -140,9 +140,9 @@ export const kingMaterial = lanternLit(new THREE.MeshLambertMaterial({ vertexCol
       diffuseColor.a = uFade * mix(smoothstep(-0.1, 0.9, vHem), 1.0, eye);`)
     .replace('#include <emissivemap_fragment>', `
       float rim = pow(1.0 - abs(normal.z), 1.8);
-      totalEmissiveRadiance = mix(vec3(0.16, 0.75, 0.5), vec3(1.0, 0.62, 0.2), uBurn) * rim * (0.75 + uBurn * 1.6) + vColor * (0.1 + 0.35 * uBurn);
+      totalEmissiveRadiance = mix(vec3(0.16, 0.75, 0.5), vec3(1.0, 0.62, 0.2), uBurn) * rim * (0.75 + uBurn * 0.55) + vColor * (0.14 + 0.2 * uBurn);
       if (eye > 0.5) totalEmissiveRadiance = mix(vec3(0.7, 3.0, 1.7), vec3(3.4, 2.2, 0.8), uBurn);`)
-    .replace('diffuseColor.rgb * yardLight(vYard', '0.5 * diffuseColor.rgb * yardLight(vYard');
+    .replace('diffuseColor.rgb * yardLight(vYard', '0.2 * diffuseColor.rgb * yardLight(vYard');
 });
 
 const poolRgb = new Float32Array(MAP_W * MAP_H * 3);
@@ -227,10 +227,10 @@ const GOTHIC = [[-0.33, 0], [0.33, 0], [0.33, 0.6], [0.18, 0.86], [0, 1.08], [-0
 const CROSS = [[-0.11, 0], [0.11, 0], [0.11, 0.52], [0.36, 0.52], [0.36, 0.74], [0.11, 0.74], [0.11, 1.08], [-0.11, 1.08], [-0.11, 0.74], [-0.36, 0.74], [-0.36, 0.52], [-0.11, 0.52]];
 
 function tomb(b: Facets, x: number, z: number, i: number, rand: () => number): void {
-  const stone = [0x8b93a3, 0x9aa0a6, 0x7c8698, 0xa39f9a][i % 4];
+  const stone = [0xc3cbdc, 0xd2d6dc, 0xb2bdd2, 0xd8d3cc][i % 4];
   const yaw = (rand() - 0.5) * 0.4, lean = (rand() - 0.5) * 0.24, tip = -0.06 - rand() * 0.1;
   b.block(x, 0.07, z, 0.95, 0.15, 0.42, 0x6d7484, 0.93);
-  slab(b, [ROUND, CROSS, GOTHIC][i % 3], x, z, 0.19, stone, 0x687184, yaw, lean, tip);
+  slab(b, [ROUND, CROSS, GOTHIC][i % 3], x, z, 0.19, stone, 0x8e98ae, yaw, lean, tip);
   if (i % 3 !== 1) {
     // A shield where a name would be: these were soldiers
     slab(b, [[0, 0.32], [0.13, 0.45], [0.13, 0.62], [-0.13, 0.62], [-0.13, 0.45]], x, z + 0.11, 0.03, 0x4b5468, 0x4b5468, yaw, lean, tip);
@@ -349,12 +349,20 @@ export function buildYard(): THREE.Mesh {
   limb(b, [x - 0.7, 2.45, z - 0.35], [x + 0.7, 2.45, z - 0.35], 0.08, 0.08, 0x7d5a40, 4);
 
   // Chapel steps, candle plinths and two lanterns that smile
-  b.block(0, 0.06, 7.2, 12.4, 0.14, 2.5, 0x868da0);
-  b.block(0, 0.16, 7.7, 11.4, 0.16, 2, 0xa0a7b8);
+  for (let row = 0; row < 3; row++) {
+    for (let i = 0; i < 9; i++) {
+      const tone = [0x6f7688, 0x7b8295, 0x667083, 0x848a9c][Math.floor(rand() * 4)];
+      b.block((i - 4 + (row % 2) * 0.4) * 1.4, 0.05 + row * 0.13, 6.4 + row * 0.95, 1.35, 0.14 + row * 0.02, 0.9, tone, 0.97);
+    }
+  }
+  // Runner up to the chapel door
+  b.block(0, 0.14, 6.45, 1.5, 0.02, 0.85, 0x7a2036);
+  b.block(0, 0.28, 7.4, 1.5, 0.02, 0.85, 0x7a2036);
+  b.block(0, 0.41, 8.35, 1.5, 0.02, 0.85, 0x7a2036);
   for (const c of CANDLES) {
-    b.loft(c.x, c.z, 8, [[0.1, 0.33, 0.33, 0x8d94a6], [0.2, 0.3, 0.3, 0xa9b0c0], [0.42, 0.2, 0.2, 0xa9b0c0], [0.5, 0.3, 0.3, 0xc3c9d6]]);
-    b.loft(c.x, c.z, 8, [[0.5, 0.135, 0.135, 0xefe4c8], [0.86, 0.125, 0.125, 0xfff4d8], [0.9, 0.05, 0.05, 0xffe9b8]]);
-    b.loft(c.x + 0.1, c.z + 0.06, 5, [[0.5, 0.06, 0.06, 0xefe4c8], [0.72, 0, 0, 0xfff4d8]]);
+    b.loft(c.x, c.z, 8, [[0.1, 0.33, 0.33, 0x5c6274], [0.2, 0.3, 0.3, 0x6c7386], [0.42, 0.2, 0.2, 0x6c7386], [0.5, 0.3, 0.3, 0x7d8498]]);
+    b.loft(c.x, c.z, 8, [[0.5, 0.135, 0.135, 0xb59a6c], [0.86, 0.125, 0.125, 0xcdb27e], [0.9, 0.05, 0.05, 0xd8b878]]);
+    b.loft(c.x + 0.1, c.z + 0.06, 5, [[0.5, 0.06, 0.06, 0xb59a6c], [0.72, 0, 0, 0xcdb27e]]);
   }
   for (const s of [-1, 1]) {
     b.block(s * 5.75, 0.95, 6.5, 0.85, 1.9, 0.85, 0x7a8296, 0.9);
@@ -434,7 +442,7 @@ export function shadeGeometry(): THREE.BufferGeometry {
   b.loft(0, 0, 8, [[-0.05, 0.1, 0.1, dark, 0, -0.22], [0.2, 0.23, 0.2, dark, 0, -0.08], [0.45, 0.24, 0.18, mid], [0.72, 0.21, 0.15, mid], [0.84, 0.11, 0.1, pale]]);
   // Face in shadow under the brim
   b.loft(0, 0.02, 8, [[0.8, 0.13, 0.13, 0x202020], [1.0, 0.16, 0.16, 0x202020]]);
-  b.loft(0, 0, 8, [[0.96, 0.225, 0.24, mid], [1.02, 0.215, 0.23, pale], [1.13, 0.19, 0.2, pale], [1.23, 0.1, 0.11, pale]]);
+  b.loft(0, 0, 8, [[1.0, 0.225, 0.235, mid], [1.05, 0.215, 0.23, pale], [1.13, 0.19, 0.2, pale], [1.23, 0.1, 0.11, pale]]);
   b.block(0, 1.2, 0, 0.06, 0.12, 0.34, mid);
   for (const s of [-1, 1]) {
     b.block(s * 0.24, 0.74, 0, 0.17, 0.13, 0.22, pale, 0.8);
@@ -442,7 +450,7 @@ export function shadeGeometry(): THREE.BufferGeometry {
     b.gem(s * 0.27, 0.61, 0.38, 0.06, 0.14, pale);
   }
   const eyes = new Facets(false);
-  for (const s of [-1, 1]) eyes.gem(s * 0.075, 0.92, 0.17, 0.042, 0.1, 0xffffff);
+  for (const s of [-1, 1]) eyes.gem(s * 0.085, 0.92, 0.215, 0.058, 0.13, 0xffffff);
   const eyeGeo = eyes.geometry();
   const ink = eyeGeo.getAttribute('color') as THREE.BufferAttribute;
   // Over-bright green marks a vertex as an eye for the shader
@@ -454,10 +462,10 @@ export const KING_CROWN = [[-0.42, 3.86], [0, 4.12], [0.42, 3.86]] as const;
 
 export function buildKing(): { root: THREE.Group; arms: THREE.Mesh[] } {
   const b = new Facets(false);
-  const robe = 0x2c2a55, fold = 0x201d42, trim = 0x4f8f86, bone = 0xb9cfc0;
+  const robe = 0x3a3778, fold = 0x292659, trim = 0x5fb5a2, bone = 0xcfe6d6;
   b.loft(0, 0, 11, [[-0.1, 0.95, 0.8, fold, 0, -0.3], [0.7, 0.98, 0.8, robe, 0, -0.1], [1.5, 0.8, 0.64, fold], [2.2, 0.66, 0.5, robe], [2.62, 0.74, 0.5, robe], [2.86, 0.34, 0.3, robe]]);
   // Mantle, collar and a hollow under the hood
-  b.loft(0, 0, 11, [[2.42, 0.93, 0.64, trim], [2.5, 0.92, 0.62, 0x35336a], [2.84, 0.4, 0.34, 0x35336a]]);
+  b.loft(0, 0, 11, [[2.42, 0.93, 0.64, trim], [2.5, 0.92, 0.62, 0x4b4796], [2.84, 0.4, 0.34, 0x4b4796]]);
   b.loft(0, -0.02, 9, [[2.78, 0.34, 0.33, robe], [3.1, 0.43, 0.42, robe], [3.42, 0.4, 0.4, fold], [3.62, 0.2, 0.22, fold]]);
   b.loft(0, 0.16, 8, [[2.88, 0.2, 0.26, 0x04060c], [3.1, 0.3, 0.32, 0x04060c], [3.34, 0.22, 0.26, 0x04060c]]);
   // Crooked crown
@@ -468,7 +476,7 @@ export function buildKing(): { root: THREE.Group; arms: THREE.Mesh[] } {
   }
   b.gem(0, 2.45, 0.6, 0.13, 0.34, 0x7dffcf);
   const eyes = new Facets(false);
-  for (const s of [-1, 1]) eyes.gem(s * 0.14, 3.12, 0.49, 0.075, 0.13, 0xffffff);
+  for (const s of [-1, 1]) eyes.gem(s * 0.15, 3.12, 0.5, 0.1, 0.17, 0xffffff);
   const eyeGeo = eyes.geometry();
   const ink = eyeGeo.getAttribute('color') as THREE.BufferAttribute;
   for (let i = 0; i < ink.count; i++) ink.setXYZ(i, 2, 2, 2);
@@ -477,8 +485,8 @@ export function buildKing(): { root: THREE.Group; arms: THREE.Mesh[] } {
   const arms = [-1, 1].map((s) => {
     const arm = new Facets(false);
     limb(arm, [0, 0, 0], [s * 0.42, -0.5, 0.42], 0.24, 0.2, robe, 6);
-    limb(arm, [s * 0.42, -0.5, 0.42], [s * 0.36, -0.34, 0.98], 0.2, 0.33, 0x35336a, 6);
-    for (const f of [-1, 0, 1]) limb(arm, [s * 0.36, -0.34, 0.95], [s * 0.36 + f * 0.16, -0.22, 1.36], 0.05, 0.012, bone, 4);
+    limb(arm, [s * 0.42, -0.5, 0.42], [s * 0.36, -0.34, 0.98], 0.2, 0.36, 0x4b4796, 6);
+    for (const f of [-1, 0, 1]) limb(arm, [s * 0.36, -0.34, 0.95], [s * 0.36 + f * 0.16, -0.22, 1.36], 0.08, 0.02, bone, 4);
     const mesh = new THREE.Mesh(arm.geometry(), kingMaterial);
     mesh.position.set(s * 0.68, 2.55, 0);
     root.add(mesh);
