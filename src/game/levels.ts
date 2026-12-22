@@ -679,7 +679,7 @@ const stage1 = new StageBuilder({
   scrollSpeed: 9.8,
   clearBonusCoins: 200,
   killCoins: 260,
-  slam: 0.22,
+  slam: 0.19,
 })
   // ACT I, the iconic opening, sequenced so a fresh 10-trooper squad can win every beat of it:
   //   0-36m    +1 cascade on the right (10 -> 22 troops)
@@ -707,17 +707,17 @@ const stage1 = new StageBuilder({
   .mortar(248, 'right')
   .charge(258, 'left', -10, 6, 24)
   .plus(258, 'right', 5)
-  .horde(264, 'right', 14, 18)
+  .horde(264, 'right', 12, 18)
   .knight(292, 'left', 900)
   // CRAZY: the first `?` gate spans the whole deck and is locked on TITAN SQUAD
   .mystery(306, 'center', 'titan')
   // ACT II, second cascade vs Minigun cache, first lane blocker
   .cascade(320, 'right', 6)
   .mortar(332, 'left')
-  .horde(336, 'right', 16, 20)
+  .horde(336, 'right', 14, 20)
   .cache(340, 'left', 1240, 'minigun')
   .keg(357, 'left', 180, 1500)
-  .horde(366, 'left', 26, 24)
+  .horde(366, 'left', 22, 24)
   .rate(392, 'left')
   .dmg(392, 'right')
   .turret(412, 'left', 220)
@@ -838,6 +838,15 @@ interface StageRecipe {
   frostMove?: FrostBossMove;
   /** Extra enemy-density multiplier for gauntlet stages (default 1). */
   hard?: number;
+  /** Early-stage easing. Gold is budgeted separately, so none of these change what the stage pays. */
+  ease?: {
+    /** Raider pack size against the usual count. Total HP stays put: a leaked pack hurts less. */
+    raiders: number;
+    /** Share of the squad's fire the stage soaks up, in place of the world's figure. */
+    pressure: number;
+    /** Squad share lost to a slam, in place of the campaign ramp. */
+    slam?: number;
+  };
 }
 
 /** Nominal toughness of each target in seconds of design DPS (rescaled per stage by calibration). */
@@ -902,7 +911,7 @@ class StageComposer {
       scrollSpeed: this.scroll,
       clearBonusCoins: round10(income * 0.44),
       killCoins: round10(income * 0.56),
-      slam: stageSlam(r.id),
+      slam: r.ease?.slam ?? stageSlam(r.id),
     });
   }
 
@@ -978,7 +987,7 @@ class StageComposer {
   /** Raider pack worth `seconds` of fire in total. Returns that total so kegs can be sized to it. */
   private horde(z: number, lane: Lane, seconds = SEC.horde): number {
     const progress = z / this.r.length;
-    const count = Math.round((16 + this.r.id * 0.8 + 12 * progress + this.int(0, 4)) * Math.min(1, seconds / 2));
+    const count = Math.round((16 + this.r.id * 0.8 + 12 * progress + this.int(0, 4)) * Math.min(1, seconds / 2) * (this.r.ease?.raiders ?? 1));
     const total = this.dps(z) * seconds;
     const hpPerEnemy = Math.max(1, Math.round(total / count));
     this.b.horde(z, lane, count, hpPerEnemy);
@@ -1423,7 +1432,7 @@ class StageComposer {
 
     // Calibrate enemy density so every stage soaks up its world's share of the squad's raw fire
     const fireSeconds = (arenaZ - firstActZ) / this.scroll;
-    const target = WORLD_PRESSURE[this.world - 1] * (r.hard ?? 1);
+    const target = (r.ease?.pressure ?? WORLD_PRESSURE[this.world - 1]) * (r.hard ?? 1);
     const demand = this.b.demandSeconds((z) => this.dps(z), firstActZ);
     const k = Math.min(1.6, Math.max(0.6, (target * fireSeconds) / Math.max(1, demand)));
     this.b.scaleThreat(k, firstActZ);
@@ -1447,6 +1456,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['minigun', 'tank', 'helicopter', 'airstrike', 'sniper'],
     beats: 'gate cache rush casc kegs duo myst cache turret rush gate swarm mul cache saw duo',
     boss: 'Dust Reaver',
+    ease: { raiders: 0.8, pressure: 1, slam: 0.19 },
   },
   {
     id: 3,
@@ -1459,6 +1469,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache gate nest slide duo casc kegs myst nest cache rush gate turret mul swarm cache weave',
     midBoss: 'Iron Gatekeeper',
     boss: 'Trestle Tyrant',
+    ease: { raiders: 0.8, pressure: 1, slam: 0.19 },
   },
   {
     id: 4,
@@ -1505,6 +1516,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache gate phalanx casc saw pincer myst cache nest kegs gate gaunt slide mul swarm cache necro turret',
     midBoss: 'Sandstorm Reaver',
     boss: 'Canyon Juggernaut',
+    ease: { raiders: 0.8, pressure: 1.05 },
     hard: 1.05,
   },
 
@@ -1519,6 +1531,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['tank', 'airstrike', 'minigun', 'sniper', 'helicopter'],
     beats: 'gate mortar cache rush casc weave kegs myst duo cache gate nest mul swarm cache turret',
     boss: 'Magma Colossus',
+    ease: { raiders: 0.85, pressure: 1.1 },
   },
   {
     id: 9,
@@ -1531,6 +1544,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache weave gate rush mortar casc saw myst cache wall kegs gate duo mul nest cache slide',
     midBoss: 'Magma Warden',
     boss: 'Cinder Baron',
+    ease: { raiders: 0.85, pressure: 1.1 },
   },
   {
     id: 10,

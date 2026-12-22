@@ -1489,8 +1489,9 @@ function handleHud(snap: HudSnapshot): void {
 
   if (snap.phase === 'defeat') {
     const gateSummary = document.getElementById('def-gate-summary')!;
-    gateSummary.classList.toggle('hidden', !snap.trial);
-    if (snap.trial) gateSummary.textContent = `${snap.trial.recruits} gates caught · ${snap.trial.missed} missed`;
+    const summary = snap.trial ? `${snap.trial.recruits} gates caught · ${snap.trial.missed} missed` : snap.defeatCause;
+    gateSummary.classList.toggle('hidden', !summary);
+    gateSummary.textContent = summary ?? '';
     const isContract = CONTRACTS.some(c => c.id === snap.stageId);
     document.getElementById('def-progress-label')!.textContent = gateTrial ? 'RIGHT LOCK' : isContract ? 'BOSS HP LEFT' : 'PROGRESS';
     defProgress.textContent = snap.trial ? Math.round(snap.trial.progress * 100) + '%' : isContract
