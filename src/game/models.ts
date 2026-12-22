@@ -7,6 +7,7 @@ import { atmosphere } from './art/atmosphere';
 import { drawFork, furnace, splitDeck } from './art/crossing';
 import type { Side } from './fork';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { HitFlash } from './hitFlash';
 import { shadowStandIn } from './groundShadows';
 import { QUALITY, lit, mergeStaticMeshes, paint, type LitMaterial } from './perf';
 import {
@@ -100,6 +101,7 @@ export interface KnightVisual {
   slamFill: THREE.Mesh;
   shieldAura: THREE.Mesh;
   flashMaterials: LitMaterial[];
+  hitFlash: HitFlash;
   /** Signature armor colour (death-burst debris). */
   bodyColor: number;
   baseEmissive: number;
@@ -125,7 +127,7 @@ export interface BarrelVisual {
   /** Spinning 3D weapon/vehicle/ammo pickup model. */
   rewardModel: THREE.Object3D;
   hpSprite: { sprite: THREE.Sprite; update: (hp: number) => void };
-  barrelMaterials: LitMaterial[];
+  hitFlash: HitFlash;
 }
 
 export interface GateVisual {
@@ -557,7 +559,7 @@ export interface EnemyModelOptions {
  * aura): the template every enemy of that kind is stamped from. Nodes flagged `userData.scaleWith`
  * take the enemy's size.
  */
-interface EnemyPrototype extends Omit<KnightVisual, 'hpBar' | 'slamRing' | 'slamFill' | 'shieldAura'> {
+interface EnemyPrototype extends Omit<KnightVisual, 'hitFlash' | 'hpBar' | 'slamRing' | 'slamFill' | 'shieldAura'> {
   /** HP bar height (per unit of scale) and size; `grows` bars widen with the enemy. */
   hp: { y: number; sx: number; sy: number; grows: boolean };
 }
@@ -649,6 +651,7 @@ export function buildEnemyModel(
     slamFill,
     shieldAura,
     flashMaterials,
+    hitFlash: new HitFlash(flashMaterials),
     bodyColor: proto.bodyColor,
     baseEmissive: proto.baseEmissive,
     baseEmissiveIntensity: proto.baseEmissiveIntensity,
@@ -987,7 +990,7 @@ export function buildBarrelBarricade(initialHp: number, reward: CacheReward): Ba
     rewardPickup,
     rewardModel,
     hpSprite,
-    barrelMaterials,
+    hitFlash: new HitFlash(barrelMaterials),
   };
 }
 
@@ -2237,7 +2240,7 @@ export function buildCommanderBoss(id: CommanderId, hp: number, scale: number): 
   return {root, body, torso: hero.torso, leftArm: new THREE.Group(), rightArm: new THREE.Group(),
     leftLeg: legJoint(hero.leftLeg), rightLeg: legJoint(hero.rightLeg),
     ...buildSlamTelegraph(root, scale), shieldAura: buildShieldAura(root, scale), hpBar,
-    flashMaterials: [hero.armorMat], bodyColor: hero.accent, baseEmissive: hero.armorMat.emissive.getHex(),
+    flashMaterials: [hero.armorMat], hitFlash: new HitFlash([hero.armorMat]), bodyColor: hero.accent, baseEmissive: hero.armorMat.emissive.getHex(),
     baseEmissiveIntensity: hero.armorMat.emissiveIntensity, towerShield: null, rushArrow: null, castOrb: null};
 }
 
@@ -2421,6 +2424,7 @@ export interface ShieldPylonVisual {
   ringMat: THREE.MeshBasicMaterial;
   hpBar: HpBarSprite;
   crystalY: number;
+  hitFlash: HitFlash;
 }
 
 export function buildShieldPylonModel(): ShieldPylonVisual {
@@ -2437,10 +2441,8 @@ export function buildShieldPylonModel(): ShieldPylonVisual {
     .box(0.1, 0.5, 0.07, 0, 2.14, 0.33, 0xd8a520, -0.35)
     .box(0.1, 0.5, 0.07, 0, 2.14, -0.33, 0xd8a520, 0.35)
     .build();
-  const standMesh = new THREE.Mesh(
-    stand,
-    lit({ vertexColors: true, roughness: 0.4, metalness: 0.6, emissive: 0x0e2a3c, emissiveIntensity: 0.5 })
-  );
+  const standMat = lit({ vertexColors: true, roughness: 0.4, metalness: 0.6, emissive: 0x0e2a3c, emissiveIntensity: 0.5 });
+  const standMesh = new THREE.Mesh(stand, standMat);
   standMesh.castShadow = true;
   root.add(standMesh);
 
@@ -2472,7 +2474,7 @@ export function buildShieldPylonModel(): ShieldPylonVisual {
   root.add(hpBar.sprite);
 
   root.visible = false;
-  return { root, crystal, ring, glowMat, ringMat, hpBar, crystalY };
+  return { root, crystal, ring, glowMat, ringMat, hpBar, crystalY, hitFlash: new HitFlash([standMat]) };
 }
 
 export function disposeObject3D(obj: THREE.Object3D): void {
