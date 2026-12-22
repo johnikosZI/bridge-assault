@@ -665,8 +665,9 @@ function stageIncome(stageId: number): number {
  * How much of a stage's raw squad fire its enemies and caches soak up, world by world. Above 1.0 on
  * purpose: kegs, turrets, super-weapons and OVERDRIVE make up the difference, and a squad that leans on
  * none of them has to pick its fights. (Handcrafted Stage 1 sits at about 1.3 by the same measure.)
+ * Worlds 6 and 7 ask for less fire: their risen dead, broken ground and giant ask for the rest.
  */
-const WORLD_PRESSURE = [1.15, 1.2, 1.25, 1.3, 1.35, 1.37, 1.39];
+const WORLD_PRESSURE = [1.15, 1.2, 1.25, 1.3, 1.35, 1.32, 1.27];
 
 function stageScroll(stageId: number, laneCount: 2 | 3): number {
   const base = 9.8 + (stageId <= BASE_CAMPAIGN ? (1.8 * (stageId - 1)) / (BASE_CAMPAIGN - 1) : 1.8 * ramp(stageId)) - (laneCount === 3 ? 0.25 : 0);
