@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildCitadel, buildSpan, SPAN_LENGTH, type LivingSpan } from './art/spans';
 import { paintSky } from './art/sky';
 import { sculptGuard, type EnemyPalette } from './art/guard';
-import { sculptBombardier, sculptNecromancer, sculptSawblade } from './art/warband';
+import { sculptBombardier, sculptCharger, sculptNecromancer, sculptSawblade } from './art/warband';
 import { atmosphere } from './art/atmosphere';
 import { drawFork, furnace, splitDeck } from './art/crossing';
 import { tideShot, titanBarricade } from './art/titan';
@@ -309,26 +309,25 @@ export function* bridgeEnvironmentSteps(
   root.add(chasm);
 
   if (theme.haze !== null) {
-    const plane = new THREE.PlaneGeometry(QUALITY.mobile ? 96 : 170, chasmLength, 1, 5);
-    // Thin the layer out up the road, where depth fog already does its work and an
-    // additive sheet would glow brighter than the cliffs behind it.
-    const rows = plane.attributes.position;
-    const veil = [];
-    for (let i = 0; i < rows.count; i++) {
-      veil.push(1, 1, 1, stretch ? 1 : THREE.MathUtils.smoothstep(centerZ + rows.getY(i), -150, -40));
-    }
-    plane.setAttribute('color', new THREE.Float32BufferAttribute(veil, 4));
-    const haze = new THREE.Mesh(
-      plane,
-      new THREE.MeshBasicMaterial({
-        color: theme.haze,
-        vertexColors: true,
-        transparent: true,
-        opacity: theme.hazeOpacity,
-        depthWrite: false,
-        blending: biome === 'frost' || biome === 'hollow' ? THREE.NormalBlending : THREE.AdditiveBlending,
-      })
-    );
+    const plane = new THREE.PlaneGeometry(QUALITY.mobile ? 96 : 170, chasmLength);
+    const vapor = new THREE.MeshBasicMaterial({
+      color: theme.haze,
+      transparent: true,
+      opacity: theme.hazeOpacity,
+      depthWrite: false,
+      blending: biome === 'frost' || biome === 'hollow' ? THREE.NormalBlending : THREE.AdditiveBlending,
+    });
+    // Fog tints a surface toward its own colour, which makes an additive sheet glow brighter with
+    // distance and end in a hard line against the far cliffs. Let it thin out with the fog instead.
+    vapor.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <fog_fragment>',
+        `#ifdef USE_FOG
+          gl_FragColor.a *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+        #endif`
+      );
+    };
+    const haze = new THREE.Mesh(plane, vapor);
     haze.rotation.x = -Math.PI / 2;
     haze.position.set(0, -8, centerZ);
     if (biome === 'hollow') layGroundFog(haze, chasmTexture, motes.material.uniforms.elapsed, chasmLength);
@@ -390,6 +389,9 @@ const BOSS_PALETTES: Record<BiomeId, EnemyPalette> = {
   hollow: { main: 0xb01c3a, dark: 0x2a1238, trim: 0xd9dcf5, visor: 0xb6ffdc, emissive: 0x3a0a22, emissiveIntensity: 0.2 },
   titan: { main: 0xa85f2c, dark: 0x4a2a20, trim: 0x4fc7b2, visor: 0xc4fff0, emissive: 0x5a2a08, emissiveIntensity: 0.16 },
 };
+
+/** Resting lean and weapon arm of an enemy on the march. */
+export const MARCH_POSE = { torso: 0.08, weapon: -0.65 };
 
 function buildSlamTelegraph(root: THREE.Group, scale: number): { slamRing: THREE.Mesh; slamFill: THREE.Mesh } {
   const slamRadius = 2.15 * Math.min(1.45, scale);
@@ -698,13 +700,20 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
   const pal = isBoss ? BOSS_PALETTES[options.biome ?? 'canyon'] : ARCHETYPE_PALETTES[archetype];
 
   const root = new THREE.Group();
-  const guard = sculptGuard(archetype, pal, isBoss ? options.biome ?? 'canyon' : undefined);
+  const beast = archetype === 'charger' && !isBoss;
+  const guard = beast ? sculptCharger(pal) : sculptGuard(archetype, pal, isBoss ? options.biome ?? 'canyon' : undefined);
   root.add(guard.body);
-  // Bake one stationary pose per archetype, sharing geometry across all spawns.
+  // Bake one stationary pose per archetype, sharing geometry across all spawns. It is the pose the
+  // engine settles a marching enemy into, so nothing jumps when the joints take over.
   // Full joints take over before the attack telegraph comes into view.
   let distantBody: THREE.Group | undefined;
   if (QUALITY.mobile && !isBoss) {
+    if (!beast) {
+      guard.torso.rotation.x = MARCH_POSE.torso;
+      guard.rightArm.rotation.x = MARCH_POSE.weapon;
+    }
     distantBody = guard.body.clone();
+    guard.torso.rotation.x = guard.rightArm.rotation.x = 0;
     distantBody.traverse(node => {
       if (node instanceof THREE.Mesh) node.geometry.userData.shared = true;
     });
@@ -743,7 +752,7 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
   }
 
   // Floating red HP bar + crisp white number (created per enemy by buildEnemyModel)
-  const hp = { y: isBoss ? 5.1 : 4.7, sx: 3.4, sy: 1.0, grows: true };
+  const hp = { y: isBoss ? 5.1 : beast ? 4.2 : 4.7, sx: 3.4, sy: 1.0, grows: true };
 
   return {
     root,

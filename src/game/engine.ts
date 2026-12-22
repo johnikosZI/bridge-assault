@@ -99,6 +99,7 @@ import {
   disposeObject3D,
   getLaneLayout,
   laneToX,
+  MARCH_POSE,
   type BarrelVisual,
   type BridgeEnvironment,
   type CommanderVisual,
@@ -561,6 +562,8 @@ const CAM_LOOK_Y = 0.3;
 const CAM_LOOK_Z = -15.5;
 /** Bosses anchor this far ahead of the squad; until then an entry shield soaks most damage. */
 const BOSS_ANCHOR_Z = -14.0;
+/** Phones draw a single baked mesh for enemies further up the bridge than this. */
+const JOINTED_Z = -38;
 const BOSS_ENTRY_DAMAGE_SCALE = 0.12;
 /** Standing in the same spot this long calls an artillery strike on the squad. */
 const IDLE_LIMIT = 6;
@@ -3199,7 +3202,7 @@ export class BridgeGameEngine {
       if (k.dead) continue;
       this.setDrawn(k, k.visual.root, k.z > far);
       if (k.visual.distantBody) {
-        const distant = k.z < -38 && k.visual.towerShield?.visible !== false;
+        const distant = k.z < JOINTED_Z && k.visual.towerShield?.visible !== false;
         k.visual.distantBody.visible = distant;
         k.visual.body.visible = !distant;
       }
@@ -4782,10 +4785,12 @@ export class BridgeGameEngine {
           Math.min(1, dt * 10)
         );
       } else {
-        const stride = rushing ? 0.9 : 0.4;
+        // The far model stands still, so the walk grows out of that pose once the joints take over
+        const awake = THREE.MathUtils.clamp((k.z - JOINTED_Z) / 5, 0, 1);
+        const stride = (rushing ? 0.9 : 0.4) * awake;
         k.visual.leftLeg.rotation.x = Math.sin(k.animPhase) * stride;
         k.visual.rightLeg.rotation.x = -Math.sin(k.animPhase) * stride;
-        k.visual.leftArm.rotation.x = -Math.sin(k.animPhase) * 0.32;
+        k.visual.leftArm.rotation.x = -Math.sin(k.animPhase) * 0.32 * awake;
       }
 
       // Boss shield visual
@@ -4884,8 +4889,8 @@ export class BridgeGameEngine {
     } else {
       k.visual.slamRing.visible = false;
       k.visual.slamFill.visible = false;
-      const idleArm = k.bossState === 'vulnerable' ? 0.2 : -0.65;
-      const idleTorso = k.bossState === 'vulnerable' ? 0.35 : 0.08;
+      const idleArm = k.bossState === 'vulnerable' ? 0.2 : MARCH_POSE.weapon;
+      const idleTorso = k.bossState === 'vulnerable' ? 0.35 : MARCH_POSE.torso;
       k.visual.rightArm.rotation.x = THREE.MathUtils.lerp(k.visual.rightArm.rotation.x, idleArm, dt * 6);
       k.visual.torso.rotation.x = THREE.MathUtils.lerp(k.visual.torso.rotation.x, idleTorso, dt * 6);
 
@@ -4958,21 +4963,32 @@ export class BridgeGameEngine {
       }
     }
 
-    let torsoLean = 0.1;
-    let armPose = -0.3;
+    // Four legs: diagonal pairs at a walk, then fore and hind in turn once it gallops
+    const v = k.visual;
+    const swing = Math.sin(k.animPhase);
+    const ease = Math.min(1, dt * 12);
+    let lean = 0;
+    let bound = 0;
+    let left = v.rightLeg.rotation.x;
+    let right = v.leftLeg.rotation.x;
     if (k.chargeState === 'telegraph') {
-      // Pawing the ground, coiling up
-      torsoLean = 0.5 + Math.sin(this.animTime * 22) * 0.05;
-      armPose = 0.6;
+      // Head down, pawing the deck
+      lean = 0.2;
+      left = 0.12;
+      right = 0.35 + Math.sin(this.animTime * 15) * 0.55;
+      v.leftLeg.rotation.x = v.rightLeg.rotation.x = -0.18;
     } else if (k.chargeState === 'rush') {
-      torsoLean = 0.85;
-      armPose = -1.3;
+      lean = 0.1 + Math.cos(k.animPhase) * 0.1;
+      bound = Math.max(0, swing) * 0.26;
+      left = -swing * 0.95;
+      right = -Math.sin(k.animPhase - 0.5) * 0.95;
+      v.rightLeg.rotation.x = Math.sin(k.animPhase - 0.4) * 0.9;
     }
-    k.visual.torso.rotation.x = THREE.MathUtils.lerp(k.visual.torso.rotation.x, torsoLean, Math.min(1, dt * 12));
-    k.visual.rightArm.rotation.x = THREE.MathUtils.lerp(k.visual.rightArm.rotation.x, armPose, Math.min(1, dt * 12));
-    if (k.chargeState !== 'approach') {
-      k.visual.leftArm.rotation.x = k.visual.rightArm.rotation.x;
-    }
+    v.body.position.y = bound;
+    v.torso.rotation.x = THREE.MathUtils.lerp(v.torso.rotation.x, lean, ease);
+    // Forelegs hang from the chest: undo its lean so they stay planted
+    v.leftArm.rotation.x = left - v.torso.rotation.x;
+    v.rightArm.rotation.x = right - v.torso.rotation.x;
   }
 
   /** Bombardier: floats in, holds its distance and lobs plasma mortars at the squad's lane. */
