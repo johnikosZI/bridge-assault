@@ -35,6 +35,8 @@ const GUARDED = 0.45;
 const HAND_SHARE = 0.2;
 export const MAX_WOUND = 0.15;
 const RAGE_AT = 0.3;
+/** Most the core can lose per opening (phase 2) and per attack (phase 3), so no single ultimate skips a phase. */
+const OPENING = [0, 0, 0.15, 0.1] as const;
 /** Share of the giant's health one hand can lose at a time: this much before a finale, or enough for three stuck fists in four to drive it off. */
 const FIST_SHARE = 0.08;
 const DRIVE_OFF = 0.75;
@@ -187,6 +189,9 @@ export class Colossus {
   private clock = 0;
   private emerge = 0;
   private gap = 0;
+  private allowance = 0;
+  /** Without the article, so the boss bar stays on one line on a 375 px phone. */
+  private label = '';
   private turnIndex = 0;
   private collapse = 0;
   private announced = 0;
@@ -212,6 +217,7 @@ export class Colossus {
     if (!spec) return;
     const boss = stage.knights.find(k => k.isBoss && !k.isMidBoss) ?? null;
     this.spec = spec;
+    this.label = spec.title.replace(/^The /, '');
     this.finaleSpec = boss?.bossTitle === spec.title ? boss : null;
     // Contracts reuse the stage with a boss 55 m in: nothing planned beyond it can happen
     const end = boss ? boss.z - 60 : stage.length;
@@ -234,7 +240,7 @@ export class Colossus {
     this.attack = this.boss = null;
     this.step = 'gone';
     this.phase = 0;
-    this.held = this.up = this.wanted = this.clock = this.emerge = this.gap = this.turnIndex = this.collapse = this.announced = 0;
+    this.held = this.up = this.wanted = this.clock = this.emerge = this.gap = this.allowance = this.turnIndex = this.collapse = this.announced = 0;
     this.swayed = false;
     this.wounds[0] = this.wounds[1] = this.shares[0] = this.shares[1] = 0;
     this.seen.smash = this.seen.grab = this.seen.sweep = 0;
@@ -280,7 +286,7 @@ export class Colossus {
       bar.hp = hand.guard;
       bar.maxHp = hand.guardMax;
     } else {
-      bar.bossTitle = this.spec.title;
+      bar.bossTitle = this.label;
       bar.hp = this.remaining;
       bar.maxHp = this.maxHealth;
     }
@@ -319,7 +325,8 @@ export class Colossus {
       return 0;
     }
     const floor = this.phase === 2 ? boss.maxHp * RAGE_AT : 0;
-    const dealt = Math.min(raw * factor, boss.hp - floor);
+    const dealt = Math.min(raw * factor, boss.hp - floor, this.allowance);
+    this.allowance -= Math.max(0, dealt);
     if (dealt >= boss.hp) this.release(true);
     return dealt <= 0 ? 0 : dealt / factor;
   }
@@ -339,7 +346,10 @@ export class Colossus {
     const boss = this.boss!, hand = this.hands[part];
     let dealt = damage;
     if (this.phase === 1) dealt = Math.min(dealt, this.shares[part]);
-    else dealt = Math.min(dealt * 0.5, boss.hp - Math.max(1, this.phase === 2 ? boss.maxHp * RAGE_AT : 1));
+    else {
+      dealt = Math.min(dealt * 0.5, boss.hp - Math.max(1, this.phase === 2 ? boss.maxHp * RAGE_AT : 1), this.allowance);
+      this.allowance -= Math.max(0, dealt);
+    }
     dealt = Math.max(0, dealt);
     boss.hp -= dealt;
     this.host.charge((dealt / boss.maxHp) * 70);
@@ -422,7 +432,7 @@ export class Colossus {
     if (!hand.entity) {
       hand.entity = this.host.enlist(part, { z: 0, lane: 'center', hp: 1, archetype: 'knight', coinReward: 0 });
       hand.entity.scale = 1.2;
-      hand.entity.bossTitle = this.spec!.title;
+      hand.entity.bossTitle = this.label;
     }
     hand.entity.hp = hand.entity.maxHp = this.maxHealth;
     hand.entity.dead = false;
@@ -620,8 +630,8 @@ export class Colossus {
     this.host.play('raise');
     if (kind === 'sweep') this.host.banner(side > 0 ? '← ARM SWEEP! HUG THE LEFT RAIL' : 'ARM SWEEP! HUG THE RIGHT RAIL →');
     else if (this.seen[kind]++ < FAMILIAR_KINDS) {
-      this.host.banner(kind === 'smash' ? 'FIST ABOVE! CHANGE LANES' : 'IT REACHES FOR YOU! SLIDE CLEAR');
-    }
+      this.host.banner(kind === 'smash' && second === null ? 'FIST ABOVE! CHANGE LANES' : kind === 'smash' ? 'BOTH FISTS! ONE LANE IS SAFE' : 'IT REACHES FOR YOU! SLIDE CLEAR');
+    } else if (second !== null) this.host.banner('BOTH FISTS! ONE LANE IS SAFE');
   }
 
   private threatened(a: Attack): boolean {
@@ -683,6 +693,7 @@ export class Colossus {
       }
     } else if (a.timer <= 0) {
       this.attack = null;
+      if (this.boss && this.phase === 2) this.allowance = this.boss.maxHp * OPENING[2];
       const hand = this.hands[a.hand];
       hand.gripZ = this.restZ(a.hand);
       this.dwell = Math.max(this.dwell, 2.4);
@@ -799,7 +810,7 @@ export class Colossus {
     boss.x = 0;
     boss.z = FINALE_Z;
     boss.scale = 1.5;
-    boss.bossTitle = this.spec!.title;
+    boss.bossTitle = this.label;
     boss.bossState = 'shielded';
     boss.bossArrived = true;
     // What the hands lost on the way stays lost
@@ -861,10 +872,11 @@ export class Colossus {
       this.conceal(RIGHT);
     }
     const handOut = this.hands[0].exposed || this.hands[1].exposed;
-    const coreOut = this.phase === 3 || (this.phase === 2 && !this.attack);
+    const coreOut = this.allowance > 0 && (this.phase === 3 || (this.phase === 2 && !this.attack));
     boss.bossState = (this.phase === 1 ? handOut : coreOut) ? 'vulnerable' : 'shielded';
 
     if (this.attack) return;
+    if (this.phase === 2 && this.allowance <= 0) this.gap = Math.min(this.gap, 0.5);
     this.gap -= dt;
     if (this.gap <= 0) this.nextMove();
   }
@@ -875,6 +887,7 @@ export class Colossus {
     this.phase = phase;
     this.turnIndex = 0;
     this.gap = phase === 2 ? 4.4 : 2;
+    this.allowance = this.boss!.maxHp * OPENING[phase];
     this.conceal(LEFT);
     this.conceal(RIGHT);
     this.host.banner(words);
@@ -902,6 +915,7 @@ export class Colossus {
     if (move === 'double' && laneCount === 3) second = target === 0 ? laneXs[side > 0 ? 2 : 0] : 0;
     const kind = move === 'double' ? 'smash' : move;
     this.begin(kind, target, side, Math.max(1.2, WARNING[kind] * warn), second);
+    if (this.phase === 3) this.allowance = this.boss!.maxHp * OPENING[3];
     this.gap = this.phase === 1 ? 1.3 : this.phase === 2 ? 4.2 : 0.8;
   }
 
@@ -1039,17 +1053,21 @@ export class Colossus {
     const fall = this.step === 'collapse' ? this.collapse : 0;
     const rise = smooth(this.emerge, 0.35, 1.9);
     const slumped = this.phase === 2 && !a, raging = this.phase === 3;
+    // The chest is only open while it can be hurt
+    const core = this.phase >= 2 && this.boss?.bossState === 'vulnerable';
     goal.set(0, 2.5 + breath * 0.25, -18.4);
     let lean = 0.1, roll = breath * 0.02;
-    if (slumped) { goal.y = 1.4; lean = 0.34; }
-    if (raging) { goal.y = 1.5 + breath * 0.3; lean = 0.26; roll = Math.sin(this.clock * 5) * 0.05; }
+    // Reeling back with the chest out: the core has to clear the beard and both fists
+    if (slumped) { goal.y = 4 + breath * 0.2; lean = -0.26; roll = Math.sin(this.clock * 2.4) * 0.06; }
+    if (raging) { goal.y = 3.7 + breath * 0.3; lean = -0.12; roll = Math.sin(this.clock * 5) * 0.05; }
     if (a?.step === 'warn') { goal.y += 0.9; lean -= 0.24; }
     else if (a?.step === 'held' || a?.step === 'strike') lean += 0.14;
     if (fall) {
       // Head back, a long lurch, then the whole weight goes down through the hole it came up by
       lean = fall < 0.35 ? -0.35 : 0.1 - fall * 0.5;
-      roll = smooth(fall, 0.2, 1) * 0.38;
-      goal.y = 2.6 - smooth(fall, 0.32, 1) * 24;
+      const drop = Math.max(0, fall - 0.28) / 0.72;
+      roll = smooth(fall, 0.15, 0.8) * 0.5;
+      goal.y = 3.2 - drop * drop * 24;
       rig.jaw = 1;
     }
     rig.body.x = damp(rig.body.x, 0, 5, dt);
@@ -1059,9 +1077,9 @@ export class Colossus {
     rig.lean = damp(rig.lean, lean, fall ? 4 : 5, dt);
     rig.roll = damp(rig.roll, roll, 4, dt);
     rig.rubble = smooth(this.emerge, 0.5, 0.8);
-    rig.open = damp(rig.open, raging || fall ? 1 : this.phase === 2 ? (a ? 0.35 : 1) : 0, 6, dt);
+    rig.open = damp(rig.open, fall || core ? 1 : this.phase >= 2 ? 0.35 : 0, 6, dt);
     const beat = 0.5 + 0.5 * Math.sin(this.clock * (raging ? 9 : 5));
-    rig.glow.core = fall ? Math.max(0, 1 - fall * 1.6) : this.phase >= 2 ? (slumped || raging ? 0.95 + beat * 0.35 : 0.4) + this.visuals[CHEST].hitFlash.value * 0.5 : 0.25;
+    rig.glow.core = fall ? Math.max(0, 1 - fall * 1.6) : this.phase >= 2 ? (core ? 0.95 + beat * 0.35 : 0.3) + this.visuals[CHEST].hitFlash.value * 0.5 : 0.25;
     if (fall > 0.5) rig.glow.eyes = Math.max(0, 1 - (fall - 0.5) * 3);
 
     const lanes = this.host.layout.laneXs;
@@ -1086,7 +1104,7 @@ export class Colossus {
       }
       if (fall) {
         // The fingers drag back over the planks before they go
-        this.hand(part, s * (4.4 + fall * 3), 0.9 - smooth(fall, 0.45, 1) * 22, -12 - fall * 5, -s * 0.15, -0.1, 0.5, 9, dt);
+        this.hand(part, s * (4.4 + fall * 3), 0.9 - Math.max(0, fall - 0.5) ** 2 * 80, -12 - fall * 5, -s * 0.15, -0.1, 0.5, 9, dt);
         continue;
       }
       const planted = smooth(this.emerge, 1.35, 1.7);
