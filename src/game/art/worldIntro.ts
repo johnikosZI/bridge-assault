@@ -82,6 +82,13 @@ export class WorldIntro {
     gradient.addColorStop(1, '#ffffff00');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 128, 128);
+    // It hangs low enough to pass through the deck, so run out before the stone can cut it off straight
+    const foot = ctx.createLinearGradient(0, 60, 0, 98);
+    foot.addColorStop(0, '#fff');
+    foot.addColorStop(1, '#fff0');
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = foot;
+    ctx.fillRect(0, 0, 128, 128);
     this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(halo),
       color, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     this.glow.position.set(0, 5, -19);

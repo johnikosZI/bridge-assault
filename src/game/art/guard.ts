@@ -20,6 +20,10 @@ function wield(b: Facets, realm: BiomeId, { main, dark, trim, visor }: EnemyPale
     b.block(0, -2.3, 0.42, 1.5, 0.86, 1.02, main, 0.9);
     b.block(0, -2.3, 0.42, 1.62, 0.2, 1.12, trim);
     b.block(0, -2.3, 0.96, 0.86, 0.44, 0.16, visor);
+    // The striking face, which the squad stares at through the whole windup
+    b.block(0, -2.75, 0.42, 1.16, 0.1, 0.72, trim);
+    b.block(0, -2.8, 0.42, 0.92, 0.1, 0.5, iron);
+    b.gem(0, -2.82, 0.42, 0.24, 0.3, visor);
   } else if (realm === 'frost') {
     b.block(0, -1.5, 0.42, 1.06, 0.2, 0.34, dark);
     b.gem(0, -2.42, 0.42, 0.4, 2.0, trim);
