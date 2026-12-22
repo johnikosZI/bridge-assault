@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BiomeId, EnemyArchetype } from '../types';
 import { lit } from '../perf';
 import { Facets } from './facets';
+import { kingCrown, kingMace, kingPauldron } from './hollow';
 
 export interface EnemyPalette {
   main: number;
@@ -34,6 +35,8 @@ function wield(b: Facets, realm: BiomeId, { main, dark, trim, visor }: EnemyPale
       [-1.2, 0.24, 0.24, trim],
     ]);
     for (const x of [-0.26, 0, 0.26]) b.gem(x, -2.76, 0.42, 0.09, 0.96, trim);
+  } else if (realm === 'hollow') {
+    kingMace(b);
   } else {
     b.block(0, -1.36, 0.42, 1.24, 0.2, 0.32, trim);
     b.gem(0, -1.36, 0.6, 0.18, 0.42, visor);
@@ -155,6 +158,8 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
         [2.86, 0.17, 0.17, 0xffd08a, s * 1.24, 0.4],
         [3.5, 0, 0, 0xffd08a, s * 1.02, 0.72],
       ]);
+    } else if (realm === 'hollow') {
+      kingPauldron(chest, s);
     } else if (realm) {
       // Frost grows a fan of crystals, the foundry has twin vents, and
       // the keep's monarch wears a high, sweeping crown.
@@ -188,7 +193,8 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
         [1.58, 0.37, 0.16, dark, -i * 0.12, 0.28],
       ]);
     }
-    chest.gem(0, 2.84, 0.43, 0.19, 1.1, trim);
+    if (realm === 'hollow') kingCrown(chest, 2.62, 0.1, 0.5);
+    else chest.gem(0, 2.84, 0.43, 0.19, 1.1, trim);
   } else if (!charging && !shielded) {
     // A centurion's crest, worn across the helm so it opens like a fan toward the squad.
     for (let i = -4; i < 4; i++) {

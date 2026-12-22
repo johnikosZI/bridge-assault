@@ -10,7 +10,7 @@ const weather = {
   frost:   { mote: 0xecffff, debris: 0xffffff, mist: 0xe8faff, flash: 0x89e7ff, rise: -1.5, wind: 6.8 },
   toxic:   { mote: 0xceff4e, debris: 0xb6f993, mist: 0x97de67, flash: 0xc3ff99, rise: 1.2, wind: 1.7 },
   crimson: { mote: 0xffb54d, debris: 0xff6145, mist: 0xc33857, flash: 0xfe99ed, rise: 1.7, wind: 4.5 },
-  hollow:  { mote: 0xb7ffd9, debris: 0x7f78b8, mist: 0x8c93d6, flash: 0xc9d8ff, rise: 0.7, wind: 1.9 },
+  hollow:  { mote: 0xb7ffd9, debris: 0x9089cf, mist: 0xa4ace8, flash: 0xd6e2ff, rise: 0.7, wind: 1.9 },
   titan:   { mote: 0xa9f4ee, debris: 0xd8f6ff, mist: 0x5fa7ad, flash: 0xdffcff, rise: -2.4, wind: 7.4 },
 };
 
