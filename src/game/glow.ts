@@ -104,7 +104,7 @@ export class Glow {
         const z = from + lamp.z;
         // A stone knocked off the parapet takes its light with it
         if (z < FAR || z > NEAR || lamp.time >= 0) continue;
-        this.add(lamp.x, 0.66, z, 1, 0.05, lamp.half, 0.62, 0.42);
+        this.add(lamp.x, 0.66, z, 1, 0.02, lamp.half, 0.8, 0.26);
         if (lamp.crystal) this.add(lamp.x, 1.4, z + 0.45, 0, 0, 0, 1.2, 0.6);
       }
     }
