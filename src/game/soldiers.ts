@@ -283,11 +283,17 @@ export function getEquippedTrooperGeometry(save: SaveData, mobile = false): Troo
   return mobile ? mobileTrooper(owned, gear) : getTrooperGeometry(owned, false, gear);
 }
 
+/** The equipped trooper turned around to march at the squad (turncoats.ts). */
+export function getTurnedTrooperGeometry(save: SaveData): TrooperGeometry {
+  const uniform = save.equippedUniform;
+  return mobileTrooper(uniform && ownsUniform(save, uniform) ? uniform : null, equippedLoadout(save), true);
+}
+
 /** From the phone chase camera each soldier is about 20 pixels high. Preserve
  * the helmet stripe, loadout, uniform and independent stride, but leave out
  * details hidden by the pack or smaller than a pixel in a moving formation. */
-function mobileTrooper(uniform: BiomeId | null, gear: Loadout): TrooperGeometry {
-  const key = 'march:' + (uniform ?? 'standard') + ':' + loadoutKey(gear);
+function mobileTrooper(uniform: BiomeId | null, gear: Loadout, turned = false): TrooperGeometry {
+  const key = (turned ? 'turned:' : 'march:') + (uniform ?? 'standard') + ':' + loadoutKey(gear);
   const cached = trooperCache.get(key);
   if (cached) return cached;
   const a = uniform ? UNIFORMS[uniform].palette : FIELD_ARMOR;
@@ -320,13 +326,16 @@ function mobileTrooper(uniform: BiomeId | null, gear: Loadout): TrooperGeometry 
   }
   if (uniform === 'crimson' && !gear.pack) b.box(.26,.24,.02,0,.12,.26,a.shoulder,-.12);
   if (uniform === 'canyon' || uniform === 'frost') b.box(.26,.054,.23,0,.335,0,a.trim);
+  // Faces hidden from the chase camera are dropped, so a trooper marching at it needs his own cut (and eyes).
+  if (turned) for (const s of [-1,1]) b.box(.062,.042,.05,s*.062,.435,-.13,0xffffff);
+  const cull = {directional: true, faceCamera: turned};
   const leg = new PartBuilder()
     .box(.14,.335,.165,0,-.167,0,a.plate)
-    .box(.16,.085,.23,0,-.378,-.03,0x121722).build();
+    .box(.16,.085,.23,0,-.378,-.03,0x121722).build({faceCamera: turned});
   const gun = gear.gun ? buildGun(gear.gun, a, false) : new PartBuilder()
     .box(.078,.103,.39,.02,.185,-.16,0x39424f)
     .box(.045,.043,.16,.02,.19,-.427,0xaab7c8);
-  const geometry = { body: b.build({directional:true}), leg, rifle: gun.build({directional:true}) };
+  const geometry = { body: b.build(cull), leg, rifle: gun.build(cull) };
   trooperCache.set(key, geometry);
   return geometry;
 }
@@ -1000,6 +1009,8 @@ export interface BatchedHordeSource {
   appearScale: number;
   marching: boolean;
   offsets: FormationSlot[];
+  /** Drawn by TurncoatRanks instead. */
+  turncoat?: boolean;
 }
 
 /**
@@ -1070,7 +1081,7 @@ export class HordeBatch {
 
     for (let hIdx = 0; hIdx < hordes.length; hIdx++) {
       const h = hordes[hIdx];
-      if (h.dead || !h.drawn) continue;
+      if (h.dead || !h.drawn || h.turncoat) continue;
       const vis = Math.max(0, Math.min(Math.ceil(h.count), h.offsets.length));
       if (vis === 0) continue;
       const s = h.appearScale;

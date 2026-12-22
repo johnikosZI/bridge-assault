@@ -17,6 +17,7 @@ const COPY = {
   keg: ['Powder kegs', 'Shoot kegs from far away, never up close.'],
   gate: ['Red gates', 'Shoot a red gate until it turns blue, or take the other lane.'],
   ground: ['Lava and acid', 'Leave glowing ground right away.'],
+  turncoats: ['Your own fallen', 'Lose fewer troops on the way and fewer will rise.'],
   clash: ['The red army', 'Collect more troops before you meet the red army.'],
 } as const;
 

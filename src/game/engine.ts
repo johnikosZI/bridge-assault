@@ -110,6 +110,7 @@ import {
   type TerrainZoneVisual,
 } from './models';
 import { LossLog, type LossCause } from './defeatReport';
+import { CONTRACT_FALLEN, Turncoats, type TurncoatHorde } from './turncoats';
 import {
   getChronoCritMult,
   getChronoDuration,
@@ -131,6 +132,7 @@ import {
   createTrooperMaterial,
   getSoldierShadowGeometry,
   getEquippedTrooperGeometry,
+  getTurnedTrooperGeometry,
   HordeBatch,
   SOLDIER_HIP_Y,
   SOLDIER_LEG_X,
@@ -376,6 +378,8 @@ interface HordeEntity {
   dotColor: number;
   offsets: FormationSlot[];
   hpBar: HpBarSprite;
+  /** One of the player's own fallen (turncoats.ts). */
+  turncoat?: boolean;
 }
 
 interface ObstacleEntity {
@@ -871,6 +875,29 @@ export class BridgeGameEngine {
   private targetX = 2.0;
   private squadCount = 10;
   private readonly losses = new LossLog();
+  private readonly turncoats = new Turncoats({
+    spawn: (x, z, count, hp, speed, offsets) => {
+      const horde = this.spawnHordeAt(x, z, count, hp, speed, 0, this.layout.laneCount);
+      horde.hpPerEnemy = horde.currentFrontHp = hp;
+      horde.appear = horde.appearScale = 1;
+      horde.offsets = offsets;
+      horde.turncoat = true;
+      this.shocks.ring(x, z, 3.4, 0xff3b52, 0.45);
+    },
+    dismiss: horde => this.retireHorde(horde),
+    recruit: (troops, x, z) => {
+      if (this.victoryTimer >= 0) return;
+      this.squadCount += troops;
+      this.popText(`+${troops} FREED`, '#86eeff', x, 2.4, z, 'freed');
+    },
+    reward: gold => {
+      this.runCoins += gold;
+    },
+    banner: text => this.showBanner(text),
+    sound: cue => cue === 'rise' ? sound.playSummon() : cue === 'land' ? sound.playMaceSlam() : sound.playPowerup(),
+    burst: (x, y, z, color, amount) => this.spawnBurst(x, y, z, color, amount, 4.5),
+    ring: (x, z, radius, color) => this.shocks.ring(x, z, radius, color, 0.9),
+  });
   private runCoins = 0;
   private kills = 0;
   private fireRateBonus = 1;
@@ -1228,7 +1255,8 @@ export class BridgeGameEngine {
 
     this.regiment = new Regiment(this.soldierBodies, this.squadAnim);
     this.playerRoot.add(this.regiment.root, this.soldierShadows, this.soldierLegs, this.soldierBodies, this.soldierRifles);
-    this.scene.add(this.hordeBatch.root, this.counterBatch.mesh);
+    this.turncoats.ranks.wear(getTurnedTrooperGeometry(this.save));
+    this.scene.add(this.hordeBatch.root, this.turncoats.ranks.mesh, this.counterBatch.mesh);
 
     setActiveCounterBatch(this.counterBatch);
     this.squadCounter = createSquadCounterSprite();
@@ -1733,6 +1761,9 @@ export class BridgeGameEngine {
     this.runCoins = 0;
     this.kills = 0;
     this.losses.reset();
+    this.turncoats.reset(!!this.stage.turncoats && !this.isEndless && !course, this.contract ? CONTRACT_FALLEN : 0,
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (this.stage.turncoats) this.turncoats.ranks.wear(getTurnedTrooperGeometry(this.save));
     this.fireRateBonus = 1;
     this.damageBonus = 1;
     this.victoryTimer = -1;
@@ -2885,6 +2916,7 @@ export class BridgeGameEngine {
     if (loss <= 0 || this.victoryTimer >= 0 || this.absorbHit()) return 0;
     this.squadCount -= loss;
     this.losses.add(cause, loss);
+    this.turncoats.lose(loss, cause);
     return loss;
   }
 
@@ -2931,6 +2963,7 @@ export class BridgeGameEngine {
     for (let step = 0; step < steps; step++) this.stepFrame(elapsed / steps);
     if (this.phase !== 'victory') this.cullDistantEntities();
     this.hordeBatch.sync(this.hordes, this.animTime, -(sceneryCut(this.resolution.step) ? 25 : 36), 0);
+    this.turncoats.draw(this.phase === 'victory' ? null : this.hordes, this.animTime, this.playerX, this.layout.bridgeWidth / 2);
     this.counterBatch.sync(this.scene);
     this.animateAtmosphere(this.env);
     if (this.arrivalEnv) this.animateAtmosphere(this.arrivalEnv);
@@ -3314,6 +3347,9 @@ export class BridgeGameEngine {
     this.updateObstacles(dt, scrollDz);
     this.updateKnights(edt, scrollDz);
     this.updateHordes(edt, scrollDz);
+    this.turncoats.update(edt, this.getAnchoredBoss(), this.squadCount,
+      this.squadCount * getFireRate(this.save) * this.fireRateBonus * getBulletDamage(this.save) * this.damageBonus,
+      this.hordes, this.layout.laneXs, this.layout.bridgeWidth / 2);
     this.updateHazards(edt, scrollDz);
     this.updateKegs(dt, scrollDz);
     this.updateTurrets(dt, scrollDz);
@@ -5009,7 +5045,7 @@ export class BridgeGameEngine {
     for (const h of this.hordes) {
       if (h.dead) continue;
       h.z += scrollDz;
-      if (h.z > ACTIVATION_Z && h.z >= holdZ) h.z += h.speed * this.pace(h) * dt;
+      if (h.z > ACTIVATION_Z && (h.z >= holdZ || h.turncoat)) h.z += h.speed * this.pace(h) * dt;
       h.appearScale = this.stepAppear(h, dt);
       h.marching = this.phase === 'playing' && h.z > ACTIVATION_Z;
       h.hpBar.sprite.position.set(h.x, 2.55 * h.appearScale, h.z);
@@ -5028,7 +5064,7 @@ export class BridgeGameEngine {
         if (h.contactTimer <= 0 && this.victoryTimer < 0) {
           h.contactTimer = 0.13;
           const clash = Math.min(3, h.count, this.squadCount);
-          if (this.applyTroopDamage(clash, 'raiders') > 0) this.breakCombo();
+          if (this.applyTroopDamage(clash, h.turncoat ? 'turncoats' : 'raiders') > 0) this.breakCombo();
           h.count = Math.max(0, h.count - clash);
           h.hpBar.update(h.count);
           this.spawnBurst((this.playerX + h.x) * 0.5, 0.8, 0, 0xff4444, 7, 6);
@@ -5040,16 +5076,20 @@ export class BridgeGameEngine {
 
       // The survivors pour through the defense line and maul the rear of the squad
       if (!h.dead && h.z > BREACH_Z) {
-        this.breachRaiders(h.x, h.count);
-        h.dead = true;
-        h.drawn = false;
-        h.hpBar.sprite.visible = false;
+        this.breachRaiders(h.x, h.count, h.turncoat);
+        this.retireHorde(h);
       }
     }
   }
 
-  private breachRaiders(x: number, survivors: number): void {
-    this.breachDefenseLine(x, Math.max(3, Math.ceil(survivors * 0.55)), 'raiders');
+  private retireHorde(h: TurncoatHorde): void {
+    h.dead = true;
+    h.drawn = false;
+    (h as HordeEntity).hpBar.sprite.visible = false;
+  }
+
+  private breachRaiders(x: number, survivors: number, turncoat = false): void {
+    this.breachDefenseLine(x, Math.max(3, Math.ceil(survivors * 0.55)), turncoat ? 'turncoats' : 'raiders');
   }
 
   /**
@@ -5058,7 +5098,7 @@ export class BridgeGameEngine {
    */
   private breachDefenseLine(x: number, rawLoss: number, enemy: string): void {
     if (this.victoryTimer >= 0 || this.squadCount <= 0) return;
-    const loss = this.applyTroopDamage(rawLoss, enemy === 'raiders' ? 'raiders' : 'breach');
+    const loss = this.applyTroopDamage(rawLoss, enemy === 'raiders' || enemy === 'turncoats' ? enemy : 'breach');
     if (loss === 0) {
       this.shocks.ring(x, DEFENSE_LINE_Z, 4.2, 0xffd447, 0.45);
       return;
@@ -5605,6 +5645,7 @@ export class BridgeGameEngine {
       this.addCombo(felled);
       this.addOverdrive(felled * 0.45);
       this.addReinforceKills(felled);
+      if (h.turncoat) this.turncoats.fell(felled, h.x, h.z);
     }
     if (h.count <= 0) {
       this.killHorde(h);
@@ -7535,6 +7576,7 @@ export class BridgeGameEngine {
     this.syncCombatAudio();
     const boss = this.knights.find((k) => k.isBoss && !k.dead && k.z > -54);
     const day = this.isEndless ? this.endlessRun.day : null;
+    const fallen = this.turncoats.hud(this.hordes);
     const dailyBest = this.save.dailyEndlessBest;
     const bestDistance = day ? (dailyBest?.day === day ? dailyBest.metres : 0) : this.save.bestEndlessDistance;
 
@@ -7603,6 +7645,7 @@ export class BridgeGameEngine {
       recruited: this.recruited,
       runBreaches: this.runBreaches,
       aegisCharges: this.aegisCharges,
+      fallen: fallen && { ...fallen, ...this.projectToScreen(this.playerX, 1, 0) },
     });
   }
 
