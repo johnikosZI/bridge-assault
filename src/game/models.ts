@@ -210,7 +210,7 @@ export function buildBridgeEnvironment(
   const edge = width / 2;
 
   const bridgeTexture = createBridgeTexture(biome, laneCount);
-  const sky = paintSky(biome);
+  const sky = paintSky(biome, edge);
   const motes = atmosphere(biome, edge);
   motes.visible = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   root.add(sky, motes);
