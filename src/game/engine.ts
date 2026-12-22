@@ -1,6 +1,7 @@
 import { telemetry } from './telemetry';
 import { Phoenix, GateShards } from './art/phoenix';
 import { GateWave } from './art/gateWave';
+import { gateLift } from './gateLift';
 import { Battlefield } from './art/battlefield';
 import { crownGold, crownRoute, recordKeep, veteranGuard } from './campaign';
 import { gateCrown, Regiment } from './art/regiment';
@@ -534,6 +535,8 @@ const HORDE_FULL_VIS = 50;
 const HORDE_POOL_MAX = 8;
 /** Boot Camp: the squad can never drop below this, and the meter waits for the final lesson. */
 const TUTORIAL_MIN_SQUAD = 5;
+/** Seconds a recruit gets to find the OVERDRIVE button. Without it the last boss takes about three minutes. */
+const TUTORIAL_ULT_WAIT = 12;
 const TUTORIAL_OVERDRIVE_CAP = 85;
 const CAM_LOOK_Y = 0.3;
 const CAM_LOOK_Z = -15.5;
@@ -826,6 +829,7 @@ export class BridgeGameEngine {
   private coachTarget = { x: 0, z: 0, rx: 1, rz: 1, arrowY: 0 };
   private tutorialUltGranted = false;
   private tutorialUltUsed = false;
+  private tutorialUltWait = 0;
   private tutorialFloorCooldown = 0;
   private graduationBonus = 0;
   private endlessRun = createEndlessRun('classic');
@@ -1748,6 +1752,7 @@ export class BridgeGameEngine {
     this.coachMarker.root.visible = false;
     this.tutorialUltGranted = false;
     this.tutorialUltUsed = false;
+    this.tutorialUltWait = 0;
     this.tutorialFloorCooldown = 0;
     this.graduationBonus = 0;
 
@@ -3953,6 +3958,7 @@ export class BridgeGameEngine {
       if (gate.op === 'mystery' && !gate.mysteryLocked && gate.z > -76) this.rollableGates.push(gate);
       gate.z += scrollDz;
       gate.visual.root.position.z = gate.z;
+      if (!retreat) gate.visual.root.position.y = gateLift(gate.z, this.squadFrontOz, this.titanBlend, gate.compact);
       if (gate.crowned && !this.crownHintShown && gate.z > -46 && gate.z < -20 && !this.bannerText) {
         this.crownHintShown = true;
         this.showBanner('TAKE 3 CROWNS · WIN +100 G');
@@ -6883,6 +6889,10 @@ export class BridgeGameEngine {
       sound.playUltReady();
       this.spawnBurst(this.playerX, 1.6, 0, 0xffd447, 18, 8);
     }
+    if (this.tutorialUltGranted && !this.tutorialUltUsed && this.victoryTimer < 0) {
+      this.tutorialUltWait += dt;
+      if (this.tutorialUltWait > TUTORIAL_ULT_WAIT) this.triggerUltimate();
+    }
 
     this.updateCoachLessons();
   }
@@ -7580,7 +7590,7 @@ export class BridgeGameEngine {
       bossShattered: boss?.shattered ?? false,
       bossName: boss ? boss.bossTitle.toUpperCase() : null,
       bossState: boss ? (boss.z < BOSS_ANCHOR_Z ? 'shielded' : boss.bossState) : null,
-      defeatCause: this.phase === 'defeat' ? this.losses.report()?.headline ?? null : null,
+      defeat: this.phase === 'defeat' ? this.losses.report() : null,
       bossIsMidBoss: boss ? boss.isMidBoss : false,
       overdrive: this.overdrive / 100,
       ultimateReady: this.overdrive >= 100 && !this.ultimateBusy() && this.victoryTimer < 0,
