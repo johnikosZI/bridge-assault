@@ -255,7 +255,7 @@ export class ShockwavePool {
           transparent: true,
           opacity: 0,
           depthWrite: false,
-          side: THREE.DoubleSide,
+          side: THREE.DoubleSide, forceSinglePass: true,
           blending: THREE.AdditiveBlending,
           toneMapped: false,
         });
@@ -437,7 +437,7 @@ export function buildNukeKegModel(initialHp: number): KegVisual {
         transparent: true,
         opacity: 0.55,
         depthWrite: false,
-        side: THREE.DoubleSide,
+        side: THREE.DoubleSide, forceSinglePass: true,
       })
     );
   }
@@ -826,7 +826,7 @@ export function buildIonBeamModel(): IonBeamVisual {
       transparent: true,
       opacity,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
     });
@@ -881,7 +881,7 @@ export function buildMeteorModel(): THREE.Group {
       transparent: true,
       opacity: 0.7,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
     })
@@ -916,6 +916,8 @@ export function buildAegisDomeModel(): AegisDomeVisual {
       wireframe,
       depthWrite: false,
       side: THREE.DoubleSide,
+      // Lines have no back to cull, so the lattice really is drawn twice
+      forceSinglePass: !wireframe,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
     });
@@ -996,7 +998,7 @@ export function buildFirewallModel(): FirewallVisual {
       transparent: true,
       opacity,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
     });
