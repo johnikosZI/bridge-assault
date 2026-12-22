@@ -173,7 +173,7 @@ export function titanSpan(b: Facets, pieces: SpanPiece[], palette: Palette, rand
     }
     if (post) {
       // Mooring bollard with a caged storm lamp.
-      b.loft(x, z, 6, [[-0.5, 0.66, 0.66, dark], [0.66, 0.5, 0.5, bronze], [0.86, 0.56, 0.56, dark], [0.98, 0.34, 0.34, lamp], [1.42, 0.3, 0.3, bronze], [1.54, 0.42, 0.42, bronze], [1.86, 0, 0, bronze]]);
+      b.loft(x, z, 6, [[-0.5, 0.5, 0.56, dark], [0.66, 0.44, 0.44, bronze], [0.86, 0.5, 0.5, dark], [0.98, 0.34, 0.34, lamp], [1.42, 0.3, 0.3, bronze], [1.54, 0.42, 0.42, bronze], [1.86, 0, 0, bronze]]);
     }
     barnacles(b, rand, broken ? 5 : 3, () => [x + s * (0.12 + rand() * 0.24), (broken ? 0.36 : 0.54), z + (rand() - 0.5) * size * 0.9]);
     pieces.push({ start, end: b.vertexCount, x, z, rail: true, time: -1 });
@@ -181,7 +181,7 @@ export function titanSpan(b: Facets, pieces: SpanPiece[], palette: Palette, rand
 
   // Buttress, mooring ring and chain. Both borders of a span are anchor points, so the chain never breaks.
   const hook = s * (edge + 1.75);
-  b.loft(s * (edge + 1.5), 0, 6, [[-19, 2.2, 2.6, dark], [-7, 1.5, 1.9, stone], [-1.5, 1.2, 1.6, bronze], [-1.1, 1.34, 1.74, light], [-0.5, 1.3, 1.7, light]]);
+  b.loft(s * (edge + 1.5), 0, 6, [[-19, 1.75, 2.6, dark], [-7, 1.5, 1.9, stone], [-1.5, 1.2, 1.6, bronze], [-1.1, 1.34, 1.74, light], [-0.5, 1.3, 1.7, light]]);
   barnacles(b, rand, 7, () => [s * (edge + 0.8 + rand() * 1.4), -0.52, (rand() - 0.5) * 2]);
   if (length > 12) {
     chainLink(b, [hook, 0.1, 0], [0, 1, 0], [0, 0, 1], 0.9, 0.86, 0.2, verdigris, dark);
@@ -224,7 +224,7 @@ export function titanSpan(b: Facets, pieces: SpanPiece[], palette: Palette, rand
   }
 
   // The skyline beyond the open water.
-  const sx = s * (edge + 28 + rand() * 6), sz = -length * (0.3 + rand() * 0.4);
+  const sx = s * (edge + 31 + rand() * 4), sz = -length * (0.3 + rand() * 0.4);
   if (turn % 3 === 0) aqueduct(b, sx, sz, 5 + rand() * 6, turn % 2 === 0, palette);
   else giant(b, sx, SEA_LEVEL - 9 - rand() * 4, sz, 4.6 + rand() * 1.5, -s, (['trident', 'sword', 'broken', 'trident'] as const)[turn % 4], palette);
 }
