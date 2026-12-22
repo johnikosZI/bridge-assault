@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AMMO_COLORS } from './mastery';
+import { uploadFirst } from './partialUpload';
 import type { AmmoKind } from './types';
 
 /**
@@ -183,8 +184,6 @@ export class TracerBatch {
     this.mesh.geometry.instanceCount = n;
     this.mesh.visible = n > 0;
     if (n === 0) return;
-    this.buffer.clearUpdateRanges();
-    this.buffer.addUpdateRange(0, n * STRIDE);
-    this.buffer.needsUpdate = true;
+    uploadFirst(this.buffer, n * STRIDE);
   }
 }

@@ -38,6 +38,8 @@ import { FramePacer } from './pacing';
 import { ShaderRehearsal, WorldStager } from './staging';
 import { FxSprites, type ImpactSurface } from './fxSprites';
 import { TracerBatch } from './tracers';
+import { LossTally } from './lossTally';
+import { uploadFirst } from './partialUpload';
 import { createDebrisParts } from './debris';
 import {
   buildAegisDomeModel,
@@ -792,6 +794,8 @@ export class BridgeGameEngine {
   private projCursor = 0;
   /** The round being resolved right now: hits take their direction, weight and colour from it. */
   private hitRound: Projectile | null = null;
+  private readonly lossTally = new LossTally();
+  private readonly breachTally = new LossTally();
   private particleCursor = 0;
   private hordeHpPool: HpBarSprite[] = [];
   private enemyPool = new Map<string, KnightVisual[]>();
@@ -2291,7 +2295,7 @@ export class BridgeGameEngine {
       event => {
         if (event === 'hit') {
           const loss = this.loseTroops(cursedBlow(spec.slamPercent ?? 0.24, this.greed.stacks), this.contract ? 4 : 5, 'boss');
-          if (loss > 0) this.popText(`ICE HIT! -${loss}`, '#ff7061', this.playerX, 2.1, 0);
+          if (loss > 0) this.popLoss('ICE HIT!', loss, '#ff7061');
         } else if (event === 'locked') {
           sound.playAction('iceChip');
           this.showBanner('CHARGE LOCKED — SLIDE CLEAR!');
@@ -3045,6 +3049,12 @@ export class BridgeGameEngine {
   private popText(text: string, color: string, x: number, y: number, z: number, slotKey?: string): void {
     const { sx, sy } = this.projectToScreen(x, y, z);
     this.onPopup(text, color, sx, sy, slotKey);
+  }
+
+  /** Troops lost at the front rank. Hits in quick succession share one label showing the total. */
+  private popLoss(label: string, loss: number, color = '#ff4d4d'): void {
+    const total = this.lossTally.add(loss);
+    this.popText(`${label && total === loss ? `${label} ` : ''}-${total}`, color, this.playerX, 2.1, 0, 'loss');
   }
 
   /** Removes troops (never during the victory beat). Returns how many were actually lost. */
@@ -4647,7 +4657,7 @@ export class BridgeGameEngine {
 
       if (o.z >= -1.0 && o.z <= 1.2 && Math.abs((this.crossing?.formationX ?? this.playerX) - o.x) < o.width / 2 + (this.crossing?.halfWidth ?? 0.3)) {
         const loss = this.loseTroops(o.damagePercent, 5, 'barrier');
-        if (loss > 0) this.popText(`CRASH! -${loss}`, '#ff5c5c', this.playerX, 2.1, 0);
+        if (loss > 0) this.popLoss('CRASH!', loss, '#ff5c5c');
         this.shakeStrength = Math.max(this.shakeStrength, 0.32);
         this.shatterObstacle(o);
       }
@@ -4808,7 +4818,7 @@ export class BridgeGameEngine {
             this.shakeStrength = Math.max(this.shakeStrength, 0.22);
             sound.playAction('bodyImpact');
             this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 12, 7);
-            this.popText(`-${loss}`, '#ff4d4d', this.playerX, 2.0, 0);
+            this.popLoss('', loss);
           }
         }
       }
@@ -4916,7 +4926,7 @@ export class BridgeGameEngine {
           this.shakeStrength = Math.max(this.shakeStrength, 0.42);
           this.spawnBurst(this.playerX, 1.0, 0, 0xff5a1a, 22, 9.5);
           this.spawnBurst(this.playerX, 1.0, 0, 0xff3b3b, 14, 8);
-          if (loss > 0) this.popText(`TRAMPLED! -${loss}`, '#ff4d4d', this.playerX, 2.3, 0);
+          if (loss > 0) this.popLoss('TRAMPLED!', loss, '#ff4d4d');
           k.dead = true;
           k.visual.root.visible = false;
           return;
@@ -5197,7 +5207,7 @@ export class BridgeGameEngine {
         const loss = this.loseTroops(k.slamPercent, minLoss, 'boss');
         if (loss > 0) {
           this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 16, 8);
-          this.popText(`SLAM! -${loss}`, '#ff4d4d', this.playerX, 2.2, 0);
+          this.popLoss('SLAM!', loss);
         }
       } else if (lateDodge) {
         this.closeCall();
@@ -5214,7 +5224,7 @@ export class BridgeGameEngine {
       const loss = this.loseTroops(k.slamPercent, 4, 'slam');
       if (loss > 0) {
         this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 16, 8);
-        this.popText(`SLAM! -${loss}`, '#ff4d4d', this.playerX, 2.1, 0);
+        this.popLoss('SLAM!', loss);
       }
     } else if (lateDodge) {
       // Stepped out of the red ring at the last instant
@@ -5282,7 +5292,7 @@ export class BridgeGameEngine {
         const blastDist = Math.hypot(this.playerX - hz.x, hz.z);
         if (blastDist <= hz.radius) {
           const loss = this.loseTroops(hz.damagePercent, 4, hz.style === 'artillery' ? 'idle' : 'mortar');
-          if (loss > 0) this.popText(`${hz.label} -${loss}`, '#ff5c5c', this.playerX, 2.1, 0);
+          if (loss > 0) this.popLoss(hz.label, loss, '#ff5c5c');
         } else if (hz.lastInside <= CLOSE_CALL_WINDOW) {
           // Left the blast circle in the last instant before impact
           this.closeCall();
@@ -5376,10 +5386,13 @@ export class BridgeGameEngine {
       const bx = THREE.MathUtils.clamp(x + i * 0.75, -half, half);
       this.spawnBurst(bx, 0.35, DEFENSE_LINE_Z, i === 0 ? 0xffb3a8 : 0xff2338, i === 0 ? 10 : 7, 7.5);
     }
+    // Enemies often cross side by side: one label with the total, not two printed over each other
+    const total = this.breachTally.add(loss);
     const label = this.crossing
-      ? `BREACH · ${this.squadCount + loss} − ${loss} = ${this.squadCount}`
-      : `${enemy.toUpperCase()} BREACH · −${loss} ${loss === 1 ? 'TROOP' : 'TROOPS'}`;
-    this.popText(label, '#ff92a0', x, 1.7, DEFENSE_LINE_Z - 0.6);
+      ? `BREACH · ${this.squadCount + total} − ${total} = ${this.squadCount}`
+      : `${total > loss ? '' : `${enemy.toUpperCase()} `}BREACH · −${total}`;
+    // Short and near the middle: the overdrive button covers the right end of this row on small phones
+    this.popText(label, '#ff92a0', x * 0.15, 0.7, DEFENSE_LINE_Z - 0.6, 'breach');
   }
 
   /** Calm cyan pulse that snaps to a thick crimson flare whenever the line is breached. */
@@ -6003,7 +6016,7 @@ export class BridgeGameEngine {
   /** Any troop loss (slams, mortars, crashes, breaches, melee) ends the streak on the spot. */
   private breakCombo(): void {
     if (this.combo >= COMBO_TIERS[0]) {
-      this.popText('COMBO LOST', '#ff8a7a', this.playerX, 3.4, 0.8, 'combo');
+      this.popText('COMBO LOST', '#ff8a7a', this.playerX, 4, 0, 'combo');
     }
     this.combo = 0;
     this.comboTimer = 0;
@@ -6755,7 +6768,7 @@ export class BridgeGameEngine {
       // Ramming a live keg sets it off right in the squad's face
       if (kg.z >= -1.0 && kg.z <= 1.2 && Math.abs(this.playerX - kg.x) < 1.3) {
         const loss = this.loseTroops(0.25, 6, 'keg');
-        if (loss > 0) this.popText(`BLAST! -${loss}`, '#ff5c5c', this.playerX, 2.2, 0);
+        if (loss > 0) this.popLoss('BLAST!', loss, '#ff5c5c');
         this.detonateKeg(kg);
       }
     }
@@ -7094,7 +7107,7 @@ export class BridgeGameEngine {
         this.shakeStrength = Math.max(this.shakeStrength, 0.45);
         this.spawnBurst(this.playerX, 1.0, 0, 0xffb040, 22, 10);
         this.spawnBurst(this.playerX, 1.0, 0, 0xff3b3b, 14, 8);
-        if (loss > 0) this.popText(`SHREDDED! -${loss}`, '#ff4d4d', this.playerX, 2.3, 0);
+        if (loss > 0) this.popLoss('SHREDDED!', loss, '#ff4d4d');
         k.dead = true;
         k.visual.root.visible = false;
         return;
@@ -7591,7 +7604,11 @@ export class BridgeGameEngine {
       drawn++;
     }
 
-    this.commitInstances(this.particleMesh, drawn);
+    this.particleMesh.count = drawn;
+    if (drawn > 0) {
+      uploadFirst(this.particleMesh.instanceMatrix, drawn * 16);
+      uploadFirst(this.particleMesh.instanceColor!, drawn * 3);
+    }
     this.fxSprites.update(dt, this.camera, this.frameScroll, this.layout.bridgeWidth / 2);
   }
 
@@ -8824,7 +8841,7 @@ export class BridgeGameEngine {
       const loss = this.loseTroops(LAVA_DAMAGE, 3, 'ground');
       if (loss > 0) {
         this.spawnBurst(this.playerX, 0.9, 0, 0xff5a1a, 14, 8);
-        this.popText(`LAVA! -${loss}`, '#ff5c3a', this.playerX, 2.2, 0);
+        this.popLoss('LAVA!', loss, '#ff5c3a');
       }
     } else if (zn.lastInside <= CLOSE_CALL_WINDOW) {
       this.closeCall();
