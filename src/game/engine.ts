@@ -1330,7 +1330,7 @@ export class BridgeGameEngine {
         const gold = this.bounty(coins);
         this.runCoins += gold;
         this.addCombo(1);
-        if (gold > 0) this.popText(`+${gold}G`, '#ffd84d', x, 2, z);
+        if (gold > 0) this.popText(`+${gold.toLocaleString('en-US')}G`, '#ffd84d', x, 2, z);
       },
       release: (kind, actor) => {
         if (kind === 'knights') this.releaseEnemyVisual(actor as KnightEntity);
@@ -4641,7 +4641,7 @@ export class BridgeGameEngine {
     if (earnedByShooting) {
       const gold = this.bounty(b.coinReward);
       this.runCoins += gold;
-      if (gold > 0) this.popText(`+${gold}G`, '#ffd84d', b.x, 2.0, b.z);
+      if (gold > 0) this.popText(`+${gold.toLocaleString('en-US')}G`, '#ffd84d', b.x, 2.0, b.z);
       this.addCombo(3);
       this.addOverdrive(14);
     } else {
@@ -5588,7 +5588,7 @@ export class BridgeGameEngine {
     this.runCoins += gold;
     sound.playExplosion(false);
     this.spawnBurst(h.x, 0.9, h.z, 0xff4030, 16, 7.5);
-    if (gold > 0) this.popText(`+${gold}G`, '#ffd84d', h.x, 2.0, h.z);
+    if (gold > 0) this.popText(`+${gold.toLocaleString('en-US')}G`, '#ffd84d', h.x, 2.0, h.z);
     if (this.isChilled(h)) this.iceShatter(h.x, h.z, 0.9);
   }
 
@@ -5975,7 +5975,7 @@ export class BridgeGameEngine {
         k.visual.root.visible = false;
         sound.playExplosion(true);
         this.shakeStrength = Math.max(this.shakeStrength, 0.25);
-        if (gold > 0) this.popText(`+${gold}G`, '#ffd84d', k.x, 3.0, k.z);
+        if (gold > 0) this.popText(`+${gold.toLocaleString('en-US')}G`, '#ffd84d', k.x, 3.0, k.z);
         this.addCombo(5);
         this.addOverdrive(k.archetype === 'sawblade' ? 12 : 8);
         if (k.archetype === 'sawblade') this.shocks.ring(k.x, k.z, 5, 0xffb040, 0.5);
@@ -5995,10 +5995,10 @@ export class BridgeGameEngine {
       if (this.isEndless) {
         const bonusTroops = 6;
         this.squadCount += bonusTroops;
-        this.popText(`BOSS SLAIN! +${bonusTroops} · +${gold}G`, '#ffd84d', k.x, 3.0, k.z);
+        this.popText(`BOSS SLAIN! +${bonusTroops} · +${gold.toLocaleString('en-US')}G`, '#ffd84d', k.x, 3.0, k.z);
         this.showBanner(`WAVE ${this.endlessCurrentWave} BOSS DEFEATED!`);
       } else {
-        this.popText(this.contract ? 'CONTRACT COMPLETE!' : `BOSS DEFEATED! +${gold}G`, '#ffd84d', k.x, 3.0, k.z);
+        this.popText(this.contract ? 'CONTRACT COMPLETE!' : `BOSS DEFEATED! +${gold.toLocaleString('en-US')}G`, '#ffd84d', k.x, 3.0, k.z);
         this.showBanner(`${k.bossTitle.toUpperCase()} DEFEATED!`);
         // A wiped squad cannot claim the win, even if its last volley lands
         if (this.squadCount > 0) {
@@ -6042,7 +6042,7 @@ export class BridgeGameEngine {
     this.spawnBurst(this.playerX, 1.6, 0, 0x3ec8ff, 16, 7);
 
     this.popText(`MID-BOSS SLAIN! +${MID_BOSS_TROOPS}`, '#ffd84d', k.x, 3.2, k.z);
-    this.popText(`+${gold}G`, '#ffd84d', k.x, 2.2, k.z - 2);
+    this.popText(`+${gold.toLocaleString('en-US')}G`, '#ffd84d', k.x, 2.2, k.z - 2);
     this.showBanner(`${k.bossTitle.toUpperCase()} DEFEATED! +${MID_BOSS_TROOPS} TROOPS`);
 
     // Its mortars die with it; mortars scripted further down the bridge stay queued
