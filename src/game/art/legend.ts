@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, painted } from './facets';
-import { HOLLOW_KING, kingBough, kingCrown } from './hollow';
+import { HOLLOW_KING, kingBough, kingCrown, kingTabard } from './hollow';
 import { colors as worlds } from './spans';
 
 // The Hollow King keeps the red army's colours, so his armour never sinks into the night.
@@ -132,7 +132,10 @@ export class Legend {
       // Frame the recruit's own visor with a crested diadem and swept cheek guards.
       const crown = new Facets();
       const [dark, stone, light, trim, fire] = colors[biome];
-      if (biome === 'hollow') kingCrown(crown, 2.35, 0.1, 0.6);
+      if (biome === 'hollow') {
+        kingCrown(crown, 2.14, 0.08, 0.54);
+        kingTabard(crown);
+      }
       for (const s of biome === 'hollow' ? [] : [-1, 1]) {
         crown.loft(s * 0.52, 0.12, 6, [
           [1.46, 0, 0, dark, 0, 0.38],

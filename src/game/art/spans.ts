@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, noise, painted } from './facets';
-import { HOLLOW_COLORS, hollowCliffTop, hollowLandmark, hollowPost, hollowSkyline } from './hollow';
+import { HOLLOW_COLORS, TURF, hollowCliffTop, hollowLandmark, hollowPost, hollowSkyline } from './hollow';
 
 // Shadow, middle, light, metal, lamp, fabric
 export const colors = {
@@ -260,7 +260,7 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
           [h - 4, r, r, stone],
           [h - 1, r * 0.83, r * 0.93, dark],
           [h - 0.65, r * 0.86, r, light],
-          [h, r * 0.78, r * 0.86, biome === 'frost' ? 0xeaffff : light],
+          [h, r * 0.78, r * 0.86, biome === 'frost' ? 0xeaffff : biome === 'hollow' ? TURF : light],
         ],
         rand() * 3,
       );

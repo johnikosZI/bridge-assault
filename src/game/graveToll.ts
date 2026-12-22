@@ -52,13 +52,13 @@ function lanternLight() {
     const a = (i * Math.PI * 2) / SIDES, c = ((i + 1) * Math.PI * 2) / SIDES;
     const [s0, c0, s1, c1] = [Math.sin(a), Math.cos(a), Math.sin(c), Math.cos(c)];
     // Pool, then its bright rim, then the cone up to the lamp
-    put(0, 0.1, 0, 0.42); put(s0 * R, 0.1, c0 * R, 0.2); put(s1 * R, 0.1, c1 * R, 0.2);
+    put(0, 0.1, 0, 0.62); put(s0 * R, 0.1, c0 * R, 0.3); put(s1 * R, 0.1, c1 * R, 0.3);
     const r = R + 0.17;
     put(s0 * R, 0.11, c0 * R, 0.95); put(s0 * r, 0.11, c0 * r, 0.95); put(s1 * R, 0.11, c1 * R, 0.95);
     put(s1 * R, 0.11, c1 * R, 0.95); put(s0 * r, 0.11, c0 * r, 0.95); put(s1 * r, 0.11, c1 * r, 0.95);
     const n = 0.4;
-    put(s0 * R, 0.12, c0 * R, 0.03); put(s1 * R, 0.12, c1 * R, 0.03); put(s0 * n, 5, c0 * n, 0.4);
-    put(s0 * n, 5, c0 * n, 0.4); put(s1 * R, 0.12, c1 * R, 0.03); put(s1 * n, 5, c1 * n, 0.4);
+    put(s0 * R, 0.12, c0 * R, 0.1); put(s1 * R, 0.12, c1 * R, 0.1); put(s0 * n, 5, c0 * n, 0.55);
+    put(s0 * n, 5, c0 * n, 0.55); put(s1 * R, 0.12, c1 * R, 0.1); put(s1 * n, 5, c1 * n, 0.55);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
