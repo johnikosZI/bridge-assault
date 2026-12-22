@@ -77,11 +77,11 @@ export function addPumpkin(b: PartBuilder, portrait: boolean): void {
 }
 
 export function addDiver(b: PartBuilder, portrait: boolean): void {
-  b.cyl(.225, .25, .06, 8, 0, .35, 0, BRONZE)
-    .gourd(.212, .195, 10, 0, .51, 0, BRASS, 0)
+  b.cyl(.225, .25, .06, 6, 0, .35, 0, BRONZE)
+    .gourd(.212, .195, 9, 0, .51, 0, BRASS, 0)
     // Crown grille and the air valve on the back
     .cyl(.075, .085, .05, 6, 0, .7, 0, BRONZE)
-    .rod(.075, .05, 8, 0, .53, .2, BRONZE, Math.PI / 2)
+    .rod(.075, .05, 6, 0, .53, .2, BRONZE, Math.PI / 2)
     .rod(.047, .062, 6, 0, .53, .204, SEA, Math.PI / 2);
   for (const s of [-1, 1]) b.rod(.072, .05, 6, s * .2, .52, 0, BRONZE, 0, 0, Math.PI / 2);
   if (!portrait) return;

@@ -180,7 +180,7 @@ export function getWardenReturnShare(level: number): number {
 
 /** Midnight Muster, in seconds of squad fire. */
 export function getMusterPower(level: number): number {
-  return 4.8 * (1 + (level - 1) * 0.15);
+  return 4.8 * (1 + (level - 1) * 0.2);
 }
 
 /** Titanbreaker: every source of damage against bosses and armored giants. */
