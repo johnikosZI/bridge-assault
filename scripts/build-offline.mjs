@@ -97,7 +97,7 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  url.search = '';${autoUpdate ? "\n  url.hash = '';" : ''}
+  url.search = '';${autoUpdate || game === 'bridge-assault' ? "\n  url.hash = '';" : ''}
   const isHome = request.mode === 'navigate' && (url.href === self.registration.scope || url.href === index.href);
   ${latestPage}
   if (!isHome && !assets.has(url.href)) return;
