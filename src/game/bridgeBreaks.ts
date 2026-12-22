@@ -86,7 +86,7 @@ export class BridgeBreaks {
 
   /** Radians to roll the camera with a leaning deck. */
   get roll(): number {
-    return this.still.matches ? 0 : this.lean * 0.28;
+    return this.still.matches ? 0 : this.lean * 0.42;
   }
 
   /** Takes the stage about to be played and returns it with prizes set out and blockers cleared. */
