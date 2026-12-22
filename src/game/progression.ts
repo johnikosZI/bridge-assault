@@ -91,6 +91,23 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     ],
     baseUpgradeCost: 900, maxLevel: 5,
   },
+  // Strength numbers and ultimates live with the rest of the commander tuning.
+  {
+    id: 'warden', name: 'Gravewarden', icon: '🏮', accent: '#9dffd2', bossStage: 42,
+    passive: () => 'Some lost soldiers find their way back.',
+    ultName: 'Midnight Muster',
+    describeUltimate: () => 'A ghost platoon charges up every lane.',
+    upgradeStats: [],
+    baseUpgradeCost: 1150, maxLevel: 5,
+  },
+  {
+    id: 'breaker', name: 'Titanbreaker', icon: '⚓', accent: '#5fe0d6', bossStage: 49,
+    passive: () => 'Extra damage to bosses and giants.',
+    ultName: 'Titan Fist',
+    describeUltimate: () => 'A colossal bronze fist slams the deck.',
+    upgradeStats: [],
+    baseUpgradeCost: 1300, maxLevel: 5,
+  },
 ];
 
 export function blightPoison(level: number): number { return 0.25 + 0.08 * (level - 1); }

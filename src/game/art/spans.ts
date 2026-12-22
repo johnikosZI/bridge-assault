@@ -9,6 +9,8 @@ export const colors = {
   frost: [0x183261, 0x2865a8, 0x76ccf4, 0xd4ffff, 0x80fffd, 0x306ee7],
   toxic: [0x102435, 0x245359, 0x4a8990, 0xd8ae4a, 0xbfff42, 0x62e225],
   crimson: [0x211730, 0x59234b, 0xb53559, 0xffbc4d, 0xffed99, 0xe21d46],
+  hollow: [0x15163a, 0x3a3d6e, 0x7d86bf, 0x9aa3b4, 0x9dffd2, 0x5a3f9a],
+  titan: [0x0e2a36, 0x2c5c66, 0x6fa7a4, 0xc98b45, 0xaefcf2, 0x1f8f94],
 };
 
 // The abyss each world rises out of, and the air between the bridge and its far cliffs.
@@ -18,6 +20,8 @@ const air = {
   frost: [0x5fa9dc, 0xa8e2fb],
   toxic: [0x2f8a5c, 0x86c488],
   crimson: [0x7c2350, 0xe37a8d],
+  hollow: [0x2a2f66, 0x7f8ac8],
+  titan: [0x17505c, 0x7dbab8],
 };
 
 function standard(b: Facets, x: number, y: number, z: number, w: number, h: number, cloth: number, trim: number) {

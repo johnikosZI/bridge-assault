@@ -5,9 +5,9 @@ import { clearedStage } from './mastery';
  * Squad gear bought with gold in Customize squad > Gear. Purely cosmetic: every trooper wears it, and
  * it is merged into the trooper geometry so the whole army still draws in four calls.
  */
-export type HatId = 'hardhat' | 'beret' | 'knight' | 'viking' | 'wizard' | 'sunCrown';
-export type PackId = 'radio' | 'medic' | 'crate' | 'rocket' | 'sunWings';
-export type GunId = 'smg' | 'shotgun' | 'assault' | 'sniper' | 'starLance';
+export type HatId = 'hardhat' | 'beret' | 'knight' | 'viking' | 'wizard' | 'sunCrown' | 'pumpkin' | 'diver';
+export type PackId = 'radio' | 'medic' | 'crate' | 'rocket' | 'sunWings' | 'coffin' | 'anchor';
+export type GunId = 'smg' | 'shotgun' | 'assault' | 'sniper' | 'starLance' | 'reaper' | 'harpoon';
 export type GearSlot = 'hat' | 'pack' | 'gun';
 export type GearId = HatId | PackId | GunId;
 
