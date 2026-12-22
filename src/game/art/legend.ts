@@ -4,7 +4,7 @@ import { Facets, painted } from './facets';
 import { colors } from './spans';
 
 // Outlines run from the highest pinion down to the trailing edge.
-// Sun falcon, lava drake, ice crown, bioluminescent moth and blood wyvern.
+// Sun falcon, lava drake, ice crown, bioluminescent moth, blood wyvern and bronze-spined sail fin.
 const tips: Record<BiomeId, [number, number][]> = {
   canyon: [
     [2.6, 2.38],
@@ -56,19 +56,19 @@ const tips: Record<BiomeId, [number, number][]> = {
     [1.28, -1.54],
   ],
   titan: [
-    [1.1, 2.3],
-    [2.35, 2.82],
-    [3.13, 1.46],
-    [2.56, 0.15],
-    [2.22, -0.94],
-    [1.28, -1.54],
+    [0.72, 3.06],
+    [1.62, 3.12],
+    [2.62, 2.5],
+    [3.3, 1.34],
+    [2.94, -0.12],
+    [1.86, -1.3],
   ],
 };
 
 function pinion(biome: BiomeId, s: number) {
   const b = new Facets();
   const [dark, stone, light, trim, fire, cloth] = colors[biome];
-  const membrane = biome === 'magma' || biome === 'crimson' || biome === 'toxic';
+  const membrane = biome === 'magma' || biome === 'crimson' || biome === 'toxic' || biome === 'titan';
   const outline = tips[biome];
   for (let i = 0; i < outline.length; i++) {
     const [x, y] = outline[i],

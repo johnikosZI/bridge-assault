@@ -7,6 +7,8 @@ import { commanderAtStage } from '../progression';
 import type { BiomeId, WorldDefinition } from '../types';
 import { Facets, painted } from './facets';
 import { Legend } from './legend';
+import { colors } from './spans';
+import { TitanOmen } from './titan';
 
 const direction = {
   canyon:  { color: 0xffbf56, line: 'I held this bridge alone. Will you?', side: 1 },
@@ -15,7 +17,7 @@ const direction = {
   toxic:   { color: 0xbaff59, line: 'Go on. Take a deep breath.', side: -1 },
   crimson: { color: 0xff739c, line: 'I’ve watched you fall a thousand times.', side: 1 },
   hollow:  { color: 0x9dffd2, line: 'Everyone you left behind is waiting.', side: -1 },
-  titan:   { color: 0x8ff5ea, line: 'Look down.', side: 1 },
+  titan:   { color: 0x6ff0dc, line: 'Look down. It’s already climbing.', side: 1 },
 };
 const CUT = 2.35, IMPACT = 2.98, CLOSE = 4.32, END = 6.95;
 const HANDOFF = 1.24;
@@ -35,6 +37,7 @@ export class WorldIntro {
   private readonly pieces;
   private readonly glow;
   private readonly dial = new THREE.Group();
+  private omen: TitanOmen | null = null;
   private readonly dummy = new THREE.Object3D();
   private readonly overlay = document.getElementById('world-intro')!;
   private readonly title = document.getElementById('intro-location')!;
@@ -109,6 +112,11 @@ export class WorldIntro {
       this.dial.position.set(0, 5.1, -18.4);
       this.scene.add(this.dial);
     }
+    if (biome === 'titan') {
+      this.omen = new TitanOmen(colors.titan);
+      this.omen.update(-1);
+      this.scene.add(this.omen.root);
+    }
     this.scene.add(this.hero.root, this.glow, this.ring, this.pieces, this.env.root);
 
     this.overlay.style.setProperty('--flare', '#' + color.toString(16));
@@ -150,6 +158,7 @@ export class WorldIntro {
       if (biome === 'toxic') sound.playSummon();
       if (biome === 'canyon') sound.playAction('rubbleFall');
       if (biome === 'crimson') sound.playTimeWarp(true);
+      if (biome === 'titan') sound.playDeepCall();
     }
     if (prev < CLOSE && t >= CLOSE) sound.playAction('ironCrash');
 
@@ -179,6 +188,7 @@ export class WorldIntro {
       this.dial.children[3].rotation.z = 2.6 * age;
       this.dial.children[4].rotation.z = -1.2 * age;
     }
+    this.omen?.update(age);
     this.effects(biome, age);
 
     const cam = this.camera;
@@ -243,6 +253,20 @@ export class WorldIntro {
       } else if (biome === 'toxic') {
         radius = 2.2 + Math.sin(a + age) * 1.3;
         y = (age * speed * .38 + seed * 3) % 10;
+      } else if (biome === 'titan') {
+        // Spray: a ring of it bursts off the deck, and the rest streams back over the hero from the wave.
+        if (i % 2) {
+          radius = 2.4 + speed * 0.7 * age;
+          y = age * (13 + (i % 11) - 15 * age);
+          p.scale.set(size, size * 3, size);
+        } else {
+          const phase = (age * 0.42 + seed) % 1;
+          p.position.set(((i * 53 % 113) / 113 - 0.5) * 30, 15 - 19 * phase * phase, -40 + 26 * phase);
+          p.scale.setScalar(size * 1.3 * smooth(age, 0.4, 1.4));
+          p.updateMatrix();
+          this.pieces.setMatrixAt(i, p.matrix);
+          continue;
+        }
       } else if (biome === 'crimson') {
         const orbit = Math.min(age, 1.1) * 2 - age;
         radius = 3 + seed * 3;

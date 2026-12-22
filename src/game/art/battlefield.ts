@@ -125,11 +125,13 @@ export class Battlefield {
   private burst = (x: number, y: number, z: number, rail: boolean) => {
     const [dark, stone, light, trim, fire, cloth] = colors[this.biome];
     const jet = !rail && (this.biome === 'toxic' || this.biome === 'magma');
-    const ice = !rail && this.biome === 'frost';
+    const ice = !rail && this.biome === 'frost', sea = !rail && this.biome === 'titan';
     const palette = rail
       ? [dark, stone, light, trim]
       : jet
         ? [fire, cloth, fire, trim]
+        : sea
+          ? [0xe9fff8, 0x8fdcd4, stone, light]
         : ice
           ? [light, 0xffffff, trim, fire]
           : [stone, trim, 0xff5a1c, 0xffde73];
