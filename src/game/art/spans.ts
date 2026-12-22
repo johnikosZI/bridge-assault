@@ -343,7 +343,7 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
         if (biome === 'hollow') hollowPost(b, x, z, s);
         else b.gem(x, 1.37, z, 0.28, 0.72, fire);
       }
-      pieces.push({ start, end: b.vertexCount, x, z, rail: true, time: -1 });
+      pieces.push({ start, end: b.vertexCount, x, z, rail: true, time: -1, half: size * 0.33, crystal: j % 13 === 0 });
     }
     if (treasury) gildedArch(b, s, edge, length, trim);
   }
@@ -352,7 +352,7 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
   const [abyss, mist] = air[biome];
   b.haze(mist, (x) => 0.46 * THREE.MathUtils.smoothstep(Math.abs(x) - edge, 5, 22));
   b.haze(abyss, (_, y) => 0.9 * THREE.MathUtils.smoothstep(-y, biome === 'titan' ? 5 : 2.5, biome === 'titan' ? 14 : 17));
-  return new LivingSpan(b, pieces);
+  return new LivingSpan(b, pieces, fire);
 }
 
 interface Piece {
@@ -366,16 +366,25 @@ interface Piece {
   time: number;
   flight?: number;
   rest?: Float32Array;
+  /** Rail stones only: half the length of the lamp strip, and whether a crystal stands on it. */
+  half?: number;
+  crystal?: boolean;
 }
+
+type Lamp = Piece & { half: number };
 
 /** Animate only the affected vertex ranges. Recycled spans restore their original silhouettes. */
 export class LivingSpan extends THREE.Group {
+  /** The rail stones, for the light they give off. */
+  readonly lamps: readonly Lamp[];
   private vertices: THREE.BufferAttribute;
   constructor(
     b: Facets,
     private pieces: Piece[],
+    readonly lampColor: number,
   ) {
     super();
+    this.lamps = pieces.filter((p): p is Lamp => p.rail);
     const mesh = painted(b, false);
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();

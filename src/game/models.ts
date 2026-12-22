@@ -522,17 +522,22 @@ function buildSawbladeModel(): EnemyPrototype {
   carriage.userData.scaleWith = true;
   root.add(carriage);
 
+  // The pool puts a recycled body back at 0, so the drum's height lives on a group of its own
+  const axle = new THREE.Group();
+  axle.position.y = axleY;
   const body = new THREE.Group();
-  body.position.y = axleY;
+  axle.add(body);
   const drum = new THREE.Mesh(parts.drum.geometry().rotateZ(Math.PI / 2), plate);
   drum.castShadow = true;
   body.add(drum);
   const torso = new THREE.Group();
+  const frame = new THREE.Mesh(parts.frame.geometry(), plate);
+  frame.castShadow = true;
   torso.add(
-    new THREE.Mesh(parts.frame.geometry(), plate),
+    frame,
     new THREE.Mesh(parts.glow.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true }))
   );
-  carriage.add(body, torso);
+  carriage.add(axle, torso);
 
   // Red lane warning strip stretched toward the squad by the engine
   const texture = createChevronTexture('#ff3324', '#ff7a5c');
@@ -1118,7 +1123,7 @@ export function buildGateModel(
   const frameMat = lit({
     color: mystery ? 0xffc93a : positive ? 0x20a8ff : 0xff3b3b,
     emissive: mystery ? 0x8a3cff : positive ? 0x064c9e : 0x7a0808,
-    emissiveIntensity: mystery ? 0.9 : 0.55,
+    emissiveIntensity: mystery ? 1.1 : 0.95,
     roughness: 0.25,
     metalness: 0.4,
   });
