@@ -221,6 +221,23 @@ test('overtaking is called once, with a clear lead, and winning uses the leaderb
   assert.equal(armyOf({ own: false, name: null }), 'your friend’s army');
 });
 
+test('an overrun army falls as an army, not as its last soldier', () => {
+  const track = {
+    day: today, metres: 100, seconds: 10, fell: true,
+    distance: { t: [0, 10], v: [0, 100] }, x: { t: [0, 10], v: [0, 0] }, squad: { t: [0, 8, 9.8, 10], v: [40, 40, 4, 0] },
+  };
+  const sizes = [];
+  let falling = 0;
+  const race = new GhostRun(
+    { show: (x, ahead, squad) => sizes.push(squad), fall: () => falling++, celebrate() {}, hide() {} },
+    { rivalFor: () => ({ track, code: '', own: false, name: null }), finished() {} },
+  );
+  race.start(today);
+  for (let i = 0; i < 660; i++) race.step(1 / 60, i / 10, 0, 40, 3);
+  assert.ok(sizes.length > 590 && falling > 55);
+  assert.ok(Math.min(...sizes) >= 30, `shrank to ${Math.min(...sizes)}`);
+});
+
 function playDaily(seed, seconds = 45) {
   const { random } = Math;
   let state = seed;

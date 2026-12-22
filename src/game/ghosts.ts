@@ -473,6 +473,8 @@ function momentText(event: RaceEvent, rival: Rival): string {
   return `${who[0].toUpperCase()}${who.slice(1)} ${rival.own ? 'ended here' : rival.track.fell ? 'fell!' : 'stopped!'}`;
 }
 
+const LAST_STAND_SECONDS = 1.5;
+
 /** Records the Daily run being played and runs the chosen ghost beside it. */
 export class GhostRun {
   view: RaceView | null = null;
@@ -486,6 +488,8 @@ export class GhostRun {
   private distanceAt!: Playhead;
   private xAt!: Playhead;
   private squadAt!: Playhead;
+  /** An overrun army is drawn at its size from here on, so that an army falls and not its last soldier. */
+  private lastStand = 0;
 
   constructor(private readonly figure: GhostFigure, private readonly book: GhostBook = ghostBook) {}
 
@@ -503,6 +507,7 @@ export class GhostRun {
     this.distanceAt = new Playhead(rival.track.distance);
     this.xAt = new Playhead(rival.track.x);
     this.squadAt = new Playhead(rival.track.squad);
+    this.lastStand = rival.track.seconds - (rival.track.fell ? LAST_STAND_SECONDS : 0);
   }
 
   /** Call once per simulation step, so the race clock stops whenever the game does. */
@@ -531,7 +536,7 @@ export class GhostRun {
     else {
       // The two bridges can be different widths for a moment when one squad reaches a new world first
       const place = Math.max(-clampX, Math.min(clampX, this.xAt.at(this.seconds)));
-      this.figure.show(place, ahead, this.squadAt.at(this.seconds), ghost > this.lastGhost, dt);
+      this.figure.show(place, ahead, this.squadAt.at(Math.min(this.seconds, this.lastStand)), ghost > this.lastGhost, dt);
     }
     this.lastGhost = ghost;
   }
