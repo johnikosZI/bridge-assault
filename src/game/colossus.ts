@@ -384,7 +384,7 @@ export class Colossus {
     const freed = this.release(true);
     if (!freed) {
       const gold = this.host.pay(this.bounty);
-      this.host.pop(gold > 0 ? `STAGGERED! +${gold}G` : 'STAGGERED!', '#ffd84d', x, 3.4, z);
+      this.host.pop(gold > 0 ? `STAGGERED! +${gold.toLocaleString('en-US')}G` : 'STAGGERED!', '#ffd84d', x, 3.4, z);
       if (gold > 0) this.host.play('gold');
     }
     this.host.debris(x, 1.6, z, 0xa8692f, 18, 10, 1.6, 0.9);
@@ -709,7 +709,7 @@ export class Colossus {
     if (this.boss || !hand.exposed || done < 0.1) return;
     const gold = this.host.pay(Math.round(this.bounty * done));
     const { x, z } = this.palm(part);
-    if (gold > 0) this.host.pop(`+${gold}G`, '#ffd84d', x, 3.2, z);
+    if (gold > 0) this.host.pop(`+${gold.toLocaleString('en-US')}G`, '#ffd84d', x, 3.2, z);
   }
 
   private recover(): void {
