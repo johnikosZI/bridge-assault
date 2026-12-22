@@ -194,12 +194,23 @@ export interface BridgeEnvironment {
 const DECK_LENGTH = 220;
 const DECK_CENTER_Z = -75;
 
-/** Finite stretches meet at the world border. Ordinary stages recycle one endless deck. */
-export function buildBridgeEnvironment(
+export function buildBridgeEnvironment(...args: Parameters<typeof bridgeEnvironmentSteps>): BridgeEnvironment {
+  const steps = bridgeEnvironmentSteps(...args);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * Finite stretches meet at the world border. Ordinary stages recycle one endless deck.
+ * Each `yield` is a point where the build may pause until a later frame.
+ */
+export function* bridgeEnvironmentSteps(
   biome: BiomeId,
   laneCount: 2 | 3,
   stretch?: { from: number; to: number; fadeIntoNext?: boolean; fork?: Side; treasury?: boolean }
-): BridgeEnvironment {
+): Generator<void, BridgeEnvironment, void> {
   const deckLength = stretch ? stretch.to - stretch.from : DECK_LENGTH;
   const centerZ = stretch ? -(stretch.from + stretch.to) / 2 : DECK_CENTER_Z;
   const chasmLength = stretch ? deckLength : 280;
@@ -210,11 +221,15 @@ export function buildBridgeEnvironment(
   const edge = width / 2;
 
   const bridgeTexture = createBridgeTexture(biome, laneCount);
+  yield;
   const sky = paintSky(biome);
+  yield;
   const motes = atmosphere(biome, edge);
   motes.visible = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   root.add(sky, motes);
+  yield;
   const chasmTexture = createChasmTexture(biome);
+  yield;
 
   if (stretch) {
     bridgeTexture.repeat.y *= deckLength / DECK_LENGTH;
@@ -312,6 +327,7 @@ export function buildBridgeEnvironment(
     chunk.position.z = (stretch ? -stretch.from : 22) - i * chunkLength;
     propChunks.push(chunk);
     root.add(chunk);
+    yield;
   }
 
   return {

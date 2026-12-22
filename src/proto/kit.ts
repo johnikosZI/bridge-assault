@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { sound } from '../game/audio';
-import { BattleScene, createGameRenderer, QUALITY, ResolutionGovernor } from '../game/perf';
+import { ResolutionGovernor } from '../game/governor';
+import { FramePacer } from '../game/pacing';
+import { BattleScene, createGameRenderer, QUALITY } from '../game/perf';
 import { loadSave } from '../game/storage';
 import { BIOME_THEMES } from '../game/textures';
 import type { BiomeId } from '../game/types';
@@ -129,6 +131,7 @@ export class Stage {
   private counter = el('div', 'fps-label');
   private pauseButton = document.createElement('button');
   private resolution = new ResolutionGovernor();
+  private pacer = new FramePacer();
   private active = false;
   private dirty = true;
   private lastStatus = '';
@@ -390,7 +393,9 @@ export class Stage {
 
     const tick = (now: number) => {
       requestAnimationFrame(tick);
-      if (document.hidden || (!this.active && !this.dirty)) return;
+      if (!this.pacer.due(now, this.lastTime) || document.hidden || (!this.active && !this.dirty)) return;
+      const started = performance.now();
+      this.pacer.drew();
       this.dirty = false;
       const elapsed = this.lastTime ? (now - this.lastTime) / 1000 : STEP;
       const real = Math.min(MAX_FRAME, elapsed);
@@ -431,7 +436,10 @@ export class Stage {
         }
       }
 
-      if (this.active) this.resolution.sample(elapsed, this.renderer, this.counter.hidden ? null : this.counter);
+      if (this.active) {
+        this.resolution.sample(elapsed, this.renderer, this.counter.hidden ? null : this.counter,
+          (performance.now() - started) / 1000, this.pacer.period / 1000);
+      }
       if (this.fpsEl && this.active) {
         this.fpsFrames++;
         this.fpsTime += real;
@@ -447,7 +455,7 @@ export class Stage {
 
   private restart(): void {
     this.ended = false;
-    this.resolution.reset();
+    this.resolution.reset(this.renderer);
     this.counter.textContent = '';
     this.timeScale = 1;
     this.hitstopLeft = 0;

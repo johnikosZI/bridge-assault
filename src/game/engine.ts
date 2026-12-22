@@ -25,7 +25,10 @@ import { FORK } from './fork';
 import { CrossingBattle } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
-import { albedoScale, BattleScene, createGameRenderer, ResolutionGovernor, QUALITY, type LitMaterial } from './perf';
+import { albedoScale, BattleScene, createGameRenderer, QUALITY, type LitMaterial } from './perf';
+import { ResolutionGovernor } from './governor';
+import { FramePacer } from './pacing';
+import { ShaderRehearsal, WorldStager } from './staging';
 import { FxSprites } from './fxSprites';
 import {
   buildAegisDomeModel,
@@ -753,11 +756,16 @@ export class BridgeGameEngine {
   /** Never-drawn stand-ins that keep every compiled shader program alive (see warmUpShaders). */
   private shaderKeepers: THREE.Object3D[] = [];
   private warmedBiomes = new Set<BiomeId>();
+  private shaders!: ShaderRehearsal;
+  /** Endless: the next world, built a piece at a time while the current one is still being fought over. */
+  private nextWorld!: WorldStager;
 
   // Adaptive resolution governor
   private readonly fpsLabel = document.createElement('span');
   private readonly debugFps = new URLSearchParams(location.search).get('fps') === '1';
   private readonly resolution = new ResolutionGovernor();
+  private readonly pacer = new FramePacer();
+  private busyMs = 0;
   private stillFrame = false;
   private viewport = new THREE.Vector2();
 
@@ -1152,6 +1160,8 @@ export class BridgeGameEngine {
 
     this.initProjectilePool();
     this.initParticlePool();
+    this.shaders = new ShaderRehearsal(this.renderer, this.scene, this.camera);
+    this.nextWorld = new WorldStager(this.renderer, this.scene, this.camera, biome => this.warmUpBiome(biome));
 
     this.loadStage(this.save.selectedStage, false);
     this.refreshCameraTargets(true);
@@ -1364,8 +1374,8 @@ export class BridgeGameEngine {
    * every lane and BOTH curbs stay on screen at the squad's row, even on 360-393px portrait phones.
    */
   private refreshCameraTargets(snap: boolean): void {
-    const w = this.container.clientWidth || 393;
-    const h = this.container.clientHeight || 852;
+    // Size of the last resize: asking the DOM mid-run forces a layout
+    const { x: w, y: h } = this.viewport;
     const aspect = w / h;
     const three = this.layout.laneCount === 3;
 
@@ -1394,12 +1404,9 @@ export class BridgeGameEngine {
   /** Swaps bridge deck, chasm, scenery, fog and lighting whenever the biome or lane count changes. */
   private applyEnvironment(biome: BiomeId, laneCount: 2 | 3, course?: Crossing): boolean {
     if (!this.arrivalEnv && !course && this.env && this.env.biome === biome && this.env.laneCount === laneCount) return false;
-    if (this.env) {
-      this.scene.remove(this.env.root);
-      disposeObject3D(this.env.root);
-    }
+    const outgoing = this.env;
     this.battlefield.reset();
-    this.env = buildBridgeEnvironment(biome, laneCount, course ? {from: -48, to: CROSSING_BORDER, fadeIntoNext: true} : undefined);
+    this.env = (course ? null : this.nextWorld.take(biome, laneCount)) ?? buildBridgeEnvironment(biome, laneCount, course ? {from: -48, to: CROSSING_BORDER, fadeIntoNext: true} : undefined);
     this.arrivalEnv = course ? buildBridgeEnvironment(course.destination.biome, laneCount, {
       from: CROSSING_BORDER, to: course.length + 108, fork: course.guardedSide, treasury: course.biome === course.destination.biome,
     }) : null;
@@ -1413,6 +1420,12 @@ export class BridgeGameEngine {
       sky.renderOrder = -10;
     }
     this.scene.add(this.env.root);
+    if (outgoing) {
+      // Compile before letting go of the old world, or the shaders both share are deleted and built again
+      this.renderer.compile(this.env.root, this.camera, this.scene);
+      this.scene.remove(outgoing.root);
+      disposeObject3D(outgoing.root);
+    }
 
     const theme = this.env.theme;
     (this.scene.background as THREE.Color).setHex(theme.sky);
@@ -1686,6 +1699,7 @@ export class BridgeGameEngine {
       this.battlefield.reset();
       this.refreshCameraTargets(false);
     }
+    this.nextWorld.clear();
     for (const span of this.env.propChunks) {
       span.reset();
       span.scale.x = 1;
@@ -1712,7 +1726,7 @@ export class BridgeGameEngine {
     this.squadCount = course?.start ?? (this.isTutorial ? 10 : getStartingSquad(this.save) + this.veterans);
     this.stillFrame = false;
     this.fpsLabel.textContent = '';
-    this.resolution.reset();
+    this.resolution.reset(this.renderer);
     if (this.isEndless && this.endlessRun.mode === 'veteran') this.squadCount += VETERAN_START_REINFORCEMENTS;
     this.runCoins = 0;
     this.kills = 0;
@@ -1836,8 +1850,15 @@ export class BridgeGameEngine {
       this.keys.clear();
       this.refreshCameraTargets(true);
       this.intro = new WorldIntro(opening, this.endIntro, this.env);
+      this.shaders.link();
       this.syncCombatAudio();
       return; // Start the HUD and run timer once the player has control.
+    }
+    if (startPlaying) {
+      // Pay for first draws here, inside the tap, instead of on the first moving frame
+      this.hordeBatch.sync(this.hordes, this.animTime, -36, CONTACT_SHADOW_Y);
+      this.counterBatch.sync(this.scene);
+      this.shaders.run(this.shaderKeepers);
     }
     this.emitHud();
   }
@@ -2877,21 +2898,30 @@ export class BridgeGameEngine {
 
   private loop = (now: number): void => {
     this.rafId = requestAnimationFrame(this.loop);
-    const rawDt = (now - this.lastFrameTime) / 1000;
+    if (!this.pacer.due(now, this.lastFrameTime)) return;
+    const started = performance.now();
+    // Resuming stamps the clock from an input event, which can be later than this frame's own timestamp
+    const rawDt = Math.max(0, now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
     if (this.intro) {
       if (document.hidden) return;
+      this.pacer.drew();
       if (!this.intro.frame(rawDt, this.renderer, this.camera.aspect, this.frameOpeningSquad)) this.endIntro();
       return;
     }
     // The illustrated menus are opaque. Keep the clock current without drawing a hidden bridge.
-    if (this.phase === 'title') return;
+    if (this.phase === 'title') {
+      this.shaders.prepare();
+      return;
+    }
     if (this.phase === 'playing' && !this.perkDraft) telemetry.frame(rawDt * 1000);
     // Hold the last frame under static overlays. Render once after a resize,
     // and always let the winning squad finish marching through the keep.
     const still = (this.phase !== 'playing' || this.perkDraft !== null) && !this.triumph;
     if (still && this.stillFrame) return;
     this.stillFrame = still;
+    this.pacer.drew();
+    if (still) this.resolution.breather(this.renderer);
     const elapsed = Math.min(rawDt, 0.05) * this.runSpeed;
     // Keep collision and steering steps within the same limit at low frame rates in Turbo.
     const steps = elapsed > 0.05 ? 2 : 1;
@@ -2902,7 +2932,8 @@ export class BridgeGameEngine {
     this.animateAtmosphere(this.env);
     if (this.arrivalEnv) this.animateAtmosphere(this.arrivalEnv);
     this.renderer.render(this.scene, this.camera);
-    this.updateResolutionGovernor(rawDt);
+    this.busyMs = performance.now() - started;
+    this.updateResolutionGovernor(rawDt, this.busyMs / 1000);
   };
 
   private animateAtmosphere(env: BridgeEnvironment): void {
@@ -3006,11 +3037,11 @@ export class BridgeGameEngine {
     }
   }
 
-  private updateResolutionGovernor(rawDt: number): void {
+  private updateResolutionGovernor(rawDt: number, busy = 0): void {
     const playing = this.phase === 'playing' && !this.perkDraft;
     const show = playing && (this.save.showFps ?? this.debugFps);
     if (this.fpsLabel.hidden === show) this.fpsLabel.hidden = !show;
-    if (playing) this.resolution.sample(rawDt, this.renderer, show ? this.fpsLabel : null);
+    if (playing) this.resolution.sample(rawDt, this.renderer, show ? this.fpsLabel : null, busy, this.pacer.period / 1000);
   }
 
   private getAnchoredBoss(): KnightEntity | null {
@@ -3061,7 +3092,7 @@ export class BridgeGameEngine {
     if (this.endlessEnvCheck) {
       this.endlessEnvCheck = false;
       this.advanceEndlessEnvironment();
-    }
+    } else if (this.isEndless) this.stageNextWorld();
 
     // Mid-run perk draft: opens a beat after the kill so the explosion gets its moment
     if (this.perkDraftTimer >= 0) {
@@ -3359,6 +3390,14 @@ export class BridgeGameEngine {
     const troops = Math.min(6, target - this.squadCount);
     this.squadCount += troops;
     this.popText(`+${troops} REINFORCEMENTS`, '#86eeff', this.playerX, 2.5, 0.7, 'reinforce');
+  }
+
+  /** Once this world's last wave is streamed, the next wave names the world to come: build it under the boss fight. */
+  private stageNextWorld(): void {
+    const biome = getEndlessBiome(this.endlessNextWave);
+    const laneCount = getEndlessLaneCount(this.endlessNextWave);
+    if (biome === this.env.biome && laneCount === this.env.laneCount) return;
+    this.nextWorld.advance(biome, laneCount, this.busyMs);
   }
 
   private advanceEndlessEnvironment(): void {
