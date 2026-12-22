@@ -12,12 +12,49 @@ export interface EnemyPalette {
   emissiveIntensity: number;
 }
 
+/** Each gatekeeper carries its world: furnace hammer, ice blade, venom lance, royal greatsword. */
+function wield(b: Facets, realm: BiomeId, { main, dark, trim, visor }: EnemyPalette) {
+  const iron = 0x20192c;
+  if (realm === 'magma') {
+    b.block(0, -1.72, 0.42, 0.26, 1.1, 0.26, iron);
+    b.block(0, -2.3, 0.42, 1.5, 0.86, 1.02, main, 0.9);
+    b.block(0, -2.3, 0.42, 1.62, 0.2, 1.12, trim);
+    b.block(0, -2.3, 0.96, 0.86, 0.44, 0.16, visor);
+  } else if (realm === 'frost') {
+    b.block(0, -1.5, 0.42, 1.06, 0.2, 0.34, dark);
+    b.gem(0, -2.42, 0.42, 0.4, 2.0, trim);
+    b.gem(0.34, -1.95, 0.42, 0.18, 1.1, visor, -0.2);
+    b.gem(-0.34, -2.1, 0.42, 0.18, 1.1, visor, 0.2);
+  } else if (realm === 'toxic') {
+    b.loft(0, 0.42, 7, [
+      [-2.5, 0.2, 0.2, iron],
+      [-2.36, 0.42, 0.42, visor],
+      [-1.6, 0.42, 0.42, iron],
+      [-1.42, 0.3, 0.3, trim],
+      [-1.2, 0.24, 0.24, trim],
+    ]);
+    for (const x of [-0.26, 0, 0.26]) b.gem(x, -2.76, 0.42, 0.09, 0.96, trim);
+  } else {
+    b.block(0, -1.36, 0.42, 1.24, 0.2, 0.32, trim);
+    b.gem(0, -1.36, 0.6, 0.18, 0.42, visor);
+    b.loft(0, 0.42, 4, [
+      [-3.1, 0, 0, trim],
+      [-2.62, 0.46, 0.12, 0xe9dfe6],
+      [-1.46, 0.36, 0.14, 0xe9dfe6],
+    ]);
+    b.block(0, -2.02, 0.42, 0.1, 1.1, 0.24, main);
+  }
+}
+
 /** Tapered plate armour. Each moving joint owns a single painted mesh.
  * Boots pivot at the hip and the mantle stays on the chest during a slam. */
 export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?: BiomeId) {
   const { main, dark, trim, visor } = palette;
   const charging = !realm && kind === 'charger';
   const shielded = !realm && kind === 'shieldbearer';
+  // The charger leads with its horns: head down and thrust ahead of the shoulders.
+  const bow = charging ? 0.3 : 0,
+    reach = charging ? 0.42 : 0;
   const iron = 0x20192c;
   const armor = lit({
     vertexColors: true,
@@ -37,6 +74,8 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
   };
   const body = new THREE.Group();
   body.userData.scaleWith = true;
+  // Bosses stand a head above the ranks. The slam ring and hit width stay with the engine.
+  if (realm) body.scale.setScalar(1.14);
   const chest = new Facets(false);
   chest.loft(0, 0, 8, [
     [-0.12, 0.86, 0.56, dark],
@@ -51,30 +90,72 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
   chest.gem(0, 1.06, 0.82, 0.23, 0.68, iron);
   chest.gem(0, 1.07, 0.94, 0.15, 0.46, visor);
   // Layered great helm and forward-swept cheek plates.
-  chest.loft(0, 0.1, 8, [
-    [1.61, 0.45, 0.44, dark],
-    [1.99, 0.63, 0.57, iron],
-    [2.26, 0.65, 0.59, trim],
-    [2.34, 0.68, 0.61, main],
-    [2.66, 0.55, 0.52, main],
-    [2.85, 0.31, 0.28, trim],
-  ]);
-  chest.gem(0, 2.23, 0.7, 0.115, 0.86, trim);
+  if (shielded) {
+    // A flat-topped bucket helm: no plume, no dome, one ivory brow.
+    chest.loft(0, 0.1, 8, [
+      [1.61, 0.5, 0.48, dark],
+      [1.9, 0.62, 0.57, iron],
+      [2.28, 0.63, 0.58, trim],
+      [2.42, 0.63, 0.58, main],
+      [2.82, 0.6, 0.55, trim],
+      [2.96, 0.6, 0.55, trim],
+    ]);
+  } else {
+    chest.loft(0, 0.1 + reach, 8, [
+      [1.61 - bow, 0.45, 0.44, dark],
+      [1.99 - bow, 0.63, 0.57, iron],
+      [2.26 - bow, 0.65, 0.59, trim],
+      [2.34 - bow, 0.68, 0.61, main],
+      [2.66 - bow, 0.55, 0.52, main],
+      [2.85 - bow, 0.31, 0.28, charging ? main : trim],
+    ]);
+  }
+  chest.gem(0, 2.23 - bow, 0.7 + reach, 0.115, 0.86, trim);
   for (const s of [-1, 1]) {
-    chest.loft(s * 0.4, 0.49, 5, [
-      [1.55, 0, 0, main],
-      [2.03, 0.22, 0.17, dark],
-      [2.28, 0.17, 0.16, trim],
+    chest.loft(s * 0.4, 0.49 + reach, 5, [
+      [1.55 - bow, 0, 0, main],
+      [2.03 - bow, 0.22, 0.17, dark],
+      [2.28 - bow, 0.17, 0.16, trim],
     ]);
-    chest.loft(s * 1.14, 0, 7, [
-      [0.95, 0.54, 0.64, dark],
-      [1.22, 0.69, 0.77, trim],
-      [1.36, 0.7, 0.78, main],
-      [1.74, 0.59, 0.64, main],
-      [1.99, 0.31, 0.33, trim],
-    ]);
-    chest.gem(s * 1.2, 1.53, 0.67, 0.14, 0.44, trim);
-    if (realm || charging) {
+    if (shielded) {
+      // Square slabs, level with the jaw.
+      chest.loft(s * 1.16, 0, 4, [
+        [0.98, 0.78, 0.86, dark],
+        [1.16, 0.86, 0.94, trim],
+        [1.32, 0.86, 0.94, main],
+        [1.78, 0.8, 0.88, trim],
+        [1.9, 0.72, 0.8, trim],
+      ]);
+    } else if (charging) {
+      // A hunched yoke, rising behind the lowered head.
+      chest.loft(s * 0.98, -0.16, 6, [
+        [0.98, 0.5, 0.6, dark],
+        [1.3, 0.74, 0.84, main],
+        [1.96, 0.62, 0.7, main],
+        [2.3, 0.26, 0.3, trim, -s * 0.1],
+      ]);
+      chest.gem(s * 1.24, 2.26, -0.3, 0.17, 1.0, trim, s * 0.2);
+    } else {
+      const slim = realm ? 1 : 0.86;
+      chest.loft(s * (realm ? 1.14 : 1.08), 0, 7, [
+        [0.95, 0.54 * slim, 0.64 * slim, dark],
+        [1.22, 0.69 * slim, 0.77 * slim, trim],
+        [1.36, 0.7 * slim, 0.78 * slim, main],
+        [1.74, 0.59 * slim, 0.64 * slim, main],
+        [1.99, 0.31 * slim, 0.33 * slim, trim],
+      ]);
+      chest.gem(s * 1.14, 1.53, 0.67 * slim, 0.14, 0.44, trim);
+    }
+    if (charging) {
+      // Horns first sweep wide, then hook up and forward.
+      chest.loft(s * 0.5, 0.4, 6, [
+        [1.98, 0.24, 0.24, dark],
+        [2.12, 0.27, 0.27, trim, s * 0.36, 0.06],
+        [2.38, 0.25, 0.25, trim, s * 0.98, 0.18],
+        [2.86, 0.17, 0.17, 0xffd08a, s * 1.24, 0.4],
+        [3.5, 0, 0, 0xffd08a, s * 1.02, 0.72],
+      ]);
+    } else if (realm) {
       // Frost grows a fan of crystals, the foundry has twin vents, and
       // the keep's monarch wears a high, sweeping crown.
       const spikes = realm === 'frost' ? 4 : realm === 'toxic' ? 2 : 1;
@@ -90,7 +171,7 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
           chest.gem(x, 2.02, -0.15 + i * 0.13, 0.23, 1.55 - i * 0.24, trim, s * (0.38 + i * 0.12));
         }
       }
-      const sweep = realm === 'crimson' ? 0.18 : charging ? 0.81 : 0.45;
+      const sweep = realm === 'crimson' ? 0.18 : 0.45;
       chest.loft(s * 0.46, 0.1, 6, [
         [2.28, 0.19, 0.19, trim],
         [2.69, 0.16, 0.16, realm === 'magma' ? visor : trim, s * sweep],
@@ -108,20 +189,26 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
       ]);
     }
     chest.gem(0, 2.84, 0.43, 0.19, 1.1, trim);
-  } else if (!charging) {
-    chest.loft(0, -0.05, 6, [
-      [2.58, 0.13, 0.35, trim],
-      [2.91, 0.16, 0.49, shielded ? 0xcbd9f4 : 0xff482b],
-      [3.17, 0.13, 0.53, main, 0, -0.21],
-      [3.22, 0, 0, main, 0, -0.92],
-    ]);
+  } else if (!charging && !shielded) {
+    // A centurion's crest, worn across the helm so it opens like a fan toward the squad.
+    for (let i = -4; i < 4; i++) {
+      const p = (k: number, r: number): [number, number, number] => {
+        const a = k * 0.33;
+        return [Math.sin(a) * r, 2.42 + Math.cos(a) * r, -0.02 - (r - 0.4) * 0.2];
+      };
+      const red = i % 2 ? 0xff4a30 : main;
+      chest.triangle(p(i, 0.42), p(i + 1, 0.42), p(i + 1, 0.56), trim, 1, true);
+      chest.triangle(p(i, 0.42), p(i + 1, 0.56), p(i, 0.56), trim, 1, true);
+      chest.triangle(p(i, 0.56), p(i + 1, 0.56), p(i + 1, 1.12), red, 1, true);
+      chest.triangle(p(i, 0.56), p(i + 1, 1.12), p(i, 1.12), red, 1, true);
+    }
   }
   const torso = joint(body, chest, 0, 1.45, 0);
   const eyes = new Facets(false);
   for (const s of [-1, 1]) {
-    eyes.loft(s * 0.23, 0.667, 4, [
-      [2.04, 0.19, 0.055, visor, -s * 0.035],
-      [2.18, 0.26, 0.055, visor, s * 0.025],
+    eyes.loft(s * 0.23, 0.667 + reach, 4, [
+      [2.04 - bow, 0.19, 0.055, visor, -s * 0.035],
+      [2.18 - bow, 0.26, 0.055, visor, s * 0.025],
     ]);
   }
   torso.add(new THREE.Mesh(eyes.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
@@ -151,6 +238,8 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
     ]);
     if (charging) {
       b.gem(0, -0.91, 0.55, 0.17, 1.54, trim, side * 0.25);
+    } else if (side === 1 && realm && realm !== 'canyon') {
+      wield(b, realm, palette);
     } else if (side === 1) {
       // Oversized faceted sunstone on the striking hand.
       b.loft(0, 0.4, 7, [
@@ -175,11 +264,15 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
       [1.05, 1.58, 0.2, trim],
       [1.42, 0.91, 0.2, trim],
     ]);
-    b.block(0, 0, 0.17, 1.93, 2.12, 0.1, main);
-    for (const s of [-1, 1]) b.block(s * 0.87, 0, 0.24, 0.07, 2.25, 0.08, trim);
-    b.gem(0, 0, 0.24, 0.74, 2.56, trim);
-    b.gem(0, 0, 0.54, 0.41, 1.54, iron);
-    b.gem(0, 0, 0.77, 0.26, 0.86, visor);
+    b.block(0, 0, 0.17, 1.9, 2.08, 0.1, main);
+    // Twin ivory chevrons: the only pale slab in the army, legible as a wall from afar.
+    for (const s of [-1, 1]) {
+      for (const y of [0.62, -0.24]) {
+        b.triangle([0, y - 0.62, 0.34], [s * 0.92, y, 0.26], [s * 0.92, y + 0.4, 0.26], trim, 1, true);
+        b.triangle([0, y - 0.62, 0.34], [s * 0.92, y + 0.4, 0.26], [0, y - 0.22, 0.34], trim, 1, true);
+      }
+    }
+    b.gem(0, 0.72, 0.3, 0.24, 0.62, 0xff5a3c);
     towerShield = joint(body, b, -0.24, 1.65, 1.12);
   }
   return {

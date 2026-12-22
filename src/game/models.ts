@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { buildCitadel, buildSpan, SPAN_LENGTH, type LivingSpan } from './art/spans';
 import { paintSky } from './art/sky';
 import { sculptGuard, type EnemyPalette } from './art/guard';
+import { sculptBombardier, sculptNecromancer, sculptSawblade } from './art/warband';
 import { atmosphere } from './art/atmosphere';
 import { drawFork, furnace, splitDeck } from './art/crossing';
 import type { Side } from './fork';
-import { Facets } from './art/facets';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { QUALITY, addContactShadow, lit, mergeStaticMeshes, paint, type LitMaterial } from './perf';
 import {
@@ -343,56 +343,25 @@ export function buildBridgeEnvironment(
 // Enemies: Giant Red Knight, Shieldbearer, Charger, Bombardier, biome Bosses
 // ---------------------------------------------------------------------------
 
+// One red army. Each kind keeps the crimson plate and owns a single accent, carried by
+// its trim: gold knight, ivory shieldbearer, orange charger, magenta bombardier, green
+// necromancer, bare steel roller.
 const ARCHETYPE_PALETTES: Record<EnemyArchetype, EnemyPalette> = {
-  knight: { main: 0xd91b18, dark: 0x8f0d0d, trim: 0xd99b26, visor: 0xffd24d, emissive: 0x000000, emissiveIntensity: 0 },
-  shieldbearer: {
-    main: 0x9c1418,
-    dark: 0x464a54,
-    trim: 0xc9ccd4,
-    visor: 0xff5a3c,
-    emissive: 0x000000,
-    emissiveIntensity: 0,
-  },
-  charger: {
-    main: 0xff7a1a,
-    dark: 0xb3390b,
-    trim: 0xf3e2c0,
-    visor: 0xfff2a0,
-    emissive: 0xff4a00,
-    emissiveIntensity: 0.3,
-  },
-  bombardier: {
-    main: 0x5e0f1c,
-    dark: 0x2e0810,
-    trim: 0xc9973a,
-    visor: 0xff3a2a,
-    emissive: 0x000000,
-    emissiveIntensity: 0,
-  },
-  sawblade: {
-    main: 0x4a4f5a,
-    dark: 0x20232a,
-    trim: 0xd6dbe4,
-    visor: 0xff3a1a,
-    emissive: 0x7a1408,
-    emissiveIntensity: 0.25,
-  },
-  necromancer: {
-    main: 0x1f3a2a,
-    dark: 0x0d1a14,
-    trim: 0x9be36a,
-    visor: 0x8dff5a,
-    emissive: 0x0f5a1c,
-    emissiveIntensity: 0.3,
-  },
+  knight: { main: 0xe0201c, dark: 0x8f0d0d, trim: 0xe8a82a, visor: 0xffd24d, emissive: 0x000000, emissiveIntensity: 0 },
+  shieldbearer: { main: 0xb0161c, dark: 0x4a0d18, trim: 0xf2ecdf, visor: 0xffffff, emissive: 0x000000, emissiveIntensity: 0 },
+  charger: { main: 0xc4200f, dark: 0x5f0f0c, trim: 0xff8a1c, visor: 0xffe27a, emissive: 0x5a1600, emissiveIntensity: 0.25 },
+  bombardier: { main: 0xc01a26, dark: 0x4a0c1c, trim: 0xff4fb4, visor: 0xff9ae0, emissive: 0x000000, emissiveIntensity: 0 },
+  sawblade: { main: 0xd0201c, dark: 0x3a0f16, trim: 0xc9d1de, visor: 0xffc04a, emissive: 0x3a0804, emissiveIntensity: 0.2 },
+  necromancer: { main: 0x9c1526, dark: 0x3c0a1a, trim: 0x6fe04a, visor: 0x9cff5e, emissive: 0x000000, emissiveIntensity: 0 },
 };
 
+// A light lift only: a strong one drowns the painted plates and the boss turns to one flat shape.
 const BOSS_PALETTES: Record<BiomeId, EnemyPalette> = {
   canyon: { main: 0xc0181a, dark: 0x6e0b0e, trim: 0xe2a52e, visor: 0xffd24d, emissive: 0x000000, emissiveIntensity: 0 },
-  magma: { main: 0x2f2421, dark: 0x171110, trim: 0xff7a1e, visor: 0xffb347, emissive: 0xff3c00, emissiveIntensity: 0.22 },
+  magma: { main: 0x4a3138, dark: 0x24161c, trim: 0xff7a1e, visor: 0xffc247, emissive: 0x4a1000, emissiveIntensity: 0.2 },
   frost: { main: 0x8fc4e6, dark: 0x2f5f8a, trim: 0xeefaff, visor: 0x9ff6ff, emissive: 0x1a6fa8, emissiveIntensity: 0.16 },
-  toxic: { main: 0x3d6b2f, dark: 0x1e3319, trim: 0xb6ff3a, visor: 0xc8ff5a, emissive: 0x2aa01a, emissiveIntensity: 0.18 },
-  crimson: { main: 0x2a1820, dark: 0x140b10, trim: 0xf0c040, visor: 0xff4a5a, emissive: 0x7a0c1c, emissiveIntensity: 0.24 },
+  toxic: { main: 0x3d6b2f, dark: 0x1e3319, trim: 0xb6ff3a, visor: 0xc8ff5a, emissive: 0x2aa01a, emissiveIntensity: 0.1 },
+  crimson: { main: 0x6a1236, dark: 0x2c0d20, trim: 0xf0c040, visor: 0xff4a5a, emissive: 0x4a0818, emissiveIntensity: 0.2 },
 };
 
 function buildSlamTelegraph(root: THREE.Group, scale: number): { slamRing: THREE.Mesh; slamFill: THREE.Mesh } {
@@ -457,126 +426,58 @@ function buildGroundShadow(parent: THREE.Group, radius: number): THREE.Mesh {
   return shadow;
 }
 
-/** Hooded siege mage: floats, keeps its distance and lobs plasma mortars. */
-function buildBombardierModel(necromancer = false): EnemyPrototype {
+/** Both casters hover and work their right arm; `castOrb` swells before each shot. */
+function buildCasterModel(necromancer: boolean): EnemyPrototype {
   const root = new THREE.Group();
   const pal = necromancer ? ARCHETYPE_PALETTES.necromancer : ARCHETYPE_PALETTES.bombardier;
-
-  const robeMat = lit({
-    color: pal.main,
+  const parts = necromancer ? sculptNecromancer(pal) : sculptBombardier(pal);
+  const enamel = lit({
+    vertexColors: true,
+    roughness: 0.48,
     emissive: pal.emissive,
     emissiveIntensity: pal.emissiveIntensity,
-    roughness: 0.7,
-    metalness: 0.1,
   });
-  const darkMat = lit({ color: pal.dark, roughness: 0.75 });
-  const trimMat = lit({ color: pal.trim, roughness: 0.3, metalness: 0.75 });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: pal.visor });
-  const orbMat = new THREE.MeshBasicMaterial({ color: necromancer ? 0x7dff4a : 0xff4a2a });
 
   buildGroundShadow(root, 1.1).userData.scaleWith = true;
-
   const body = new THREE.Group();
   body.userData.scaleWith = true;
   root.add(body);
-
   const torso = new THREE.Group();
   torso.position.set(0, 0.5, 0);
   body.add(torso);
 
-  // Flowing robe
-  const robe = new THREE.Mesh(new THREE.ConeGeometry(1.0, 2.6, 9), robeMat);
-  robe.position.y = 1.3;
-  robe.castShadow = true;
-  torso.add(robe);
-  const hem = new THREE.Mesh(new THREE.TorusGeometry(0.93, 0.07, 6, 16), trimMat);
-  hem.rotation.x = Math.PI / 2;
-  hem.position.y = 0.14;
-  torso.add(hem);
-  const sash = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.08, 6, 14), trimMat);
-  sash.rotation.x = Math.PI / 2;
-  sash.position.y = 1.5;
-  torso.add(sash);
+  const frame = new THREE.Mesh(parts.body.geometry(), enamel);
+  frame.castShadow = true;
+  torso.add(frame, new THREE.Mesh(parts.glow.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true })));
 
-  // Mantle + deep hood with burning eyes
-  const mantle = new THREE.Mesh(new THREE.SphereGeometry(0.66, 10, 8), darkMat);
-  mantle.scale.set(1.2, 0.6, 1.0);
-  mantle.position.y = 2.25;
-  torso.add(mantle);
-  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), robeMat);
-  hood.position.set(0, 2.78, 0.02);
-  torso.add(hood);
-  const hoodTip = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.8, 7), robeMat);
-  hoodTip.position.set(0, 3.2, -0.22);
-  hoodTip.rotation.x = -0.6;
-  torso.add(hoodTip);
-  const face = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), new THREE.MeshBasicMaterial({ color: 0x0a0406 }));
-  face.position.set(0, 2.74, 0.26);
-  torso.add(face);
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), eyeMat);
-    eye.position.set(side * 0.13, 2.78, 0.56);
-    torso.add(eye);
-  }
-
-  // Arms: left sleeve + right arm raising the siege staff
-  const leftArm = new THREE.Group();
-  leftArm.position.set(-0.6, 2.1, 0.1);
-  const lSleeve = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.0, 7), darkMat);
-  lSleeve.position.y = -0.45;
-  leftArm.add(lSleeve);
-  torso.add(leftArm);
-
-  const rightArm = new THREE.Group();
-  rightArm.position.set(0.62, 2.1, 0.1);
-  const rSleeve = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.0, 7), darkMat);
-  rSleeve.position.y = -0.45;
-  rightArm.add(rSleeve);
-  torso.add(rightArm);
-
-  const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.6, 7), trimMat);
-  staff.position.set(0.95, 1.9, 0.35);
-  torso.add(staff);
-  const cradle = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.05, 5, 12), trimMat);
-  cradle.position.set(0.95, 3.8, 0.35);
-  torso.add(cradle);
-  const castOrb = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), orbMat);
-  castOrb.position.set(0.95, 3.8, 0.35);
+  const sleeve = parts.sleeve.geometry();
+  const arm = (side: number): THREE.Group => {
+    const group = new THREE.Group();
+    group.position.set(side * (necromancer ? 0.62 : 1.02), necromancer ? 2.1 : 1.6, 0.1);
+    group.add(new THREE.Mesh(sleeve, enamel));
+    torso.add(group);
+    return group;
+  };
+  const castOrb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.3, 10, 8),
+    new THREE.MeshBasicMaterial({ color: necromancer ? 0x7dff4a : 0xff6ac4 })
+  );
+  castOrb.position.set(0.95, necromancer ? 3.8 : 3.42, 0.35);
   torso.add(castOrb);
-
-  const mantlePlates = new Facets(false);
-  for (const side of [-1, 1]) {
-    mantlePlates.loft(side * 0.72, 0, 6, [
-      [1.94, 0.38, 0.39, pal.trim],
-      [2.09, 0.44, 0.46, pal.main],
-      [2.52, 0.25, 0.35, pal.dark],
-      [necromancer ? 3.2 : 2.73, 0, 0, pal.trim, side * 0.39],
-    ]);
-    mantlePlates.gem(side * 0.4, 2.98, 0.17, 0.13, 1.18, pal.trim, side * 0.34);
-    mantlePlates.gem(side * 0.31, 1.01, 0.59, 0.115, 1.48, pal.trim, -side * 0.18);
-  }
-  mantlePlates.gem(0, 2.14, 0.61, 0.19, 0.65, pal.visor);
-  const enamel = lit({ vertexColors: true, roughness: 0.48 });
-  torso.add(new THREE.Mesh(mantlePlates.geometry(), enamel));
-
-  // Robe, trim and hood collapse to one mesh per material (the orb pulses on its own)
-  mergeStaticMeshes(torso, { keep: [castOrb] });
-
-  const hp = { y: 4.9, sx: 2.9, sy: 0.86, grows: false };
 
   return {
     root,
     body,
     torso,
-    rightArm,
-    leftArm,
+    rightArm: arm(1),
+    leftArm: arm(-1),
     leftLeg: new THREE.Group(),
     rightLeg: new THREE.Group(),
-    flashMaterials: [robeMat, darkMat, enamel],
+    flashMaterials: [enamel],
     bodyColor: pal.main,
     baseEmissive: pal.emissive,
     baseEmissiveIntensity: pal.emissiveIntensity,
-    hp,
+    hp: { y: 4.9, sx: 2.9, sy: 0.86, grows: false },
     towerShield: null,
     rushArrow: null,
     castOrb,
@@ -584,94 +485,38 @@ function buildBombardierModel(necromancer = false): EnemyPrototype {
 }
 
 /**
- * Sawblade Siege Roller: a giant spiked death-wheel on an armored axle. `body` is the wheel assembly
+ * Sawblade Siege Roller: a spiked death-wheel on an armored axle. `body` is the wheel assembly
  * (spun around X by the engine); `rushArrow` is the red lane warning strip painted in front of it.
  */
 function buildSawbladeModel(): EnemyPrototype {
   const root = new THREE.Group();
   const pal = ARCHETYPE_PALETTES.sawblade;
-  const radius = 1.55;
-
-  const steelMat = lit({
-    color: pal.main,
+  const axleY = 1.67;
+  const parts = sculptSawblade(pal, axleY);
+  const plate = lit({
+    vertexColors: true,
     emissive: pal.emissive,
     emissiveIntensity: pal.emissiveIntensity,
-    roughness: 0.3,
-    metalness: 0.85,
+    roughness: 0.34,
+    metalness: 0.2,
   });
-  const darkMat = lit({ color: pal.dark, roughness: 0.6, metalness: 0.5 });
-  const edgeMat = lit({
-    color: pal.trim,
-    emissive: 0xff5a1a,
-    emissiveIntensity: 0.35,
-    roughness: 0.2,
-    metalness: 0.9,
-  });
-  const hotMat = new THREE.MeshBasicMaterial({ color: pal.visor });
 
   buildGroundShadow(root, 1.5).userData.scaleWith = true;
-
   const carriage = new THREE.Group();
   carriage.userData.scaleWith = true;
   root.add(carriage);
 
-  // Spinning assembly: toothed disc, armored hub, glowing core
   const body = new THREE.Group();
-  body.position.y = radius + 0.12;
-  carriage.add(body);
-
-  const discGeo = new THREE.CylinderGeometry(radius, radius, 0.26, 22);
-  discGeo.rotateZ(Math.PI / 2);
-  const disc = new THREE.Mesh(discGeo, steelMat);
-  disc.castShadow = true;
-  body.add(disc);
-
-  const teeth = 14;
-  const toothGeo = new THREE.ConeGeometry(0.2, 0.62, 4);
-  for (let i = 0; i < teeth; i++) {
-    const a = (i / teeth) * Math.PI * 2;
-    const tooth = new THREE.Mesh(toothGeo, edgeMat);
-    tooth.position.set(0, Math.cos(a) * (radius + 0.2), Math.sin(a) * (radius + 0.2));
-    // Cone tips point outward and rake into the direction of travel
-    tooth.rotation.x = a + 0.45;
-    body.add(tooth);
-  }
-
-  const hubGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.7, 10);
-  hubGeo.rotateZ(Math.PI / 2);
-  body.add(new THREE.Mesh(hubGeo, darkMat));
-  const coreGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.78, 8);
-  coreGeo.rotateZ(Math.PI / 2);
-  body.add(new THREE.Mesh(coreGeo, hotMat));
-  for (let i = 0; i < 4; i++) {
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.34, radius * 1.7, 0.2), darkMat);
-    spoke.rotation.x = (i / 4) * Math.PI;
-    body.add(spoke);
-  }
-
-  // Static axle carriage with two armored outrigger wheels
+  body.position.y = axleY;
+  const drum = new THREE.Mesh(parts.drum.geometry().rotateZ(Math.PI / 2), plate);
+  drum.castShadow = true;
+  body.add(drum);
   const torso = new THREE.Group();
-  carriage.add(torso);
-  const axle = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.3, 0.34), darkMat);
-  axle.position.y = radius + 0.12;
-  torso.add(axle);
-  for (const side of [-1, 1]) {
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.24, radius + 0.1, 0.5), darkMat);
-    strut.position.set(side * 1.3, (radius + 0.1) / 2, 0);
-    torso.add(strut);
-    const skidGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.3, 10);
-    skidGeo.rotateZ(Math.PI / 2);
-    const skid = new THREE.Mesh(skidGeo, steelMat);
-    skid.position.set(side * 1.3, 0.34, 0.1);
-    torso.add(skid);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), hotMat);
-    lamp.position.set(side * 1.3, radius + 0.42, 0.2);
-    torso.add(lamp);
-  }
-
-  // 21 wheel parts + 7 carriage parts -> one mesh per material in each rigid group
-  mergeStaticMeshes(body);
-  mergeStaticMeshes(torso);
+  torso.add(
+    new THREE.Mesh(parts.frame.geometry(), plate),
+    new THREE.Mesh(parts.glow.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true }))
+  );
+  carriage.add(body, torso);
 
   // Red lane warning strip stretched toward the squad by the engine
   const texture = createChevronTexture('#ff3324', '#ff7a5c');
@@ -703,7 +548,7 @@ function buildSawbladeModel(): EnemyPrototype {
     leftArm: new THREE.Group(),
     leftLeg: new THREE.Group(),
     rightLeg: new THREE.Group(),
-    flashMaterials: [steelMat, darkMat],
+    flashMaterials: [plate],
     bodyColor: pal.main,
     baseEmissive: pal.emissive,
     baseEmissiveIntensity: pal.emissiveIntensity,
@@ -828,7 +673,7 @@ export function buildEnemyModel(
 
 function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptions): EnemyPrototype {
   if ((archetype === 'bombardier' || archetype === 'necromancer') && !options.isBoss) {
-    return buildBombardierModel(archetype === 'necromancer');
+    return buildCasterModel(archetype === 'necromancer');
   }
   if (archetype === 'sawblade' && !options.isBoss) {
     return buildSawbladeModel();
