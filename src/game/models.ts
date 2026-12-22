@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildCitadel, buildSpan, SPAN_LENGTH, type LivingSpan } from './art/spans';
 import { paintSky } from './art/sky';
 import { sculptGuard, type EnemyPalette } from './art/guard';
-import { sculptBombardier, sculptNecromancer, sculptSawblade } from './art/warband';
+import { sculptBombardier, sculptCharger, sculptNecromancer, sculptSawblade } from './art/warband';
 import { atmosphere } from './art/atmosphere';
 import { drawFork, furnace, splitDeck } from './art/crossing';
 import type { Side } from './fork';
@@ -383,6 +383,9 @@ const BOSS_PALETTES: Record<BiomeId, EnemyPalette> = {
   crimson: { main: 0x6a1236, dark: 0x2c0d20, trim: 0xf0c040, visor: 0xff4a5a, emissive: 0x4a0818, emissiveIntensity: 0.2 },
 };
 
+/** Resting lean and weapon arm of an enemy on the march. */
+export const MARCH_POSE = { torso: 0.08, weapon: -0.65 };
+
 function buildSlamTelegraph(root: THREE.Group, scale: number): { slamRing: THREE.Mesh; slamFill: THREE.Mesh } {
   const slamRadius = 2.15 * Math.min(1.45, scale);
   const slamRing = new THREE.Mesh(
@@ -690,13 +693,20 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
   const pal = isBoss ? BOSS_PALETTES[options.biome ?? 'canyon'] : ARCHETYPE_PALETTES[archetype];
 
   const root = new THREE.Group();
-  const guard = sculptGuard(archetype, pal, isBoss ? options.biome ?? 'canyon' : undefined);
+  const beast = archetype === 'charger' && !isBoss;
+  const guard = beast ? sculptCharger(pal) : sculptGuard(archetype, pal, isBoss ? options.biome ?? 'canyon' : undefined);
   root.add(guard.body);
-  // Bake one stationary pose per archetype, sharing geometry across all spawns.
+  // Bake one stationary pose per archetype, sharing geometry across all spawns. It is the pose the
+  // engine settles a marching enemy into, so nothing jumps when the joints take over.
   // Full joints take over before the attack telegraph comes into view.
   let distantBody: THREE.Group | undefined;
   if (QUALITY.mobile && !isBoss) {
+    if (!beast) {
+      guard.torso.rotation.x = MARCH_POSE.torso;
+      guard.rightArm.rotation.x = MARCH_POSE.weapon;
+    }
     distantBody = guard.body.clone();
+    guard.torso.rotation.x = guard.rightArm.rotation.x = 0;
     distantBody.traverse(node => {
       if (node instanceof THREE.Mesh) node.geometry.userData.shared = true;
     });
@@ -735,7 +745,7 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
   }
 
   // Floating red HP bar + crisp white number (created per enemy by buildEnemyModel)
-  const hp = { y: isBoss ? 5.1 : 4.7, sx: 3.4, sy: 1.0, grows: true };
+  const hp = { y: isBoss ? 5.1 : beast ? 4.2 : 4.7, sx: 3.4, sy: 1.0, grows: true };
 
   return {
     root,

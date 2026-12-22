@@ -87,6 +87,16 @@ export class Facets {
     }
   }
 
+  /** Tip pieces lofted upright so they run forward: height becomes z, and depth becomes height below `y`. */
+  lay(start: number, y = 0) {
+    const p = this.positions;
+    for (let i = start * 3; i < p.length; i += 3) {
+      const along = p[i + 1];
+      p[i + 1] = y - p[i + 2];
+      p[i + 2] = along;
+    }
+  }
+
   /** Bake air into finished scenery: `amount` is how much of `color` stands before each vertex. */
   haze(color: number, amount: (x: number, y: number) => number) {
     const { r, g, b } = this.ink.setHex(color);
