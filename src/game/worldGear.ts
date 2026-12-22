@@ -165,10 +165,11 @@ export function harpoonGun(g: PartBuilder, x: number, y: number, portrait: boole
     // Air bottle on top, launch tube in front
     .rod(.045, .2, 6, x, y + .092, -.13, BRASS, Math.PI / 2)
     .box(.066, .066, .2, x, y, -.34, BRONZE)
-    .box(.026, .026, .24, x, y, -.52, 0xcfe4e6)
-    .cone(.075, .17, x, y, -.69, 0xeafcff, -Math.PI / 2);
+    // Long enough for the head to clear the helmet as the chase camera sees it
+    .box(.03, .03, .4, x, y, -.6, 0xcfe4e6)
+    .cone(.09, .2, x, y, -.88, 0xeafcff, -Math.PI / 2);
   // Barbs sweep back from the head
-  for (const s of [-1, 1]) g.box(.022, .022, .12, x + s * .056, y, -.6, BRASS, 0, -s * .55);
+  for (const s of [-1, 1]) g.box(.03, .026, .17, x + s * .08, y, -.77, BRASS, 0, -s * .6);
   g.box(.1, .1, .05, x + .055, y - .03, -.24, ROPE, 0, 0, Math.PI / 4);
   if (portrait) {
     g.box(.05, .05, .06, x + .058, y - .03, -.24, DEEP, 0, 0, Math.PI / 4)

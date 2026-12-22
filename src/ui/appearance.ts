@@ -24,6 +24,9 @@ interface LookItem {
   image: string;
 }
 
+/** Some bosses bring their own article. */
+const winContract = (boss: string) => 'Win the ' + boss.replace(/^The /, '') + ' contract.';
+
 export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | null, trophy: Trophy | null, trail: TrailId | null) => void, onGear: () => void) {
   const dialog = document.querySelector<HTMLDialogElement>('#appearance')!;
   const preview = dialog.querySelector<HTMLImageElement>('#look-preview')!;
@@ -56,7 +59,7 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
       {id: null, name: 'No helmet', owned: true, detail: 'Standard leader appearance.', image: uniformPortrait(uniform, null)},
       ...CONTRACTS.map(c => ({
         id: c.trophy, name: c.prize, owned: !!save.trophies?.includes(c.trophy),
-        detail: c.type + ' · Win the ' + c.boss + ' contract.',
+        detail: c.type + ' · ' + winContract(c.boss),
         image: uniformPortrait(uniform, c.trophy),
       })),
     ];
@@ -67,7 +70,7 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
       {id: null, name: 'No trail', owned: true, detail: 'Leave the ground clear.', image: uniformPortrait(uniform, trophy)},
       ...TRAILS.map(t => ({
         id: t.id, name: t.name, owned: !!ownedTrail(save, t.id), image: trailImage(t.id),
-        detail: 'Win the ' + CONTRACTS.find(c => c.trophy === t.trophy)!.boss + ' contract.',
+        detail: winContract(CONTRACTS.find(c => c.trophy === t.trophy)!.boss),
       })),
     ];
   }
