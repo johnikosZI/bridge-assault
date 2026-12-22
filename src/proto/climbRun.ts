@@ -488,7 +488,8 @@ export class ClimbRun {
 
   private stepPickups(dt: number): void {
     for (const ledge of this.ledges) {
-      if (ledge.taken || Math.abs(this.h - ledge.h) > 1.6 || Math.abs(this.x - ledge.x) > LEDGE_REACH + this.rx * 0.4) continue;
+      // The first hands over the edge pull them aboard
+      if (ledge.taken || ledge.h - this.h > this.ry * 0.8 + 0.8 || this.h - ledge.h > 1.6 || Math.abs(this.x - ledge.x) > LEDGE_REACH + this.rx * 0.4) continue;
       ledge.taken = true;
       this.emit('recruit', ledge.x, ledge.h, this.join(ledge.n, ledge.x, ledge.h));
     }

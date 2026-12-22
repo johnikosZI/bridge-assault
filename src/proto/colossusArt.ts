@@ -362,29 +362,31 @@ export class Decal {
 // The giant
 // ---------------------------------------------------------------------------
 
-const STONE = [0x4c625f, 0x5b7470, 0x3f5553];
-const VERDIGRIS = [0x4d9486, 0x3b7d74, 0x65a694];
-const BRONZE = [0xb57f42, 0x9a6834, 0xc99250];
+const STONE = [0x566c69, 0x5f7773, 0x4e6361];
+const VERDIGRIS = [0x4d9486, 0x438a7e, 0x5a9d8d];
+const BRONZE = [0xb57f42, 0xa87238, 0xc18b4a];
 const GOLD = 0xe9b14e;
 const DARK = 0x24363a;
 
 const ink = new THREE.Color();
+const shade = new THREE.Color();
 const pick = (list: number[], k: number) => list[Math.floor(k * 0.999 * list.length)];
 
 /** Lofts the profile between two heights. `swell` stands it proud of the skin, as armour does. */
 function tube(from: number, to: number, rise: number, sides: number, options: {
-  shift?: number; swell?: number; paint?: (h: number, k: number) => number; origin?: THREE.Vector3; cap?: boolean;
+  shift?: number; swell?: number; paint?: (h: number, k: number, x: number) => number; origin?: THREE.Vector3; cap?: boolean;
 } = {}): THREE.BufferGeometry {
   const { shift = 0, swell = 0, origin } = options;
   const random = noise(Math.round(from * 13 + 700 + shift));
-  const paint = options.paint ?? ((h: number, k: number) => {
-    // Barnacled stone at the waterline, green bronze above it, and burnished metal toward the crown
-    const wet = 1 - THREE.MathUtils.smoothstep(h, 18, 120);
+  // Barnacled stone at the waterline, green bronze above it, and burnished metal toward the crown.
+  // Broad drifting patches, so the plates read as one weathered body and hazards stand out on it.
+  const weathered = (h: number, k: number, x: number) => {
+    const wet = 1 - THREE.MathUtils.smoothstep(h, 14, 105);
     const bright = THREE.MathUtils.smoothstep(h, 60, 340);
-    const roll = random();
-    if (roll < wet * 0.75) return pick(STONE, k);
-    return roll > 0.8 - bright * 0.42 ? pick(BRONZE, k) : pick(VERDIGRIS, k);
-  });
+    const patch = Math.sin(h * 0.085 + Math.sin(x * 0.19 + h * 0.03) * 1.7) * 0.5 + Math.sin(x * 0.31 - h * 0.047) * 0.35;
+    ink.setHex(pick(VERDIGRIS, k)).lerp(shade.setHex(pick(BRONZE, k)), THREE.MathUtils.smoothstep(patch + bright * 0.9 - 0.25, -0.25, 0.6));
+    return ink.lerp(shade.setHex(pick(STONE, k)), wet * THREE.MathUtils.smoothstep(patch, -1.1, 0.1));
+  };
   const rows = Math.max(1, Math.round((to - from) / rise));
   const positions: number[] = [], uvs: number[] = [], colors: number[] = [];
   const ring = (row: number) => {
@@ -397,7 +399,7 @@ function tube(from: number, to: number, rise: number, sides: number, options: {
       const ca = Math.cos(a), sa = Math.sin(a);
       const x = w * Math.sign(ca) * Math.pow(Math.abs(ca), 2 / SQUARE);
       const out = d * Math.sign(sa) * Math.pow(Math.abs(sa), 2 / SQUARE);
-      return [mid.x + x + shift, mid.y + c * out, mid.z + s * out, x / 11, h / 11];
+      return [mid.x + x + shift, mid.y + c * out, mid.z + s * out, x / 11, h / 11, x];
     });
   };
   const push = (p: number[]) => {
@@ -412,13 +414,16 @@ function tube(from: number, to: number, rise: number, sides: number, options: {
       const j = (i + 1) % sides;
       push(low[j]); push(low[i]); push(high[j]);
       push(low[i]); push(high[i]); push(high[j]);
-      ink.setHex(paint(h, random())).multiplyScalar(0.84 + random() * 0.3);
+      const k = random();
+      if (options.paint) ink.setHex(options.paint(h, k, low[i][5]));
+      else weathered(h, k, low[i][5]);
+      ink.multiplyScalar(0.92 + random() * 0.15);
       for (let v = 0; v < 6; v++) colors.push(ink.r, ink.g, ink.b);
     }
     low = high;
   }
   if (options.cap) {
-    const mid = low.reduce((sum, p) => sum.map((v, i) => v + p[i] / sides), [0, 0, 0, 0, 0]);
+    const mid = low.reduce((sum, p) => sum.map((v, i) => v + p[i] / sides), [0, 0, 0, 0, 0, 0]);
     for (let i = 0; i < sides; i++) {
       push(low[(i + 1) % sides]); push(low[i]); push(mid);
       ink.setHex(BRONZE[0]);
@@ -472,7 +477,9 @@ export class Colossus {
     const cuff = (h: number, to: number, swell: number, color: number, shift = 0) =>
       tube(h, to, (to - h) / 2, 26, { swell, shift, paint: () => color });
     const body = [
-      tube(FROM, 346, 2.6, 26),
+      tube(FROM, 180, 2.8, 26), tube(180, 346, 3.6, 40),
+      // A neck inside the neck, or the sky shows through when the head turns
+      tube(330, 358, 7, 16, { swell: -1.6, paint: () => DARK }),
       // The other leg wades alongside and is hidden by the skirt at the hip
       tube(FROM, 178, 4.4, 18, { shift: -LEG_GAP }),
     ];
@@ -490,7 +497,7 @@ export class Colossus {
     this.headHome.copy(pivot);
     this.head.position.copy(pivot);
     const skull = merged([
-      tube(346, TOP, 2.6, 24, { origin: pivot, cap: true, paint: (h, k) => h > 400 || k > 0.35 ? pick(BRONZE, k) : pick(VERDIGRIS, k) }),
+      tube(346, TOP, 2.6, 24, { origin: pivot, cap: true, }),
       tube(351, 355, 2, 24, { origin: pivot, swell: 0.4, paint: () => GOLD }),
     ]);
     const { face, light } = this.face(pivot);
@@ -583,6 +590,16 @@ export class Colossus {
       tube(392.6, 393.5, 0.9, 24, { origin: mid, swell: 1, paint: () => 0xffdb86 }),
     ].map(g => { g.deleteAttribute('uv'); return g; });
     const w = read(table.w, 393) + 0.6, d = read(table.d, 393) + 0.6;
+    // Planked over inside the band. The skull hides it until the crown is a raft.
+    const deck = new Facets(false);
+    for (let i = 0; i < 24; i++) {
+      const p = (k: number): [number, number, number] => {
+        const a = k / 24 * Math.PI * 2, c = Math.cos(a), t = Math.sin(a);
+        return [w * Math.sign(c) * Math.pow(Math.abs(c), 2 / SQUARE), 0.4, d * Math.sign(t) * Math.pow(Math.abs(t), 2 / SQUARE)];
+      };
+      deck.triangle([0, 1.4, 0], p(i + 1), p(i), i % 2 ? 0x9a6a35 : 0xb07b3e);
+    }
+    parts.push(deck.geometry());
     for (let i = 0; i < 13; i++) {
       const a = (i + 0.5) / 13 * Math.PI * 2 + Math.PI / 2;
       const c = Math.cos(a), s = Math.sin(a);
@@ -741,8 +758,8 @@ export const parts = {
     }
     return b.geometry();
   },
-  /** One gout of the final splash, pointing up. */
-  spray: () => limb([[0, 0.5, 0.5, 0xbfe9e2], [0.6, 0.34, 0.34, 0xe8fffa], [1, 0, 0, 0xffffff]], 5),
+  /** One gout of the final splash, pointing up: a stalk with a rolling head, so a row of them makes foam. */
+  spray: () => limb([[0, 0.42, 0.42, 0x9fd8d0], [0.4, 0.3, 0.3, 0xc4ebe4], [0.62, 0.5, 0.5, 0xdcf7f1], [0.84, 0.42, 0.42, 0xf2fffc], [0.97, 0.18, 0.18, 0xffffff], [1, 0, 0, 0xffffff]], 7),
 };
 
 export const textures = { hand: handShadow, column: columnTexture, lift: liftTexture };
