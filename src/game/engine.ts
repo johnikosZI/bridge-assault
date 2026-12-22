@@ -885,6 +885,7 @@ export class BridgeGameEngine {
       this.shocks.ring(x, z, 3.4, 0xff3b52, 0.45);
     },
     dismiss: horde => this.retireHorde(horde),
+    over: () => this.emitHud(),
     recruit: (troops, x, z) => {
       if (this.victoryTimer >= 0) return;
       this.squadCount += troops;
