@@ -1,5 +1,6 @@
 import { regimentRank } from './art/regiment';
 import { paintGraveDeck } from './art/hollow';
+import { drawFoam, drawTitanDeck } from './art/titanSurfaces';
 import { AMMO_COLORS, isAmmo } from './mastery';
 import * as THREE from 'three';
 import { GAME_ASSET_BASE } from './assetBase';
@@ -252,24 +253,24 @@ export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
   titan: {
     id: 'titan',
     label: 'Titan',
-    accentCss: '#5fe0d6',
-    sky: 0x08202a,
-    fog: 0x5f9ea2,
-    fogDensity: 0.010,
-    hemiSky: 0xd6f6f2,
-    hemiGround: 0x173d46,
-    hemiIntensity: 1.0,
-    sun: 0xffe9c2,
-    sunIntensity: 1.45,
-    rim: 0x58e6dc,
-    rimIntensity: 0.62,
-    curb: 0x2b4146,
-    rockTint: 0x35545a,
-    pillar: 0x1a3036,
-    glowA: 0x5fe0d6,
-    glowB: 0xe0a055,
-    haze: 0x1c5f66,
-    hazeOpacity: 0.16,
+    accentCss: '#4fdcc6',
+    sky: 0x0b2a30,
+    fog: 0x6ba59f,
+    fogDensity: 0.0098,
+    hemiSky: 0xe6f7f0,
+    hemiGround: 0x2a4a4c,
+    hemiIntensity: 0.98,
+    sun: 0xffe6b8,
+    sunIntensity: 1.5,
+    rim: 0x5fe6d0,
+    rimIntensity: 0.6,
+    curb: 0x45686b,
+    rockTint: 0x4a6a6a,
+    pillar: 0x22393e,
+    glowA: 0x5fe0cc,
+    glowB: 0xffb85a,
+    haze: null,
+    hazeOpacity: 0,
   },
 };
 
@@ -395,18 +396,18 @@ const DECK_STYLES: Record<BiomeId, DeckStyle> = {
   },
   titan: {
     stops: [
-      [0, '#0a1418'],
-      [0.2, '#17282d'],
-      [0.5, '#1f353b'],
-      [0.8, '#17282d'],
-      [1, '#0a1418'],
+      [0, '#26383a'],
+      [0.18, '#465c5a'],
+      [0.5, '#5d726c'],
+      [0.82, '#465c5a'],
+      [1, '#26383a'],
     ],
-    noiseLight: 'rgba(190,240,236,0.04)',
-    noiseDark: 'rgba(0,0,0,0.14)',
-    groove: 'rgba(201, 139, 69, 0.45)',
-    seam: 'rgba(110, 235, 225, 0.9)',
-    seamHighlight: 'rgba(220, 255, 250, 0.55)',
-    crack: 'rgba(110, 220, 215, 0.3)',
+    noiseLight: 'rgba(225,245,225,0.06)',
+    noiseDark: 'rgba(4,16,18,0.13)',
+    groove: 'rgba(10, 26, 30, 0.42)',
+    seam: 'rgba(196, 128, 54, 0.95)',
+    seamHighlight: 'rgba(255, 216, 146, 0.6)',
+    crack: 'rgba(8, 24, 28, 0.55)',
     crackGlow: null,
   },
 };
@@ -451,6 +452,8 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
       ctx.fillRect(cx - runnerHalf, 0, 3, S);
       ctx.fillRect(cx + runnerHalf - 3, 0, 3, S);
     }
+  } else if (biome === 'titan') {
+    drawTitanDeck(ctx, S, laneCenterFractions(laneCount));
   } else if (biome === 'frost') {
     // Frosted ice sheets with pale rime patches
     for (let i = 0; i < 26; i++) {
@@ -631,7 +634,7 @@ export function createRockTexture(biome: BiomeId = 'canyon'): THREE.CanvasTextur
     toxic: 'rgba(120, 255, 80, 0.55)',
     crimson: 'rgba(230, 180, 70, 0.55)',
     hollow: 'rgba(150, 255, 208, 0.4)',
-    titan: 'rgba(201, 139, 69, 0.55)',
+    titan: 'rgba(72, 170, 152, 0.5)',
   };
   const veinColor = vein[biome];
   if (veinColor) {
@@ -723,6 +726,11 @@ export function createChasmTexture(biome: BiomeId): THREE.CanvasTexture {
       ctx.arc(Math.random() * S, Math.random() * S, 2 + Math.random() * 5, 0, Math.PI * 2);
       ctx.stroke();
     }
+  } else if (biome === 'titan') {
+    // Foam lace only: the sea's own colour, swell and light come from its shader (art/titanSea.ts).
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, S, S);
+    drawFoam(ctx, S);
   } else if (biome === 'crimson') {
     ctx.fillStyle = '#12080d';
     ctx.fillRect(0, 0, S, S);

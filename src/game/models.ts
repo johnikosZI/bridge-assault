@@ -5,6 +5,8 @@ import { sculptGuard, type EnemyPalette } from './art/guard';
 import { sculptBombardier, sculptNecromancer, sculptSawblade } from './art/warband';
 import { atmosphere } from './art/atmosphere';
 import { drawFork, furnace, splitDeck } from './art/crossing';
+import { tideShot, titanBarricade } from './art/titan';
+import { stormSea } from './art/titanSea';
 import type { Side } from './fork';
 import { graveWall, haunt, layGroundFog, tombGeometry } from './art/hollow';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -231,6 +233,7 @@ export function* bridgeEnvironmentSteps(
   const motes = atmosphere(biome, edge);
   motes.visible = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (biome === 'hollow') motes.add(haunt(edge, motes.material.uniforms, QUALITY.mobile ? 6 : 10));
+  sky.userData.strike = motes.material.uniforms.strike;
   root.add(sky, motes);
   yield;
   const chasmTexture = createChasmTexture(biome);
@@ -295,7 +298,7 @@ export function* bridgeEnvironmentSteps(
   }
 
   // Chasm floor far below (lava, icy mist, acid, marble, canyon rock)
-  const chasm = new THREE.Mesh(
+  const chasm = biome === 'titan' ? stormSea(chasmTexture, chasmLength, motes.material.uniforms) : new THREE.Mesh(
     new THREE.PlaneGeometry(170, chasmLength),
     new THREE.MeshBasicMaterial({ map: chasmTexture })
   );
@@ -385,7 +388,7 @@ const BOSS_PALETTES: Record<BiomeId, EnemyPalette> = {
   toxic: { main: 0x3d6b2f, dark: 0x1e3319, trim: 0xb6ff3a, visor: 0xc8ff5a, emissive: 0x2aa01a, emissiveIntensity: 0.1 },
   crimson: { main: 0x6a1236, dark: 0x2c0d20, trim: 0xf0c040, visor: 0xff4a5a, emissive: 0x4a0818, emissiveIntensity: 0.2 },
   hollow: { main: 0xb01c3a, dark: 0x2a1238, trim: 0xd9dcf5, visor: 0xb6ffdc, emissive: 0x3a0a22, emissiveIntensity: 0.2 },
-  titan: { main: 0x2f7076, dark: 0x12303a, trim: 0xd49a52, visor: 0xaefcf2, emissive: 0x0e4a4c, emissiveIntensity: 0.16 },
+  titan: { main: 0xa85f2c, dark: 0x4a2a20, trim: 0x4fc7b2, visor: 0xc4fff0, emissive: 0x5a2a08, emissiveIntensity: 0.16 },
 };
 
 function buildSlamTelegraph(root: THREE.Group, scale: number): { slamRing: THREE.Mesh; slamFill: THREE.Mesh } {
@@ -1218,6 +1221,8 @@ function getObstacleBody(biome: BiomeId, width: number, sliding: boolean): THREE
     }
   } else if (biome === 'magma') {
     body.add(furnace(width));
+  } else if (biome === 'titan') {
+    body.add(titanBarricade(width));
   } else if (biome === 'frost') {
     // Jagged ice pillar cluster (opaque: five overlapping alpha-blended, shadow-casting shards per
     // blocker were pure overdraw on phones, and Frostbite Viaduct has more blockers than any earlier stage)
@@ -1741,7 +1746,7 @@ interface MortarParts {
   orbMat: THREE.MeshBasicMaterial;
 }
 
-export type MortarStyle = 'shell' | 'plasma' | 'artillery' | 'grave';
+export type MortarStyle = 'shell' | 'plasma' | 'artillery' | 'grave' | 'anchor' | 'wave';
 const mortarPartsCache: Partial<Record<MortarStyle, MortarParts>> = {};
 
 /**
@@ -1754,6 +1759,7 @@ function getMortarParts(style: MortarStyle): MortarParts {
   if (cached) return cached;
   const plasma = style === 'plasma';
   const artillery = style === 'artillery';
+  const tide = style === 'anchor' || style === 'wave' ? style : null;
 
   const flat = (opacity: number, color: number) => {
     const mat = new THREE.MeshBasicMaterial({
@@ -1769,10 +1775,11 @@ function getMortarParts(style: MortarStyle): MortarParts {
   const parts: MortarParts = {
     ringGeo: new THREE.RingGeometry(1.65, 2.0, 26),
     fillGeo: new THREE.CircleGeometry(1.65, 22),
-    orbGeo: new THREE.SphereGeometry(plasma ? 0.46 : 0.52, 10, 8),
+    orbGeo: tide ? tideShot(tide) : new THREE.SphereGeometry(plasma ? 0.46 : 0.52, 10, 8),
     ringMat: flat(0.92, artillery ? 0xff93ff : plasma ? 0xff2a4a : 0xff4c24),
     fillMat: flat(artillery ? 0.52 : 0.28, artillery ? 0xbc44ff : plasma ? 0xff1a3a : 0xff3311),
-    orbMat: new THREE.MeshBasicMaterial({ color: artillery ? 0xffbaff : plasma ? 0xff5a6e : 0xff9b26 }),
+    orbMat: tide ? new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide, toneMapped: false })
+      : new THREE.MeshBasicMaterial({ color: artillery ? 0xffbaff : plasma ? 0xff5a6e : 0xff9b26 }),
   };
   if (style === 'grave') {
     // A headstone that climbs out of the deck instead of a shell that falls on it

@@ -113,6 +113,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
 [data-landscape=magma] { --sky:#612344; --mist:#f16150; --light:#ff982d; --peaks:#972533; --cliff:#38213d; --rim:#fd522f; }
 [data-landscape=frost] { --sky:#215785; --mist:#78e0fb; --light:#dbfdff; --peaks:#4286ad; --cliff:#154676; --rim:#8ef4ff; }
 [data-landscape=toxic] { --sky:#184a49; --mist:#86c553; --light:#e3fb75; --peaks:#457668; --cliff:#13353b; --rim:#9eeb48; }
+[data-landscape=titan] { --sky:#123f49; --mist:#d9a45f; --light:#ffe0a0; --peaks:#2c6a6c; --cliff:#10323a; --rim:#5fe0cc; }
 [data-landscape=crimson], [data-landscape=endless] { --sky:#432e63; --mist:#db6498; --light:#ff9188; --peaks:#5b3369; --cliff:#2d2145; --rim:#fc5f88; }
 [data-landscape=hollow] { --sky:#23235a; --mist:#7f86d6; --light:#f2f6ff; --peaks:#45488f; --cliff:#1c1d47; --rim:#9dffd2; }
 .home-play-dock {

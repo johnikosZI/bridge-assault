@@ -2,6 +2,7 @@ import type { Group } from 'three';
 import type { BiomeId } from '../types';
 import { Facets, painted } from './facets';
 import { sculptCoffin } from './hollow';
+import { titanDownfall } from './titan';
 
 const palettes: Record<BiomeId, [number, number]> = {
   canyon: [0xf39b42, 0xffef91],
@@ -10,7 +11,7 @@ const palettes: Record<BiomeId, [number, number]> = {
   toxic: [0x50db74, 0xd8ff51],
   crimson: [0xff274b, 0xffcd60],
   hollow: [0x6fe8b4, 0xe4fff0],
-  titan: [0x2fb7b4, 0xf0c27a],
+  titan: [0x38bdb4, 0xffc878],
 };
 
 // Both parts are baked when the boss spawns. The killing blow only changes
@@ -18,7 +19,8 @@ const palettes: Record<BiomeId, [number, number]> = {
 function sculpt(world: BiomeId) {
   const base = new Facets(), crown = new Facets();
   const [mid, light] = palettes[world];
-  if (world === 'crimson') {
+  if (world === 'titan') titanDownfall(base, crown, mid, light);
+  else if (world === 'crimson') {
     // A tall velvet throne pivoting on its rear feet. The diadem tumbles free.
     base.block(0, 2.72, -0.92, 3.3, 5.3, 0.38, 0x641833, 1.13);
     base.block(0, 2.95, -0.69, 2.96, 4.87, 0.2, 0xb8203a);
@@ -154,6 +156,18 @@ export class Downfall {
         body.scale.setScalar(this.size * (1 - 0.34 * inside));
         body.position.set(0, 0.5 * s * inside, -0.85 * s * inside);
         body.visible = shut < 1;
+        break;
+      }
+      case 'titan': {
+        // The chain drops over its shoulders, goes taut, and the breakers close where it stood.
+        const haul = ramp(p, 0.46, 0.96) ** 1.6;
+        base.scale.set(s * (1 - 0.34 * haul), s * grow * (1 - ramp(p, 0.8, 1) * 0.7), s * (1 - 0.34 * haul));
+        base.rotation.y = 0.9 * p;
+        body.position.y = -5.6 * s * haul;
+        body.rotation.z = 0.16 * Math.sin(haul * Math.PI);
+        crown.scale.setScalar(s);
+        crown.position.y = s * (1.7 + 5.2 * (1 - ramp(p, 0.08, 0.42)) ** 2 - 5.6 * haul);
+        crown.rotation.y = -1.3 * (1 - grow);
         break;
       }
       case 'canyon':

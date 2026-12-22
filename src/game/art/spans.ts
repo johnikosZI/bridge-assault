@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, noise, painted } from './facets';
 import { HOLLOW_COLORS, TURF, hollowCliffTop, hollowLandmark, hollowPost, hollowSkyline } from './hollow';
+import { titanGate, titanSpan } from './titan';
 
 // Shadow, middle, light, metal, lamp, fabric
 export const colors = {
@@ -11,7 +12,7 @@ export const colors = {
   toxic: [0x102435, 0x245359, 0x4a8990, 0xd8ae4a, 0xbfff42, 0x62e225],
   crimson: [0x211730, 0x59234b, 0xb53559, 0xffbc4d, 0xffed99, 0xe21d46],
   hollow: HOLLOW_COLORS,
-  titan: [0x0e2a36, 0x2c5c66, 0x6fa7a4, 0xc98b45, 0xaefcf2, 0x1f8f94],
+  titan: [0x132c33, 0x45686b, 0x8fb0a8, 0xcf8c40, 0xffd78c, 0x2f9c8c],
 };
 
 // The abyss each world rises out of, and the air between the bridge and its far cliffs.
@@ -22,7 +23,7 @@ const air = {
   toxic: [0x2f8a5c, 0x86c488],
   crimson: [0x7c2350, 0xe37a8d],
   hollow: [0x353b82, 0x8d93cf],
-  titan: [0x17505c, 0x7dbab8],
+  titan: [0x0d4a50, 0x86b3ab],
 };
 
 function standard(b: Facets, x: number, y: number, z: number, w: number, h: number, cloth: number, trim: number) {
@@ -233,6 +234,16 @@ function skyline(b: Facets, biome: BiomeId, x: number, z: number, s: number, h: 
   }
 }
 
+/** Half of the arch over a treasury approach. */
+function gildedArch(b: Facets, s: number, edge: number, length: number, trim: number) {
+  if (length < 13) return;
+  b.block(s * (edge + 0.6), 2, -12, 1, 5, 1, trim);
+  for (let i = 0; i <= 12; i++) {
+    const a = (i * Math.PI) / 24;
+    b.block(s * (edge + 0.6) * Math.cos(a), 4.45 + (edge + 0.6) * Math.sin(a), -12, 0.94, 0.96, 0.95, trim);
+  }
+}
+
 export const SPAN_LENGTH = 26;
 
 /** One opaque draw per span, even for several hundred individually coloured pieces. */
@@ -242,6 +253,11 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
   const pieces: Piece[] = [];
   const rand = noise(1471 + index * 631);
   for (const s of [-1, 1]) {
+    if (biome === 'titan') {
+      titanSpan(b, pieces, colors.titan, rand, s, edge, index, length);
+      if (treasury) gildedArch(b, s, edge, length, trim);
+      continue;
+    }
     // Low shelves by the road, a broken middle ground, and high cliffs at the back.
     // The swell runs across span borders so the ridge climbs and dips along the way.
     for (let i = 0; i < 10; i++) {
@@ -329,19 +345,13 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
       }
       pieces.push({ start, end: b.vertexCount, x, z, rail: true, time: -1 });
     }
-    if (treasury && length >= 13) {
-      b.block(s * (edge + 0.6), 2, -12, 1, 5, 1, trim);
-      for (let i = 0; i <= 12; i++) {
-        const a = (i * Math.PI) / 24;
-        b.block(s * (edge + 0.6) * Math.cos(a), 4.45 + (edge + 0.6) * Math.sin(a), -12, 0.94, 0.96, 0.95, trim);
-      }
-    }
+    if (treasury) gildedArch(b, s, edge, length, trim);
   }
   // Everything sinks into the abyss, and the back rows stand in thicker air. The deck
   // side keeps its full contrast.
   const [abyss, mist] = air[biome];
   b.haze(mist, (x) => 0.46 * THREE.MathUtils.smoothstep(Math.abs(x) - edge, 5, 22));
-  b.haze(abyss, (_, y) => 0.9 * THREE.MathUtils.smoothstep(-y, 2.5, 17));
+  b.haze(abyss, (_, y) => 0.9 * THREE.MathUtils.smoothstep(-y, biome === 'titan' ? 5 : 2.5, biome === 'titan' ? 14 : 17));
   return new LivingSpan(b, pieces);
 }
 
@@ -439,7 +449,7 @@ export class LivingSpan extends THREE.Group {
         p.time = 0;
       }
       if (p.time < 0 || p.time >= 1.8) continue;
-      if (p.time === 0) burst(p.x, p.rail ? 0.55 : jet ? 5 : 3.6, z, p.rail);
+      if (p.time === 0) burst(p.x, p.rail ? 0.55 : jet ? 5 : biome === 'titan' ? 0.5 : 3.6, z, p.rail);
       p.time += dt;
       if (!p.rail && jet) continue;
       const rest = (p.rest ??= pos.array.slice(p.start * 3, p.end * 3) as Float32Array);
@@ -470,9 +480,12 @@ export class LivingSpan extends THREE.Group {
 export function buildCitadel(edge: number, biome: BiomeId) {
   const b = new Facets();
   const [dark, stone, , trim, fire] = colors[biome];
+  if (biome === 'titan') titanGate(b, edge, colors.titan);
   for (const s of [-1, 1]) {
-    watchtower(b, s * (edge + 0.5), 0, 7.5, biome);
-    watchtower(b, s * (edge + 3), -4, 11, biome);
+    if (biome !== 'titan') {
+      watchtower(b, s * (edge + 0.5), 0, 7.5, biome);
+      watchtower(b, s * (edge + 3), -4, 11, biome);
+    }
     b.block(s * (edge - 1), 2.8, 0, 1, 5.6, 1.8, stone, 1.35);
   }
   b.block(0, 6, 0, edge * 2, 2, 1.8, dark);

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../types';
+import { sound } from '../audio';
 import { QUALITY } from '../perf';
 import { noise } from './facets';
+import { drivingRain } from './titanSea';
 
 // Ambient motes, wind-borne debris, rolling banks and the storm's backlight.
 const weather = {
@@ -11,7 +13,7 @@ const weather = {
   toxic:   { mote: 0xceff4e, debris: 0xb6f993, mist: 0x97de67, flash: 0xc3ff99, rise: 1.2, wind: 1.7 },
   crimson: { mote: 0xffb54d, debris: 0xff6145, mist: 0xc33857, flash: 0xfe99ed, rise: 1.7, wind: 4.5 },
   hollow:  { mote: 0xb7ffd9, debris: 0x9089cf, mist: 0xa4ace8, flash: 0xd6e2ff, rise: 0.7, wind: 1.9 },
-  titan:   { mote: 0xa9f4ee, debris: 0xd8f6ff, mist: 0x5fa7ad, flash: 0xdffcff, rise: -2.4, wind: 7.4 },
+  titan:   { mote: 0xc9f2e8, debris: 0xe6fbf4, mist: 0x8fbdb5, flash: 0xffe6bd, rise: 2.4, wind: 8.2 },
 };
 
 /** One pass, even during a strike. The fork sits at the end of the buffer so it
@@ -37,16 +39,18 @@ export function atmosphere(biome: BiomeId, edge: number) {
     kinds.push(2);
   }
   const fairWeather = kinds.length;
+  // Over the open sea the fork stands on the horizon, twice as far away and behind everything.
+  const reach = biome === 'titan' ? 1.9 : 1, forkZ = -47 * reach;
   function bolt(path: [number, number][], branch: boolean) {
     for (let i = 1; i < path.length; i++) {
       const [x, y] = path[i - 1];
       const dx = path[i][0] - x, dy = path[i][1] - y;
       const count = Math.ceil(Math.hypot(dx, dy) * 14);
       for (let k = 0; k < count; k++) {
-        positions.push(x + dx * k / count, y + dy * k / count, -47);
+        positions.push((x + dx * k / count) * reach, (y + dy * k / count) * reach, forkZ);
         kinds.push(branch ? 3 : 4);
       }
-      positions.push(x, y, -47);
+      positions.push(x * reach, y * reach, forkZ);
       kinds.push(5);
     }
   }
@@ -112,7 +116,7 @@ export function atmosphere(biome: BiomeId, edge: number) {
           ink.a *= smoothstep(-55., -38., p.z) * (1. - smoothstep(-14., -2., p.z));
         } else {
           p.x *= sign(strike);
-          diameter = kind > 4.5 ? 25. : kind > 3.5 ? 2.7 : 1.6;
+          diameter = (kind > 4.5 ? 25. : kind > 3.5 ? 2.7 : 1.6) * ${reach.toFixed(1)};
           ink = kind > 4.5 ? vec4(flash, 0.35) : vec4(mix(flash, vec3(1.), 0.72), 1.);
           ink.a *= abs(strike);
         }
@@ -140,17 +144,31 @@ export function atmosphere(biome: BiomeId, edge: number) {
   });
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false;
+  const gale = biome === 'titan';
+  if (gale) points.add(drivingRain(uniforms, edge));
+  let last = 0;
   return Object.assign(points, {
     advance(time: number, travel: number, height: number) {
       // Alternate sides. The distant fork briefly lights the front before it rolls past.
       const cycle = time % 28;
       const age = cycle % 14;
-      const light = Math.max(0, 1 - Math.abs(age - 3.2) * 5);
+      let light = Math.max(0, 1 - Math.abs(age - 3.2) * 5);
       uniforms.elapsed.value = time;
       uniforms.travel.value = travel;
       uniforms.size.value = height * 0.14;
       uniforms.front.value = age * 5 - 60;
       uniforms.strike.value = cycle < 14 ? light : -light;
+      if (gale) {
+        // One soft swell of light every half minute, never a strobe. Thunder follows, and between
+        // strikes something very large calls from under the bridge.
+        const calm = time % 30;
+        const swell = Math.max(0, 1 - Math.abs(calm - 3.2) * 2.4);
+        light = 0.6 * swell * swell * (3 - 2 * swell);
+        uniforms.strike.value = time % 60 < 30 ? light : -light;
+        if (last < 4.4 && calm >= 4.4 && calm < 5) sound.playThunder();
+        if (last < 19 && calm >= 19 && calm < 20) sound.playDeepCall();
+        last = calm;
+      }
       geometry.setDrawRange(0, light > 0 ? storm : fairWeather);
     },
   });
