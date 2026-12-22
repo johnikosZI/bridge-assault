@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GAME_ASSET_BASE } from './assetBase';
+import { uploadFirst } from './partialUpload';
 import { QUALITY } from './perf';
 
 /**
@@ -261,20 +262,10 @@ class SpriteLayer {
     const drawn = this.drawn;
     this.mesh.count = drawn;
     if (drawn === 0) return;
-    this.mesh.instanceMatrix.clearUpdateRanges();
-    this.mesh.instanceMatrix.addUpdateRange(0, drawn * 16);
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) {
-      this.mesh.instanceColor.clearUpdateRanges();
-      this.mesh.instanceColor.addUpdateRange(0, drawn * 3);
-      this.mesh.instanceColor.needsUpdate = true;
-    }
-    this.tileAttr.clearUpdateRanges();
-    this.tileAttr.addUpdateRange(0, drawn);
-    this.tileAttr.needsUpdate = true;
-    this.alphaAttr.clearUpdateRanges();
-    this.alphaAttr.addUpdateRange(0, drawn);
-    this.alphaAttr.needsUpdate = true;
+    uploadFirst(this.mesh.instanceMatrix, drawn * 16);
+    uploadFirst(this.mesh.instanceColor!, drawn * 3);
+    uploadFirst(this.tileAttr, drawn);
+    uploadFirst(this.alphaAttr, drawn);
   }
 }
 
