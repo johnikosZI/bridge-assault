@@ -68,6 +68,7 @@
           <div class="buff-row">
             <div id="buff-row" role="group" aria-label="Upgrades this run"></div>
             <div id="greed-chip" class="hidden" role="status"><b id="greed-times"></b><span id="greed-prize"></span></div>
+            <div id="ghost-gap" class="ghost-gap hidden"></div>
           </div>
           <div id="coach-card" class="coach-card hidden" role="status" aria-live="polite">
             <span id="coach-step" class="coach-step"></span>
@@ -303,6 +304,9 @@
             </header>
             <button class="mode-option" id="endless-classic"><strong>Classic</strong><small>Wave 1 · New layout every run</small></button>
             <button class="mode-option" id="endless-daily"><strong>Daily bridge</strong><small id="endless-daily-detail"></small></button>
+            <div id="ghost-rivals" class="ghost-rivals hidden" role="radiogroup" aria-label="Race a ghost army on the Daily bridge"></div>
+            <button type="button" id="endless-challenge" class="board-callout hidden"></button>
+            <button type="button" id="ghost-paste" class="btn-ghost ghost-paste hidden">Paste a friend’s link</button>
           </div>
           <div id="endless-board-view" class="endless-view board-view hidden">
             <header>
@@ -326,6 +330,13 @@
               <small id="board-name-msg" class="board-name-msg" aria-live="polite"></small>
             </form>
           </div>
+        </dialog>
+
+        <dialog id="ghost-invite" class="mode-picker" aria-labelledby="ghost-title">
+          <h2 id="ghost-title"></h2>
+          <p id="ghost-detail"></p>
+          <button type="button" id="ghost-accept" class="btn-primary"></button>
+          <button type="button" id="ghost-decline" class="btn-secondary">Not now</button>
         </dialog>
 
         <dialog id="prototype-levels" class="mode-picker" aria-labelledby="prototype-title">
@@ -515,7 +526,9 @@
               </div>
             </div>
             <p id="def-tip" class="modal-sub def-tip hidden"></p>
+            <p id="def-race" class="modal-sub hidden"></p>
             <button id="def-board" class="board-callout hidden" type="button"></button>
+            <button id="def-challenge" class="board-callout hidden" type="button"></button>
             <div class="modal-actions">
               <button id="btn-retry" class="btn-primary">Retry</button>
               <button id="btn-defeat-upgrade" class="btn-secondary def-upgrade hidden" type="button"><span><b></b><small></small></span><span class="def-upgrade-price"></span></button>

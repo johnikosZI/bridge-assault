@@ -876,3 +876,31 @@ button:active:enabled { transform: scale(.98); }
   content: ""; position: absolute; inset: auto 0 2px; height: 2px; background: var(--flare);
   transform: scaleX(var(--progress, 0)); transform-origin: left;
 }
+
+/* Ghost armies on the Daily bridge */
+.ghost-gap {
+  margin-left: auto; padding: 5px 10px; border-radius: 10px; background: #0b121feb; color: #b9dcff;
+  font: 650 12px/16px Inter, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ghost-gap.hidden { display: none; }
+.ghost-gap[data-state=ahead], .ghost-gap[data-state=beaten] { color: var(--accent); }
+.ghost-gap.moment { background: var(--gold); color: #1c1503; font-size: 14px; animation: ghost-moment .45s ease-out; }
+@keyframes ghost-moment { from { transform: scale(.7); } 60% { transform: scale(1.12); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ghost-gap.moment { animation: none; } }
+.ghost-rivals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -2px; }
+.ghost-rivals.hidden { display: none; }
+.ghost-rivals button {
+  flex: 1 1 28%; min-width: 0; min-height: 44px; display: grid; align-content: center; gap: 1px; padding: 5px 8px;
+  border: 1px solid var(--line); border-radius: 11px; background: transparent; color: var(--muted); font: 600 13px Inter, sans-serif;
+}
+.ghost-rivals b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.ghost-rivals small { font-size: 11px; font-variant-numeric: tabular-nums; }
+.ghost-rivals button[aria-checked=true] { border-color: #8fc4ff; background: #8fc4ff1f; color: #dcecff; }
+#endless-challenge { margin: 0; }
+#def-board:not(.hidden) + #def-challenge { margin-top: -4px; }
+.ghost-paste { min-height: 40px; }
+.ghost-paste.hidden { display: none; }
+#ghost-invite { width: min(90vw, 340px); }
+#ghost-invite p { margin: 8px 0 14px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+#ghost-invite button { width: 100%; }
+#ghost-invite button + button { margin-top: 8px; }
