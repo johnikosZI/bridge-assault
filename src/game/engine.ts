@@ -838,6 +838,8 @@ export class BridgeGameEngine {
     return getEndlessDifficultyWave(this.endlessCurrentWave, this.endlessRun.mode);
   }
   private endlessChunks: Array<{ wave: number; startZ: number; length: number }> = [];
+  /** The wave being placed, one piece per frame. */
+  private endlessSpawning: Generator<void, void, void> | null = null;
   private endlessEnvCheck = false;
   private cleanupTimer = 0;
 
@@ -1793,6 +1795,7 @@ export class BridgeGameEngine {
     this.endlessSpawnedZ = 0;
     this.endlessCurrentWave = this.endlessRun.firstWave;
     this.endlessChunks = [];
+    this.endlessSpawning = null;
     this.endlessEnvCheck = false;
     this.cleanupTimer = 0;
     this.cursorGates = 0;
@@ -1907,26 +1910,51 @@ export class BridgeGameEngine {
    * weapon caches can never float behind a boss. Boss chunks also end with a 50m empty arena.
    */
   private streamEndlessChunks(): void {
-    while (!this.finisher && !this.endlessEnvCheck && !this.isBossAlive() && this.endlessSpawnedZ - this.distance < SPAWN_AHEAD) {
-      const difficultyWave = getEndlessDifficultyWave(this.endlessNextWave, this.endlessRun.mode);
-      const chunk = createEndlessChunk(this.endlessNextWave, this.endlessSpawnedZ, this.endlessRun.seed, difficultyWave);
-      const offset = this.distance;
-      this.lootRandom = seededRandom(this.endlessRun.seed ^ Math.imul(chunk.wave, 0x43414349));
-      this.spawnLaneCount = chunk.laneCount;
-      this.spawnGateRows(chunk.gates, offset);
-      for (const k of chunk.knights) this.spawnKnightEntity(k, offset);
-      for (const b of chunk.barrels) this.spawnBarrelEntity(b, offset);
-      for (const h of chunk.hordes) this.spawnHordeEntity(h, offset);
-      for (const o of chunk.obstacles) this.spawnObstacleEntity(o, offset);
-      for (const kg of chunk.kegs) this.spawnKegEntity(kg, offset);
-      for (const t of chunk.turrets) this.spawnTurretEntity(t, offset);
-      for (const hz of chunk.hazards) this.queueHazard(hz);
+    do {
+      if (!this.endlessSpawning) {
+        if (this.finisher || this.endlessEnvCheck || this.isBossAlive() || this.endlessSpawnedZ - this.distance >= SPAWN_AHEAD) return;
+        this.endlessSpawning = this.spawnEndlessChunk();
+      }
+      if (this.endlessSpawning.next().done) this.endlessSpawning = null;
+    } while (this.spawnInstant);
+  }
 
-      this.endlessChunks.push({ wave: chunk.wave, startZ: chunk.startZ, length: chunk.length });
-      if (this.endlessChunks.length > 6) this.endlessChunks.shift();
-      this.endlessSpawnedZ += chunk.length;
-      this.endlessNextWave += 1;
+  /**
+   * Places one wave. Each `yield` waits for the next frame: a whole wave at once is a visible hitch, and at
+   * SPAWN_AHEAD metres nobody sees it arrive in pieces. The order is fixed, so seeded loot stays the same.
+   */
+  private *spawnEndlessChunk(): Generator<void, void, void> {
+    const difficultyWave = getEndlessDifficultyWave(this.endlessNextWave, this.endlessRun.mode);
+    const chunk = createEndlessChunk(this.endlessNextWave, this.endlessSpawnedZ, this.endlessRun.seed, difficultyWave);
+    this.lootRandom = seededRandom(this.endlessRun.seed ^ Math.imul(chunk.wave, 0x43414349));
+    this.spawnLaneCount = chunk.laneCount;
+    yield;
+    // Still gates one by one, then each moving row whole: the order spawnGateRows gives the full list
+    const rows = new Map<number, GateSpec[]>();
+    for (const gate of chunk.gates) {
+      if (!gate.moving) {
+        this.spawnGateRows([gate], this.distance);
+        yield;
+        continue;
+      }
+      const key = Math.round(gate.z * 10);
+      const row = rows.get(key);
+      if (row) row.push(gate);
+      else rows.set(key, [gate]);
     }
+    for (const row of rows.values()) { this.spawnGateRows(row, this.distance); yield; }
+    for (const k of chunk.knights) { this.spawnKnightEntity(k, this.distance); yield; }
+    for (const b of chunk.barrels) { this.spawnBarrelEntity(b, this.distance); yield; }
+    for (const h of chunk.hordes) { this.spawnHordeEntity(h, this.distance); yield; }
+    for (const o of chunk.obstacles) { this.spawnObstacleEntity(o, this.distance); yield; }
+    for (const kg of chunk.kegs) { this.spawnKegEntity(kg, this.distance); yield; }
+    for (const t of chunk.turrets) { this.spawnTurretEntity(t, this.distance); yield; }
+    for (const hz of chunk.hazards) this.queueHazard(hz);
+
+    this.endlessChunks.push({ wave: chunk.wave, startZ: chunk.startZ, length: chunk.length });
+    if (this.endlessChunks.length > 6) this.endlessChunks.shift();
+    this.endlessSpawnedZ += chunk.length;
+    this.endlessNextWave += 1;
   }
 
   private currentEndlessChunk(): { wave: number; startZ: number; length: number } | null {
@@ -3395,15 +3423,20 @@ export class BridgeGameEngine {
     this.popText(`+${troops} REINFORCEMENTS`, '#86eeff', this.playerX, 2.5, 0.7, 'reinforce');
   }
 
-  /** Once this world's last wave is streamed, the next wave names the world to come: build it under the boss fight. */
+  /** Builds the world to come from one wave before this world's last is placed, so the pieces can stay small. */
   private stageNextWorld(): void {
-    const biome = getEndlessBiome(this.endlessNextWave);
-    const laneCount = getEndlessLaneCount(this.endlessNextWave);
+    let wave = this.endlessNextWave;
+    if (getEndlessBiome(wave) === this.env.biome && getEndlessLaneCount(wave) === this.env.laneCount) wave += 1;
+    const biome = getEndlessBiome(wave);
+    const laneCount = getEndlessLaneCount(wave);
     if (biome === this.env.biome && laneCount === this.env.laneCount) return;
     this.nextWorld.advance(biome, laneCount, this.busyMs);
   }
 
   private advanceEndlessEnvironment(): void {
+    // A boss killed while its wave was still being placed: the wave count below needs the rest of it
+    while (this.endlessSpawning && !this.endlessSpawning.next().done);
+    this.endlessSpawning = null;
     const wave = this.endlessNextWave;
     const biome = getEndlessBiome(wave);
     const laneCount = getEndlessLaneCount(wave);

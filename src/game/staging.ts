@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { bridgeEnvironmentSteps, disposeObject3D, type BridgeEnvironment } from './models';
+import { finish, runSlice, type Pause } from './slices';
 import type { BiomeId } from './types';
 
 /** Main-thread time a frame may already use and still take on a piece of the next world. */
 const ROOM_MS = 6;
 /** A phone that never has that much room still gets one piece per this many frames. */
 const MAX_WAIT_FRAMES = 12;
+/** Small build steps share a frame until this much time has gone. */
+const SLICE_MS = 1.5;
 const TITLE_LINK_MS = 4;
 /** Behind every camera the game uses: drawn there, an object is clipped but still uploaded. */
 const OFFSTAGE_Z = 400;
@@ -85,13 +88,13 @@ export class ShaderRehearsal {
 }
 
 /**
- * Builds the next Endless world while the current one is still in play, one piece per frame: canvases, spans,
+ * Builds the next Endless world while the current one is still in play, a slice per frame: canvases, spans,
  * texture uploads, shaders, then geometry uploads. take() hands it over, finishing whatever is left.
  */
 export class WorldStager {
   private biome: BiomeId | null = null;
   private laneCount: 2 | 3 = 2;
-  private work: Generator<void, void, void> | null = null;
+  private work: Generator<Pause, void, void> | null = null;
   private env: BridgeEnvironment | null = null;
   private waited = 0;
   /** Finishing now: a driver may only report progress between tasks, so don't wait for it. */
@@ -117,14 +120,14 @@ export class WorldStager {
     }
     if (!this.work || (busyMs > ROOM_MS && ++this.waited < MAX_WAIT_FRAMES)) return;
     this.waited = 0;
-    if (this.work.next().done) this.work = null;
+    if (runSlice(this.work, SLICE_MS)) this.work = null;
   }
 
   /** The staged world, if it is this one. The caller owns it from here. */
   take(biome: BiomeId, laneCount: 2 | 3): BridgeEnvironment | null {
     if (this.biome !== biome || this.laneCount !== laneCount) return null;
     this.rushing = true;
-    while (this.work && !this.work.next().done);
+    if (this.work) finish(this.work);
     this.rushing = false;
     const env = this.env;
     this.work = this.env = this.biome = null;
@@ -138,7 +141,7 @@ export class WorldStager {
     this.work = this.env = this.biome = null;
   }
 
-  private *build(biome: BiomeId, laneCount: 2 | 3): Generator<void, void, void> {
+  private *build(biome: BiomeId, laneCount: 2 | 3): Generator<Pause, void, void> {
     // Nothing reaches the GPU until the world is complete, so abandoning it before then needs no cleanup
     const { root } = this.env = yield* bridgeEnvironmentSteps(biome, laneCount);
 
@@ -150,18 +153,20 @@ export class WorldStager {
       }
     });
     for (const texture of textures) {
+      yield 'frame';
       this.renderer.initTexture(texture);
-      yield;
+      yield 'frame';
     }
 
     // The world in play still holds most of these programs, so few are new
     this.renderer.compile(root, this.camera, this.scene);
-    yield;
+    yield 'frame';
     this.warmUp(biome);
-    yield;
+    yield 'frame';
     for (const program of [...programs(this.renderer)]) {
-      while (!this.rushing && !program.isReady()) yield;
+      while (!this.rushing && !program.isReady()) yield 'frame';
       program.getUniforms();
+      yield;
     }
 
     // Three uploads geometry only when it draws it
@@ -177,7 +182,7 @@ export class WorldStager {
     try {
       for (const piece of pieces) {
         piece.visible = true;
-        yield;
+        yield 'frame';
         piece.visible = false;
       }
     } finally {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, noise, painted } from './facets';
+import { finish } from '../slices';
 
 // Shadow, middle, light, metal, lamp, fabric
 export const colors = {
@@ -226,8 +227,12 @@ function skyline(b: Facets, biome: BiomeId, x: number, z: number, s: number, h: 
 
 export const SPAN_LENGTH = 26;
 
-/** One opaque draw per span, even for several hundred individually coloured pieces. */
-export function buildSpan(biome: BiomeId, edge: number, index: number, length: number, treasury: boolean) {
+export function buildSpan(...args: Parameters<typeof spanSteps>) {
+  return finish(spanSteps(...args));
+}
+
+/** One opaque draw per span, even for several hundred individually coloured pieces. May pause at any `yield`. */
+export function* spanSteps(biome: BiomeId, edge: number, index: number, length: number, treasury: boolean): Generator<void, LivingSpan, void> {
   const b = new Facets();
   const [dark, stone, light, trim, fire] = colors[biome];
   const pieces: Piece[] = [];
@@ -273,10 +278,12 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
           }
         }
       }
+      yield;
     }
     if (length > 12) {
       const x = s * (edge + 19 + rand() * 6);
       skyline(b, biome, x, -length * (0.25 + rand() * 0.5), s, [15, 9, 20, 12][(index * 3 + (s > 0 ? 1 : 0)) % 4] + rand() * 3);
+      yield;
     }
     for (let j = 0; j < 2; j++) {
       const z = -(5 + 13 * j + rand() * 3);
@@ -299,6 +306,7 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
       landmark(b, biome, x, z, s, variant);
       b.stretch(start, x, -1, z, 0.88 + rand() * 0.2, 0.78 + rand() * 0.62);
       if (variant) pieces.push({ start, end: b.vertexCount, x, z, rail: false, time: -1 });
+      yield;
     }
     // Brass-capped parapet stones. Inset lighting is below the players' sightline.
     for (let j = 0; j < length; j += 3.25) {
@@ -318,6 +326,7 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
       }
       pieces.push({ start, end: b.vertexCount, x, z, rail: true, time: -1 });
     }
+    yield;
     if (treasury && length >= 13) {
       b.block(s * (edge + 0.6), 2, -12, 1, 5, 1, trim);
       for (let i = 0; i <= 12; i++) {
@@ -330,7 +339,9 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
   // side keeps its full contrast.
   const [abyss, mist] = air[biome];
   b.haze(mist, (x) => 0.46 * THREE.MathUtils.smoothstep(Math.abs(x) - edge, 5, 22));
+  yield;
   b.haze(abyss, (_, y) => 0.9 * THREE.MathUtils.smoothstep(-y, 2.5, 17));
+  yield;
   return new LivingSpan(b, pieces);
 }
 

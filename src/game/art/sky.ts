@@ -185,8 +185,8 @@ function reach(biome: BiomeId, edge: number) {
 }
 
 /** A painted backdrop behind the furthest span. Perspective keeps it aligned
- * with the horizon on narrow phones and during the finishing camera move. */
-export function paintSky(biome: BiomeId, edge: number) {
+ * with the horizon on narrow phones and during the finishing camera move. May pause at any `yield`. */
+export function* skySteps(biome: BiomeId, edge: number) {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -211,6 +211,7 @@ export function paintSky(biome: BiomeId, edge: number) {
     ctx.setTransform(scale, 0, 0, -rise, u0 - x0 * scale, HIGH * rise);
     paintPanel(ctx, biome, edge);
     ctx.restore();
+    yield;
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
