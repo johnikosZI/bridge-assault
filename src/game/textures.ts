@@ -1,3 +1,4 @@
+import { wearDeck } from './art/deck';
 import { regimentRank } from './art/regiment';
 import { AMMO_COLORS, isAmmo } from './mastery';
 import * as THREE from 'three';
@@ -397,6 +398,8 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
     ctx.fillStyle = Math.random() > 0.5 ? style.noiseLight : style.noiseDark;
     ctx.fillRect(x, y, r, r);
   }
+
+  wearDeck(ctx, S, biome, laneCenterFractions(laneCount));
 
   if (biome === 'frost') {
     // Long skate marks run across the continuous sheet of ice.
