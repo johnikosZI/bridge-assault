@@ -78,6 +78,8 @@ interface Boss {
 export interface TurncoatField {
   spawn(x: number, z: number, count: number, hp: number, speed: number, offsets: FormationSlot[]): void;
   dismiss(horde: TurncoatHorde): void;
+  /** The finisher skips the regular HUD ticks, so the lantern has to be told. */
+  over(): void;
   recruit(troops: number, x: number, z: number): void;
   reward(gold: number): void;
   banner(text: string): void;
@@ -258,6 +260,7 @@ export class Turncoats {
       this.field.dismiss(horde);
       if (comeback) this.field.recruit(Math.ceil(count / this.freedEvery), horde.x, horde.z);
     }
+    this.field.over();
   }
 
   private raiseSpirit(x: number, z: number, rejoins: boolean): void {

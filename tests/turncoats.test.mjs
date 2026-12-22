@@ -124,9 +124,14 @@ test('the mid-boss dying frees whoever is left, the finale leaves the winning co
     run(3.3);
     const left = standing(), before = engine.squadCount;
     assert.ok(left > 0);
+    let shown;
+    const { onHud } = engine;
+    engine.onHud = snap => { shown = snap.fallen; };
     engine.damageKnight(boss, 1e9, 0, boss.z, 'explosive');
     run(1 / 60);
+    engine.onHud = onHud;
     assert.equal(risen().length, 0);
+    assert.ok(!shown?.risen, 'the lantern lets go of them at once');
     if (midBoss) assert.ok(engine.squadCount > before);
     else assert.equal(engine.squadCount, before);
     engine.perkDraftTimer = -1;
