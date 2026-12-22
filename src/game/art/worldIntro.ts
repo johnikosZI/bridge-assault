@@ -58,7 +58,7 @@ export class WorldIntro {
     keep.position.z = -34;
     this.scene.add(keep, key, this.light, new THREE.HemisphereLight(theme.hemiSky, theme.hemiGround, 1.45));
 
-    this.hero = buildCommanderModel(commander.id);
+    this.hero = buildCommanderModel(commander.id, true);
     this.hero.root.scale.setScalar(5.25);
     this.legend = new Legend(this.hero.torso, biome, true);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(.93, 1, 72),

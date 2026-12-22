@@ -25,7 +25,8 @@ import { FORK } from './fork';
 import { CrossingBattle } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
-import { albedoScale, BattleScene, createGameRenderer, ResolutionGovernor, QUALITY, type LitMaterial } from './perf';
+import { GroundShadows, shadowStandIn } from './groundShadows';
+import { albedoScale, BattleScene, createGameRenderer, ResolutionGovernor, QUALITY, sceneryCut, type LitMaterial } from './perf';
 import { FxSprites } from './fxSprites';
 import {
   buildAegisDomeModel,
@@ -119,11 +120,10 @@ import {
 import {
   applySquadAnimShader,
   buildFormationSlots,
-  createContactShadowMaterial,
   createRifleMaterial,
   createSquadAnimUniforms,
   createTrooperMaterial,
-  getContactShadowGeometry,
+  getSoldierShadowGeometry,
   getEquippedTrooperGeometry,
   HordeBatch,
   SOLDIER_HIP_Y,
@@ -537,7 +537,6 @@ const RAIL_FIRE_INTERVAL = 0.65;
 const RAIL_PIERCE_TARGETS = 3;
 const RAIL_KNIGHT_BONUS = 2.2;
 const LANE_ORDER: Record<Lane, number> = { left: 0, center: 1, right: 2 };
-const CONTACT_SHADOW_Y = 0.035;
 const LINE_CYAN = new THREE.Color(0x4fe3ff);
 // First bridge uses the original sky, then dawn, overcast, midday, amber, sunset and dusk.
 const STAGE_SKIES = [0, 0xd38c76, 0x637384, 0x719db9, 0xc49457, 0x9a586e, 0x493f77];
@@ -654,11 +653,12 @@ export class BridgeGameEngine {
   private onFx: (fx: FxKind) => void;
 
   private renderer: THREE.WebGLRenderer;
-  private scene: THREE.Scene;
+  private scene: BattleScene;
   private camera: THREE.PerspectiveCamera;
   private hemi: THREE.HemisphereLight;
   private sun: THREE.DirectionalLight;
   private rim: THREE.DirectionalLight;
+  private readonly groundShadows = new GroundShadows();
   private env!: BridgeEnvironment;
   private arrivalEnv: BridgeEnvironment | null = null;
   private layout: LaneLayout = getLaneLayout(2);
@@ -1047,20 +1047,15 @@ export class BridgeGameEngine {
 
     this.sun = new THREE.DirectionalLight(0xffe9c2, 1.55);
     this.sun.position.set(14, 28, 16);
-    this.sun.castShadow = QUALITY.shadows;
-    this.sun.shadow.mapSize.width = QUALITY.shadowMapSize;
-    this.sun.shadow.mapSize.height = QUALITY.shadowMapSize;
-    this.sun.shadow.camera.near = 4;
-    this.sun.shadow.camera.far = 90;
-    this.sun.shadow.camera.left = -22;
-    this.sun.shadow.camera.right = 22;
-    this.sun.shadow.camera.top = 36;
-    this.sun.shadow.camera.bottom = -20;
     this.scene.add(this.sun);
 
     this.rim = new THREE.DirectionalLight(0x52a8ff, 0.55);
     this.rim.position.set(-16, 12, -20);
     this.scene.add(this.rim);
+
+    this.scene.add(this.groundShadows.strip);
+    this.scene.onBeforeRender = (renderer) => this.groundShadows.render(
+      renderer, this.scene, this.camera, this.sun.position, this.hemi.groundColor, this.layout.bridgeWidth);
 
     this.scene.add(this.stageRoot, this.battlefield.root, this.phoenix.root, this.gateShards.mesh);
 
@@ -1193,15 +1188,13 @@ export class BridgeGameEngine {
     this.legArmorMat = legArmorMat;
     this.rifleMat = createRifleMaterial();
     applySquadAnimShader(this.rifleMat, this.squadAnim, 'body');
-    // No real-time shadow for the squad: every trooper already draws a baked contact-shadow blob, and
-    // casting would push up to 150 extra instanced bodies through the shadow pass every frame
+    // The squad casts through a 40-triangle stand-in: its real bodies are too detailed to draw twice
     this.soldierBodies = make(geo.body, armorMat, MAX_VISIBLE_SOLDIERS);
     this.soldierLegs = make(geo.leg, legArmorMat, MAX_VISIBLE_SOLDIERS * 2);
     this.soldierRifles = make(geo.rifle, this.rifleMat, MAX_VISIBLE_SOLDIERS);
     // All upper-body accessories use the exact same pose and GPU buffer.
     this.soldierRifles.instanceMatrix = this.soldierBodies.instanceMatrix;
-    this.soldierShadows = make(getContactShadowGeometry(), createContactShadowMaterial(), MAX_VISIBLE_SOLDIERS);
-    this.soldierShadows.renderOrder = 1;
+    this.soldierShadows = shadowStandIn(make(getSoldierShadowGeometry(), armorMat, MAX_VISIBLE_SOLDIERS));
 
     this.regiment = new Regiment(this.soldierBodies, this.squadAnim);
     this.playerRoot.add(this.regiment.root, this.soldierShadows, this.soldierLegs, this.soldierBodies, this.soldierRifles);
@@ -1495,6 +1488,7 @@ export class BridgeGameEngine {
     // Everything already in the scene (squad, horde batch, vehicles, mech, FX pools), then the stand-ins
     this.renderer.compile(this.scene, this.camera);
     this.renderer.compile(warm, this.camera, this.scene);
+    this.groundShadows.warmUp(this.renderer);
     this.shaderKeepers.push(warm);
   }
 
@@ -2730,7 +2724,7 @@ export class BridgeGameEngine {
     this.camera.lookAt(lerp(this.playerX, camX * .35, progress), lerp(.85, CAM_LOOK_Y, progress),
       lerp(-2, this.bridgeLookZ, progress));
     this.squadCounter.sprite.visible = progress > .92;
-    this.hordeBatch.sync(this.hordes, this.animTime, -36, CONTACT_SHADOW_Y);
+    this.hordeBatch.sync(this.hordes, this.animTime, -36, 0);
     this.counterBatch.sync(this.scene);
     this.renderer.render(this.scene, this.camera);
   };
@@ -2897,7 +2891,7 @@ export class BridgeGameEngine {
     const steps = elapsed > 0.05 ? 2 : 1;
     for (let step = 0; step < steps; step++) this.stepFrame(elapsed / steps);
     if (this.phase !== 'victory') this.cullDistantEntities();
-    this.hordeBatch.sync(this.hordes, this.animTime, -(this.resolution.step ? 25 : 36), CONTACT_SHADOW_Y);
+    this.hordeBatch.sync(this.hordes, this.animTime, -(sceneryCut(this.resolution.step) ? 25 : 36), 0);
     this.counterBatch.sync(this.scene);
     this.animateAtmosphere(this.env);
     if (this.arrivalEnv) this.animateAtmosphere(this.arrivalEnv);
@@ -2908,7 +2902,8 @@ export class BridgeGameEngine {
   private animateAtmosphere(env: BridgeEnvironment): void {
     if (QUALITY.mobile) {
       // Finite crossings translate the entire environment. Cull in camera space on both legs.
-      const horizon = this.resolution.step === 0 ? -105 : this.resolution.step === 1 ? -87 : -72;
+      const cut = sceneryCut(this.resolution.step);
+      const horizon = cut === 0 ? -105 : cut === 1 ? -87 : -72;
       for (const span of env.propChunks) {
         const z = span.position.z + this.env.root.position.z;
         span.visible = z > horizon && z < env.chunkLength + 14;
@@ -2967,7 +2962,7 @@ export class BridgeGameEngine {
   private cullDistantEntities(): void {
     // Keep the full preview distance for gate choices. Even the shortest mobile
     // range gives enemies time to fade in before they start moving at 62 m.
-    const far = QUALITY.mobile ? -(MOBILE_DRAW_DISTANCE[this.resolution.step] ?? 69) : -DRAW_DISTANCE;
+    const far = QUALITY.mobile ? -(MOBILE_DRAW_DISTANCE[sceneryCut(this.resolution.step)] ?? 69) : -DRAW_DISTANCE;
     for (const g of this.gates) if (!g.triggered) this.setDrawn(g, g.visual.root, g.z > -DRAW_DISTANCE);
     for (const k of this.knights) {
       if (k.dead) continue;
@@ -7150,7 +7145,7 @@ export class BridgeGameEngine {
         writeStaticSlot(this.soldierBodies, i, ox, hipY, oz, size);
         writeStaticSlot(this.soldierLegs, i * 2, ox - legDx, hipY, oz, size);
         writeStaticSlot(this.soldierLegs, i * 2 + 1, ox + legDx, hipY, oz, size);
-        writeStaticSlot(this.soldierShadows, i, ox, CONTACT_SHADOW_Y, oz + 0.03, size);
+        writeStaticSlot(this.soldierShadows, i, ox, 0, oz, size);
       }
       this.commitInstances(this.soldierBodies, total);
       this.commitInstances(this.soldierLegs, total * 2);
@@ -7216,7 +7211,7 @@ export class BridgeGameEngine {
 
   private spawnBurst(x: number, y: number, z: number, color: number, amount: number, speed: number): void {
     // Lighter profiles throw less debris per blast (keep small hits visible)
-    const scale = QUALITY.mobile && this.resolution.step >= 2 ? 0.35 : QUALITY.burstScale;
+    const scale = QUALITY.mobile && sceneryCut(this.resolution.step) >= 2 ? 0.35 : QUALITY.burstScale;
     const count = scale < 1 ? Math.min(amount, Math.max(2, Math.round(amount * scale))) : amount;
     this.fxSprites.burst(x, y, z, color, amount, speed);
     let spawned = 0;

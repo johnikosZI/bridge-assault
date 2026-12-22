@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { treasureChest } from './art/crossing';
 import { FORK, ForkSteering } from './fork';
 import { BREACH_Z, laneToX } from './models';
+import { shadowStandIn } from './groundShadows';
 import { createHpBarSprite } from './textures';
 import {
   buildFormationSlots,
-  getContactShadowGeometry,
+  getSoldierShadowGeometry,
   getDistantRaider,
   getMarchingRaider,
   getRaiderGeometry,
@@ -42,8 +43,7 @@ class Formation {
     const materials = getRaiderMaterials();
     this.body = new THREE.InstancedMesh(getDistantRaider(), materials.body, cap);
     this.legs = new THREE.InstancedMesh(getMarchingRaider().leg, materials.body, cap * 2);
-    this.shadows = new THREE.InstancedMesh(getContactShadowGeometry(), materials.shadow, cap);
-    this.shadows.renderOrder = 1;
+    this.shadows = shadowStandIn(new THREE.InstancedMesh(getSoldierShadowGeometry(), undefined, cap));
     for (const mesh of [this.body, this.legs, this.shadows]) mesh.frustumCulled = false;
     this.body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.legs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -59,7 +59,7 @@ class Formation {
         }))
       : buildFormationSlots(cap, 0.56, 0.48, 1.15, 1.66);
     const matrix = new THREE.Matrix4();
-    this.slots.forEach(({ ox, oz }, i) => this.shadows.setMatrixAt(i, matrix.makeTranslation(ox, 0.035, oz)));
+    this.slots.forEach(({ ox, oz }, i) => this.shadows.setMatrixAt(i, matrix.makeTranslation(ox, 0, oz)));
     this.root.visible = false;
   }
 

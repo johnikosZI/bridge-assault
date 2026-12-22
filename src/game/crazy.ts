@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addContactShadow, lit, mergeStaticMeshes, type LitMaterial } from './perf';
+import { lit, mergeStaticMeshes, type LitMaterial } from './perf';
 import { createBarrelHpSprite } from './textures';
 
 // ---------------------------------------------------------------------------
@@ -457,7 +457,6 @@ export function buildNukeKegModel(initialHp: number): KegVisual {
   shell.castShadow = true;
   body.add(shell);
   body.add(new THREE.Mesh(geo.bands, kegBandMat!));
-  addContactShadow(body, 1.15, 1.15);
   const core = new THREE.Mesh(geo.core, coreMat);
   core.position.y = 1.78;
   body.add(core);
@@ -545,7 +544,6 @@ export function buildTeslaTurretModel(initialHp: number): TurretVisual {
   const stand = new THREE.Mesh(geo.stand, turretBaseMat!);
   stand.castShadow = true;
   root.add(stand);
-  addContactShadow(root, 1.05, 1.05);
 
   const coil = new THREE.Group();
   coil.position.y = 1.5;

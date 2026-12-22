@@ -2,6 +2,7 @@ import { FIELD_ARMOR, UNIFORMS, ownsUniform, type ArmorPalette } from './uniform
 import type { BiomeId, SaveData } from './types';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { shadowStandIn } from './groundShadows';
 import { lit, type LitMaterial } from './perf';
 import { NO_GEAR, equippedLoadout, loadoutKey, type GunId, type HatId, type Loadout, type PackId } from './gear';
 
@@ -723,17 +724,23 @@ export function getRaiderGeometry(): RaiderGeometry {
 }
 
 // ---------------------------------------------------------------------------
-// Shared contact shadow + materials
+// Shared shadow stand-in + materials
 // ---------------------------------------------------------------------------
 
 let shadowGeoCache: THREE.BufferGeometry | null = null;
 
-/** Flat dark blob that sits just above the deck under every soldier. */
-export function getContactShadowGeometry(): THREE.BufferGeometry {
+/** Rough standing soldier (boots, chest, helmet, rifle) that casts for a real one, on a footprint that grounds the front rank. */
+export function getSoldierShadowGeometry(): THREE.BufferGeometry {
   if (shadowGeoCache) return shadowGeoCache;
-  const geo = new THREE.CircleGeometry(0.25, 10);
-  geo.rotateX(-Math.PI / 2);
-  geo.scale(1, 1, 1.2);
+  const parts = [
+    new THREE.CircleGeometry(0.24, 8).rotateX(-Math.PI / 2),
+    new THREE.CylinderGeometry(0.17, 0.13, 0.44, 5, 1, true).translate(0, 0.22, 0),
+    new THREE.CylinderGeometry(0.15, 0.21, 0.4, 5, 1, true).translate(0, 0.64, 0),
+    new THREE.CylinderGeometry(0.08, 0.13, 0.26, 5, 1).translate(0, 0.95, 0),
+    new THREE.PlaneGeometry(0.07, 0.62).rotateX(-Math.PI / 2).translate(0.1, 0.62, -0.32),
+  ];
+  const geo = mergeGeometries(parts);
+  for (const part of parts) part.dispose();
   geo.userData.shared = true;
   shadowGeoCache = geo;
   return geo;
@@ -742,10 +749,6 @@ export function getContactShadowGeometry(): THREE.BufferGeometry {
 function shared<T extends THREE.Material>(mat: T): T {
   mat.userData.shared = true;
   return mat;
-}
-
-export function createContactShadowMaterial(): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false });
 }
 
 export function createTrooperMaterial(): LitMaterial {
@@ -798,8 +801,10 @@ export function applySquadAnimShader(
 ): void {
   const isLeg = kind === 'leg';
   const prevKey = material.customProgramCacheKey?.bind(material);
+  const prevCompile = material.onBeforeCompile.bind(material);
   material.customProgramCacheKey = () => `${prevKey ? prevKey() + '|' : ''}squad-anim-${kind}`;
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader, renderer) => {
+    prevCompile(shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     const decl = /* glsl */ `
 uniform float uSquadTime;
@@ -913,8 +918,10 @@ function applyRaiderAnimShader(
 ): void {
   const isLeg = kind === 'leg';
   const prevKey = material.customProgramCacheKey?.bind(material);
+  const prevCompile = material.onBeforeCompile.bind(material);
   material.customProgramCacheKey = () => `${prevKey ? prevKey() + '|' : ''}raider-anim-${kind}`;
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader, renderer) => {
+    prevCompile(shader, renderer);
     shader.uniforms.uRaiderTime = timeUniform;
     const decl = /* glsl */ `
 uniform float uRaiderTime;
@@ -1032,8 +1039,7 @@ export class HordeBatch {
 
     this.nearBodies = new THREE.InstancedMesh(bodyGeo, bodyMat, maxRaiders);
     this.nearLegs = new THREE.InstancedMesh(legGeo, legMat, maxRaiders * 2);
-    this.nearShadows = new THREE.InstancedMesh(getContactShadowGeometry(), baseMats.shadow, maxRaiders);
-    this.nearShadows.renderOrder = 1;
+    this.nearShadows = shadowStandIn(new THREE.InstancedMesh(getSoldierShadowGeometry(), undefined, maxRaiders));
 
     this.distantBodies = mobile
       ? new THREE.InstancedMesh(getDistantRaider(), baseMats.body, maxRaiders)
@@ -1130,10 +1136,10 @@ export class HordeBatch {
   }
 }
 
-let raiderMatCache: { body: LitMaterial; shadow: THREE.MeshBasicMaterial } | null = null;
+let raiderMatCache: { body: LitMaterial } | null = null;
 
-/** One material pair shared by every horde on the bridge. */
-export function getRaiderMaterials(): { body: LitMaterial; shadow: THREE.MeshBasicMaterial } {
+/** One material shared by every horde on the bridge. */
+export function getRaiderMaterials(): { body: LitMaterial } {
   if (raiderMatCache) return raiderMatCache;
   raiderMatCache = {
     body: shared(
@@ -1145,7 +1151,6 @@ export function getRaiderMaterials(): { body: LitMaterial; shadow: THREE.MeshBas
         emissiveIntensity: 0.45,
       })
     ),
-    shadow: shared(createContactShadowMaterial()),
   };
   return raiderMatCache;
 }
