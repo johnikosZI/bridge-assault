@@ -23,7 +23,8 @@ export default defineConfig({
   },
   build: {
     rolldownOptions: {
-      input: ['index.html', 'proto/forest.html', 'proto/ramp.html'].map(path =>
+      input: ['index.html', 'proto/forest.html', 'proto/ramp.html',
+        'proto/graveyard.html'].map(path =>
         fileURLToPath(new URL(path, import.meta.url))),
     },
     target: 'es2022',

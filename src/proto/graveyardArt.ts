@@ -91,7 +91,7 @@ export const troopMaterial = lanternLit(new THREE.MeshLambertMaterial({ vertexCo
 
 /** Shades: red and see-through with a drifting hem; `aGhost` = freed 0..1, opacity, heavy. */
 export function shadeMaterial(): THREE.MeshLambertMaterial {
-  return lanternLit(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide }), 'shade', (shader) => {
+  return lanternLit(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true }), 'shade', (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 aGhost;\nvarying vec3 vGhost;\nvarying float vHem;\nuniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -122,14 +122,13 @@ export function shadeMaterial(): THREE.MeshLambertMaterial {
 
 /** The King: `uBurn` 0..1 is how badly the light hurts, `uFade` his opacity. */
 export const kingLook = { burn: { value: 0 }, fade: { value: 0 } };
-export const kingMaterial = lanternLit(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide }), 'king', (shader) => {
+export const kingMaterial = lanternLit(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true }), 'king', (shader) => {
   shader.uniforms.uBurn = kingLook.burn;
   shader.uniforms.uFade = kingLook.fade;
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying float vHem;\nvarying float vHigh;\nuniform float uTime;')
+    .replace('#include <common>', '#include <common>\nvarying float vHem;\nuniform float uTime;')
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       vHem = position.y;
-      vHigh = position.y;
       float loose = max(0.0, 1.5 - position.y);
       transformed.x += sin(uTime * 2.6 + position.y * 3.4 + position.z * 2.0) * loose * 0.16;
       transformed.z += cos(uTime * 2.1 + position.y * 2.8 + position.x * 2.0) * loose * 0.14;`);
@@ -608,17 +607,17 @@ export function buildSky(dawn: { value: number }): THREE.Mesh {
   const rand = noise(66);
   const sky = ctx.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, '#120e33');
-  sky.addColorStop(0.42, '#2a2563');
-  sky.addColorStop(0.72, '#4d4a94');
+  sky.addColorStop(0.55, '#2a2563');
+  sky.addColorStop(0.82, '#4d4a94');
   sky.addColorStop(1, '#5a5aa0');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
   for (let i = 0; i < 130; i++) {
     ctx.fillStyle = `rgba(226,232,255,${0.25 + rand() * 0.6})`;
     const r = 0.7 + rand() * 1.5;
-    ctx.fillRect(rand() * W, rand() * H * 0.6, r, r);
+    ctx.fillRect(rand() * W, rand() * H * 0.75, r, r);
   }
-  const mx = 604, my = 292, mr = 104;
+  const mx = 604, my = 430, mr = 92;
   const halo = ctx.createRadialGradient(mx, my, mr * 0.8, mx, my, mr * 3.6);
   halo.addColorStop(0, '#dfe6ffb0');
   halo.addColorStop(0.3, '#9aa3f050');
@@ -637,7 +636,7 @@ export function buildSky(dawn: { value: number }): THREE.Mesh {
   }
   // Cloud bars across the moon
   for (let i = 0; i < 12; i++) {
-    const x = rand() * W, y = 170 + rand() * 220, w = 130 + rand() * 230;
+    const x = rand() * W, y = 300 + rand() * 210, w = 130 + rand() * 230;
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, w);
     g.addColorStop(0, '#26225a99');
     g.addColorStop(1, '#26225a00');
@@ -663,9 +662,9 @@ export function buildSky(dawn: { value: number }): THREE.Mesh {
       ctx.beginPath(); ctx.moveTo(x - w - 4, y - h); ctx.lineTo(x, y - h - 26 - rand() * 34); ctx.lineTo(x + w + 4, y - h); ctx.fill();
     }
   };
-  ridge(456, 26, '#3b3a80', true);
-  ridge(512, 20, '#2a2862', false);
-  ridge(566, 16, '#1d1b48', false);
+  ridge(542, 18, '#3b3a80', true);
+  ridge(578, 14, '#2a2862', false);
+  ridge(608, 10, '#1d1b48', false);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.ShaderMaterial({
