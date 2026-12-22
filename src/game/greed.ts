@@ -12,6 +12,8 @@ import type { GateSpec, KnightSpec, Lane } from './types';
 export const GREED = {
   /** Most troops one gate can add. Below half of this the squad really does triple. */
   troopCap: 100,
+  /** Endless offers a gate or two every cycle and the troops stay, so each one is worth less there. */
+  endlessCap: 40,
   /** Added to each blow of a cursed boss, per gate taken, and the most one blow may ever take. */
   blow: 0.25,
   worstBlow: 0.45,
@@ -21,7 +23,7 @@ export const GREED = {
   /** A mid-boss pays this much of the jackpot. */
   midBoss: 0.6,
   /** The boss grows by this much per gate, so nobody needs to read the health bar to see it. */
-  growth: 0.13,
+  growth: 0.1,
 };
 
 const pick = (list: number[], stacks: number): number => list[Math.min(stacks, list.length - 1)];
@@ -53,8 +55,8 @@ export class GreedRun {
   }
 
   /** Crossing a greed gate: returns the troops it adds. */
-  take(squad: number, times = 3): number {
-    const gained = Math.min(GREED.troopCap, Math.round(squad * (times - 1)));
+  take(squad: number, times = 3, cap = GREED.troopCap): number {
+    const gained = Math.min(cap, Math.round(squad * (times - 1)));
     this.own *= squad / (squad + gained);
     this.extra += gained;
     this.stacks += 1;

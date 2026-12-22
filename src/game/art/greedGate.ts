@@ -69,18 +69,19 @@ function paymaster(width: number): Facets {
     const sides = 20;
     for (let i = 0; i < sides; i++) {
       const a = i / sides * Math.PI * 2, c = (i + 1) / sides * Math.PI * 2;
-      b.triangle([0, y, z], [Math.cos(a) * r, y + Math.sin(a) * r, z], [Math.cos(c) * r, y + Math.sin(c) * r, z], color, 1, true);
+      b.triangle([0, y, z], [Math.cos(a) * r, y + Math.sin(a) * r, z], [Math.cos(c) * r, y + Math.sin(c) * r, z], color, 2, true);
     }
   };
+  // Faces the squad, away from the sun, so it is painted twice as bright
   const y = H + 1.12;
-  disc(0.92, 0.1, y, 0xc67a0c);
-  disc(0.84, 0.13, y, gold);
-  disc(0.66, 0.15, y, 0xe79a1c);
+  disc(0.92, 0.1, y, 0xe08c10);
+  disc(0.84, 0.13, y, 0xffe27a);
+  disc(0.66, 0.15, y, 0xffc93f);
   // Tick mark
-  b.triangle([-0.42, y + 0.02, 0.18], [-0.24, y + 0.16, 0.18], [-0.08, y - 0.34, 0.18], bone, 1, true);
-  b.triangle([-0.24, y + 0.16, 0.18], [-0.08, y - 0.06, 0.18], [-0.08, y - 0.34, 0.18], bone, 1, true);
-  b.triangle([-0.08, y - 0.34, 0.18], [-0.08, y - 0.06, 0.18], [0.46, y + 0.36, 0.18], bone, 1, true);
-  b.triangle([-0.08, y - 0.06, 0.18], [0.3, y + 0.46, 0.18], [0.46, y + 0.36, 0.18], bone, 1, true);
+  b.triangle([-0.42, y + 0.02, 0.18], [-0.24, y + 0.16, 0.18], [-0.08, y - 0.34, 0.18], 0x0f5a3e, 1, true);
+  b.triangle([-0.24, y + 0.16, 0.18], [-0.08, y - 0.06, 0.18], [-0.08, y - 0.34, 0.18], 0x0f5a3e, 1, true);
+  b.triangle([-0.08, y - 0.34, 0.18], [-0.08, y - 0.06, 0.18], [0.46, y + 0.36, 0.18], 0x0f5a3e, 1, true);
+  b.triangle([-0.08, y - 0.06, 0.18], [0.3, y + 0.46, 0.18], [0.46, y + 0.36, 0.18], 0x0f5a3e, 1, true);
   return b;
 }
 
@@ -105,7 +106,7 @@ export function buildGreedGate(card: GreedCard, width: number): GateVisual {
   }
   const slab = new THREE.Mesh(plane, panelMat);
   slab.position.y = H / 2 + 0.05;
-  const frameMat = lit({ vertexColors: true, color: 0xffffff, emissive: card.kind === 'greed' ? 0x3a1508 : 0x2a2406, emissiveIntensity: 0.7, roughness: 0.4, metalness: 0.2 });
+  const frameMat = lit({ vertexColors: true, color: 0xffffff, emissive: card.kind === 'greed' ? 0x3a1508 : 0x5c4210, emissiveIntensity: 0.7, roughness: 0.4, metalness: 0.2 });
   root.add(slab, new THREE.Mesh(geometry, frameMat));
   return { root, panelMat, frameMat, canvas, texture, refresh: (_, value) => {
     if (card.kind !== 'cashOut' || card.gold === value) return;
@@ -130,6 +131,19 @@ export function buildCurseCrown(): THREE.Mesh {
   const material = lit({ vertexColors: true, color: 0xffffff, emissive: 0x7a2608, emissiveIntensity: 0.8, roughness: 0.3, metalness: 0.3 });
   material.userData.shared = true;
   return new THREE.Mesh(geometry, material);
+}
+
+/** Height of the head on a boss's torso group: shoulder spikes and horns often reach higher, so only its middle counts. */
+export function helmetTop(torso: THREE.Object3D): number {
+  let top = 0;
+  for (const part of torso.children) {
+    if (!(part instanceof THREE.Mesh) || !part.visible) continue;
+    const at = part.geometry.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      if (Math.abs(at.getX(i) * part.scale.x + part.position.x) < 0.3) top = Math.max(top, at.getY(i) * part.scale.y + part.position.y);
+    }
+  }
+  return top || 2.4;
 }
 
 const COINS = 72;
