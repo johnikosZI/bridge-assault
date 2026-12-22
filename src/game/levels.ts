@@ -1,3 +1,4 @@
+import { addSetPieces } from './setPieces';
 import type {
   BarrelCacheSpec,
   BiomeId,
@@ -2150,7 +2151,7 @@ export const TUTORIAL_STAGE: StageDefinition = new StageBuilder({
   .build();
 
 /** Every campaign stage in order: Stage 1 is handcrafted, the rest are composed from their recipes. */
-export const STAGES: StageDefinition[] = [stage1, ...RECIPES.map((recipe) => new StageComposer(recipe).compose())];
+export const STAGES: StageDefinition[] = [stage1, ...RECIPES.map((recipe) => addSetPieces(new StageComposer(recipe).compose()))];
 
 /** The worlds of the campaign map, 7 stages each. */
 export const WORLDS: WorldDefinition[] = WORLD_INFO.map((world) => ({

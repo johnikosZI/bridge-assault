@@ -63,6 +63,8 @@ export interface GiantEntity {
   bossTitle: string;
   bossState: 'normal' | 'shielded' | 'vulnerable' | 'special';
   bossArrived: boolean;
+  /** Greed gates counted in its health. */
+  curse?: number;
 }
 
 /** The engine, as far as the giant is concerned. */
@@ -825,7 +827,7 @@ export class Colossus {
     rig.yaw = 0;
     rig.body.set(0, -16, -18.4);
     for (const part of [LEFT, RIGHT] as const) rig.hands[part].at.set(part ? 5 : -5, -8, -15.5);
-    this.host.banner(`BOSS! ${boss.bossTitle.toUpperCase()}`);
+    this.host.banner(boss.curse ? `BOSS! CURSED ×${2 ** boss.curse} · ${boss.bossTitle.toUpperCase()}` : `BOSS! ${boss.bossTitle.toUpperCase()}`);
     this.host.shake(0.6);
     this.host.play('roar');
   }

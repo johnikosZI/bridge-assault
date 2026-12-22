@@ -5,7 +5,7 @@ import { createHeadlessEngine } from '../scripts/headlessEngine.mjs';
 
 const { engine, load, close } = await createHeadlessEngine(fileURLToPath(new URL('..', import.meta.url)));
 after(close);
-const { risingCount, risingSeconds, risingWaves, risingGap, freedEvery, GRAVE_LIMIT, MAX_RISEN, CLEAN_GOLD, CONTRACT_FALLEN, CLIMB_SECONDS } = await load('/src/game/turncoats.ts');
+const { risingCount, risingSeconds, risingWaves, risingGap, freedEvery, GRAVE_LIMIT, MAX_RISEN, CONTRACT_FALLEN, CLIMB_SECONDS } = await load('/src/game/turncoats.ts');
 const { STAGES } = await load('/src/game/levels.ts');
 const { turncoats } = engine;
 const stage = STAGES[38];
@@ -100,7 +100,8 @@ test('troops they take never come back, in this fight or the next', () => {
 test('a clean run is paid once and meets nobody, a scratch is forgiven without pay', () => {
   fight({ fallen: 0 });
   run(12);
-  assert.equal(engine.runCoins, CLEAN_GOLD);
+  assert.equal(engine.runCoins, Math.round(stage.clearBonusCoins * 0.12 / 25) * 25);
+  assert.ok(engine.runCoins >= 1000, 'worth having this late in the campaign');
   assert.equal(risen().length, 0);
   assert.equal(lantern(), null);
   fight({ fallen: GRAVE_LIMIT });
