@@ -22,6 +22,7 @@ import type { AmmoKind, CacheReward } from './types';
 import * as THREE from 'three';
 import { bankCrossing, canCross, nextAfterBoss, crossingById, CROSSING_BORDER, type Crossing } from './crossings';
 import { FORK } from './fork';
+import { BridgeBreaks, type BreakHost } from './bridgeBreaks';
 import { CrossingBattle } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
@@ -375,6 +376,7 @@ interface HordeEntity {
   dotTick: number;
   dotColor: number;
   offsets: FormationSlot[];
+  lift?: number;
   hpBar: HpBarSprite;
 }
 
@@ -705,6 +707,7 @@ export class BridgeGameEngine {
   private phoenix = new Phoenix();
   private gateShards = new GateShards();
   private gateWave = new GateWave();
+  private breaks!: BridgeBreaks;
   private triumph: Triumph | null = null;
   private winningSquad: { count: number; titanBlend: number } | null = null;
   private stageRoot = new THREE.Group();
@@ -1089,6 +1092,8 @@ export class BridgeGameEngine {
 
     this.initPlayerSquad();
     this.scene.add(this.playerRoot);
+    this.breaks = new BridgeBreaks(this.breakHost(), this.squadGeometry());
+    this.scene.add(this.breaks.root);
 
     this.defenseLine.root.position.set(0, 0, DEFENSE_LINE_Z);
     this.scene.add(this.defenseLine.root);
@@ -1193,6 +1198,53 @@ export class BridgeGameEngine {
   // -------------------------------------------------------------------------
   // Setup
   // -------------------------------------------------------------------------
+
+  private breakHost(): BreakHost {
+    const engine = this;
+    return {
+      get env() { return engine.env; },
+      actors: {
+        get gates() { return engine.gates; },
+        get barrels() { return engine.barrels; },
+        get obstacles() { return engine.obstacles; },
+        get kegs() { return engine.kegs; },
+        get turrets() { return engine.turrets; },
+        get knights() { return engine.knights; },
+        get hordes() { return engine.hordes; },
+      },
+      get squad() { return engine.squadCount; },
+      get x() { return engine.playerX; },
+      get radius() { return engine.formationRadius; },
+      lose: troops => this.loseTroops(0, troops, 'bridge'),
+      felled: (count, coins, x, z) => {
+        this.kills += count;
+        const gold = this.bounty(coins);
+        this.runCoins += gold;
+        this.addCombo(1);
+        if (gold > 0) this.popText(`+${gold}G`, '#ffd84d', x, 2, z);
+      },
+      release: (kind, actor) => {
+        if (kind === 'knights') this.releaseEnemyVisual(actor as KnightEntity);
+        else if (kind === 'obstacles') this.releaseObstacleVisual(actor as ObstacleEntity);
+        else if (kind === 'kegs') this.releaseKegVisual(actor as KegEntity);
+        else if (kind === 'turrets') this.releaseTurretVisual(actor as TurretEntity);
+        else {
+          const { root } = (actor as GateEntity | BarrelEntity).visual;
+          this.stageRoot.remove(root);
+          disposeObject3D(root);
+        }
+      },
+      banner: (text, seconds) => {
+        this.showBanner(text);
+        this.bannerTimer = seconds;
+      },
+      popup: (text, color, x, y, z) => this.popText(text, color, x, y, z, 'bridge'),
+      dust: (x, y, z, amount, speed) => this.spawnBurst(x, y, z, 0x9a8f84, amount, speed),
+      shake: strength => {
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) this.shakeStrength = Math.max(this.shakeStrength, strength);
+      },
+    };
+  }
 
   private squadGeometry() {
     return getEquippedTrooperGeometry(this.save, QUALITY.mobile);
@@ -1724,6 +1776,8 @@ export class BridgeGameEngine {
     this.crowns = 0;
     this.crownHintShown = false;
     this.crownGates = crownRoute(this.stage);
+    this.stage = this.breaks.load(this.stage);
+    this.breaks.dress(this.squadGeometry());
     this.veterans = veteranGuard(this.save, this.stage.id);
     this.squadCount = course?.start ?? (this.isTutorial ? 10 : getStartingSquad(this.save) + this.veterans);
     this.stillFrame = false;
@@ -2613,6 +2667,7 @@ export class BridgeGameEngine {
     if (this.intro) this.endIntro();
     this.endTriumph();
     this.winningSquad = null;
+    this.breaks.clear();
     this.gateWave.reset();
     this.phoenix.root.visible = this.gateShards.mesh.visible = false;
     this.trailVisual = null;
@@ -3120,6 +3175,7 @@ export class BridgeGameEngine {
     }
     this.targetX = THREE.MathUtils.clamp(this.targetX, -clampX, clampX);
     if (this.crossing && this.distance >= this.stage.length - 14) this.targetX = 0;
+    this.targetX = this.breaks.steer(dt, this.targetX);
     const frostFloor = this.squadBiome === 'frost';
     if (frostFloor && !this.onIce) {
       sound.playAction('iceChip');
@@ -3328,6 +3384,7 @@ export class BridgeGameEngine {
     this.updateIdlePunisher(dt);
     this.updateTutorial(dt);
     if (this.winningSquad) this.squadCount = this.winningSquad.count;
+    this.breaks.update(dt, scrollDz, this.distance, this.targetX);
     this.updatePlayerSquadVisuals(dt);
 
     // Periodic memory cleanup for retired entities (crucial for long stages & infinite Endless runs!)
@@ -3365,7 +3422,8 @@ export class BridgeGameEngine {
 
   /** Real punishment for standing still: camp in one spot and enemy artillery zeroes in on the squad. */
   private updateIdlePunisher(dt: number): void {
-    if (Math.abs(this.playerX - this.idleAnchorX) > IDLE_RADIUS) {
+    // A squad with nowhere left to go is not idling
+    if (this.breaks.busy || Math.abs(this.playerX - this.idleAnchorX) > IDLE_RADIUS) {
       this.idleAnchorX = this.playerX;
       this.idleTimer = 0;
       return;
@@ -7059,6 +7117,7 @@ export class BridgeGameEngine {
   private updatePlayerSquadVisuals(dt: number): void {
     this.playerRoot.position.x = this.crossing?.formationX ?? this.playerX;
     if (this.crossing) this.playerRoot.scale.x = CROSSING_SQUAD_SCALE * this.crossing.spread;
+    else this.breaks.pose(this.playerRoot, dt);
     this.squadCounter.update(this.squadCount);
 
     // TITAN SQUAD: troopers swell into 1.6x golden juggernauts (fewer are drawn so they never overlap)
@@ -7316,6 +7375,7 @@ export class BridgeGameEngine {
     this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, closeZ, sweep);
     this.env.sky.scale.setScalar(1 + sweep);
     this.camera.lookAt(camX * 0.35, THREE.MathUtils.lerp(CAM_LOOK_Y, 4.04 * keepScale, sweep), this.bridgeLookZ + 11 * this.retreatFraming + sweep * 5.5);
+    if (this.breaks.roll) this.camera.rotateZ(this.breaks.roll);
   }
 
   // -------------------------------------------------------------------------
