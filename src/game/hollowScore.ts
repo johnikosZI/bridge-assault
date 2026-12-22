@@ -24,7 +24,7 @@ function ring(out: Float32Array, at: number, frequency: number, level: number, d
   const length = Math.min(out.length, Math.ceil(decay * 6 * SCORE_RATE));
   for (let i = 0, j = Math.round(at * SCORE_RATE) % out.length; i < length; i++) {
     // Two milliseconds of attack keeps the strike soft
-    out[j] += a * Math.min(1, i / 44);
+    out[j] += i < 44 ? (a * i) / 44 : a;
     const next = k * b - q * a;
     a = b;
     b = next;
@@ -39,8 +39,10 @@ const BELL: [number, number, number][] = [
 ];
 
 function* strike(out: Float32Array, voice: [number, number, number][], at: number, frequency: number, level: number) {
-  for (const [ratio, amount, decay] of voice) ring(out, at, frequency * ratio, level * amount, decay);
-  yield;
+  for (const [ratio, amount, decay] of voice) {
+    ring(out, at, frequency * ratio, level * amount, decay);
+    yield;
+  }
 }
 
 function* thump(out: Float32Array, at: number, level: number) {
@@ -51,16 +53,16 @@ function* thump(out: Float32Array, at: number, level: number) {
 
 /** Low-passed noise, run round the loop twice so its end meets its start. */
 function* wind(out: Float32Array, level: number) {
-  let seed = 7, low = 0, slow = 0;
+  let seed = 7, low = 0, slow = 0, gust = 0;
   const turn = (2 * Math.PI) / out.length;
   for (let pass = 0; pass < 2; pass++) {
-    for (let from = 0; from < out.length; from += 40000) {
-      const to = Math.min(out.length, from + 40000);
+    for (let from = 0; from < out.length; from += 8192) {
+      const to = Math.min(out.length, from + 8192);
       for (let i = from; i < to; i++) {
         // Restart the sequence each pass: the second starts where a loop would
         if (i === 0) seed = 7;
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        const gust = 0.5 + 0.5 * Math.sin(i * turn * 3) * Math.sin(i * turn * 2 + 1);
+        if (i % 64 === 0) gust = 0.5 + 0.5 * Math.sin(i * turn * 3) * Math.sin(i * turn * 2 + 1);
         low += (0.02 + 0.05 * gust) * (seed / 2147483648 - 1 - low);
         slow += 0.004 * (low - slow);
         if (pass) out[i] += (low - slow) * level * (0.35 + gust);
@@ -76,9 +78,11 @@ function* pad(out: Float32Array, at: number, seconds: number, frequency: number,
   for (const detune of [0.997, 1.004]) {
     const w = (2 * Math.PI * frequency * detune) / SCORE_RATE, k = 2 * Math.cos(w);
     let a = 0, b = Math.sin(w);
-    for (let i = 0; i < n; i++) {
+    for (let i = 0, j = start; i < n; i++) {
       const t = i / n;
-      out[(start + i) % out.length] += a * level * 4 * t * (1 - t);
+      out[j] += a * level * 4 * t * (1 - t);
+      if (++j === out.length) j = 0;
+      if (i % 12000 === 11999) yield;
       const next = k * b - a;
       a = b;
       b = next;
@@ -113,6 +117,10 @@ export function* bakeHollowCue(cue: HollowCue): Generator<void, Float32Array<Arr
     }
     for (const n of boss ? [0, 3, 4, 6] : [0, 4]) yield* thump(out, at + n * eighth, n ? 0.3 : 0.42);
   }
+  // Leave headroom whatever the voices stacked up to
+  let peak = 0;
+  for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+  for (let i = 0; i < out.length; i++) out[i] *= 0.9 / peak;
   return out;
 }
 

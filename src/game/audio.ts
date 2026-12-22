@@ -274,6 +274,8 @@ class SoundEngine {
     if (this.musicWorld === world) return;
     const changed = world === 'hollow' || this.musicWorld === 'hollow';
     this.musicWorld = world;
+    // Have the march ready before the run needs it
+    if (world === 'hollow' && this.ctx) this.hollowCue(this.ctx, 'march');
     if (changed) this.refreshMusic(true);
   }
 
@@ -291,7 +293,7 @@ class SoundEngine {
         this.worldCues.set(cue, this.toBuffer(ctx, step.value));
         return;
       } while (performance.now() < until);
-      window.setTimeout(work, 24);
+      window.setTimeout(work, 12);
     };
     work();
     return this.worldCues.get(cue) ?? null;
