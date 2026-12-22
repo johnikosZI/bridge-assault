@@ -26,6 +26,8 @@ export const ACTION_CUES = {
   ricochet: { takes: ['ricochet'], gain: .26, rate: 1.04, cooldown: .20 },
   fuse: { takes: ['sizzle'], gain: .34, rate: 1.27, cooldown: .23 },
   corrosion: { takes: ['sizzle'], gain: .30, rate: .76, cooldown: .55 },
+  spirit: { takes: ['summon'], gain: .15, rate: 1.75, cooldown: .22 },
+  quake: { takes: ['rubble'], gain: .34, rate: .72, cooldown: .24 },
   coins: { takes: ['coins'], gain: .54, rate: 1, cooldown: .12 },
   equip: { takes: ['ratchet'], gain: .45, rate: 1.85, cooldown: .12 },
 } as const satisfies Record<string, ActionCue>;

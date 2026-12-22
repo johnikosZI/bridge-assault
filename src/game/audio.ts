@@ -1,6 +1,7 @@
 import { ACTION_CUES, type ActionSound } from './actionSounds';
 import { GAME_ASSET_BASE } from './assetBase';
-import type { SaveData } from './types';
+import { bakeHollowCue, bakeToll, SCORE_RATE, type HollowCue } from './hollowScore';
+import type { BiomeId, SaveData } from './types';
 
 // Minimal valid 1-sample silent PCM WAV data URI (44-byte header + 2 silent bytes).
 // Playing a looping silent HTMLAudioElement inside a user gesture switches iOS Safari's
@@ -49,6 +50,7 @@ const VOICE_SOFT_CAP = 10;
 const VOICE_HARD_CAP = 20;
 
 export type MusicMode = 'off' | 'march' | 'boss' | 'fever';
+export type Ambience = 'storm';
 
 /** Bus level. Deliberately low so gunfire, slams and alarms always sit on top of the score. */
 const MUSIC_VOLUME = 0.22;
@@ -87,8 +89,33 @@ const MUSIC_TRACKS: Record<Exclude<MusicMode, 'off'>, { file: string; seconds: n
   boss: { file: 'boss.mp3', seconds: 62.439, volume: 0.66 }, // "Raiders March" (loop) by Bobjt
   fever: { file: 'fever.mp3', seconds: 18.965, volume: 0.62 }, // "Heavy battle music" by Davieplier
 };
+/** Level of the baked Hollow cues, on the same scale as the recordings. */
+const HOLLOW_VOLUME = 0.62;
 /** LAME's standard encoder delay at 44.1 kHz, for browsers that don't strip it while decoding. */
 const MP3_LEAD_IN = 1105 / 44100;
+
+/** Rain and slow surf, baked once from noise. Every swell completes whole cycles, and the noise is
+ * folded over its own start, so the loop has no seam. */
+function makeStormBed(ctx: AudioContext): AudioBuffer {
+  const rate = 22050, seconds = 9, length = rate * seconds, fold = rate >> 1;
+  const buffer = ctx.createBuffer(1, length, rate);
+  const out = buffer.getChannelData(0);
+  let low = 0, deep = 0, last = 0;
+  for (let i = -2000; i < length + fold; i++) {
+    const white = Math.random() * 2 - 1;
+    low += 0.09 * (white - low);
+    deep += 0.012 * (white - deep);
+    const hiss = white - last;
+    last = white;
+    if (i < 0) continue;
+    const turn = i / length * Math.PI * 2;
+    const surf = 0.5 + 0.5 * Math.sin(turn * 2) * (0.6 + 0.4 * Math.cos(turn));
+    const sample = hiss * (0.07 + 0.03 * surf) + low * 0.55 * surf + deep * (1.5 + 1.6 * surf);
+    if (i < length) out[i] = sample * (i < fold ? Math.sqrt(i / fold) : 1);
+    else out[i - length] += sample * Math.sqrt(1 - (i - length) / fold);
+  }
+  return buffer;
+}
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -144,9 +171,16 @@ class SoundEngine {
   private musicNextTime = 0;
   private lastShatterAt = 0;
   private lastEmberAt = 0;
+  private ambience: Ambience | null = null;
+  private stormBuffer: AudioBuffer | null = null;
+  private weather: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
   private trackBuffers = new Map<Exclude<MusicMode, 'off'>, AudioBuffer>();
   private trackSource: AudioBufferSourceNode | null = null;
   private trackLoading = false;
+  /** World 6 replaces the march and boss recordings with a score baked on the device. */
+  private musicWorld: BiomeId = 'canyon';
+  private worldCues = new Map<HollowCue, AudioBuffer | null>();
+  private tollBuffer: AudioBuffer | null = null;
 
   initialize(settings: Pick<SaveData, 'muted' | 'musicMuted' | 'sfxVolume'>): void {
     this.setMuted(settings.muted);
@@ -203,6 +237,7 @@ class SoundEngine {
     }
     this.refreshLoop('rotor');
     this.refreshLoop('minigun');
+    this.refreshAmbience();
     this.refreshMusic(false);
   }
 
@@ -223,6 +258,7 @@ class SoundEngine {
       this.refreshMusic(false);
       this.refreshLoop('rotor');
       this.refreshLoop('minigun');
+      this.refreshAmbience();
       if (this.ctx) void this.ctx.suspend().catch(() => {});
     } else if (this.ctx && !this.muted) {
       // Queue resume even if a preceding suspend has not finished yet.
@@ -230,6 +266,7 @@ class SoundEngine {
       this.refreshMusic(false);
       this.refreshLoop('rotor');
       this.refreshLoop('minigun');
+      this.refreshAmbience();
     }
   }
 
@@ -260,6 +297,50 @@ class SoundEngine {
     if (this.musicMode === mode) return;
     this.musicMode = mode;
     this.refreshMusic(true);
+  }
+
+  /** The bridge's biome. Only the Hollow has a score of its own. */
+  setMusicWorld(world: BiomeId): void {
+    if (this.musicWorld === world) return;
+    const changed = world === 'hollow' || this.musicWorld === 'hollow';
+    this.musicWorld = world;
+    // Have the march ready before the run needs it
+    if (world === 'hollow' && this.ctx) this.hollowCue(this.ctx, 'march');
+    if (changed) this.refreshMusic(true);
+  }
+
+  /** The Hollow's cue once baked, or null while a few milliseconds at a time go into baking it. */
+  private hollowCue(ctx: AudioContext, cue: HollowCue): AudioBuffer | null {
+    const ready = this.worldCues.get(cue);
+    if (ready !== undefined) return ready;
+    this.worldCues.set(cue, null);
+    const bake = bakeHollowCue(cue);
+    const work = (): void => {
+      const until = performance.now() + 3;
+      do {
+        const step = bake.next();
+        if (!step.done) continue;
+        this.worldCues.set(cue, this.toBuffer(ctx, step.value));
+        return;
+      } while (performance.now() < until);
+      window.setTimeout(work, 12);
+    };
+    work();
+    return this.worldCues.get(cue) ?? null;
+  }
+
+  private toBuffer(ctx: AudioContext, samples: Float32Array<ArrayBuffer>): AudioBuffer {
+    const buffer = ctx.createBuffer(1, samples.length, SCORE_RATE);
+    buffer.copyToChannel(samples, 0);
+    return buffer;
+  }
+
+  /** The Hollow King's bell. */
+  playToll(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    this.tollBuffer ??= this.toBuffer(ctx, bakeToll());
+    this.playEffect(ctx, this.tollBuffer, 0.8, 1, false);
   }
 
   getMusicMode(): MusicMode {
@@ -311,6 +392,11 @@ class SoundEngine {
 
     // v2: a loaded recording replaces the procedural cue for this mode.
     if (this.trackSource) return;
+    if (this.musicWorld === 'hollow' && mode !== 'fever') {
+      const cue = this.hollowCue(ctx, mode);
+      if (cue) this.startTrack(ctx, this.musicGain, mode, cue, now, true);
+      return;
+    }
     const track = this.trackBuffers.get(mode);
     if (track) {
       this.startTrack(ctx, this.musicGain, mode, track, now);
@@ -329,12 +415,14 @@ class SoundEngine {
     }
   };
 
-  private startTrack(ctx: AudioContext, bus: GainNode, mode: Exclude<MusicMode, 'off'>, buffer: AudioBuffer, now: number): void {
-    const info = MUSIC_TRACKS[mode];
+  private startTrack(ctx: AudioContext, bus: GainNode, mode: Exclude<MusicMode, 'off'>, buffer: AudioBuffer, now: number, baked = false): void {
+    const info = baked ? { seconds: buffer.duration, volume: HOLLOW_VOLUME } : MUSIC_TRACKS[mode];
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
     src.buffer = buffer;
     src.loop = true;
+    // The same score, slower and a tone deeper, under a storm.
+    if (this.ambience === 'storm') src.playbackRate.value = 0.92;
     const extra = buffer.duration - info.seconds;
     const lead = extra > 0.02 ? MP3_LEAD_IN : 0;
     src.loopStart = lead;
@@ -497,6 +585,7 @@ class SoundEngine {
             this.unlocked = true;
             this.refreshLoop('rotor');
             this.refreshLoop('minigun');
+            this.refreshAmbience();
           } else if ((this.ctx?.state as string) === 'interrupted' && !this.backgrounded && !document.hidden && !this.muted) {
             this.unlock();
           }
@@ -657,6 +746,43 @@ class SoundEngine {
     this.loops.minigun.active = minigun;
     this.refreshLoop('rotor');
     this.refreshLoop('minigun');
+  }
+
+  /** Weather bed under the whole run, for worlds that have one. Pausing or leaving the run fades it. */
+  setAmbience(kind: Ambience | null): void {
+    if (this.ambience === kind) return;
+    this.ambience = kind;
+    this.refreshAmbience();
+  }
+
+  private refreshAmbience(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.loopBus) return;
+    const now = ctx.currentTime;
+    if (!this.ambience || this.muted || this.backgrounded) {
+      if (this.weather) {
+        this.weather.gain.gain.setTargetAtTime(0, now, 0.12);
+        this.weather.source.stop(now + 0.6);
+        this.weather = null;
+      }
+      return;
+    }
+    if (this.weather || ctx.state !== 'running') return;
+    this.stormBuffer ??= makeStormBed(ctx);
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = this.stormBuffer;
+    source.loop = true;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.setTargetAtTime(0.2, now, 0.8);
+    source.connect(gain);
+    gain.connect(this.loopBus);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start(now);
+    this.weather = { source, gain };
   }
 
   private refreshLoop(key: LoopKey): void {
@@ -893,6 +1019,24 @@ class SoundEngine {
     }
   }
 
+  /** Distant and round, so it never passes for a blast on the bridge. */
+  playThunder(): void {
+    this.playSample('explosion_big', 0.3, 0.36 + Math.random() * 0.06, true);
+    this.playSample('lava_rumble', 0.26, 0.6, true);
+  }
+
+  /** Something the size of a pier, calling from below. */
+  playDeepCall(): void {
+    this.playSample('brass', 0.24, 0.5, true);
+    this.playSample('drum_low', 0.28, 0.55, true);
+  }
+
+  /** A breaker closing over stone. */
+  playBreaker(): void {
+    this.playSample('lava_erupt', 0.6, 0.72);
+    this.playSample('shield_block', 0.5, 0.5);
+  }
+
   playSlowBoom(first: boolean): void {
     if (first) this.playSample('explosion_big', 0.91, 0.55);
     else this.playSample('explosion_small', 0.50, 0.58 + Math.random() * 0.14);
@@ -912,6 +1056,21 @@ class SoundEngine {
     if (!ctx) return;
     this.lastExplosionAt = ctx.currentTime;
     this.playTimedSample('napalm', 0.82, duration);
+  }
+
+  /** Midnight Muster: a low horn over the summoning swell. */
+  playMuster(): void {
+    this.playSample('summon', 0.72, 0.74);
+    this.playSample('brass', 0.46, 0.75);
+  }
+
+  playFistSlam(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    this.lastExplosionAt = ctx.currentTime;
+    this.playMaceSlam(true);
+    this.playSample('explosion_big', 0.78, 0.62);
+    this.playSample('shield_block', 0.5, 0.48);
   }
 
   playTimeWarp(slow: boolean): void {

@@ -127,6 +127,12 @@ body {
   contain: layout style;
 }
 
+.float-popup.jackpot {
+  font-size: 27px;
+  z-index: 1;
+  -webkit-text-stroke: 1px #7a3b00;
+}
+
 .hidden {
   display: none !important;
 }
@@ -933,6 +939,41 @@ body {
   cursor: pointer;
 }
 
+.def-tip {
+  margin: -4px 0 16px;
+  text-wrap: balance;
+}
+
+.def-upgrade {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+}
+
+.def-upgrade b,
+.def-upgrade small {
+  display: block;
+}
+
+.def-upgrade small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.def-upgrade-price {
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.def-upgrade:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
 a.btn-secondary {
   text-align: center;
   text-decoration: none;
@@ -1116,10 +1157,12 @@ a.btn-secondary {
 }
 
 .ult-name {
+  /* Centred under the button; a name wider than this box grows left, away from the screen edge */
   position: absolute;
-  left: 50%;
+  right: -8px;
   bottom: -15px;
-  transform: translateX(-50%);
+  min-width: calc(100% + 16px);
+  text-align: center;
   font-size: 9px;
   font-weight: 900;
   letter-spacing: 0.1em;
@@ -1927,4 +1970,42 @@ a.btn-secondary {
 /* Let the canvas receive a tap to skip the capture sequence. */
 #game-shell.capturing-keep > :not(#canvas-host) {
   display: none !important;
+}
+
+/* Grave lantern (stages whose fallen return). Sits above the combo meter, opposite the ultimate. */
+.grave-lantern {
+  position: absolute;
+  left: calc(env(safe-area-inset-left, 0px) + 10px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 82px);
+  z-index: 17;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px 4px 6px;
+  border-radius: 12px;
+  color: #dff3ea;
+  background: rgba(14, 12, 28, 0.88);
+  border: 1px solid rgba(165, 245, 214, 0.45);
+  font-size: 13px;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.grave-lantern svg { width: 20px; height: 24px; color: #8f94ad; }
+.grave-lantern .flame { fill: #a8ffd9; }
+.grave-lantern b { font-size: 17px; font-weight: 800; line-height: 1; }
+.grave-lantern.empty .flame { fill: #3b4358; }
+.grave-lantern.risen { color: #ffe3e6; background: rgba(48, 8, 20, 0.92); border-color: #ff6c80; }
+.grave-lantern.risen .flame { fill: #ff5268; }
+.grave-wisp {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  z-index: 16;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #f4fffa 0 22%, #9dffd6cc 40%, #9dffd600 70%);
+  opacity: 0;
+  pointer-events: none;
 }

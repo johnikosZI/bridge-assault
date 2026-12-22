@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bridgeEnvironmentSteps, disposeObject3D, type BridgeEnvironment } from './models';
+import { noise } from './art/facets';
 import { finish, runSlice, type Pause } from './slices';
 import type { BiomeId } from './types';
 
@@ -99,6 +100,7 @@ export class WorldStager {
   private waited = 0;
   /** Finishing now: a driver may only report progress between tasks, so don't wait for it. */
   private rushing = false;
+  private readonly random = noise(9176);
   private readonly stage = new THREE.Group();
 
   constructor(
@@ -120,14 +122,16 @@ export class WorldStager {
     }
     if (!this.work || (busyMs > ROOM_MS && ++this.waited < MAX_WAIT_FRAMES)) return;
     this.waited = 0;
-    if (runSlice(this.work, SLICE_MS)) this.work = null;
+    const { work } = this;
+    if (this.aside(() => runSlice(work, SLICE_MS))) this.work = null;
   }
 
   /** The staged world, if it is this one. The caller owns it from here. */
   take(biome: BiomeId, laneCount: 2 | 3): BridgeEnvironment | null {
     if (this.biome !== biome || this.laneCount !== laneCount) return null;
     this.rushing = true;
-    if (this.work) finish(this.work);
+    const { work } = this;
+    if (work) this.aside(() => finish(work));
     this.rushing = false;
     const env = this.env;
     this.work = this.env = this.biome = null;
@@ -139,6 +143,20 @@ export class WorldStager {
     this.work?.return();
     if (this.env) disposeObject3D(this.env.root);
     this.work = this.env = this.biome = null;
+  }
+
+  /**
+   * Painting draws random numbers, and three.js names every new object with some. How many fall in a frame depends
+   * on the device, so they come from a stream of their own: a fight must not play out differently for it.
+   */
+  private aside<T>(build: () => T): T {
+    const { random } = Math;
+    Math.random = this.random;
+    try {
+      return build();
+    } finally {
+      Math.random = random;
+    }
   }
 
   private *build(biome: BiomeId, laneCount: 2 | 3): Generator<Pause, void, void> {

@@ -30,7 +30,8 @@ export function crownRoute(stage: StageDefinition): Set<GateSpec> {
   if (stage.id < 2 || stage.id > CAMPAIGN_STAGE_COUNT) return route;
   const rows = new Map<number, GateSpec[]>();
   for (const gate of stage.gates) {
-    if (gate.compact) continue;
+    // A crown must never ask for a curse, and a cash-out gate is not always there
+    if (gate.compact || gate.greed || gate.cashOut) continue;
     const row = rows.get(gate.z) ?? [];
     row.push(gate);
     rows.set(gate.z, row);

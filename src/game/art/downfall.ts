@@ -1,6 +1,8 @@
 import type { Group } from 'three';
 import type { BiomeId } from '../types';
 import { Facets, painted } from './facets';
+import { sculptCoffin } from './hollow';
+import { titanDownfall } from './titan';
 
 const palettes: Record<BiomeId, [number, number]> = {
   canyon: [0xf39b42, 0xffef91],
@@ -8,6 +10,8 @@ const palettes: Record<BiomeId, [number, number]> = {
   frost: [0x2caafa, 0xc2ffff],
   toxic: [0x50db74, 0xd8ff51],
   crimson: [0xff274b, 0xffcd60],
+  hollow: [0x6fe8b4, 0xe4fff0],
+  titan: [0x38bdb4, 0xffc878],
 };
 
 // Both parts are baked when the boss spawns. The killing blow only changes
@@ -15,7 +19,8 @@ const palettes: Record<BiomeId, [number, number]> = {
 function sculpt(world: BiomeId) {
   const base = new Facets(), crown = new Facets();
   const [mid, light] = palettes[world];
-  if (world === 'crimson') {
+  if (world === 'titan') titanDownfall(base, crown, mid, light);
+  else if (world === 'crimson') {
     // A tall velvet throne pivoting on its rear feet. The diadem tumbles free.
     base.block(0, 2.72, -0.92, 3.3, 5.3, 0.38, 0x641833, 1.13);
     base.block(0, 2.95, -0.69, 2.96, 4.87, 0.2, 0xb8203a);
@@ -32,6 +37,8 @@ function sculpt(world: BiomeId) {
       crown.gem(i * 0.66, 0.34, 0, 0.37, i === 0 ? 1.98 : 1.38, light, 0.16 * i);
       crown.gem(i * 0.66, 0.32, 0.24, 0.16, 0.53, mid);
     }
+  } else if (world === 'hollow') {
+    sculptCoffin(base, crown);
   } else {
     if (world === 'magma') {
       base.loft(0, 0, 16, [
@@ -136,6 +143,33 @@ export class Downfall {
         crown.rotation.y = -2.68 * p;
         crown.position.y = 4.61 * p * s;
         break;
+      case 'hollow': {
+        // The coffin rises behind him, draws him in, and the lid slides home before it sinks.
+        const shut = ramp(p, 0.46, 0.7), sink = ramp(p, 0.78, 1) ** 1.6 * 7.6 * s;
+        const inside = ramp(p, 0.16, 0.42);
+        base.scale.setScalar(s);
+        crown.scale.setScalar(s);
+        base.position.set(0, -7.4 * s * (1 - ramp(p, 0, 0.3)) - sink, -0.9 * s);
+        crown.visible = p >= 0.4;
+        crown.position.set(5.2 * s * (1 - shut) ** 2, 0.06 * s - sink, 0.1 * s);
+        crown.rotation.z = -0.36 * (1 - shut);
+        body.scale.setScalar(this.size * (1 - 0.34 * inside));
+        body.position.set(0, 0.5 * s * inside, -0.85 * s * inside);
+        body.visible = shut < 1;
+        break;
+      }
+      case 'titan': {
+        // The chain drops over its shoulders, goes taut, and the breakers close where it stood.
+        const haul = ramp(p, 0.46, 0.96) ** 1.6;
+        base.scale.set(s * (1 - 0.34 * haul), s * grow * (1 - ramp(p, 0.8, 1) * 0.7), s * (1 - 0.34 * haul));
+        base.rotation.y = 0.9 * p;
+        body.position.y = -5.6 * s * haul;
+        body.rotation.z = 0.16 * Math.sin(haul * Math.PI);
+        crown.scale.setScalar(s);
+        crown.position.y = s * (1.7 + 5.2 * (1 - ramp(p, 0.08, 0.42)) ** 2 - 5.6 * haul);
+        crown.rotation.y = -1.3 * (1 - grow);
+        break;
+      }
       case 'canyon':
         body.position.y = 3.2 * p * p * s;
         body.rotation.z = p * 0.54;

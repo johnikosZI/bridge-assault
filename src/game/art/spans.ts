@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, noise, painted } from './facets';
 import { finish } from '../slices';
+import { HOLLOW_COLORS, TURF, hollowCliffTop, hollowLandmark, hollowPost, hollowSkyline } from './hollow';
+import { titanGate, titanSpan } from './titan';
 
 // Shadow, middle, light, metal, lamp, fabric
 export const colors = {
@@ -10,6 +12,8 @@ export const colors = {
   frost: [0x183261, 0x2865a8, 0x76ccf4, 0xd4ffff, 0x80fffd, 0x306ee7],
   toxic: [0x102435, 0x245359, 0x4a8990, 0xd8ae4a, 0xbfff42, 0x62e225],
   crimson: [0x211730, 0x59234b, 0xb53559, 0xffbc4d, 0xffed99, 0xe21d46],
+  hollow: HOLLOW_COLORS,
+  titan: [0x132c33, 0x45686b, 0x8fb0a8, 0xcf8c40, 0xffd78c, 0x2f9c8c],
 };
 
 // The abyss each world rises out of, and the air between the bridge and its far cliffs.
@@ -19,6 +23,8 @@ const air = {
   frost: [0x5fa9dc, 0xa8e2fb],
   toxic: [0x2f8a5c, 0x86c488],
   crimson: [0x7c2350, 0xe37a8d],
+  hollow: [0x353b82, 0x8d93cf],
+  titan: [0x0d4a50, 0x86b3ab],
 };
 
 function standard(b: Facets, x: number, y: number, z: number, w: number, h: number, cloth: number, trim: number) {
@@ -173,6 +179,8 @@ function landmark(b: Facets, biome: BiomeId, x: number, z: number, s: number, va
     }
     b.block(x - s * 1.8, -1, z, 0.82, 0.82, 13, light);
     for (const j of [-5, -3, 3, 5]) b.block(x - s * 1.8, -1, z + j, 1, 1, 0.42, trim);
+  } else if (biome === 'hollow') {
+    hollowLandmark(b, x, z, s, variant);
   } else {
     watchtower(b, x, z, 2 + variant * 2, biome);
     watchtower(b, x + s * 3, z - 2, 6 + variant * 2, biome);
@@ -215,6 +223,8 @@ function skyline(b: Facets, biome: BiomeId, x: number, z: number, s: number, h: 
     ]);
     b.block(x - s * 2.2, h * 0.2, z + 2.9, 0.5, h * 0.9, 0.5, cloth);
     b.block(x - s * 5.2, h * 0.5, z, 5.4, 0.8, 0.8, light);
+  } else if (biome === 'hollow') {
+    hollowSkyline(b, x, z, s, h);
   } else {
     // A needle keep, far taller than the towers along the parapet.
     b.loft(x, z, 6, [
@@ -222,6 +232,16 @@ function skyline(b: Facets, biome: BiomeId, x: number, z: number, s: number, h: 
       [h * 0.72, 1.7, 1.7, stone], [h * 0.95, 1.6, 1.6, cloth], [h * 1.5, 0, 0, trim],
     ]);
     for (const y of [0.3, 0.48, 0.82]) b.block(x - s * 0.5, h * y, z + 2.1 - y * 0.6, 0.5, 1.5, 0.6, fire);
+  }
+}
+
+/** Half of the arch over a treasury approach. */
+function gildedArch(b: Facets, s: number, edge: number, length: number, trim: number) {
+  if (length < 13) return;
+  b.block(s * (edge + 0.6), 2, -12, 1, 5, 1, trim);
+  for (let i = 0; i <= 12; i++) {
+    const a = (i * Math.PI) / 24;
+    b.block(s * (edge + 0.6) * Math.cos(a), 4.45 + (edge + 0.6) * Math.sin(a), -12, 0.94, 0.96, 0.95, trim);
   }
 }
 
@@ -238,6 +258,12 @@ export function* spanSteps(biome: BiomeId, edge: number, index: number, length: 
   const pieces: Piece[] = [];
   const rand = noise(1471 + index * 631);
   for (const s of [-1, 1]) {
+    if (biome === 'titan') {
+      titanSpan(b, pieces, colors.titan, rand, s, edge, index, length);
+      if (treasury) gildedArch(b, s, edge, length, trim);
+      yield;
+      continue;
+    }
     // Low shelves by the road, a broken middle ground, and high cliffs at the back.
     // The swell runs across span borders so the ridge climbs and dips along the way.
     for (let i = 0; i < 10; i++) {
@@ -256,10 +282,11 @@ export function* spanSteps(biome: BiomeId, edge: number, index: number, length: 
           [h - 4, r, r, stone],
           [h - 1, r * 0.83, r * 0.93, dark],
           [h - 0.65, r * 0.86, r, light],
-          [h, r * 0.78, r * 0.86, biome === 'frost' ? 0xeaffff : light],
+          [h, r * 0.78, r * 0.86, biome === 'frost' ? 0xeaffff : biome === 'hollow' ? TURF : light],
         ],
         rand() * 3,
       );
+      if (biome === 'hollow') hollowCliffTop(b, x, h, z, i, rand);
       if (biome === 'frost' || biome === 'canyon') {
         for (let j = 0; j < i % 4; j++) {
           const px = x + (rand() - 0.5) * r,
@@ -305,7 +332,7 @@ export function* spanSteps(biome: BiomeId, edge: number, index: number, length: 
       const variant = (index + (s < 0 ? 1 : 0)) % 2;
       landmark(b, biome, x, z, s, variant);
       b.stretch(start, x, -1, z, 0.88 + rand() * 0.2, 0.78 + rand() * 0.62);
-      if (variant) pieces.push({ start, end: b.vertexCount, x, z, rail: false, time: -1 });
+      pieces.push({ start, end: b.vertexCount, x, z, rail: false, quiet: !variant, time: -1 });
       yield;
     }
     // Brass-capped parapet stones. Inset lighting is below the players' sightline.
@@ -322,27 +349,22 @@ export function* spanSteps(biome: BiomeId, edge: number, index: number, length: 
         b.block(x, 0.2, z, 1, 1.38, 1, dark, 0.77);
         b.block(x, 0.87, z, 0.94, 0.16, 0.94, trim);
         b.block(x, 1.02, z, 0.86, 0.21, 0.86, stone, 0.76);
-        b.gem(x, 1.37, z, 0.28, 0.72, fire);
+        if (biome === 'hollow') hollowPost(b, x, z, s);
+        else b.gem(x, 1.37, z, 0.28, 0.72, fire);
       }
-      pieces.push({ start, end: b.vertexCount, x, z, rail: true, time: -1 });
+      pieces.push({ start, end: b.vertexCount, x, z, rail: true, time: -1, half: size * 0.33, crystal: j % 13 === 0 });
     }
     yield;
-    if (treasury && length >= 13) {
-      b.block(s * (edge + 0.6), 2, -12, 1, 5, 1, trim);
-      for (let i = 0; i <= 12; i++) {
-        const a = (i * Math.PI) / 24;
-        b.block(s * (edge + 0.6) * Math.cos(a), 4.45 + (edge + 0.6) * Math.sin(a), -12, 0.94, 0.96, 0.95, trim);
-      }
-    }
+    if (treasury) gildedArch(b, s, edge, length, trim);
   }
   // Everything sinks into the abyss, and the back rows stand in thicker air. The deck
   // side keeps its full contrast.
   const [abyss, mist] = air[biome];
   b.haze(mist, (x) => 0.46 * THREE.MathUtils.smoothstep(Math.abs(x) - edge, 5, 22));
   yield;
-  b.haze(abyss, (_, y) => 0.9 * THREE.MathUtils.smoothstep(-y, 2.5, 17));
+  b.haze(abyss, (_, y) => 0.9 * THREE.MathUtils.smoothstep(-y, biome === 'titan' ? 5 : 2.5, biome === 'titan' ? 14 : 17));
   yield;
-  return new LivingSpan(b, pieces);
+  return new LivingSpan(b, pieces, fire);
 }
 
 interface Piece {
@@ -351,19 +373,30 @@ interface Piece {
   x: number;
   z: number;
   rail: boolean;
+  /** Stands until something knocks it over (see fell). */
+  quiet?: boolean;
   time: number;
   flight?: number;
   rest?: Float32Array;
+  /** Rail stones only: half the length of the lamp strip, and whether a crystal stands on it. */
+  half?: number;
+  crystal?: boolean;
 }
+
+type Lamp = Piece & { half: number };
 
 /** Animate only the affected vertex ranges. Recycled spans restore their original silhouettes. */
 export class LivingSpan extends THREE.Group {
+  /** The rail stones, for the light they give off. */
+  readonly lamps: readonly Lamp[];
   private vertices: THREE.BufferAttribute;
   constructor(
     b: Facets,
     private pieces: Piece[],
+    readonly lampColor: number,
   ) {
     super();
+    this.lamps = pieces.filter((p): p is Lamp => p.rail);
     const mesh = painted(b, false);
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
@@ -397,6 +430,37 @@ export class LivingSpan extends THREE.Group {
     }
   }
 
+  /** The colossus climbs through here: towers on its side topple clear, or are simply gone when `calm`. */
+  fell(side: number, from: number, to: number, calm: boolean) {
+    for (const p of this.pieces) {
+      const z = p.z + this.position.z;
+      if (p.rail || p.time >= 0 || p.x * side < 0 || z < from || z > to) continue;
+      p.time = 0;
+      if (!calm) continue;
+      // Nothing advances the topple when motion is reduced: drop the tower below the mist at once
+      p.time = 1.8;
+      const at = this.vertices.array as Float32Array;
+      p.rest ??= at.slice(p.start * 3, p.end * 3);
+      for (let i = p.start; i < p.end; i++) at[i * 3 + 1] -= 60;
+      this.vertices.addUpdateRange(p.start * 3, (p.end - p.start) * 3);
+      this.vertices.needsUpdate = true;
+    }
+  }
+
+  /** Drops one side's parapet between two points of the bridge. `snap` skips the fall, for when nothing animates it. */
+  shedRails(x: number, far: number, near: number, snap: boolean) {
+    for (const p of this.pieces) {
+      const z = p.z + this.position.z;
+      if (!p.rail || p.time >= 0 || p.x * x < 0 || z < far || z > near) continue;
+      p.time = snap ? 1.8 : 0;
+      if (!snap) continue;
+      const rest = (p.rest ??= this.vertices.array.slice(p.start * 3, p.end * 3) as Float32Array);
+      for (let j = p.start * 3 + 1; j < p.end * 3; j += 3) this.vertices.array[j] = -60;
+      this.vertices.addUpdateRange(p.start * 3, rest.length);
+      this.vertices.needsUpdate = true;
+    }
+  }
+
   advance(
     dt: number,
     biome: BiomeId,
@@ -409,7 +473,7 @@ export class LivingSpan extends THREE.Group {
     let dirtyMax = 0;
     for (const p of this.pieces) {
       const z = p.z + this.position.z;
-      if (!p.rail && p.time < 0 && z >= -42 && z < -20) {
+      if (!p.rail && !p.quiet && p.time < 0 && z >= -42 && z < -20) {
         if (biome === 'crimson' || biome === 'canyon') {
           p.flight = (p.flight ?? 0) + dt;
           if (p.flight < 1) {
@@ -420,7 +484,7 @@ export class LivingSpan extends THREE.Group {
         p.time = 0;
       }
       if (p.time < 0 || p.time >= 1.8) continue;
-      if (p.time === 0) burst(p.x, p.rail ? 0.55 : jet ? 5 : 3.6, z, p.rail);
+      if (p.time === 0) burst(p.x, p.rail ? 0.55 : jet ? 5 : biome === 'titan' ? 0.5 : 3.6, z, p.rail);
       p.time += dt;
       if (!p.rail && jet) continue;
       const rest = (p.rest ??= pos.array.slice(p.start * 3, p.end * 3) as Float32Array);
@@ -451,9 +515,12 @@ export class LivingSpan extends THREE.Group {
 export function buildCitadel(edge: number, biome: BiomeId) {
   const b = new Facets();
   const [dark, stone, , trim, fire] = colors[biome];
+  if (biome === 'titan') titanGate(b, edge, colors.titan);
   for (const s of [-1, 1]) {
-    watchtower(b, s * (edge + 0.5), 0, 7.5, biome);
-    watchtower(b, s * (edge + 3), -4, 11, biome);
+    if (biome !== 'titan') {
+      watchtower(b, s * (edge + 0.5), 0, 7.5, biome);
+      watchtower(b, s * (edge + 3), -4, 11, biome);
+    }
     b.block(s * (edge - 1), 2.8, 0, 1, 5.6, 1.8, stone, 1.35);
   }
   b.block(0, 6, 0, edge * 2, 2, 1.8, dark);

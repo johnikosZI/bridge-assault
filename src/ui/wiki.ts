@@ -36,6 +36,7 @@ const basics: Entry[] = [
   { id: 'boss-relief', icon: '✚', name: 'Boss reinforcements', text: 'When a campaign boss stops the bridge, a depleted squad gains up to six troops every five seconds. Relief stops at 24 troops in World 1, with six more per world.' },
   { id: 'overdrive', icon: '⚡', name: 'Overdrive', text: 'When the meter is full, tap the ultimate button to use your commander’s ability.' },
   { id: 'drafts', icon: '🃏', name: 'Perk drafts', text: 'Defeat a mid-boss to choose one of three perks. You can spend gold once per draft to replace all three choices. A reroll costs 50 G on stage 1 and rises by 25 G per stage or Endless wave. Picks last for this run. Picking the same perk again strengthens its effect or adds a shield charge.' },
+  { id: 'greed', icon: '♛', name: 'Greed gates', text: 'A horned black and gold gate triples your squad, up to the limit on its sign. In return the next boss has double health and hits harder. A second gate makes it four times. Beat that boss for a gold jackpot, or cross a cash-out gate to trade the extra troops for a smaller sum and lift the curse. Greed gates appear from World 6 and in Endless from wave 4, but never on the Daily Bridge.' },
 ];
 
 function entriesFor(section: Section, save: SaveData): Entry[] {
@@ -61,7 +62,7 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
     case 'Commanders':
       return [...COMMANDER_CATALOG].sort((a, b) => a.bossStage - b.bossStage).map(c => {
         const level = getCommanderLevel(save, c.id);
-        return { id: `commander-${c.id}`, icon: c.icon, name: c.name, text: `${save.unlockedCommanders.includes(c.id) ? 'Recruited · Lv. ' + level : 'Defeat stage ' + c.bossStage + ' to recruit'} · ${c.passive(level)}. ${c.ultName} — ${c.describeUltimate(level)}` };
+        return { id: `commander-${c.id}`, icon: c.icon, name: c.name, text: `${save.unlockedCommanders.includes(c.id) ? 'Recruited · Lv. ' + level : 'Defeat stage ' + c.bossStage + ' to recruit'} · ${c.passive(level).replace(/\.$/, '')}. ${c.ultName} — ${c.describeUltimate(level)}` };
       });
     case 'Field basics':
       return [...basics,
@@ -73,6 +74,8 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
         { id: 'effect-titan', icon: '🦾', name: 'Titan Squad', text: 'The mystery gate turns your troops into giants and doubles their damage while active.' },
         { id: 'ion', icon: '🛰️', name: 'Ion Cannon', text: 'The ion beam sweeps out across the bridge and back, hitting every lane.' },
         { id: 'napalm', icon: '🔥', name: 'Napalm Wall', text: 'A wall of fire sweeps every lane and leaves enemies burning.' },
+        { id: 'muster', icon: '👻', name: 'Midnight Muster', text: 'Gravewarden’s ghosts rise behind your squad and charge up every lane. Each enemy, cache and barricade in their path is hit once.' },
+        { id: 'fist', icon: '✊', name: 'Titan Fist', text: 'Titanbreaker’s fist lands on a boss first, then on the giant with the most health. The blow throws smaller enemies back, breaks barricades and does half damage further out.' },
         { id: 'fever', icon: '🔥', name: 'Fever Mode', text: 'Your combo grants quadruple gold and 25% more damage while Fever is active.' },
       ];
   }

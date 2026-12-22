@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, noise, painted } from './facets';
+import { MOON, paintGraveRidge, paintMoon } from './hollow';
 import { colors } from './spans';
+import { paintStormscape } from './titan';
 
 const skies = {
   canyon: ['#584673', '#f88056', '#ffce82', '#ad4f50', '#582f45', '#fff4ae'],
@@ -9,6 +11,8 @@ const skies = {
   frost: ['#25205a', '#368ec7', '#94fff6', '#4c89c2', '#274579', '#edffff'],
   toxic: ['#161b3c', '#176058', '#b1ec68', '#297068', '#163746', '#efffa3'],
   crimson: ['#260f42', '#b02356', '#ffad71', '#872252', '#411838', '#fff9bd'],
+  hollow: ['#0b0d2c', '#3a3a86', '#9fa6e8', '#4a4c92', '#23244f', '#f2f6ff'],
+  titan: ['#0a2229', '#286a6e', '#d9b27c', '#24565a', '#0f2d33', '#ffe2a6'],
 };
 
 /** Where the painted world stands. The deck stops five metres short of it, at y = 0. */
@@ -38,6 +42,11 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
   for (const [stop, color] of [zenith, mid, mist].entries()) sky.addColorStop(stop / 2, color);
   ctx.fillStyle = sky;
   ctx.fillRect(-160, LOW, 320, HIGH - LOW);
+  if (biome === 'titan') {
+    paintStormscape(ctx, skies.titan, LOW, mixed);
+    paintGatehouse(ctx, biome, edge);
+    return;
+  }
   const disc = (x: number, y: number, r: number) => {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, 2 * Math.PI);
@@ -49,8 +58,9 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
     ctx.lineTo(x + w, y);
     ctx.fill();
   };
-  const sx = 16,
-    sy = 24;
+  const moonlit = biome === 'hollow';
+  const sx = moonlit ? MOON.x : 16,
+    sy = moonlit ? MOON.y : 24;
   const glow = ctx.createRadialGradient(sx, sy, 7, sx, sy, 48);
   glow.addColorStop(0, sun + 'ed');
   glow.addColorStop(0.43, sun + '55');
@@ -58,8 +68,10 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
   ctx.fillStyle = glow;
   ctx.fillRect(-160, LOW, 320, HIGH - LOW);
   ctx.fillStyle = sun;
-  disc(sx, sy, 9.5);
-  ctx.fill();
+  if (!moonlit) {
+    disc(sx, sy, 9.5);
+    ctx.fill();
+  }
   if (biome === 'magma' || biome === 'crimson') {
     ctx.fillStyle = near;
     disc(sx - 0.9, sy + 1.5, 8.4);
@@ -67,7 +79,7 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
   }
   ctx.strokeStyle = sun + '99';
   ctx.lineWidth = 0.3;
-  for (const r of [15, 16, 23]) {
+  for (const r of moonlit ? [] : [15, 16, 23]) {
     disc(sx, sy, r);
     ctx.stroke();
   }
@@ -84,6 +96,7 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
     ctx.lineTo(x + 15, y);
     ctx.fill();
   }
+  if (moonlit) paintMoon(ctx, sun);
   // Broken ridgelines and a half-buried citadel. The further the paler, so the
   // backdrop always sits behind the hazy end of the modelled scenery.
   const tones = [mixed(mist, far, 0.34), mixed(mist, far, 0.62), mixed(mist, far, 0.86)];
@@ -92,7 +105,7 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
     ctx.beginPath();
     ctx.moveTo(-160, LOW);
     for (let x = -160; x <= 166; x += 4.4) {
-      const y = 3 - layer * 7 + Math.min(36, Math.abs(x) * 0.33) * (0.38 + rand() * 0.62);
+      const y = 3 - layer * 7 + Math.min(36, Math.abs(x) * (moonlit ? 0.13 : 0.33)) * (0.38 + rand() * 0.62);
       ctx.lineTo(x, y);
       if (biome === 'canyon') ctx.lineTo(x + 3.1, y);
     }
@@ -110,6 +123,19 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
       ctx.fillRect(x - 0.3, y - 3.4, 0.6, 2.2);
     }
   }
+  if (moonlit) paintGraveRidge(ctx, mixed(mist, far, 0.9));
+  paintGatehouse(ctx, biome, edge);
+}
+
+function paintGatehouse(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number) {
+  const [, , mist, far, , sun] = skies[biome];
+  const spire = (x: number, w: number, y: number, tip: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x - w, y);
+    ctx.lineTo(x, tip);
+    ctx.lineTo(x + w, y);
+    ctx.fill();
+  };
   // The gatehouse the bridge runs into. Its mouth clears both curbs of this deck
   // and its threshold is the deck's own height, y = 0, which is also the centre
   // the sky grows around in the victory shot, so the two cannot drift apart.
@@ -219,14 +245,21 @@ export function* skySteps(biome: BiomeId, edge: number) {
   // Depth fog would swallow the whole backdrop. Bank the same live fog colour along
   // its foot instead: whatever the hour or the world, the deck and the abyss fade
   // into exactly what is painted behind them.
+  // The Hollow's moon sits on the horizon, so its bank stays low.
+  // Titan's Reach keeps its fog low, so the drowned host stands clear of it, and its cloud base
+  // warms while the far lightning does. Every other world holds both at rest.
+  const bank = { value: biome === 'hollow' ? 5 : biome === 'titan' ? 8 : 15 }, strike = { value: 0 };
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.bank = bank;
+    shader.uniforms.strike = skyMesh.userData.strike ?? strike;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float rise;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nrise = position.y;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float rise;')
-      .replace('#include <fog_fragment>', `#ifdef USE_FOG
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1. - smoothstep(-1., 15., rise));
+      .replace('#include <common>', '#include <common>\nvarying float rise;\nuniform float bank, strike;')
+      .replace('#include <fog_fragment>', `gl_FragColor.rgb *= 1. + .55 * abs(strike) * smoothstep(4., 22., rise);
+      #ifdef USE_FOG
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1. - smoothstep(-1., bank, rise));
       #endif`);
   };
   const skyMesh = new THREE.Mesh(geometry, material);

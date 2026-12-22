@@ -6,7 +6,10 @@ import { BattleScene } from '../perf';
 import { commanderAtStage } from '../progression';
 import type { BiomeId, WorldDefinition } from '../types';
 import { Facets, painted } from './facets';
+import { filmMoon } from './hollow';
 import { Legend } from './legend';
+import { colors } from './spans';
+import { TitanOmen } from './titan';
 
 const direction = {
   canyon:  { color: 0xffbf56, line: 'I held this bridge alone. Will you?', side: 1 },
@@ -14,6 +17,8 @@ const direction = {
   frost:   { color: 0x81f5ff, line: 'They’re still here. Under the ice.', side: 1 },
   toxic:   { color: 0xbaff59, line: 'Go on. Take a deep breath.', side: -1 },
   crimson: { color: 0xff739c, line: 'I’ve watched you fall a thousand times.', side: 1 },
+  hollow:  { color: 0xb9ffe0, line: 'Everyone you left behind is still marching.', side: -1 },
+  titan:   { color: 0x6ff0dc, line: 'Look down. It’s already climbing.', side: 1 },
 };
 const CUT = 2.35, IMPACT = 2.98, CLOSE = 4.32, END = 6.95;
 const HANDOFF = 1.24;
@@ -33,6 +38,8 @@ export class WorldIntro {
   private readonly pieces;
   private readonly glow;
   private readonly dial = new THREE.Group();
+  private readonly moon: THREE.Mesh | null = null;
+  private omen: TitanOmen | null = null;
   private readonly dummy = new THREE.Object3D();
   private readonly overlay = document.getElementById('world-intro')!;
   private readonly title = document.getElementById('intro-location')!;
@@ -82,6 +89,13 @@ export class WorldIntro {
     gradient.addColorStop(1, '#ffffff00');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 128, 128);
+    // It hangs low enough to pass through the deck, so run out before the stone can cut it off straight
+    const foot = ctx.createLinearGradient(0, 60, 0, 98);
+    foot.addColorStop(0, '#fff');
+    foot.addColorStop(1, '#fff0');
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = foot;
+    ctx.fillRect(0, 0, 128, 128);
     this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(halo),
       color, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     this.glow.position.set(0, 5, -19);
@@ -107,10 +121,19 @@ export class WorldIntro {
       this.dial.position.set(0, 5.1, -18.4);
       this.scene.add(this.dial);
     }
+    if (biome === 'hollow') {
+      this.moon = filmMoon(16);
+      this.scene.add(this.moon);
+    }
+    if (biome === 'titan') {
+      this.omen = new TitanOmen(colors.titan);
+      this.omen.update(-1);
+      this.scene.add(this.omen.root);
+    }
     this.scene.add(this.hero.root, this.glow, this.ring, this.pieces, this.env.root);
 
     this.overlay.style.setProperty('--flare', '#' + color.toString(16));
-    this.title.querySelector('small')!.textContent = 'Chapter ' + ['I', 'II', 'III', 'IV', 'V'][world.id - 1];
+    this.title.querySelector('small')!.textContent = 'Chapter ' + ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][world.id - 1];
     this.title.querySelector('strong')!.textContent = world.name;
     this.quote.querySelector('small')!.textContent = commander.name;
     this.quote.querySelector('strong')!.textContent = '“' + line + '”';
@@ -148,6 +171,8 @@ export class WorldIntro {
       if (biome === 'toxic') sound.playSummon();
       if (biome === 'canyon') sound.playAction('rubbleFall');
       if (biome === 'crimson') sound.playTimeWarp(true);
+      if (biome === 'hollow') sound.playToll();
+      if (biome === 'titan') sound.playDeepCall();
     }
     if (prev < CLOSE && t >= CLOSE) sound.playAction('ironCrash');
 
@@ -157,7 +182,7 @@ export class WorldIntro {
     const rise = smooth(t, IMPACT, CLOSE);
     const hero = this.hero.root;
     hero.visible = t >= CUT;
-    const floating = biome === 'toxic' || biome === 'crimson';
+    const floating = biome === 'toxic' || biome === 'crimson' || biome === 'hollow';
     const lift = floating ? (.68 + .22 * Math.sin(t * 4)) * rise : 0;
     const height = biome === 'magma' ? -9 * (1 - fall)
       : floating ? 9 * (1 - fall) : 12 * (1 - fall * fall);
@@ -177,6 +202,7 @@ export class WorldIntro {
       this.dial.children[3].rotation.z = 2.6 * age;
       this.dial.children[4].rotation.z = -1.2 * age;
     }
+    this.omen?.update(age);
     this.effects(biome, age);
 
     const cam = this.camera;
@@ -200,6 +226,12 @@ export class WorldIntro {
       cam.position.set(side * (3.4 - 4.8 * u), 3.1 + 1.15 * u, -5.2 - 2.1 * u);
       cam.lookAt(0, 4.56 + lift + u * .36, -16);
       cam.fov = 41;
+    }
+    if (this.moon) {
+      // From his entrance a greater moon climbs behind him. It keeps pace with the lens, always
+      // in front of the one painted on the sky, so a wide screen never shows two.
+      this.moon.visible = t >= CUT;
+      this.moon.position.set(cam.position.x + 8.5, 3 + 6 * smooth(t, CUT, CLOSE), cam.position.z - 57);
     }
     cam.updateProjectionMatrix();
     this.env.sky.scale.setScalar(1.88);
@@ -241,6 +273,27 @@ export class WorldIntro {
       } else if (biome === 'toxic') {
         radius = 2.2 + Math.sin(a + age) * 1.3;
         y = (age * speed * .38 + seed * 3) % 10;
+      } else if (biome === 'hollow') {
+        // Lamp-lit wisps wind up out of the ground and stay with him.
+        radius = 2.4 + seed * 2.6 + Math.sin(age * 1.3 + i) * .4;
+        y = (age * (1.1 + seed * 1.6) + seed * 9) % 9;
+        const glow = smooth(age, 0, .4) * (1 - smooth(y, 6.5, 9)) * smooth(y, 0, .8);
+        p.scale.set(size * glow, size * 2.4 * glow, size * glow);
+        p.rotation.set(0, a, 0);
+      } else if (biome === 'titan') {
+        // Spray: a ring of it bursts off the deck, and the rest streams back over the hero from the wave.
+        if (i % 2) {
+          radius = 2.4 + speed * 0.7 * age;
+          y = age * (13 + (i % 11) - 15 * age);
+          p.scale.set(size, size * 3, size);
+        } else {
+          const phase = (age * 0.42 + seed) % 1;
+          p.position.set(((i * 53 % 113) / 113 - 0.5) * 30, 15 - 19 * phase * phase, -40 + 26 * phase);
+          p.scale.setScalar(size * 1.3 * smooth(age, 0.4, 1.4));
+          p.updateMatrix();
+          this.pieces.setMatrixAt(i, p.matrix);
+          continue;
+        }
       } else if (biome === 'crimson') {
         const orbit = Math.min(age, 1.1) * 2 - age;
         radius = 3 + seed * 3;
@@ -250,7 +303,7 @@ export class WorldIntro {
         p.scale.set(.06, .15, .06);
       }
       if (biome !== 'crimson') {
-        const angle = a + (biome === 'toxic' ? age * 1.8 : 0);
+        const angle = a + (biome === 'toxic' ? age * 1.8 : biome === 'hollow' ? age * .7 : 0);
         const z = Math.sin(angle) * radius;
         // Keep the lens clear of near-side ice and the rising lava curtain.
         const behind = (biome === 'frost' && i < 20) || biome === 'magma';

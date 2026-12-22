@@ -1,4 +1,7 @@
+import { wearDeck } from './art/deck';
 import { regimentRank } from './art/regiment';
+import { paintGraveDeck } from './art/hollow';
+import { drawFoam, drawTitanDeck } from './art/titanSurfaces';
 import { AMMO_COLORS, isAmmo } from './mastery';
 import * as THREE from 'three';
 import { GAME_ASSET_BASE } from './assetBase';
@@ -27,6 +30,8 @@ const DECK_DETAIL_STRENGTH: Record<BiomeId, number> = {
   frost: 0.16,
   toxic: 0.14,
   crimson: 0.18,
+  hollow: 0.17,
+  titan: 0.17,
 };
 
 /** Resolves once both detail photos have loaded (or failed), or after `timeoutMs`. */
@@ -105,9 +110,11 @@ export interface BiomeTheme {
   glowB: number;
   haze: number | null;
   hazeOpacity: number;
+  /** Tint per bridge of the world, where the shared dawn-to-dusk cycle would not fit. */
+  hours?: number[];
 }
 
-export const BIOME_ORDER: BiomeId[] = ['canyon', 'magma', 'frost', 'toxic', 'crimson'];
+export const BIOME_ORDER: BiomeId[] = ['canyon', 'magma', 'frost', 'toxic', 'crimson', 'hollow', 'titan'];
 
 export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
   canyon: {
@@ -220,6 +227,52 @@ export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
     haze: 0x7a0c22,
     hazeOpacity: 0.16,
   },
+  hollow: {
+    id: 'hollow',
+    label: 'Hollow',
+    accentCss: '#9dffd2',
+    sky: 0x0b0d2c,
+    fog: 0x5a5fa8,
+    fogDensity: 0.010,
+    hemiSky: 0xe3e9ff,
+    hemiGround: 0x3a3a6c,
+    hemiIntensity: 1.05,
+    sun: 0xe9eeff,
+    sunIntensity: 1.5,
+    rim: 0x8dffd0,
+    rimIntensity: 0.62,
+    curb: 0x2a2d48,
+    rockTint: 0x34375a,
+    pillar: 0x1d1f38,
+    glowA: 0x9dffd2,
+    glowB: 0x8a7dff,
+    haze: 0xa3aae6,
+    hazeOpacity: 0.62,
+    // Always night: moonrise, violet, clear blue, teal, mist, deep blue, witching hour.
+    hours: [0, 0x6a4f9e, 0x4a64a8, 0x3f7f96, 0x7f86b8, 0x2f3f8c, 0x5a3590],
+  },
+  titan: {
+    id: 'titan',
+    label: 'Titan',
+    accentCss: '#4fdcc6',
+    sky: 0x0b2a30,
+    fog: 0x6ba59f,
+    fogDensity: 0.0098,
+    hemiSky: 0xe6f7f0,
+    hemiGround: 0x2a4a4c,
+    hemiIntensity: 0.98,
+    sun: 0xffe6b8,
+    sunIntensity: 1.5,
+    rim: 0x5fe6d0,
+    rimIntensity: 0.6,
+    curb: 0x45686b,
+    rockTint: 0x4a6a6a,
+    pillar: 0x22393e,
+    glowA: 0x5fe0cc,
+    glowB: 0xffb85a,
+    haze: null,
+    hazeOpacity: 0,
+  },
 };
 
 /** Lane divider positions as a 0..1 fraction across the deck texture. */
@@ -326,6 +379,38 @@ const DECK_STYLES: Record<BiomeId, DeckStyle> = {
     crack: 'rgba(214, 168, 62, 0.28)',
     crackGlow: null,
   },
+  hollow: {
+    stops: [
+      [0, '#2a2c4a'],
+      [0.2, '#4a5074'],
+      [0.5, '#5b6288'],
+      [0.8, '#4a5074'],
+      [1, '#2a2c4a'],
+    ],
+    noiseLight: 'rgba(214,224,255,0.06)',
+    noiseDark: 'rgba(10,8,34,0.13)',
+    groove: 'rgba(22, 20, 54, 0.4)',
+    seam: 'rgba(150, 240, 206, 0.7)',
+    seamHighlight: 'rgba(225, 255, 242, 0.55)',
+    crack: 'rgba(20, 18, 50, 0.45)',
+    crackGlow: null,
+  },
+  titan: {
+    stops: [
+      [0, '#26383a'],
+      [0.18, '#465c5a'],
+      [0.5, '#5d726c'],
+      [0.82, '#465c5a'],
+      [1, '#26383a'],
+    ],
+    noiseLight: 'rgba(225,245,225,0.06)',
+    noiseDark: 'rgba(4,16,18,0.13)',
+    groove: 'rgba(10, 26, 30, 0.42)',
+    seam: 'rgba(196, 128, 54, 0.95)',
+    seamHighlight: 'rgba(255, 216, 146, 0.6)',
+    crack: 'rgba(8, 24, 28, 0.55)',
+    crackGlow: null,
+  },
 };
 
 export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 = 2): THREE.CanvasTexture {
@@ -368,6 +453,8 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
       ctx.fillRect(cx - runnerHalf, 0, 3, S);
       ctx.fillRect(cx + runnerHalf - 3, 0, 3, S);
     }
+  } else if (biome === 'titan') {
+    drawTitanDeck(ctx, S, laneCenterFractions(laneCount));
   } else if (biome === 'frost') {
     // Frosted ice sheets with pale rime patches
     for (let i = 0; i < 26; i++) {
@@ -380,6 +467,8 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
+  } else if (biome === 'hollow') {
+    paintGraveDeck(ctx, S);
   } else if (biome === 'magma') {
     // Scorched basalt plates with ember flecks
     for (let i = 0; i < 90; i++) {
@@ -397,6 +486,8 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
     ctx.fillStyle = Math.random() > 0.5 ? style.noiseLight : style.noiseDark;
     ctx.fillRect(x, y, r, r);
   }
+
+  wearDeck(ctx, S, biome, laneCenterFractions(laneCount));
 
   if (biome === 'frost') {
     // Long skate marks run across the continuous sheet of ice.
@@ -476,7 +567,7 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
       ctx.rotate(Math.PI/4);
       ctx.fillStyle = '#392a39';
       ctx.fillRect(-7,-7,14,14);
-      ctx.fillStyle = biome === 'frost' ? '#caffff' : '#ffcf69';
+      ctx.fillStyle = biome === 'frost' ? '#caffff' : biome === 'hollow' ? '#e6fff4' : '#ffcf69';
       ctx.fillRect(-4,-4,8,8);
       ctx.restore();
     }
@@ -491,7 +582,7 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
     ctx.fillRect(0,0,68,S);
     ctx.fillStyle = '#281d32aa';
     ctx.fillRect(12,0,18,S);
-    ctx.fillStyle = biome === 'frost' ? '#9aedff' : '#eda950';
+    ctx.fillStyle = biome === 'frost' ? '#9aedff' : biome === 'hollow' ? '#a9b2dc' : '#eda950';
     ctx.fillRect(14,0,2,S);
     ctx.fillRect(26,0,2,S);
     for (let y = 0; y < S; y += 16) ctx.fillRect(18,y+2,6,4);
@@ -520,6 +611,8 @@ export function createRockTexture(biome: BiomeId = 'canyon'): THREE.CanvasTextur
     frost: [150, 178, 200],
     toxic: [38, 48, 40],
     crimson: [42, 28, 34],
+    hollow: [40, 43, 66],
+    titan: [44, 66, 70],
   };
   const [r, g, b] = base[biome];
   ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
@@ -543,6 +636,8 @@ export function createRockTexture(biome: BiomeId = 'canyon'): THREE.CanvasTextur
     frost: 'rgba(245, 252, 255, 0.7)',
     toxic: 'rgba(120, 255, 80, 0.55)',
     crimson: 'rgba(230, 180, 70, 0.55)',
+    hollow: 'rgba(150, 255, 208, 0.4)',
+    titan: 'rgba(72, 170, 152, 0.5)',
   };
   const veinColor = vein[biome];
   if (veinColor) {
@@ -634,11 +729,21 @@ export function createChasmTexture(biome: BiomeId): THREE.CanvasTexture {
       ctx.arc(Math.random() * S, Math.random() * S, 2 + Math.random() * 5, 0, Math.PI * 2);
       ctx.stroke();
     }
+  } else if (biome === 'titan') {
+    // Foam lace only: the sea's own colour, swell and light come from its shader (art/titanSea.ts).
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, S, S);
+    drawFoam(ctx, S);
   } else if (biome === 'crimson') {
     ctx.fillStyle = '#12080d';
     ctx.fillRect(0, 0, S, S);
     blobs(12, ['rgba(120,14,34,0.7)', 'rgba(70,10,24,0.7)'], 30, 80);
     veins(22, 'rgba(232, 184, 72, 0.85)', 1.6, '#f0c040');
+  } else if (biome === 'hollow') {
+    // Moonlit fog pooled in the ravine
+    ctx.fillStyle = '#23265c';
+    ctx.fillRect(0, 0, S, S);
+    blobs(22, ['rgba(128,138,214,0.5)', 'rgba(74,66,150,0.6)', 'rgba(150,232,214,0.26)'], 26, 78);
   } else {
     ctx.fillStyle = '#217b89';
     ctx.fillRect(0, 0, S, S);
@@ -1267,6 +1372,70 @@ export function createGateTexture(
   return { canvas, texture };
 }
 
+/** Greed cards name the deal: what the squad gains and what it wakes. Cash-out cards show the gold on offer. */
+export type GreedCard = { kind: 'greed'; times: number; cap: number } | { kind: 'cashOut'; gold: number };
+
+function drawGreedCanvas(canvas: HTMLCanvasElement, card: GreedCard): void {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.width, h = canvas.height;
+  const greed = card.kind === 'greed';
+  const back = ctx.createLinearGradient(0, 0, 0, h);
+  back.addColorStop(0, greed ? '#0c080f' : '#063b2b');
+  back.addColorStop(0.55, greed ? '#2b1a10' : '#0a6b4a');
+  back.addColorStop(1, greed ? '#120a12' : '#04291f');
+  ctx.fillStyle = back;
+  ctx.fillRect(0, 0, w, h);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  const line = (text: string, y: number, px: number, fill: string, stroke = 9) => {
+    fitFont(ctx, text, w - 34, px, 14);
+    ctx.lineWidth = stroke;
+    ctx.strokeStyle = greed ? '#070408' : '#02180f';
+    ctx.strokeText(text, w / 2, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(text, w / 2, y);
+  };
+  // Bottom band carries the price of the deal
+  const band = h * 0.7;
+  ctx.fillStyle = greed ? '#b3101f' : '#ffc23a';
+  ctx.fillRect(0, band, w, h - band);
+  ctx.fillStyle = greed ? '#ffcf5a' : '#fff0b0';
+  ctx.fillRect(0, band - 4, w, 5);
+  if (card.kind === 'greed') {
+    line(`×${card.times}`, h * 0.36, 88, '#ffd35c', 13);
+    line(`UP TO +${card.cap}`, h * 0.61, 21, '#ffeec2', 6);
+    line('BOSS ×2', band + (h - band) / 2 + 1, 46, '#ffffff', 9);
+  } else {
+    line('CASH OUT', h * 0.17, 40, '#ffffff', 9);
+    line(`+${card.gold.toLocaleString('en-US')} G`, h * 0.47, 62, '#ffd84d', 12);
+    ctx.fillStyle = '#063b2b';
+    fitFont(ctx, 'LIFT THE CURSE', w - 30, 32, 14);
+    ctx.fillText('LIFT THE CURSE', w / 2, band + (h - band) / 2 + 2);
+  }
+  ctx.strokeStyle = greed ? '#ffb52e' : '#54e6a4';
+  ctx.lineWidth = 7;
+  ctx.strokeRect(3.5, 3.5, w - 7, h - 7);
+}
+
+export function createGreedTexture(card: GreedCard, w: number, h: number): { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; draw: (card: GreedCard) => void } {
+  // Every greed card of one size says the same thing. A cash-out card follows the curse, so each owns its canvas.
+  const key = card.kind === 'greed' ? `greed/${w}/${h}/${card.times}/${card.cap}` : null;
+  let texture = key ? gateCards.get(key) : undefined;
+  if (!texture) {
+    const [canvas] = makeCanvas(w, h);
+    drawGreedCanvas(canvas, card);
+    texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    if (key) {
+      texture.userData.shared = true;
+      gateCards.set(key, texture);
+    }
+  }
+  const canvas = texture.image as HTMLCanvasElement;
+  return { canvas, texture, draw: next => drawGreedCanvas(canvas, next) };
+}
+
 // ---------------------------------------------------------------------------
 // Sprites
 // ---------------------------------------------------------------------------
@@ -1664,6 +1833,7 @@ export function createSquadCounterSprite() {
 
 export const WEAPON_LABELS: Record<CacheReward, string> = {
   bankshot: 'BANKSHOT AMMO', ember: 'EMBER AMMO', cryoAmmo: 'CRYO AMMO', corrosive: 'CORROSIVE AMMO', piercing: 'PIERCING AMMO',
+  spectral: 'SPECTRAL AMMO', quake: 'QUAKE AMMO',
   helicopter: 'CHOPPER',
   minigun: 'MINIGUN',
   tank: 'TANK',
