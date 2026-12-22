@@ -59,6 +59,7 @@ export class GhostArmy implements GhostFigure {
     geometry.instanceCount = 0;
     this.mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
       transparent: true,
+      premultipliedAlpha: true,
       uniforms: this.uniforms,
       vertexShader: `
         attribute float limb;
@@ -91,13 +92,15 @@ export class GhostArmy implements GhostFigure {
         void main() {
           float away = length(toEye);
           float edge = 1. - clamp(dot(normalize(facing), toEye / away), 0., 1.);
-          vec3 tint = mix(vec3(.30, .58, 1.), vec3(.93, .98, 1.), smoothstep(.15, .85, edge) * .75 + height * .2);
-          tint = mix(tint, vec3(1., .95, .72), glow * .7);
-          float alpha = (.26 + .24 * edge + .22 * glow) * strength * (1. - fall);
+          // Deep blue boots to white helmets, so the army shows up on snow as well as on lava
+          vec3 tint = mix(vec3(.08, .38, 1.), vec3(.58, .86, 1.), smoothstep(.1, .95, height + edge * .25));
+          tint = mix(tint, vec3(1., .93, .6), glow * .7);
+          float alpha = (.36 + .2 * edge + .14 * glow) * strength * (1. - fall);
           // Never a pane of blue across the lens, and gone into the haze before enemies fade in
           alpha *= smoothstep(9., 16., away) * (1. - smoothstep(66., ${(GHOST_FAR + 18).toFixed(1)}, away));
           if (alpha < .01) discard;
-          gl_FragColor = vec4(tint, alpha);
+          // Shines rather than covers: more light added than is taken from what lies behind
+          gl_FragColor = vec4(tint * alpha * 1.35, alpha);
         }`,
     }));
     this.mesh.frustumCulled = false;
@@ -112,7 +115,7 @@ export class GhostArmy implements GhostFigure {
     u.glow.value = Math.max(0, u.glow.value - dt * 1.1);
     // Side by side the player must still find their own troops at a glance
     const beside = Math.min(1, Math.abs(ahead) / 6);
-    u.strength.value = 0.72 + 0.28 * beside;
+    u.strength.value = 0.8 + 0.2 * beside;
     this.muster(Math.min(CAP, Math.max(1, Math.floor(squad))));
     this.mesh.position.set(x, 0, -ahead);
     this.mesh.visible = ahead < GHOST_FAR && ahead > GHOST_NEAR;
