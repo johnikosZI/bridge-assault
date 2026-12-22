@@ -888,7 +888,10 @@ export class BridgeGameEngine {
     },
     pop: (text, color, x, y, z, slot) => this.popText(text, color, x, y, z, slot),
     banner: text => this.showBanner(text),
-    shake: strength => { this.shakeStrength = Math.max(this.shakeStrength, strength); },
+    shake: strength => {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      this.shakeStrength = Math.max(this.shakeStrength, strength);
+    },
     burst: (x, y, z, color, amount, speed) => this.spawnBurst(x, y, z, color, amount, speed),
     ring: (x, z, radius, color, seconds) => this.shocks.ring(x, z, radius, color, seconds),
     sound: cue => {
