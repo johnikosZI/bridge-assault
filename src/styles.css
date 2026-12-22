@@ -939,6 +939,41 @@ body {
   cursor: pointer;
 }
 
+.def-tip {
+  margin: -4px 0 16px;
+  text-wrap: balance;
+}
+
+.def-upgrade {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+}
+
+.def-upgrade b,
+.def-upgrade small {
+  display: block;
+}
+
+.def-upgrade small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.def-upgrade-price {
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.def-upgrade:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
 a.btn-secondary {
   text-align: center;
   text-decoration: none;

@@ -3,9 +3,10 @@ import { Phoenix, GateShards } from './art/phoenix';
 import { GateWave } from './art/gateWave';
 import { buildCurseCrown, buildGreedGate, CoinShower, cursedScale, helmetTop } from './art/greedGate';
 import { curseBoss, cursedBlow, endlessGreedGates, GREED, GreedRun } from './greed';
+import { gateLift } from './gateLift';
 import { Battlefield } from './art/battlefield';
 import { crownGold, crownRoute, recordKeep, veteranGuard } from './campaign';
-import { gateCrown, Regiment } from './art/regiment';
+import { gateCrown, Regiment, regimentRank } from './art/regiment';
 import { WorldIntro } from './art/worldIntro';
 import { Legend } from './art/legend';
 import { Downfall } from './art/downfall';
@@ -549,6 +550,8 @@ const HORDE_FULL_VIS = 50;
 const HORDE_POOL_MAX = 8;
 /** Boot Camp: the squad can never drop below this, and the meter waits for the final lesson. */
 const TUTORIAL_MIN_SQUAD = 5;
+/** Seconds a recruit gets to find the OVERDRIVE button. Without it the last boss takes about three minutes. */
+const TUTORIAL_ULT_WAIT = 12;
 const TUTORIAL_OVERDRIVE_CAP = 85;
 const CAM_LOOK_Y = 0.3;
 const CAM_LOOK_Z = -15.5;
@@ -712,6 +715,8 @@ export class BridgeGameEngine {
   private camFollow = 0.1;
 
   private regiment!: Regiment;
+  /** 0..1, how far gates make room for Titans or the banner at the front. Eased, so a card never jumps. */
+  private gateHeadroom = 0;
   private crownGates = new Set<GateSpec>();
   private crowns = 0;
   private crownHintShown = false;
@@ -848,6 +853,7 @@ export class BridgeGameEngine {
   private coachTarget = { x: 0, z: 0, rx: 1, rz: 1, arrowY: 0 };
   private tutorialUltGranted = false;
   private tutorialUltUsed = false;
+  private tutorialUltWait = 0;
   private tutorialFloorCooldown = 0;
   private graduationBonus = 0;
   private endlessRun = createEndlessRun('classic');
@@ -1805,6 +1811,7 @@ export class BridgeGameEngine {
     this.coachMarker.root.visible = false;
     this.tutorialUltGranted = false;
     this.tutorialUltUsed = false;
+    this.tutorialUltWait = 0;
     this.tutorialFloorCooldown = 0;
     this.graduationBonus = 0;
 
@@ -4166,6 +4173,8 @@ export class BridgeGameEngine {
     // army. Resolve from the rear line so the number never hides the squad.
     const retreat = this.crossing?.leg === 'retreat';
     const pickupZ = retreat ? DEFENSE_LINE_Z + 1.2 : 1.2;
+    const headroom = Math.max(this.titanBlend, regimentRank(this.squadCount) >= 4 ? 1 : 0);
+    this.gateHeadroom += (headroom - this.gateHeadroom) * Math.min(1, dt * 6);
     for (const gate of this.gates) {
       if (gate.triggered) {
         if (gate.pickupFlash > 0) {
@@ -4184,6 +4193,7 @@ export class BridgeGameEngine {
       if (gate.op === 'mystery' && !gate.mysteryLocked && gate.z > -76) this.rollableGates.push(gate);
       gate.z += scrollDz;
       gate.visual.root.position.z = gate.z;
+      if (!retreat) gate.visual.root.position.y = gateLift(gate.z, this.squadFrontOz, this.gateHeadroom, gate.compact);
       if (gate.crowned && !this.crownHintShown && gate.z > -46 && gate.z < -20 && !this.bannerText) {
         this.crownHintShown = true;
         this.showBanner('TAKE 3 CROWNS · WIN +100 G');
@@ -7148,6 +7158,10 @@ export class BridgeGameEngine {
       sound.playUltReady();
       this.spawnBurst(this.playerX, 1.6, 0, 0xffd447, 18, 8);
     }
+    if (this.tutorialUltGranted && !this.tutorialUltUsed && this.victoryTimer < 0) {
+      this.tutorialUltWait += dt;
+      if (this.tutorialUltWait > TUTORIAL_ULT_WAIT) this.triggerUltimate();
+    }
 
     this.updateCoachLessons();
   }
@@ -7222,7 +7236,7 @@ export class BridgeGameEngine {
     switch (kind) {
       case 'cascade':
         for (const g of this.gates) {
-          if (!g.triggered && g.compact) take(g.x, g.z, g.width / 2 + 0.25, 0.95, 2.7);
+          if (!g.triggered && g.compact) take(g.x, g.z, g.width / 2 + 0.25, 0.95, 2.7 + g.visual.root.position.y);
         }
         break;
       case 'upgrade':
@@ -7233,12 +7247,12 @@ export class BridgeGameEngine {
         break;
       case 'charge':
         for (const g of this.gates) {
-          if (!g.triggered && g.shootable) take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7);
+          if (!g.triggered && g.shootable) take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7 + g.visual.root.position.y);
         }
         break;
       case 'mystery':
         for (const g of this.gates) {
-          if (!g.triggered && g.op === 'mystery') take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7);
+          if (!g.triggered && g.op === 'mystery') take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7 + g.visual.root.position.y);
         }
         break;
       case 'knight':
@@ -7847,7 +7861,7 @@ export class BridgeGameEngine {
       bossShattered: boss?.shattered ?? false,
       bossName: boss ? boss.bossTitle.toUpperCase() : null,
       bossState: boss ? (boss.z < BOSS_ANCHOR_Z ? 'shielded' : boss.bossState) : null,
-      defeatCause: this.phase === 'defeat' ? this.losses.report()?.headline ?? null : null,
+      defeat: this.phase === 'defeat' ? this.losses.report() : null,
       bossIsMidBoss: boss ? boss.isMidBoss : false,
       overdrive: this.overdrive / 100,
       ultimateReady: this.overdrive >= 100 && !this.ultimateBusy() && this.victoryTimer < 0,

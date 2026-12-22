@@ -65,3 +65,26 @@ export class LossLog {
     return { cause, lost, headline: `${name} took ${lost} ${lost === 1 ? 'troop' : 'troops'}.`, tip };
   }
 }
+
+type StatKey = 'squadLevel' | 'damageLevel' | 'fireRateLevel';
+
+/** Enemies that got through call for firepower. Everything else hits the squad itself, so bring more troops. */
+const FIREPOWER: ReadonlySet<LossCause> = new Set<LossCause>(['raiders', 'breach', 'charger', 'cache', 'contact']);
+
+/**
+ * The affordable upgrade that would have helped most: the kind that answers this defeat, unless that track is
+ * already well ahead of the others (levels cost more and add less as they climb).
+ */
+export function nextUpgrade<T extends { key: StatKey; level: number; cost: number }>(
+  cause: LossCause | undefined, upgrades: readonly T[], gold: number
+): T | null {
+  let best: T | null = null;
+  let bestScore = Infinity;
+  for (const upgrade of upgrades) {
+    if (upgrade.cost > gold) continue;
+    const firepower = upgrade.key !== 'squadLevel';
+    const score = upgrade.level - (cause && FIREPOWER.has(cause) === firepower ? 1.5 : 0) + upgrade.cost / 1e6;
+    if (score < bestScore) { best = upgrade; bestScore = score; }
+  }
+  return best;
+}
