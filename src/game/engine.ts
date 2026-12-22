@@ -25,6 +25,7 @@ import { FORK } from './fork';
 import { CrossingBattle } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
+import { Glow } from './glow';
 import { GroundShadows, shadowStandIn } from './groundShadows';
 import { albedoScale, BattleScene, createGameRenderer, QUALITY, sceneryCut, type LitMaterial } from './perf';
 import { ResolutionGovernor } from './governor';
@@ -677,6 +678,7 @@ export class BridgeGameEngine {
   private sun: THREE.DirectionalLight;
   private rim: THREE.DirectionalLight;
   private readonly groundShadows = new GroundShadows();
+  private readonly glow = new Glow();
   private env!: BridgeEnvironment;
   private arrivalEnv: BridgeEnvironment | null = null;
   private layout: LaneLayout = getLaneLayout(2);
@@ -1079,9 +1081,11 @@ export class BridgeGameEngine {
     this.rim.position.set(-16, 12, -20);
     this.scene.add(this.rim);
 
-    this.scene.add(this.groundShadows.strip);
-    this.scene.onBeforeRender = (renderer) => this.groundShadows.render(
-      renderer, this.scene, this.camera, this.sun.position, this.hemi.groundColor, this.layout.bridgeWidth);
+    this.scene.add(this.groundShadows.strip, this.glow.mesh);
+    this.scene.onBeforeRender = (renderer) => {
+      this.glow.sync(this.gates, this.env, this.arrivalEnv);
+      this.groundShadows.render(renderer, this.scene, this.camera, this.sun.position, this.hemi.groundColor, this.layout.bridgeWidth);
+    };
 
     this.scene.add(this.stageRoot, this.battlefield.root, this.phoenix.root, this.gateShards.mesh);
 

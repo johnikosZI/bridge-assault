@@ -1101,7 +1101,7 @@ export function buildGateModel(
   const frameMat = lit({
     color: mystery ? 0xffc93a : positive ? 0x20a8ff : 0xff3b3b,
     emissive: mystery ? 0x8a3cff : positive ? 0x064c9e : 0x7a0808,
-    emissiveIntensity: mystery ? 0.9 : 0.55,
+    emissiveIntensity: mystery ? 1.1 : 0.95,
     roughness: 0.25,
     metalness: 0.4,
   });
