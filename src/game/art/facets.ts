@@ -3,60 +3,96 @@ import * as THREE from 'three';
 type Point = [number, number, number];
 type Ring = [y: number, radiusX: number, radiusZ: number, color: number, offsetX?: number, offsetZ?: number];
 
+// One loft's section points, reused: thousands of small arrays per world would keep the garbage collector busy
+let points = new Float64Array(1536);
+
 /** Loft polygonal sections straight into one vertex buffer. Ring colours describe
  * the band above each section. Static scenery gets a baked key and cool fill. */
 export class Facets {
-  private positions: number[] = [];
-  private colors: number[] = [];
+  private positions = new Float32Array(3072);
+  private colors = new Float32Array(3072);
+  private size = 0;
   private ink = new THREE.Color();
 
   constructor(private baked = true) {}
 
   get vertexCount() {
-    return this.positions.length / 3;
+    return this.size / 3;
   }
 
   triangle(a: Point, b: Point, c: Point, color: number, light = 1, twoSided = false) {
-    this.positions.push(...a, ...b, ...c);
-    const { r, g, b: blue } = this.ink.setHex(color);
-    for (let i = 0; i < 3; i++) this.colors.push(r * light, g * light, blue * (0.15 + light * 0.85));
-    if (twoSided) {
-      this.positions.push(...a, ...c, ...b);
-      for (let i = 0; i < 3; i++) this.colors.push(r * light, g * light, blue * (0.15 + light * 0.85));
+    this.tint(color, light);
+    this.vertex(a[0], a[1], a[2]);
+    this.vertex(b[0], b[1], b[2]);
+    this.vertex(c[0], c[1], c[2]);
+    if (!twoSided) return;
+    this.vertex(a[0], a[1], a[2]);
+    this.vertex(c[0], c[1], c[2]);
+    this.vertex(b[0], b[1], b[2]);
+  }
+
+  /** The colour of the vertices that follow. */
+  private tint(color: number, light: number) {
+    this.ink.setHex(color);
+    this.ink.r *= light;
+    this.ink.g *= light;
+    this.ink.b *= 0.15 + light * 0.85;
+  }
+
+  private vertex(x: number, y: number, z: number) {
+    const i = this.size;
+    if (i === this.positions.length) {
+      this.positions = grown(this.positions);
+      this.colors = grown(this.colors);
     }
+    this.positions[i] = x;
+    this.positions[i + 1] = y;
+    this.positions[i + 2] = z;
+    this.colors[i] = this.ink.r;
+    this.colors[i + 1] = this.ink.g;
+    this.colors[i + 2] = this.ink.b;
+    this.size = i + 3;
+  }
+
+  /** Three corners by their offsets in `points`. */
+  private face(a: number, b: number, c: number, color: number, light: number) {
+    this.tint(color, light);
+    this.vertex(points[a], points[a + 1], points[a + 2]);
+    this.vertex(points[b], points[b + 1], points[b + 2]);
+    this.vertex(points[c], points[c + 1], points[c + 2]);
   }
 
   loft(x: number, z: number, sides: number, rings: Ring[], spin = 0) {
     const step = (Math.PI * 2) / sides;
-    const vertices = rings.map(([y, w, d, , dx = 0, dz = 0]) =>
-      Array.from({ length: sides }, (_, i): Point => {
+    const row = sides * 3;
+    if (points.length < rings.length * row) points = new Float64Array(rings.length * row * 2);
+    for (let j = 0, k = 0; j < rings.length; j++) {
+      const ring = rings[j];
+      for (let i = 0; i < sides; i++) {
         const a = (i - 0.5) * step + spin;
-        return [x + dx + w * Math.sin(a), y, z + dz + d * Math.cos(a)];
-      }),
-    );
+        points[k++] = x + (ring[4] ?? 0) + ring[1] * Math.sin(a);
+        points[k++] = ring[0];
+        points[k++] = z + (ring[5] ?? 0) + ring[2] * Math.cos(a);
+      }
+    }
     for (let i = 0; i < sides; i++) {
-      const next = (i + 1) % sides;
+      const here = i * 3,
+        next = ((i + 1) % sides) * 3;
       const a = i * step + spin;
       const light = this.baked ? 0.46 + 0.55 * Math.max(0, Math.cos(a + 0.88)) : 1;
       for (let j = 1; j < rings.length; j++) {
-        const low = vertices[j - 1],
-          high = vertices[j];
+        const high = j * row,
+          low = high - row;
         const color = rings[j - 1][3];
-        if (rings[j - 1][1]) this.triangle(low[i], low[next], high[i], color, light);
-        if (rings[j][1]) this.triangle(high[i], low[next], high[next], color, light);
+        if (rings[j - 1][1]) this.face(low + here, low + next, high + here, color, light);
+        if (rings[j][1]) this.face(high + here, low + next, high + next, color, light);
       }
     }
-    const last = rings.length - 1;
+    const last = rings.length - 1,
+      top = last * row;
     for (let i = 1; i < sides - 1; i++) {
-      if (rings[last][1])
-        this.triangle(
-          vertices[last][0],
-          vertices[last][i],
-          vertices[last][i + 1],
-          rings[last][3],
-          this.baked ? 1.25 : 1,
-        );
-      if (!this.baked) this.triangle(vertices[0][0], vertices[0][i + 1], vertices[0][i], rings[0][3]);
+      if (rings[last][1]) this.face(top, top + i * 3, top + i * 3 + 3, rings[last][3], this.baked ? 1.25 : 1);
+      if (!this.baked) this.face(0, i * 3 + 3, i * 3, rings[0][3], 1);
     }
   }
 
@@ -80,7 +116,7 @@ export class Facets {
   /** Grow finished pieces about a footing, so one sculpt can stand at several heights. */
   stretch(start: number, x: number, y: number, z: number, wide: number, tall: number) {
     const p = this.positions;
-    for (let i = start * 3; i < p.length; i += 3) {
+    for (let i = start * 3; i < this.size; i += 3) {
       p[i] = x + (p[i] - x) * wide;
       if (p[i + 1] > y) p[i + 1] = y + (p[i + 1] - y) * tall;
       p[i + 2] = z + (p[i + 2] - z) * wide;
@@ -91,7 +127,7 @@ export class Facets {
   haze(color: number, amount: (x: number, y: number) => number) {
     const { r, g, b } = this.ink.setHex(color);
     const p = this.positions, c = this.colors;
-    for (let i = 0; i < p.length; i += 3) {
+    for (let i = 0; i < this.size; i += 3) {
       const t = amount(p[i], p[i + 1]);
       c[i] += (r - c[i]) * t;
       c[i + 1] += (g - c[i + 1]) * t;
@@ -101,11 +137,17 @@ export class Facets {
 
   geometry() {
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+    geo.setAttribute('position', new THREE.BufferAttribute(this.positions.slice(0, this.size), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.colors.slice(0, this.size), 3));
     if (!this.baked) geo.computeVertexNormals();
     return geo;
   }
+}
+
+function grown(from: Float32Array) {
+  const to = new Float32Array(from.length * 2);
+  to.set(from);
+  return to;
 }
 
 /** Isolate decorative variation from gameplay randomness. */
