@@ -59,7 +59,7 @@ import {
   getEndlessThreat,
   mobHealth,
   seededRandom,
-  STAGES, WORLDS,
+  BASE_CAMPAIGN, STAGES, WORLDS,
   TUTORIAL_STAGE,
   TUTORIAL_STAGE_ID,
 } from './levels';
@@ -632,6 +632,8 @@ const ULT_READY_BANNERS: Record<UltimateKind, string> = {
   bloom: 'OVERDRIVE READY — SPORE BLOOM!',
   napalm: 'OVERDRIVE READY — TAP FOR NAPALM FIREWALL!',
   chrono: 'OVERDRIVE READY — TAP FOR BULLET TIME!',
+  muster: 'OVERDRIVE READY — TAP FOR MIDNIGHT MUSTER!',
+  fist: 'OVERDRIVE READY — TAP FOR TITAN FIST!',
 };
 /** Seconds between a mid-boss falling and the draft cards freezing the fight (lets the kill play out). */
 const PERK_DRAFT_DELAY = 0.9;
@@ -2085,9 +2087,9 @@ export class BridgeGameEngine {
     gate.visual.root.position.x = gate.x;
   }
 
-  /** 0..9 difficulty tier of the loaded campaign stage (Stage 1 = 0, the last stage = 9). */
+  /** 0..9 difficulty tier of the loaded campaign stage (Stage 1 = 0, Stage 35 and beyond = 9). */
   private campaignTier(): number {
-    return THREE.MathUtils.clamp((((this.contract?.stage ?? this.stage.id) - 1) * 9) / Math.max(1, STAGES.length - 1), 0, 9);
+    return THREE.MathUtils.clamp((((this.contract?.stage ?? this.stage.id) - 1) * 9) / (BASE_CAMPAIGN - 1), 0, 9);
   }
 
   private spawnKnightEntity(spec: KnightSpec, currentDistance: number): void {

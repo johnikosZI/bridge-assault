@@ -29,6 +29,10 @@ export const UNIFORMS: Record<BiomeId, {name: string; palette: ArmorPalette}> = 
     shoulder: 0x344336, trim: 0xe2f065, pack: 0x3c5142, beacon: 0xa5ff77, helmet: 0xb8cb49, visor: 0x214643}},
   crimson: {name: 'Crimson Honor Guard', palette: {suit: 0x342535, plate: 0x923347, panel: 0xbd4958,
     shoulder: 0x832b43, trim: 0xf5c978, pack: 0x53283a, beacon: 0xffdb91, helmet: 0x9f384d, visor: 0xf0bd66}},
+  hollow: {name: 'Grave Watch', palette: {suit: 0x22264a, plate: 0x4a5188, panel: 0x8f9ac6,
+    shoulder: 0x343a6a, trim: 0xc9d2e4, pack: 0x2b2f52, beacon: 0x9dffd2, helmet: 0x555d96, visor: 0x9dffd2}},
+  titan: {name: 'Titan Hunter', palette: {suit: 0x17363f, plate: 0x2f7c82, panel: 0xd19a55,
+    shoulder: 0xb87a3c, trim: 0xf0cf95, pack: 0x21474f, beacon: 0x7df5ea, helmet: 0x3a8a8f, visor: 0x0d2329}},
 };
 
 export function worldStars(save: SaveData, world: WorldDefinition): number {
