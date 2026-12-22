@@ -4,7 +4,7 @@ import { GateWave } from './art/gateWave';
 import { gateLift } from './gateLift';
 import { Battlefield } from './art/battlefield';
 import { crownGold, crownRoute, recordKeep, veteranGuard } from './campaign';
-import { gateCrown, Regiment } from './art/regiment';
+import { gateCrown, Regiment, regimentRank } from './art/regiment';
 import { WorldIntro } from './art/worldIntro';
 import { Legend } from './art/legend';
 import { Downfall } from './art/downfall';
@@ -698,6 +698,8 @@ export class BridgeGameEngine {
   private camFollow = 0.1;
 
   private regiment!: Regiment;
+  /** 0..1, how far gates make room for Titans or the banner at the front. Eased, so a card never jumps. */
+  private gateHeadroom = 0;
   private crownGates = new Set<GateSpec>();
   private crowns = 0;
   private crownHintShown = false;
@@ -3940,6 +3942,8 @@ export class BridgeGameEngine {
     // army. Resolve from the rear line so the number never hides the squad.
     const retreat = this.crossing?.leg === 'retreat';
     const pickupZ = retreat ? DEFENSE_LINE_Z + 1.2 : 1.2;
+    const headroom = Math.max(this.titanBlend, regimentRank(this.squadCount) >= 4 ? 1 : 0);
+    this.gateHeadroom += (headroom - this.gateHeadroom) * Math.min(1, dt * 6);
     for (const gate of this.gates) {
       if (gate.triggered) {
         if (gate.pickupFlash > 0) {
@@ -3958,7 +3962,7 @@ export class BridgeGameEngine {
       if (gate.op === 'mystery' && !gate.mysteryLocked && gate.z > -76) this.rollableGates.push(gate);
       gate.z += scrollDz;
       gate.visual.root.position.z = gate.z;
-      if (!retreat) gate.visual.root.position.y = gateLift(gate.z, this.squadFrontOz, this.titanBlend, gate.compact);
+      if (!retreat) gate.visual.root.position.y = gateLift(gate.z, this.squadFrontOz, this.gateHeadroom, gate.compact);
       if (gate.crowned && !this.crownHintShown && gate.z > -46 && gate.z < -20 && !this.bannerText) {
         this.crownHintShown = true;
         this.showBanner('TAKE 3 CROWNS · WIN +100 G');
@@ -6967,7 +6971,7 @@ export class BridgeGameEngine {
     switch (kind) {
       case 'cascade':
         for (const g of this.gates) {
-          if (!g.triggered && g.compact) take(g.x, g.z, g.width / 2 + 0.25, 0.95, 2.7);
+          if (!g.triggered && g.compact) take(g.x, g.z, g.width / 2 + 0.25, 0.95, 2.7 + g.visual.root.position.y);
         }
         break;
       case 'upgrade':
@@ -6978,12 +6982,12 @@ export class BridgeGameEngine {
         break;
       case 'charge':
         for (const g of this.gates) {
-          if (!g.triggered && g.shootable) take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7);
+          if (!g.triggered && g.shootable) take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7 + g.visual.root.position.y);
         }
         break;
       case 'mystery':
         for (const g of this.gates) {
-          if (!g.triggered && g.op === 'mystery') take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7);
+          if (!g.triggered && g.op === 'mystery') take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7 + g.visual.root.position.y);
         }
         break;
       case 'knight':

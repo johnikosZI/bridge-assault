@@ -1567,7 +1567,6 @@ const RECIPES: StageRecipe[] = [
     weapons: ['laser', 'minigun', 'airstrike', 'tesla', 'sniper'],
     beats: 'gate nest cache weave casc mortar necro myst cache rush gate turret swarm mul wall cache kegs',
     boss: 'Slag Sovereign',
-    ease: { raiders: 0.75, pressure: 0.9, boss: 15, slam: 0.19, mortars: 2 },
   },
   {
     id: 11,
@@ -1580,7 +1579,6 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache rush gate mortar gaunt casc kegs myst cache saw weave gate duo mul nest cache swarm slide',
     midBoss: 'Forge Tyrant',
     boss: 'Bellows Behemoth',
-    ease: { raiders: 0.8, pressure: 1, midBoss: 7.5, boss: 16, slam: 0.2, mortars: 2 },
   },
   {
     id: 12,
