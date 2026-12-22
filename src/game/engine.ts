@@ -103,6 +103,7 @@ import {
   type TerrainZoneKind,
   type TerrainZoneVisual,
 } from './models';
+import { LossLog, type LossCause } from './defeatReport';
 import {
   getChronoCritMult,
   getChronoDuration,
@@ -843,6 +844,7 @@ export class BridgeGameEngine {
   private playerX = 2.0;
   private targetX = 2.0;
   private squadCount = 10;
+  private readonly losses = new LossLog();
   private runCoins = 0;
   private kills = 0;
   private fireRateBonus = 1;
@@ -1716,6 +1718,7 @@ export class BridgeGameEngine {
     if (this.isEndless && this.endlessRun.mode === 'veteran') this.squadCount += VETERAN_START_REINFORCEMENTS;
     this.runCoins = 0;
     this.kills = 0;
+    this.losses.reset();
     this.fireRateBonus = 1;
     this.damageBonus = 1;
     this.victoryTimer = -1;
@@ -2098,7 +2101,7 @@ export class BridgeGameEngine {
       spec.frostMove, visual.torso, this.layout.bridgeWidth / 2 - 0.9, this.layout.rightX,
       event => {
         if (event === 'hit') {
-          const loss = this.loseTroops(spec.slamPercent ?? 0.24, this.contract ? 4 : 5);
+          const loss = this.loseTroops(spec.slamPercent ?? 0.24, this.contract ? 4 : 5, 'boss');
           if (loss > 0) this.popText(`ICE HIT! -${loss}`, '#ff7061', this.playerX, 2.1, 0);
         } else if (event === 'locked') {
           sound.playAction('iceChip');
@@ -2850,17 +2853,18 @@ export class BridgeGameEngine {
   }
 
   /** Removes troops (never during the victory beat). Returns how many were actually lost. */
-  private loseTroops(percent: number, minLoss: number): number {
-    const loss = this.applyTroopDamage(Math.max(minLoss, Math.round(this.squadCount * percent)));
+  private loseTroops(percent: number, minLoss: number, cause: LossCause): number {
+    const loss = this.applyTroopDamage(Math.max(minLoss, Math.round(this.squadCount * percent)), cause);
     if (loss > 0) this.breakCombo();
     return loss;
   }
 
-  private applyTroopDamage(amount: number): number {
+  private applyTroopDamage(amount: number, cause: LossCause): number {
     // Enforce Boot Camp's safety net before a final volley can resolve in this frame.
     const loss = Math.min(amount, this.squadCount - (this.isTutorial ? TUTORIAL_MIN_SQUAD : 0));
     if (loss <= 0 || this.victoryTimer >= 0 || this.absorbHit()) return 0;
     this.squadCount -= loss;
+    this.losses.add(cause, loss);
     return loss;
   }
 
@@ -3217,6 +3221,7 @@ export class BridgeGameEngine {
         this.spawnBurst(this.crossing.formationX, 1, -3, 0xffc45a, 24, 8);
       }
       this.squadCount -= battle.lost;
+      this.losses.add('clash', battle.lost);
       for (const guard of battle.breaches) this.breachDefenseLine(guard.x, guard.count, 'raiders');
       this.kills += battle.kills;
       if (battle.fired) sound.playShot('normal');
@@ -4046,6 +4051,7 @@ export class BridgeGameEngine {
     const label = formatGateLabel(gate.op, gate.value);
 
     if (gate.op === 'add') {
+      this.losses.add('gate', Math.min(this.squadCount, -gate.value));
       this.squadCount = Math.max(0, this.squadCount + gate.value);
     } else if (gate.op === 'mul') {
       const multiplied = Math.max(1, Math.round(this.squadCount * gate.value));
@@ -4152,7 +4158,7 @@ export class BridgeGameEngine {
       if (!b.broken) {
         // Crashing into unbroken barrels hurts your squad AND DESTROYS the cache reward!
         if (b.z >= -1.0 && b.z <= 1.2 && Math.abs(this.playerX - b.x) < crashHalf) {
-          const loss = this.loseTroops(0.2, 6);
+          const loss = this.loseTroops(0.2, 6, 'cache');
           this.popText(loss > 0 ? `-${loss} · CACHE LOST!` : 'CACHE LOST!', '#ff5c5c', b.x, 1.8, 0);
           this.shakeStrength = Math.max(this.shakeStrength, 0.28);
           this.breakBarrels(b, false);
@@ -4360,7 +4366,7 @@ export class BridgeGameEngine {
       this.animateObstacle(o);
 
       if (o.z >= -1.0 && o.z <= 1.2 && Math.abs((this.crossing?.formationX ?? this.playerX) - o.x) < o.width / 2 + (this.crossing?.halfWidth ?? 0.3)) {
-        const loss = this.loseTroops(o.damagePercent, 5);
+        const loss = this.loseTroops(o.damagePercent, 5, 'barrier');
         if (loss > 0) this.popText(`CRASH! -${loss}`, '#ff5c5c', this.playerX, 2.1, 0);
         this.shakeStrength = Math.max(this.shakeStrength, 0.32);
         this.shatterObstacle(o);
@@ -4512,7 +4518,7 @@ export class BridgeGameEngine {
         k.contactTimer -= dt;
         if (k.contactTimer <= 0) {
           k.contactTimer = 0.5;
-          const loss = this.loseTroops(0.16, 4);
+          const loss = this.loseTroops(0.16, 4, 'contact');
           if (loss > 0) {
             this.shakeStrength = Math.max(this.shakeStrength, 0.22);
             sound.playAction('bodyImpact');
@@ -4620,7 +4626,7 @@ export class BridgeGameEngine {
       if (prevZ < -0.6 && k.z >= -0.6) {
         if (Math.abs(this.playerX - k.x) <= 1.75) {
           // Trampled!
-          const loss = this.loseTroops(k.slamPercent, 6);
+          const loss = this.loseTroops(k.slamPercent, 6, 'charger');
           sound.playMaceSlam();
           this.shakeStrength = Math.max(this.shakeStrength, 0.42);
           this.spawnBurst(this.playerX, 1.0, 0, 0xff5a1a, 22, 9.5);
@@ -4877,7 +4883,7 @@ export class BridgeGameEngine {
     if (k.isBoss) {
       if (caught) {
         const minLoss = this.contract ? Math.min(5, 2 + (this.stage.worldId ?? 1)) : 5;
-        const loss = this.loseTroops(k.slamPercent, minLoss);
+        const loss = this.loseTroops(k.slamPercent, minLoss, 'boss');
         if (loss > 0) {
           this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 16, 8);
           this.popText(`SLAM! -${loss}`, '#ff4d4d', this.playerX, 2.2, 0);
@@ -4894,7 +4900,7 @@ export class BridgeGameEngine {
 
     // Giant Knight / Shieldbearer slam: 22-30% squad loss if the squad is inside the telegraphed circle!
     if (caught) {
-      const loss = this.loseTroops(k.slamPercent, 4);
+      const loss = this.loseTroops(k.slamPercent, 4, 'slam');
       if (loss > 0) {
         this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 16, 8);
         this.popText(`SLAM! -${loss}`, '#ff4d4d', this.playerX, 2.1, 0);
@@ -4962,7 +4968,7 @@ export class BridgeGameEngine {
 
         const blastDist = Math.hypot(this.playerX - hz.x, hz.z);
         if (blastDist <= hz.radius) {
-          const loss = this.loseTroops(hz.damagePercent, 4);
+          const loss = this.loseTroops(hz.damagePercent, 4, hz.style === 'artillery' ? 'idle' : 'mortar');
           if (loss > 0) this.popText(`${hz.label} -${loss}`, '#ff5c5c', this.playerX, 2.1, 0);
         } else if (hz.lastInside <= CLOSE_CALL_WINDOW) {
           // Left the blast circle in the last instant before impact
@@ -5000,7 +5006,7 @@ export class BridgeGameEngine {
         if (h.contactTimer <= 0 && this.victoryTimer < 0) {
           h.contactTimer = 0.13;
           const clash = Math.min(3, h.count, this.squadCount);
-          if (this.applyTroopDamage(clash) > 0) this.breakCombo();
+          if (this.applyTroopDamage(clash, 'raiders') > 0) this.breakCombo();
           h.count = Math.max(0, h.count - clash);
           h.hpBar.update(h.count);
           this.spawnBurst((this.playerX + h.x) * 0.5, 0.8, 0, 0xff4444, 7, 6);
@@ -5030,7 +5036,7 @@ export class BridgeGameEngine {
    */
   private breachDefenseLine(x: number, rawLoss: number, enemy: string): void {
     if (this.victoryTimer >= 0 || this.squadCount <= 0) return;
-    const loss = this.applyTroopDamage(rawLoss);
+    const loss = this.applyTroopDamage(rawLoss, enemy === 'raiders' ? 'raiders' : 'breach');
     if (loss === 0) {
       this.shocks.ring(x, DEFENSE_LINE_Z, 4.2, 0xffd447, 0.45);
       return;
@@ -6478,7 +6484,7 @@ export class BridgeGameEngine {
 
       // Ramming a live keg sets it off right in the squad's face
       if (kg.z >= -1.0 && kg.z <= 1.2 && Math.abs(this.playerX - kg.x) < 1.3) {
-        const loss = this.loseTroops(0.25, 6);
+        const loss = this.loseTroops(0.25, 6, 'keg');
         if (loss > 0) this.popText(`BLAST! -${loss}`, '#ff5c5c', this.playerX, 2.2, 0);
         this.detonateKeg(kg);
       }
@@ -6808,7 +6814,7 @@ export class BridgeGameEngine {
 
     if (prevZ < -0.6 && k.z >= -0.6) {
       if (Math.abs(this.playerX - k.x) <= 1.85) {
-        const loss = this.loseTroops(k.slamPercent, 6);
+        const loss = this.loseTroops(k.slamPercent, 6, 'saw');
         sound.playExplosion(true);
         this.shakeStrength = Math.max(this.shakeStrength, 0.45);
         this.spawnBurst(this.playerX, 1.0, 0, 0xffb040, 22, 10);
@@ -7586,6 +7592,7 @@ export class BridgeGameEngine {
       bossShattered: boss?.shattered ?? false,
       bossName: boss ? boss.bossTitle.toUpperCase() : null,
       bossState: boss ? (boss.z < BOSS_ANCHOR_Z ? 'shielded' : boss.bossState) : null,
+      defeatCause: this.phase === 'defeat' ? this.losses.report()?.headline ?? null : null,
       bossIsMidBoss: boss ? boss.isMidBoss : false,
       overdrive: this.overdrive / 100,
       ultimateReady: this.overdrive >= 100 && !this.ultimateBusy() && this.victoryTimer < 0,
@@ -8442,7 +8449,7 @@ export class BridgeGameEngine {
       if (this.bloomExposure >= BLOOM_GRACE_SECONDS) {
         this.bloomExposure = 0;
         const exposed = Math.max(0, Math.floor(this.squadCount) - 1);
-        const loss = this.applyTroopDamage(Math.min(exposed, Math.max(2, Math.ceil(this.squadCount * .06))));
+        const loss = this.applyTroopDamage(Math.min(exposed, Math.max(2, Math.ceil(this.squadCount * .06))), 'ground');
         if (loss > 0) {
           sound.playAction('corrosion');
           this.popText(`ACID -${loss}`, '#ffca6c', this.playerX, 2.2, 0, 'zone');
@@ -8503,7 +8510,7 @@ export class BridgeGameEngine {
     }
 
     if (inX) {
-      const loss = this.loseTroops(LAVA_DAMAGE, 3);
+      const loss = this.loseTroops(LAVA_DAMAGE, 3, 'ground');
       if (loss > 0) {
         this.spawnBurst(this.playerX, 0.9, 0, 0xff5a1a, 14, 8);
         this.popText(`LAVA! -${loss}`, '#ff5c3a', this.playerX, 2.2, 0);
