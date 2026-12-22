@@ -127,6 +127,7 @@ class ClimbGame implements Game {
     stage.camera.updateProjectionMatrix();
     this.hemi = stage.hemi.intensity;
 
+    this.run = new ClimbRun((event, x, h, n) => this.hear(event, x, h, n));
     const trooper = getEquippedTrooperGeometry(stage.settings, QUALITY.mobile);
     const cloth = createTrooperMaterial();
     this.bodies = instanced(trooper.body, cloth, BODIES);
@@ -136,10 +137,10 @@ class ClimbGame implements Game {
 
     const metal = lit({ vertexColors: true, roughness: 0.6 });
     const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
-    this.ledges = instanced(parts.ledge(), metal, 12);
+    this.ledges = instanced(parts.ledge(), metal, this.run.ledges.length);
     this.runes = instanced(parts.rune(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), RUNES + LOCKS.length, true);
-    this.pits = instanced(parts.pit(), glow, 12);
-    this.lids = instanced(parts.lid(), metal, 12);
+    this.pits = instanced(parts.pit(), glow, this.run.plates.length);
+    this.lids = instanced(parts.lid(), metal, this.run.plates.length);
     this.links = instanced(parts.link(), lit({ color: 0xe0a24a, roughness: 0.6, emissive: 0x4a2c08, emissiveIntensity: 0.6 }), 160, true);
     this.rocks = instanced(parts.rock(), metal, 4);
     this.spray = instanced(parts.spray(), glow, 60);
@@ -159,8 +160,7 @@ class ClimbGame implements Game {
     );
     scene.add(this.rig, this.storm.root, this.chutes, this.spray, this.fx.group);
 
-    this.run = new ClimbRun((event, x, h, n) => this.hear(event, x, h, n));
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < this.run.ledges.length; i++) {
       const label = makeLabel('+0', '#8fe0ff', 2.6);
       this.ledgeLabels.push(label);
       this.rig.add(label.sprite);
@@ -186,8 +186,8 @@ class ClimbGame implements Game {
     flush(rungs, count);
     const barnacles = instanced(parts.barnacle(), lit({ vertexColors: true }), BARNACLES);
     for (let i = 0; i < BARNACLES; i++) {
-      const edge = random() < 0.8;
-      const x = (random() < 0.5 ? -1 : 1) * (edge ? 5.6 + random() * 2.4 : random() * 5.4);
+      // Only along the flanks: the track itself stays clean, so anything on it means something
+      const x = (random() < 0.5 ? -1 : 1) * (6 + random() * 2.1);
       barnacles.setMatrixAt(i, placeOn(this.m, x, 2 + random() * random() * 190, -0.05, 0.6 + random() * 1.1));
     }
     flush(barnacles, BARNACLES);
@@ -204,7 +204,7 @@ class ClimbGame implements Game {
     // The first run opens on the whole giant. A retry goes straight back to the ankle.
     this.sceneT = this.started ? INTRO_SECONDS * 0.62 : 0;
     this.roll = this.rollWant = this.anger = this.step = this.wide = 0;
-    this.headYaw = 2.2;
+    this.headYaw = 2.5;
     this.strike = 9;
     this.nextStrike = stage.time + 4;
     this.splashed = false;
@@ -252,6 +252,14 @@ class ClimbGame implements Game {
     flush(this.links, link);
   }
 
+  /** An emptied ledge breaks off, so it never hangs in front of the squad. */
+  private clearLedges(): void {
+    this.run.ledges.forEach((ledge, i) => {
+      if (ledge.taken) this.ledges.setMatrixAt(i, placeOn(this.m, ledge.x, ledge.h - 1, -3, 0.01));
+    });
+    this.ledges.instanceMatrix.needsUpdate = true;
+  }
+
   private showRunes(): void {
     const broken = this.run.runesBroken;
     this.stage.setLoadout([{ icon: RUNE_ICON, value: `${broken}/${RUNES}`, label: `${broken} of ${RUNES} runes broken. Each one weakens the crown.` }]);
@@ -278,6 +286,7 @@ class ClimbGame implements Game {
       case 'recruit':
         if (n) this.popup(x, h, '+' + n, '#8fe0ff');
         this.burst(x, h, 0.8, 0x4fc3ff, 14, 5);
+        this.clearLedges();
         sfx.playGateCue('big', 'latch');
         break;
       case 'fall': this.launch(x, h); break;
@@ -508,7 +517,8 @@ class ClimbGame implements Game {
     const steep = spot(0, this.camH, 0, this.p).ty;
     const lean = -0.06 - (1 - steep) * 0.9;
     for (let i = 0; i < run.count; i++) {
-      const p = spot(run.px[i], run.ph[i], 0.42, this.p);
+      // The crown's rim stands proud of the brow, and they climb over it, not through it
+      const p = spot(run.px[i], run.ph[i], 0.42 + 0.85 * smooth(run.ph[i], 383.6, 385.8), this.p);
       const w = time * pace + i * 2.39;
       const bob = Math.sin(w);
       const sway = shaking ? Math.sin(time * 11 + i) * (run.gripped ? 0.14 : 0.5) : bob * 0.1;
@@ -565,7 +575,7 @@ class ClimbGame implements Game {
     }
     LOCKS.forEach((x, i) => {
       const lit = run.phase === 'crown' && run.lock === i;
-      const size = lit ? 0.96 + Math.sin(time * 9) * 0.07 : 0.78;
+      const size = lit ? 1.1 + Math.sin(time * 9) * 0.08 : 0.74;
       this.runes.setMatrixAt(slot, placeOn(this.m, x, CROWN_H + 4.7, 0.75, size, size, 1));
       this.tint.setHex(lit ? TEAL : 0x8a6a34);
       if (lit) this.tint.multiplyScalar(run.hauling ? 2.2 + Math.sin(time * 30) * 0.7 : 1.3);
@@ -683,8 +693,8 @@ class ClimbGame implements Game {
       const up = k <= 0 || k >= 1 ? 0 : Math.sin(Math.pow(k, 0.6) * Math.PI);
       const side = i % 2 ? 1 : -1;
       const fan = 18 + (i * 37 % 20) + k * 34;
-      const tall = (46 + (i * 53 % 50)) * up * (0.6 + along);
-      const wide = (9 + i * 29 % 9) * (0.4 + up);
+      const tall = (30 + (i * 53 % 42)) * up * (0.7 + along);
+      const wide = (15 + i * 29 % 15) * (0.4 + up * 0.8);
       this.m.makeRotationZ(-side * (0.25 + k * 0.5)).scale(this.look2.set(wide, Math.max(0.01, tall), wide));
       this.m.setPosition(-14 + side * fan, -2, -20 - along * 250);
       this.spray.setMatrixAt(i, this.m);
@@ -712,14 +722,14 @@ class ClimbGame implements Game {
     const count = Math.min(this.troopsSaved, 46);
     for (let i = 0; i < count; i++) {
       const a = i * 2.39996, r = 13.6 * Math.sqrt((i + 0.5) / count);
-      const v = this.look2.set(Math.cos(a) * r, 3.3, Math.sin(a) * r).applyMatrix4(crown.matrix);
+      const v = this.look2.set(Math.cos(a) * r, 0.9, Math.sin(a) * r).applyMatrix4(crown.matrix);
       const hop = Math.abs(Math.sin(time * 5.5 + i * 1.3)) * 0.8;
       const face = 0.3 * Math.sin(i);
       // Turned to the camera, cheering
       p.rx = -Math.cos(face); p.ry = 0; p.rz = Math.sin(face);
       p.tx = 0; p.ty = 1; p.tz = 0;
       p.nx = -Math.sin(face); p.ny = 0; p.nz = -Math.cos(face);
-      this.drawSoldier(v.x, v.y + hop, v.z, 0, Math.sin(time * 6 + i) * 0.1, 0, Math.sin(time * 10 + i), 2.3);
+      this.drawSoldier(v.x, v.y + hop, v.z, 0, Math.sin(time * 6 + i) * 0.1, 0, Math.sin(time * 10 + i), 2.8);
     }
   }
 
@@ -734,7 +744,7 @@ class ClimbGame implements Game {
     const threat = run.shakeT >= 0 || run.swats.some(s => s.active) ? 1 : 0;
     this.anger += ((run.phase === 'crown' ? 1 : threat * 0.8) - this.anger) * Math.min(1, dt * 4);
     const watching = this.scene !== 'play' || run.h < 318;
-    const eyeing = this.scene === 'topple' ? 0 : watching ? 2.25 + Math.sin(time * 0.5) * 0.22 + (run.stagger > 0 ? Math.sin(time * 13) * 0.3 * motion : 0) : 0;
+    const eyeing = this.scene === 'topple' ? 0 : watching ? 2.62 + Math.sin(time * 0.5) * 0.2 + (run.stagger > 0 ? Math.sin(time * 13) * 0.3 * motion : 0) : 0;
     this.headYaw += (eyeing - this.headYaw) * Math.min(1, dt * 1.7);
     this.giant.look(this.headYaw, watching ? -0.12 : 0, this.anger);
     const raise = (i: number) => (run.swats.some(s => s.active && (i ? s.zone !== 'left' : s.zone === 'left')) ? 1 : 0);
@@ -773,10 +783,10 @@ class ClimbGame implements Game {
     // From a distance the giant is squat and massive; up close its legs are towers
     const squat = mix(1, 0.6, this.wide);
     rig.scale.set(1, squat, 1);
-    const fall = this.scene === 'topple' ? Math.pow(smooth(this.sceneT, REEL_END, SPLASH_AT + 0.05), 2.2) : 0;
-    rig.rotation.x = -fall * 1.5;
+    const fall = this.scene === 'topple' ? Math.pow(THREE.MathUtils.clamp((this.sceneT - REEL_END) / (SPLASH_AT - REEL_END), 0, 1), 2.4) : 0;
+    rig.rotation.x = -fall * 1.16;
     rig.rotation.z = this.scene === 'topple' ? Math.sin(this.sceneT * 7) * 0.02 * motion * (1 - fall) : 0;
-    rig.position.y = -fall * 16;
+    rig.position.y = -fall * 8 - smooth(this.sceneT, SPLASH_AT, FLOAT_AT) * (this.scene === 'topple' ? 70 : 0);
     rig.visible = this.scene !== 'topple' || this.sceneT < FLOAT_AT;
 
     const fog = stage.scene.fog as THREE.FogExp2;
@@ -813,8 +823,8 @@ class ClimbGame implements Game {
       const k = smooth(this.sceneT, INTRO_SECONDS * 0.12, INTRO_SECONDS);
       wide = 1 - k;
       const drift = this.sceneT * 6;
-      this.cam2.set(132 - drift, 64, 292);
-      this.look2.set(-8, 66, -20);
+      this.cam2.set(92 - drift, 58, 226);
+      this.look2.set(-10, 76, -20);
       this.cam.lerp(this.cam2, wide * wide);
       this.look.lerp(this.look2, wide);
     } else if (this.scene === 'topple') {
@@ -822,12 +832,12 @@ class ClimbGame implements Game {
       if (t < 1.1) this.cam.addScaledVector(this.look2.set(base.nx, base.ny, base.nz), t * 6);
       else if (t < FLOAT_AT) {
         wide = 1;
-        this.cam.set(170, 44, 235);
-        this.look.set(-14, mix(92, 34, smooth(t, REEL_END, SPLASH_AT)), mix(-20, -90, smooth(t, REEL_END, SPLASH_AT)));
+        this.cam.set(150, 40, 170);
+        this.look.set(-14, mix(96, 26, smooth(t, REEL_END + 0.8, SPLASH_AT)), mix(-20, -100, smooth(t, REEL_END, SPLASH_AT)));
       } else {
         const s = t - FLOAT_AT;
-        this.cam.set(-26 + s * 5, 27, 116);
-        this.look.set(0, 5, 60);
+        this.cam.set(-22 + s * 5, 23, 106);
+        this.look.set(0, -1, 60);
       }
     } else if (this.scene === 'lost') {
       // Pull away and look down after the parachutes
