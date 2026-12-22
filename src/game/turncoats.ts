@@ -16,13 +16,14 @@ export const MAX_RISEN = 36;
 export const CLEAN_GOLD = 120;
 /** Contracts start at the boss, so they open with this many already in the ground. */
 export const CONTRACT_FALLEN = 12;
-/** One soldier in this many shot down comes to his senses and rejoins. */
-export const FREED_EVERY = 3;
+/** One soldier in this many shot down comes to his senses and rejoins: more often when few are left to do the shooting. */
+export function freedEvery(squad: number): number {
+  return squad < 60 ? 3 : 6;
+}
 /** Climbing out: they cannot fight or be hit until they stand on the deck. */
 export const CLIMB_SECONDS = 1.5;
 /** Lets the boss's own arrival banner be read first. */
 const RISE_DELAY = 1.6;
-const WAVE_GAP = 6.5;
 /** Beside and just behind the anchored boss, about seven seconds' march from the squad. */
 const RISE_Z = -19;
 const MARCH_SPEED = 2.7;
@@ -36,9 +37,19 @@ export function risingCount(fallen: number, squad: number): number {
   return Math.max(1, Math.min(fallen, Math.round(curve), Math.max(3, Math.floor(squad * 0.45))));
 }
 
-/** Seconds of the squad's own fire the whole rising should soak up: 2 for a scrappy run, under 6 for a rout. */
+/** 0 for a run without losses, towards 1 when most of the army is in the ground. */
+function sloppiness(fallen: number, squad: number): number {
+  return fallen / Math.max(1, fallen + squad);
+}
+
+/** Seconds of the squad's own fire the whole rising should soak up. Eased for a handful of survivors, who also face fewer. */
 export function risingSeconds(fallen: number, squad: number): number {
-  return 2 + 4 * fallen / Math.max(1, fallen + squad);
+  return (7 + 13 * sloppiness(fallen, squad)) * (0.5 + 0.5 * Math.min(1, squad / 60));
+}
+
+/** Seconds between waves. After a rout the next lane fills before the last one is clear. */
+export function risingGap(fallen: number, squad: number): number {
+  return 7 - 3.5 * sloppiness(fallen, squad);
 }
 
 /** Splits a rising into up to three waves, biggest first, so there is always a gap to turn on the boss. */
@@ -102,17 +113,19 @@ export class Turncoats {
   readonly ranks: TurncoatRanks;
   private on = false;
   private calm = false;
-  private seeded = false;
+  private clean = false;
   private fallen = 0;
   private boss: Boss | null = null;
   /** Seconds since the boss anchored, or -1 while nobody has. */
   private clock = -1;
-  private settled = false;
+  private announced = false;
   /** The last boss has been dealt with: later losses have nobody to rise for. */
   private closed = false;
   private waves: number[] = [];
   private planned = 0;
+  private freedEvery = 6;
   private seconds = 0;
+  private gap = 0;
   private nextWave = 0;
   private waveIndex = 0;
   private felled = 0;
@@ -128,11 +141,10 @@ export class Turncoats {
   reset(on: boolean, seed = 0, calm = false): void {
     this.on = on;
     this.calm = calm;
-    this.seeded = seed > 0;
     this.fallen = on ? seed : 0;
     this.boss = null;
     this.clock = -1;
-    this.settled = this.closed = false;
+    this.announced = this.closed = false;
     this.waves.length = this.climbs.length = 0;
     for (const spirit of this.spirits) spirit.life = 0;
     this.ranks.clear();
@@ -145,9 +157,9 @@ export class Turncoats {
 
   /** Shot down on the deck. Every few of them turn back to blue and run home. */
   fell(count: number, x: number, z: number): void {
-    const before = Math.floor(this.felled / FREED_EVERY);
+    const before = Math.floor(this.felled / this.freedEvery);
     this.felled += count;
-    const freed = Math.floor(this.felled / FREED_EVERY) - before;
+    const freed = Math.floor(this.felled / this.freedEvery) - before;
     if (freed <= 0) return;
     this.field.recruit(freed, x, z);
     this.field.burst(x, 0.9, z, BLUE, 6);
@@ -161,18 +173,18 @@ export class Turncoats {
     if (anchored && anchored !== this.boss) {
       this.boss = anchored;
       this.clock = 0;
-      this.settled = false;
+      this.settle(squad);
     }
     if (!this.boss) return;
     this.clock += dt;
-    if (!this.settled && this.clock >= RISE_DELAY) this.settle(squad);
+    if (!this.announced && this.clock >= RISE_DELAY) this.announce();
 
-    if (this.waveIndex < this.waves.length && this.settled && this.clock >= this.nextWave) {
+    if (this.waveIndex < this.waves.length && this.announced && this.clock >= this.nextWave) {
       // The squad may have shrunk since the plan was drawn up. A smaller one faces a smaller wave.
       const count = Math.min(this.waves[this.waveIndex], Math.max(3, Math.floor(squad * 0.3)));
       this.climb(count, lanes, half);
       this.waveIndex += 1;
-      this.nextWave = this.clock + WAVE_GAP;
+      this.nextWave = this.clock + this.gap;
     }
 
     for (let i = this.climbs.length - 1; i >= 0; i--) {
@@ -187,26 +199,34 @@ export class Turncoats {
     }
   }
 
+  /** The account closes the moment the boss arrives: what he takes himself is not held against this fight. */
   private settle(squad: number): void {
-    this.settled = true;
+    this.announced = false;
     this.felled = 0;
     this.waveIndex = 0;
     this.planned = risingCount(this.fallen, squad);
     this.seconds = risingSeconds(this.fallen, squad);
+    this.gap = risingGap(this.fallen, squad);
+    this.freedEvery = freedEvery(squad);
     this.waves = risingWaves(this.planned);
-    this.nextWave = this.clock;
+    this.nextWave = RISE_DELAY;
+    this.clean = this.fallen === 0;
+    this.fallen = 0;
+    this.closed = !this.boss!.isMidBoss;
+  }
+
+  private announce(): void {
+    this.announced = true;
     if (this.planned > 0) {
       this.field.banner('YOUR FALLEN RISE');
       this.field.sound('rise');
-    } else if (this.fallen === 0 && !this.seeded) {
+    } else if (this.clean) {
       this.field.reward(CLEAN_GOLD);
       this.field.banner(`NONE FALLEN · THE GRAVES SLEEP · +${CLEAN_GOLD} G`);
       this.field.sound('rest');
     } else {
       this.field.banner('THE GRAVES STAY SHUT');
     }
-    this.fallen = 0;
-    this.closed = !this.boss!.isMidBoss;
   }
 
   private climb(count: number, lanes: readonly number[], half: number): void {
@@ -236,7 +256,7 @@ export class Turncoats {
       }
       this.field.burst(horde.x, 1, horde.z, BLUE, 12);
       this.field.dismiss(horde);
-      if (comeback) this.field.recruit(Math.ceil(count / FREED_EVERY), horde.x, horde.z);
+      if (comeback) this.field.recruit(Math.ceil(count / this.freedEvery), horde.x, horde.z);
     }
   }
 
