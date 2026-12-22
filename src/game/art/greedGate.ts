@@ -140,6 +140,7 @@ export class CoinShower {
   readonly mesh: THREE.InstancedMesh;
   private readonly start = new Float32Array(COINS * 4);
   private readonly dummy = new THREE.Object3D();
+  private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   private time = -1;
   private x = 0;
   private z = 0;
@@ -157,6 +158,8 @@ export class CoinShower {
   }
 
   burst(x: number, z: number): void {
+    // The banner and the gold popup still tell the story
+    if (this.calm.matches) return;
     this.time = 0;
     this.x = x;
     this.z = z;
