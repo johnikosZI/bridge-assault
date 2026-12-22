@@ -25,8 +25,8 @@ export const CLIMB_SECONDS = 1.5;
 /** Lets the boss's own arrival banner be read first. */
 const RISE_DELAY = 1.6;
 /** Beside and just behind the anchored boss, about seven seconds' march from the squad. */
-const RISE_Z = -19;
-const MARCH_SPEED = 2.7;
+const RISE_Z = -17;
+const MARCH_SPEED = 2.5;
 
 const GHOST = 0xb9ffe2, BLUE = 0x62d8ff;
 
@@ -234,10 +234,10 @@ export class Turncoats {
     const order = lanes.length === 3 ? [lanes[2], lanes[0], lanes[1]] : [lanes[1], lanes[0]];
     const x = order[this.waveIndex % order.length];
     const tight = lanes.length === 3;
-    this.climbs.push({ x, left: CLIMB_SECONDS, offsets: buildFormationSlots(count, tight ? 0.62 : 0.68, tight ? 0.6 : 0.66, 1.2) });
+    this.climbs.push({ x, left: CLIMB_SECONDS, offsets: buildFormationSlots(count, tight ? 0.7 : 0.76, tight ? 0.74 : 0.8, 1.2) });
     for (const side of x === 0 ? [-1, 1] : [Math.sign(x)]) {
-      this.field.ring(side * (half + 0.4), RISE_Z, 2.6, GHOST);
-      this.field.burst(side * (half + 0.4), 0.2, RISE_Z, GHOST, 12);
+      this.field.ring(side * (half + 0.4), RISE_Z, 3.6, GHOST);
+      this.field.burst(side * (half + 0.4), 0.2, RISE_Z, GHOST, 22);
     }
     if (this.waveIndex > 0) this.field.sound('rise');
   }
