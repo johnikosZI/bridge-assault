@@ -7,7 +7,8 @@ import { drawFork, furnace, splitDeck } from './art/crossing';
 import type { Side } from './fork';
 import { Facets } from './art/facets';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { QUALITY, addContactShadow, lit, mergeStaticMeshes, paint, type LitMaterial } from './perf';
+import { shadowStandIn } from './groundShadows';
+import { QUALITY, lit, mergeStaticMeshes, paint, type LitMaterial } from './perf';
 import {
   applyShootableGateShader,
   BIOME_THEMES,
@@ -436,17 +437,6 @@ function buildShieldAura(root: THREE.Group, scale: number): THREE.Mesh {
   return shieldAura;
 }
 
-function buildGroundShadow(parent: THREE.Group, radius: number): THREE.Mesh {
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(radius, 20),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.04;
-  parent.add(shadow);
-  return shadow;
-}
-
 /** Hooded siege mage: floats, keeps its distance and lobs plasma mortars. */
 function buildBombardierModel(necromancer = false): EnemyPrototype {
   const root = new THREE.Group();
@@ -463,8 +453,6 @@ function buildBombardierModel(necromancer = false): EnemyPrototype {
   const trimMat = lit({ color: pal.trim, roughness: 0.3, metalness: 0.75 });
   const eyeMat = new THREE.MeshBasicMaterial({ color: pal.visor });
   const orbMat = new THREE.MeshBasicMaterial({ color: necromancer ? 0x7dff4a : 0xff4a2a });
-
-  buildGroundShadow(root, 1.1).userData.scaleWith = true;
 
   const body = new THREE.Group();
   body.userData.scaleWith = true;
@@ -598,8 +586,6 @@ function buildSawbladeModel(): EnemyPrototype {
     metalness: 0.9,
   });
   const hotMat = new THREE.MeshBasicMaterial({ color: pal.visor });
-
-  buildGroundShadow(root, 1.5).userData.scaleWith = true;
 
   const carriage = new THREE.Group();
   carriage.userData.scaleWith = true;
@@ -841,8 +827,12 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
     mergeStaticMeshes(distantBody, {deep: true});
     distantBody.visible = false;
     root.add(distantBody);
+    // The same baked pose casts for the jointed body: one draw in the shadow pass instead of six
+    guard.body.traverse(node => { node.castShadow = false; });
+    for (const part of distantBody.children as THREE.Mesh[]) {
+      if (part.castShadow) guard.body.add(shadowStandIn(new THREE.Mesh(part.geometry)));
+    }
   }
-  buildGroundShadow(guard.body, 1.55);
 
   // Charger: bright red lane rush arrow painted down the bridge during its telegraph
   let rushArrow: KnightVisual['rushArrow'] = null;
@@ -1040,7 +1030,7 @@ function buildRewardPickupPrototype(reward: CacheReward): THREE.Object3D {
   } else if (reward === 'helicopter') {
     proto = normalizePickupModel(buildHelicopterModel().root, 2.75, 0.26);
   } else if (reward === 'tank') {
-    proto = normalizePickupModel(buildTankModel(false).root, 2.45, 0.28);
+    proto = normalizePickupModel(buildTankModel().root, 2.45, 0.28);
   } else if (reward === 'airstrike') {
     proto = normalizePickupModel(buildJetModel().root, 2.65, 0.38);
   } else if (reward === 'drone') {
@@ -1115,7 +1105,6 @@ export function buildBarrelBarricade(initialHp: number, reward: CacheReward): Ba
   // Per-wall materials let each cache flash independently when shot.
   const { group: barrelsGroup, materials: barrelMaterials } = buildBarrelDrums();
   root.add(barrelsGroup);
-  addContactShadow(barrelsGroup, 2.2, 0.72);
 
   // Bold white HP number overlay directly on the barrel wall
   const hpSprite = createBarrelHpSprite(initialHp);
@@ -1451,7 +1440,6 @@ export function buildObstacleModel(biome: BiomeId, width: number, sliding = fals
   const root = new THREE.Group();
   const body = getObstacleBody(biome, width, sliding).clone(true);
   root.add(body);
-  addContactShadow(root, width / 2 + 0.45, 1.35, 0, 0.1);
 
   // Hidden dummy beacon (no floating dot or text above blockers — just the 3D barrier + hazard tape)
   const beacon = new THREE.Mesh(
@@ -1565,7 +1553,7 @@ export function buildHelicopterModel(): HelicopterVisual {
   return { root, mainRotor, tailRotor };
 }
 
-export function buildTankModel(withShadow = true): TankVisual {
+export function buildTankModel(): TankVisual {
   const template = tankModelTemplate();
   if (template) {
     // v2: Quaternius tank. Hull keeps its olive paint; the turret is gilded like the original
@@ -1598,7 +1586,6 @@ export function buildTankModel(withShadow = true): TankVisual {
     });
     const turret = (model.getObjectByName('turret') as THREE.Group | undefined) ?? new THREE.Group();
     root.add(model);
-    if (withShadow) addContactShadow(root, 1.45, 1.75);
     return { root, turret };
   }
   const root = new THREE.Group();
@@ -1631,7 +1618,6 @@ export function buildTankModel(withShadow = true): TankVisual {
   }
 
   mergeStaticMeshes(root);
-  if (withShadow) addContactShadow(root, 1.45, 1.75);
 
   const turret = new THREE.Group();
   turret.position.set(0, 0.92, 0.05);
@@ -2218,7 +2204,7 @@ let commanderBlobMat: THREE.MeshBasicMaterial | null = null;
  * and above, so each commander is told apart by what shows from there: crest, cape, halo, staff,
  * rail-carbine. Built in trooper proportions; the engine scales the root to ~1.42x a trooper.
  */
-export function buildCommanderModel(id: CommanderId): CommanderVisual {
+export function buildCommanderModel(id: CommanderId, blob = false): CommanderVisual {
   const c = COMMANDER_PALETTES[id] ?? COMMANDER_PALETTES.vanguard;
   const b = new Sculpt();
   const g = new Sculpt();
@@ -2347,13 +2333,16 @@ export function buildCommanderModel(id: CommanderId): CommanderVisual {
     commanderBlobMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false });
     commanderBlobMat.userData.shared = true;
   }
-  const blob = new THREE.Mesh(commanderBlobGeo, commanderBlobMat);
-  blob.position.y = 0.03;
-  blob.renderOrder = 1;
-  root.add(blob);
+  if (blob) {
+    const shadow = new THREE.Mesh(commanderBlobGeo, commanderBlobMat);
+    shadow.position.y = 0.03;
+    shadow.renderOrder = 1;
+    root.add(shadow);
+  }
 
   const torso = new THREE.Group();
-  torso.add(new THREE.Mesh(b.build(), armorMat), new THREE.Mesh(g.build(), glowMat));
+  const chest = new THREE.Mesh(b.build(), armorMat);
+  torso.add(chest, new THREE.Mesh(g.build(), glowMat));
   root.add(torso);
 
   const legGeo = sculptCommanderLeg(c);
@@ -2362,6 +2351,7 @@ export function buildCommanderModel(id: CommanderId): CommanderVisual {
   const rightLeg = new THREE.Mesh(legGeo, armorMat);
   rightLeg.position.set(COMMANDER_LEG_X, COMMANDER_HIP_Y, 0);
   root.add(leftLeg, rightLeg);
+  chest.castShadow = leftLeg.castShadow = rightLeg.castShadow = true;
 
   return { id, root, torso, leftLeg, rightLeg, armorMat, glowMat, accent: COMMANDER_ACCENTS[id] ?? 0x38b6ff, spark };
 }
@@ -2596,7 +2586,6 @@ export function buildShieldPylonModel(): ShieldPylonVisual {
   );
   standMesh.castShadow = true;
   root.add(standMesh);
-  addContactShadow(root, 1.0, 1.0);
 
   const crystalY = 2.55;
   const glowMat = new THREE.MeshBasicMaterial({ color: 0x5ee6ff, toneMapped: false });
