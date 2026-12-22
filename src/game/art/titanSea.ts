@@ -24,12 +24,12 @@ export function stormSea(foam: THREE.CanvasTexture, length: number, { elapsed, s
     position.setX(i, (0.42 * u + 0.58 * u * u * u) * (width / 2));
   }
   const material = new THREE.MeshBasicMaterial({ map: foam, toneMapped: false });
-  const travel = { value: 0 }, half = { value: length / 2 };
+  const travel = { value: 0 }, reach = { value: length / 2 };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { elapsed, strike, travel, half });
+    Object.assign(shader.uniforms, { elapsed, strike, travel, reach });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        uniform float elapsed, travel, half;
+        uniform float elapsed, travel, reach;
         varying vec3 sea;
         float swell(vec2 q, float t) {
           float a = sin(q.y * .105 + q.x * .045 + t * .75);
@@ -42,7 +42,7 @@ export function stormSea(foam: THREE.CanvasTexture, length: number, { elapsed, s
         transformed.y -= mod(travel, ${ROW.toFixed(1)});
         vec2 q = vec2(transformed.x, transformed.y + travel);
         // A finite stretch of sea shelves down to its neighbour's floor at both ends.
-        float shore = smoothstep(0., 12., half - abs(position.y));
+        float shore = smoothstep(0., 12., reach - abs(position.y));
         transformed.z = mix(.1, ${(SEA_LEVEL - FLOOR).toFixed(1)} + swell(q, elapsed), shore);
         // Crowd each crest forward so the swells lean into the wind.
         transformed.y -= .22 * transformed.z;

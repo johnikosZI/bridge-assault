@@ -120,7 +120,7 @@ export class WorldIntro {
     this.scene.add(this.hero.root, this.glow, this.ring, this.pieces, this.env.root);
 
     this.overlay.style.setProperty('--flare', '#' + color.toString(16));
-    this.title.querySelector('small')!.textContent = 'Chapter ' + ['I', 'II', 'III', 'IV', 'V'][world.id - 1];
+    this.title.querySelector('small')!.textContent = 'Chapter ' + ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][world.id - 1];
     this.title.querySelector('strong')!.textContent = world.name;
     this.quote.querySelector('small')!.textContent = commander.name;
     this.quote.querySelector('strong')!.textContent = '“' + line + '”';
