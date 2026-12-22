@@ -1,3 +1,4 @@
+import type { DefeatReport } from './defeatReport';
 export type Lane = 'left' | 'right' | 'center';
 
 export type BiomeId = 'canyon' | 'magma' | 'frost' | 'toxic' | 'crimson';
@@ -295,8 +296,8 @@ export interface HudSnapshot {
   bossState: 'normal' | 'vulnerable' | 'shielded' | 'special' | null;
   bossShattered: boolean;
   bossIsMidBoss?: boolean;
-  /** One line on what ended the run, on the defeat screen only. */
-  defeatCause: string | null;
+  /** What ended the run and how to avoid it, on the defeat screen only. */
+  defeat: DefeatReport | null;
   /** OVERDRIVE meter, 0..1. */
   overdrive: number;
   ultimateReady: boolean;

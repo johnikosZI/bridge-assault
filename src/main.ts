@@ -7,6 +7,7 @@ import { createSupplyOrder } from './ui/supplyOrder';
 import { createAppearance } from './ui/appearance';
 import { equippedLoadout } from './game/gear';
 import { telemetry } from './game/telemetry';
+import { nextUpgrade } from './game/defeatReport';
 import { createLeaderboard } from './ui/leaderboard';
 import { TRAILS, trailImage } from './game/trails';
 import { uniformPortrait } from './ui/uniformPortrait';
@@ -214,6 +215,7 @@ const defProgress = document.getElementById('def-progress')!;
 const defKills = document.getElementById('def-kills')!;
 const defCoins = document.getElementById('def-coins')!;
 const btnRetry = document.getElementById('btn-retry')!;
+const btnDefeatUpgrade = document.querySelector<HTMLButtonElement>('#btn-defeat-upgrade')!;
 const btnDefeatCamp = document.getElementById('btn-defeat-camp')!;
 
 // Populate crisp inline SVG icons once
@@ -483,6 +485,40 @@ function getStatUpgrades(guided: boolean) {
     const cost = guided && key === 'squadLevel' ? TUTORIAL_GRADUATION_BONUS : getUpgradeCost(level, baseCost);
     return { key, title, level, value: format(save), nextValue: format({ ...save, [key]: level + 1 }), cost };
   });
+}
+
+/** One next step after a defeat: the most useful upgrade the player can afford, or a tip about what beat them. */
+function renderDefeatStep(snap: HudSnapshot, tipOnly: boolean): void {
+  const upgrade = tipOnly ? null : nextUpgrade(snap.defeat?.cause, getStatUpgrades(false), save.gold);
+  btnDefeatUpgrade.classList.toggle('hidden', !upgrade);
+  btnDefeatUpgrade.disabled = false;
+  const tip = document.getElementById('def-tip')!;
+  tip.classList.toggle('hidden', !!upgrade || !snap.defeat || !!snap.trial);
+  tip.textContent = snap.defeat ? 'Tip: ' + snap.defeat.tip : '';
+  if (!upgrade) return;
+  const name = btnDefeatUpgrade.querySelector('b')!;
+  const price = btnDefeatUpgrade.querySelector('.def-upgrade-price')!;
+  name.textContent = 'Upgrade ' + upgrade.title.toLowerCase();
+  btnDefeatUpgrade.querySelector('small')!.textContent = `${upgrade.value} → ${upgrade.nextValue}`;
+  price.textContent = formatCost(upgrade.cost);
+  btnDefeatUpgrade.onclick = async () => {
+    sound.unlock();
+    btnDefeatUpgrade.disabled = true;
+    const purchased = await updateWallet(save, current => {
+      if (current[upgrade.key] !== upgrade.level || current.gold < upgrade.cost) return false;
+      current.gold -= upgrade.cost;
+      current[upgrade.key]++;
+      return true;
+    });
+    if (purchased) sound.playAction('coins');
+    engine.setSave(save);
+    renderHome();
+    // Another tab may have spent the gold first. The button stays in place so Retry never moves.
+    name.textContent = purchased ? upgrade.title + ' upgraded' : 'Not enough gold';
+    price.textContent = purchased ? '✓' : '';
+    setText(hudGold, displayGold(save.gold));
+    btnRetry.focus({ preventScroll: true });
+  };
 }
 
 function setActiveMarketTab(sub: MarketSubTab): void {
@@ -1489,9 +1525,10 @@ function handleHud(snap: HudSnapshot): void {
 
   if (snap.phase === 'defeat') {
     const gateSummary = document.getElementById('def-gate-summary')!;
-    const summary = snap.trial ? `${snap.trial.recruits} gates caught · ${snap.trial.missed} missed` : snap.defeatCause;
+    const summary = snap.trial ? `${snap.trial.recruits} gates caught · ${snap.trial.missed} missed` : snap.defeat?.headline;
     gateSummary.classList.toggle('hidden', !summary);
     gateSummary.textContent = summary ?? '';
+    if (prevPhase !== 'defeat') renderDefeatStep(snap, !!crossing || gateTrial);
     const isContract = CONTRACTS.some(c => c.id === snap.stageId);
     document.getElementById('def-progress-label')!.textContent = gateTrial ? 'RIGHT LOCK' : isContract ? 'BOSS HP LEFT' : 'PROGRESS';
     defProgress.textContent = snap.trial ? Math.round(snap.trial.progress * 100) + '%' : isContract
