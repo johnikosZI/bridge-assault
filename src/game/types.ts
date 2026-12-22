@@ -342,6 +342,8 @@ export interface HudSnapshot {
   recruited: CommanderId | null;
   /** Breaches suffered during this run (for 2-star mastery check). */
   runBreaches: number;
+  /** Grave lantern, in stages with turncoats: troops lost so far, or the risen still to beat. `sx`/`sy` is the squad on screen. */
+  fallen?: { count: number; risen: boolean; sx: number; sy: number } | null;
   /** Active Aegis shield charges protecting against the next breach/slam. */
   aegisCharges: number;
   /** Greed gates: the next boss's health multiplier (1 = no curse), what beating it pays, and jackpots won this run. */
