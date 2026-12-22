@@ -226,7 +226,7 @@ export function titanSpan(b: Facets, pieces: SpanPiece[], palette: Palette, rand
   // The skyline beyond the open water.
   const sx = s * (edge + 33 + rand() * 3), sz = -length * (0.3 + rand() * 0.4);
   if (turn % 3 === 0) aqueduct(b, sx, sz, 5 + rand() * 6, turn % 2 === 0, palette);
-  else giant(b, sx, SEA_LEVEL - 9 - rand() * 4, sz, 4.6 + rand() * 1.5, -s, (['trident', 'sword', 'broken', 'trident'] as const)[turn % 4], palette);
+  else giant(b, sx, SEA_LEVEL - 9 - rand() * 4, sz, 4.6 + rand() * 1.5, s, (['trident', 'sword', 'broken', 'trident'] as const)[turn % 4], palette);
 }
 
 /** Two giants stand guard where the bridge comes ashore. */
