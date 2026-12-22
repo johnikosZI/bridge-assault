@@ -286,10 +286,20 @@ export function buildBridgeEnvironment(
   root.add(chasm);
 
   if (theme.haze !== null) {
+    const plane = new THREE.PlaneGeometry(QUALITY.mobile ? 96 : 170, chasmLength, 1, 5);
+    // Thin the layer out up the road, where depth fog already does its work and an
+    // additive sheet would glow brighter than the cliffs behind it.
+    const rows = plane.attributes.position;
+    const veil = [];
+    for (let i = 0; i < rows.count; i++) {
+      veil.push(1, 1, 1, stretch ? 1 : THREE.MathUtils.smoothstep(centerZ + rows.getY(i), -150, -40));
+    }
+    plane.setAttribute('color', new THREE.Float32BufferAttribute(veil, 4));
     const haze = new THREE.Mesh(
-      new THREE.PlaneGeometry(QUALITY.mobile ? 96 : 170, chasmLength),
+      plane,
       new THREE.MeshBasicMaterial({
         color: theme.haze,
+        vertexColors: true,
         transparent: true,
         opacity: theme.hazeOpacity,
         depthWrite: false,

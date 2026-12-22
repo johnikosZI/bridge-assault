@@ -77,6 +77,28 @@ export class Facets {
     ]);
   }
 
+  /** Grow finished pieces about a footing, so one sculpt can stand at several heights. */
+  stretch(start: number, x: number, y: number, z: number, wide: number, tall: number) {
+    const p = this.positions;
+    for (let i = start * 3; i < p.length; i += 3) {
+      p[i] = x + (p[i] - x) * wide;
+      if (p[i + 1] > y) p[i + 1] = y + (p[i + 1] - y) * tall;
+      p[i + 2] = z + (p[i + 2] - z) * wide;
+    }
+  }
+
+  /** Bake air into finished scenery: `amount` is how much of `color` stands before each vertex. */
+  haze(color: number, amount: (x: number, y: number) => number) {
+    const { r, g, b } = this.ink.setHex(color);
+    const p = this.positions, c = this.colors;
+    for (let i = 0; i < p.length; i += 3) {
+      const t = amount(p[i], p[i + 1]);
+      c[i] += (r - c[i]) * t;
+      c[i + 1] += (g - c[i + 1]) * t;
+      c[i + 2] += (b - c[i + 2]) * t;
+    }
+  }
+
   geometry() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
