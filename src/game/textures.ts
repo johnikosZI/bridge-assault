@@ -27,6 +27,8 @@ const DECK_DETAIL_STRENGTH: Record<BiomeId, number> = {
   frost: 0.16,
   toxic: 0.14,
   crimson: 0.18,
+  hollow: 0.17,
+  titan: 0.17,
 };
 
 /** Resolves once both detail photos have loaded (or failed), or after `timeoutMs`. */
@@ -107,7 +109,7 @@ export interface BiomeTheme {
   hazeOpacity: number;
 }
 
-export const BIOME_ORDER: BiomeId[] = ['canyon', 'magma', 'frost', 'toxic', 'crimson'];
+export const BIOME_ORDER: BiomeId[] = ['canyon', 'magma', 'frost', 'toxic', 'crimson', 'hollow', 'titan'];
 
 export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
   canyon: {
@@ -220,6 +222,50 @@ export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
     haze: 0x7a0c22,
     hazeOpacity: 0.16,
   },
+  hollow: {
+    id: 'hollow',
+    label: 'Hollow',
+    accentCss: '#9dffd2',
+    sky: 0x0a0d22,
+    fog: 0x5a64a6,
+    fogDensity: 0.010,
+    hemiSky: 0xc9d4ff,
+    hemiGround: 0x23264a,
+    hemiIntensity: 1.0,
+    sun: 0xdfe8ff,
+    sunIntensity: 1.45,
+    rim: 0x7dffc8,
+    rimIntensity: 0.62,
+    curb: 0x2a2d48,
+    rockTint: 0x34375a,
+    pillar: 0x1d1f38,
+    glowA: 0x9dffd2,
+    glowB: 0x8a7dff,
+    haze: 0x3c4390,
+    hazeOpacity: 0.16,
+  },
+  titan: {
+    id: 'titan',
+    label: 'Titan',
+    accentCss: '#5fe0d6',
+    sky: 0x08202a,
+    fog: 0x5f9ea2,
+    fogDensity: 0.010,
+    hemiSky: 0xd6f6f2,
+    hemiGround: 0x173d46,
+    hemiIntensity: 1.0,
+    sun: 0xffe9c2,
+    sunIntensity: 1.45,
+    rim: 0x58e6dc,
+    rimIntensity: 0.62,
+    curb: 0x2b4146,
+    rockTint: 0x35545a,
+    pillar: 0x1a3036,
+    glowA: 0x5fe0d6,
+    glowB: 0xe0a055,
+    haze: 0x1c5f66,
+    hazeOpacity: 0.16,
+  },
 };
 
 /** Lane divider positions as a 0..1 fraction across the deck texture. */
@@ -324,6 +370,38 @@ const DECK_STYLES: Record<BiomeId, DeckStyle> = {
     seam: 'rgba(240, 192, 64, 0.95)',
     seamHighlight: 'rgba(255, 240, 180, 0.6)',
     crack: 'rgba(214, 168, 62, 0.28)',
+    crackGlow: null,
+  },
+  hollow: {
+    stops: [
+      [0, '#0e1020'],
+      [0.2, '#1d2036'],
+      [0.5, '#262a45'],
+      [0.8, '#1d2036'],
+      [1, '#0e1020'],
+    ],
+    noiseLight: 'rgba(200,215,255,0.04)',
+    noiseDark: 'rgba(0,0,0,0.14)',
+    groove: 'rgba(150, 165, 220, 0.34)',
+    seam: 'rgba(150, 255, 208, 0.85)',
+    seamHighlight: 'rgba(225, 255, 242, 0.55)',
+    crack: 'rgba(140, 255, 205, 0.26)',
+    crackGlow: null,
+  },
+  titan: {
+    stops: [
+      [0, '#0a1418'],
+      [0.2, '#17282d'],
+      [0.5, '#1f353b'],
+      [0.8, '#17282d'],
+      [1, '#0a1418'],
+    ],
+    noiseLight: 'rgba(190,240,236,0.04)',
+    noiseDark: 'rgba(0,0,0,0.14)',
+    groove: 'rgba(201, 139, 69, 0.45)',
+    seam: 'rgba(110, 235, 225, 0.9)',
+    seamHighlight: 'rgba(220, 255, 250, 0.55)',
+    crack: 'rgba(110, 220, 215, 0.3)',
     crackGlow: null,
   },
 };
@@ -520,6 +598,8 @@ export function createRockTexture(biome: BiomeId = 'canyon'): THREE.CanvasTextur
     frost: [150, 178, 200],
     toxic: [38, 48, 40],
     crimson: [42, 28, 34],
+    hollow: [40, 43, 66],
+    titan: [44, 66, 70],
   };
   const [r, g, b] = base[biome];
   ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
@@ -543,6 +623,8 @@ export function createRockTexture(biome: BiomeId = 'canyon'): THREE.CanvasTextur
     frost: 'rgba(245, 252, 255, 0.7)',
     toxic: 'rgba(120, 255, 80, 0.55)',
     crimson: 'rgba(230, 180, 70, 0.55)',
+    hollow: 'rgba(150, 255, 208, 0.4)',
+    titan: 'rgba(201, 139, 69, 0.55)',
   };
   const veinColor = vein[biome];
   if (veinColor) {
@@ -1664,6 +1746,7 @@ export function createSquadCounterSprite() {
 
 export const WEAPON_LABELS: Record<CacheReward, string> = {
   bankshot: 'BANKSHOT AMMO', ember: 'EMBER AMMO', cryoAmmo: 'CRYO AMMO', corrosive: 'CORROSIVE AMMO', piercing: 'PIERCING AMMO',
+  spectral: 'SPECTRAL AMMO', quake: 'QUAKE AMMO',
   helicopter: 'CHOPPER',
   minigun: 'MINIGUN',
   tank: 'TANK',

@@ -49,6 +49,22 @@ export const MASTERIES: Mastery[] = [
     effect: 'Squad rounds pass through the first target and can hit a second.',
     color: 0xff91ba,
   },
+  {
+    world: 6,
+    ammo: 'spectral',
+    name: 'Lychgate Row',
+    label: 'Spectral Ammo',
+    effect: 'Each kill frees a spirit that strikes another enemy.',
+    color: 0x9dffd2,
+  },
+  {
+    world: 7,
+    ammo: 'quake',
+    name: 'Breakwater Run',
+    label: 'Quake Ammo',
+    effect: 'Every few rounds, a hit sends a shockwave through the enemies around it.',
+    color: 0x5fe0d6,
+  },
 ];
 export const AMMO_COLORS = Object.fromEntries(MASTERIES.map((m) => [m.ammo, m.color])) as Record<
   AmmoKind,
@@ -75,6 +91,10 @@ export const CONTRACTS = [
     twist: 'Fire through the amber bloom to break its armor. Dodge the marked slam, then hit the exposed boss.', fee: 750},
   {id: 106, stage: 35, hp: 72000, trophy: 'crown', boss: 'Dread Emperor', prize: 'Imperial Crest', type: 'Helm',
     twist: 'Slip behind the sweeping artillery volley, then punish the Emperor during reload.', fee: 750},
+  {id: 107, stage: 42, hp: 110000, trophy: 'lantern', boss: 'The Hollow King', prize: 'Lantern of the Lost', type: 'Helm',
+    twist: 'Every soldier the King takes from you comes back on his side.', fee: 750},
+  {id: 108, stage: 49, hp: 165000, trophy: 'titanMask', boss: 'The Drowned Colossus', prize: 'Mask of the Deep', type: 'Helm',
+    twist: 'Dodge the fists, then break the hand while it is stuck in the deck.', fee: 750},
 ] as const;
 export function isAmmo(kind: CacheReward): kind is AmmoKind {
   return MASTERIES.some((m) => m.ammo === kind);

@@ -49,6 +49,8 @@ const SPARKLE: Record<TrailId, {rise: number; sway: number; size: number; rate: 
   wake: {rise: 0.15, sway: 0.1, size: 0.46, rate: 24, life: 0.8},
   spores: {rise: 0.5, sway: 0.6, size: 0.42, rate: 20, life: 1.6},
   standard: {rise: 0.6, sway: 0.3, size: 0.36, rate: 32, life: 1.0},
+  wisps: {rise: 0.9, sway: 0.7, size: 0.44, rate: 20, life: 1.5},
+  tide: {rise: 0.25, sway: 0.35, size: 0.42, rate: 30, life: 0.9},
 };
 
 /** A pool of additive glint points that packs live points tightly so dead ones cost zero GPU work. */

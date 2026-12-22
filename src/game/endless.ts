@@ -1,4 +1,4 @@
-import { CAMPAIGN_STAGE_COUNT } from './levels';
+import { BASE_CAMPAIGN } from './levels';
 import type { SaveData } from './types';
 
 export type EndlessMode = 'classic' | 'daily' | 'veteran';
@@ -10,7 +10,7 @@ const pacificDay = new Intl.DateTimeFormat('en-US', {
 });
 
 export function veteranUnlocked(save: SaveData): boolean {
-  return (save.stageStars[CAMPAIGN_STAGE_COUNT] ?? 0) > 0;
+  return (save.stageStars[BASE_CAMPAIGN] ?? 0) > 0;
 }
 
 export function endlessDay(now = new Date()): string {
