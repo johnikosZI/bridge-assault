@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
 /** Seconds a target needs without a hit before it can flash at full strength again. */
-const RECOVERY = 0.4;
+const RECOVERY = 0.6;
 /** Time constant of the pulse: about 90% gone after a tenth of a second. */
-const DECAY = 0.045;
+const DECAY = 0.04;
 /** A new pulse must be this much brighter than what is left of the last one. */
-const RETRIGGER = 0.22;
+const RETRIGGER = 0.25;
 
 /**
  * The hit pulse shared by knights, bosses, caches, kegs, turrets and pylons.
@@ -55,7 +55,9 @@ export class HitFlash {
         .replace(
           '#include <opaque_fragment>',
           `float hitRim = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
-          outgoingLight += uHitFlash * (diffuseColor.rgb * 0.7 + uHitTint * (0.05 + 0.85 * hitRim * hitRim));
+          hitRim *= hitRim * hitRim;
+          // Nearly all of it is the paint's own colour, so gold stays gold and red stays red
+          outgoingLight += uHitFlash * (diffuseColor.rgb * (0.35 + 1.1 * hitRim) + uHitTint * 0.3 * hitRim);
           #include <opaque_fragment>`
         );
     };
