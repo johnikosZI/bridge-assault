@@ -12,7 +12,7 @@ export interface EnemyPalette {
   emissiveIntensity: number;
 }
 
-/** Each gatekeeper carries its world: furnace hammer, ice blade, venom lance, royal greatsword. */
+/** Each gatekeeper carries its world: furnace hammer, ice blade, venom lance, storm anchor, royal greatsword. */
 function wield(b: Facets, realm: BiomeId, { main, dark, trim, visor }: EnemyPalette) {
   const iron = 0x20192c;
   if (realm === 'magma') {
@@ -34,6 +34,16 @@ function wield(b: Facets, realm: BiomeId, { main, dark, trim, visor }: EnemyPale
       [-1.2, 0.24, 0.24, trim],
     ]);
     for (const x of [-0.26, 0, 0.26]) b.gem(x, -2.76, 0.42, 0.09, 0.96, trim);
+  } else if (realm === 'titan') {
+    // A ship's anchor on a length of its own chain.
+    b.block(0, -1.5, 0.42, 0.24, 1.0, 0.24, iron);
+    b.block(0, -1.3, 0.42, 1.06, 0.2, 0.24, dark);
+    b.loft(0, 0.42, 6, [[-2.92, 0.2, 0.24, trim], [-2.7, 0.36, 0.34, trim], [-1.86, 0.2, 0.2, main]]);
+    for (const s of [-1, 1]) {
+      b.loft(0, 0.42, 5, [[-2.9, 0.24, 0.26, trim, s * 0.2], [-2.64, 0.24, 0.26, trim, s * 0.74], [-2.1, 0.22, 0.24, trim, s * 1.02], [-1.5, 0, 0, visor, s * 1.0]]);
+      b.gem(s * 1.02, -1.98, 0.42, 0.28, 0.8, trim, s * 0.1);
+    }
+    b.gem(0, -2.46, 0.76, 0.16, 0.44, visor);
   } else {
     b.block(0, -1.36, 0.42, 1.24, 0.2, 0.32, trim);
     b.gem(0, -1.36, 0.6, 0.18, 0.42, visor);
@@ -158,7 +168,7 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
     } else if (realm) {
       // Frost grows a fan of crystals, the foundry has twin vents, and
       // the keep's monarch wears a high, sweeping crown.
-      const spikes = realm === 'frost' ? 4 : realm === 'toxic' ? 2 : 1;
+      const spikes = realm === 'frost' ? 4 : realm === 'toxic' ? 2 : realm === 'titan' ? 3 : 1;
       for (let i = 0; i < spikes; i++) {
         const x = s * (1.01 + i * 0.19);
         if (realm === 'toxic') {

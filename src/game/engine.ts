@@ -5,6 +5,7 @@ import { Battlefield } from './art/battlefield';
 import { crownGold, crownRoute, recordKeep, veteranGuard } from './campaign';
 import { gateCrown, Regiment } from './art/regiment';
 import { WorldIntro } from './art/worldIntro';
+import { TIDE_TURN, tideRadius, tideRings } from './tide';
 import { Legend } from './art/legend';
 import { Downfall } from './art/downfall';
 import { Ascension } from './art/ascension';
@@ -2149,7 +2150,9 @@ export class BridgeGameEngine {
       isMidBoss: isBoss && Boolean(spec.isMidBoss),
       bossArrived: false,
       bloomDamage: 0,
-      signatureBiome: recruit && !frostAttack ? (spec.bossStage ? STAGES[spec.bossStage - 1].biome : this.stage.biome) : undefined,
+      signatureBiome: recruit && !frostAttack ? (spec.bossStage ? STAGES[spec.bossStage - 1].biome : this.stage.biome)
+        // Every stage boss in Titan's Reach fights with the tide, not only the last one.
+        : isBoss && !spec.isMidBoss && this.stage.biome === 'titan' ? 'titan' : undefined,
       bossTitle: this.contract?.boss ?? (recruit ? recruit.name + ' · ' + spec.bossTitle : spec.bossTitle ?? 'Crimson Warlord'),
       speed: spec.speed ?? (archetype === 'sawblade' ? 8.5 : 2.2),
       slamPercent: spec.slamPercent ?? 0.24,
@@ -4789,6 +4792,14 @@ export class BridgeGameEngine {
           k.bossMortarTimer = this.contract ? 2.2 : 3.2;
         }
       }
+      if (k.signatureBiome === 'titan' && k.bossState === 'special' && k.bossMortarTimer > 0) {
+        k.bossMortarTimer -= dt;
+        if (k.bossMortarTimer <= 0) {
+          // The rails have just been hit. Only now is the middle marked, with a full warning of its own.
+          for (const x of tideRings(this.layout.clampX, 'middle')) this.spawnAimedMortar(x, 0.18, TIDE_TURN, 'BACKWASH!', null, tideRadius(this.layout.clampX));
+          this.showBanner('BACKWASH — BREAK FOR A RAIL!');
+        }
+      }
       if (k.bossPhaseTimer <= 0) {
         if (k.signatureBiome === 'toxic' && !k.shattered) {
           k.bossState = 'normal';
@@ -4870,6 +4881,11 @@ export class BridgeGameEngine {
       }
       k.bossPhaseTimer = 3.2;
       this.showBanner('ROYAL VOLLEY — CROSS BEHIND THE BLASTS!');
+    } else if (biome === 'titan') {
+      k.bossMortarTimer = TIDE_TURN;
+      k.bossPhaseTimer = 2 * TIDE_TURN + 0.5;
+      for (const x of tideRings(this.layout.clampX, 'rails')) this.spawnAimedMortar(x, 0.18, TIDE_TURN, 'ANCHOR DROP!', null, tideRadius(this.layout.clampX));
+      this.showBanner('ANCHOR DROP — HOLD THE MIDDLE!');
     }
   }
 
@@ -6718,6 +6734,7 @@ export class BridgeGameEngine {
         case 'toxic': sound.playAction('corrosion'); break;
         case 'crimson': sound.playAction('ironCrash'); break;
         case 'canyon': sound.playAction('rubbleFall'); break;
+        case 'titan': sound.playBreaker(); break;
       }
     }
     f.burst -= realDt;
@@ -7663,6 +7680,7 @@ export class BridgeGameEngine {
     const fighting = playing && !this.perkDraft;
     sound.setRunSpeed(this.intro ? 1 : this.runSpeed);
     sound.setCombatLoops(fighting && this.chopperTime > 0, fighting && this.riflePickup === 'minigun');
+    sound.setAmbience(playing && this.squadBiome === 'titan' ? 'storm' : null);
     let mode: MusicMode = 'off';
     if (playing) {
       mode = 'march';

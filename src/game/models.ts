@@ -5,6 +5,8 @@ import { sculptGuard, type EnemyPalette } from './art/guard';
 import { sculptBombardier, sculptNecromancer, sculptSawblade } from './art/warband';
 import { atmosphere } from './art/atmosphere';
 import { drawFork, furnace, splitDeck } from './art/crossing';
+import { titanBarricade } from './art/titan';
+import { stormSea } from './art/titanSea';
 import type { Side } from './fork';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HitFlash } from './hitFlash';
@@ -229,6 +231,7 @@ export function* bridgeEnvironmentSteps(
   yield;
   const motes = atmosphere(biome, edge);
   motes.visible = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  sky.userData.strike = motes.material.uniforms.strike;
   root.add(sky, motes);
   yield;
   const chasmTexture = createChasmTexture(biome);
@@ -293,7 +296,7 @@ export function* bridgeEnvironmentSteps(
   }
 
   // Chasm floor far below (lava, icy mist, acid, marble, canyon rock)
-  const chasm = new THREE.Mesh(
+  const chasm = biome === 'titan' ? stormSea(chasmTexture, chasmLength, motes.material.uniforms) : new THREE.Mesh(
     new THREE.PlaneGeometry(170, chasmLength),
     new THREE.MeshBasicMaterial({ map: chasmTexture })
   );
@@ -382,7 +385,7 @@ const BOSS_PALETTES: Record<BiomeId, EnemyPalette> = {
   toxic: { main: 0x3d6b2f, dark: 0x1e3319, trim: 0xb6ff3a, visor: 0xc8ff5a, emissive: 0x2aa01a, emissiveIntensity: 0.1 },
   crimson: { main: 0x6a1236, dark: 0x2c0d20, trim: 0xf0c040, visor: 0xff4a5a, emissive: 0x4a0818, emissiveIntensity: 0.2 },
   hollow: { main: 0x4a4f86, dark: 0x1c1e3c, trim: 0xb9c4d8, visor: 0x9dffd2, emissive: 0x1a4a3c, emissiveIntensity: 0.18 },
-  titan: { main: 0x2f7076, dark: 0x12303a, trim: 0xd49a52, visor: 0xaefcf2, emissive: 0x0e4a4c, emissiveIntensity: 0.16 },
+  titan: { main: 0xa85f2c, dark: 0x4a2a20, trim: 0x4fc7b2, visor: 0xc4fff0, emissive: 0x5a2a08, emissiveIntensity: 0.16 },
 };
 
 function buildSlamTelegraph(root: THREE.Group, scale: number): { slamRing: THREE.Mesh; slamFill: THREE.Mesh } {
@@ -1215,6 +1218,8 @@ function getObstacleBody(biome: BiomeId, width: number, sliding: boolean): THREE
     }
   } else if (biome === 'magma') {
     body.add(furnace(width));
+  } else if (biome === 'titan') {
+    body.add(titanBarricade(width));
   } else if (biome === 'frost') {
     // Jagged ice pillar cluster (opaque: five overlapping alpha-blended, shadow-casting shards per
     // blocker were pure overdraw on phones, and Frostbite Viaduct has more blockers than any earlier stage)

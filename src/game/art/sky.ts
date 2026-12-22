@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, noise, painted } from './facets';
 import { colors } from './spans';
+import { paintStormscape } from './titan';
 
 const skies = {
   canyon: ['#584673', '#f88056', '#ffce82', '#ad4f50', '#582f45', '#fff4ae'],
@@ -10,7 +11,7 @@ const skies = {
   toxic: ['#161b3c', '#176058', '#b1ec68', '#297068', '#163746', '#efffa3'],
   crimson: ['#260f42', '#b02356', '#ffad71', '#872252', '#411838', '#fff9bd'],
   hollow: ['#0c1030', '#323a7c', '#a9b4ec', '#3b3f78', '#1b1d44', '#f2f6ff'],
-  titan: ['#0a2230', '#1f5f6c', '#9fd6c8', '#2b6470', '#12333f', '#fff0c4'],
+  titan: ['#0a2229', '#286a6e', '#d9b27c', '#24565a', '#0f2d33', '#ffe2a6'],
 };
 
 /** Where the painted world stands. The deck stops five metres short of it, at y = 0. */
@@ -40,6 +41,11 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
   for (const [stop, color] of [zenith, mid, mist].entries()) sky.addColorStop(stop / 2, color);
   ctx.fillStyle = sky;
   ctx.fillRect(-160, LOW, 320, HIGH - LOW);
+  if (biome === 'titan') {
+    paintStormscape(ctx, skies.titan, LOW, mixed);
+    paintGatehouse(ctx, biome, edge);
+    return;
+  }
   const disc = (x: number, y: number, r: number) => {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, 2 * Math.PI);
@@ -112,6 +118,18 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
       ctx.fillRect(x - 0.3, y - 3.4, 0.6, 2.2);
     }
   }
+  paintGatehouse(ctx, biome, edge);
+}
+
+function paintGatehouse(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number) {
+  const [, , mist, far, , sun] = skies[biome];
+  const spire = (x: number, w: number, y: number, tip: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x - w, y);
+    ctx.lineTo(x, tip);
+    ctx.lineTo(x + w, y);
+    ctx.fill();
+  };
   // The gatehouse the bridge runs into. Its mouth clears both curbs of this deck
   // and its threshold is the deck's own height, y = 0, which is also the centre
   // the sky grows around in the victory shot, so the two cannot drift apart.
@@ -220,14 +238,20 @@ export function paintSky(biome: BiomeId, edge: number) {
   // Depth fog would swallow the whole backdrop. Bank the same live fog colour along
   // its foot instead: whatever the hour or the world, the deck and the abyss fade
   // into exactly what is painted behind them.
+  // Titan's Reach keeps its fog low, so the drowned host stands clear of it, and its cloud base
+  // warms while the far lightning does. Every other world holds both at rest.
+  const bank = { value: biome === 'titan' ? 8 : 15 }, strike = { value: 0 };
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.bank = bank;
+    shader.uniforms.strike = skyMesh.userData.strike ?? strike;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float rise;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nrise = position.y;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float rise;')
-      .replace('#include <fog_fragment>', `#ifdef USE_FOG
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1. - smoothstep(-1., 15., rise));
+      .replace('#include <common>', '#include <common>\nvarying float rise;\nuniform float bank, strike;')
+      .replace('#include <fog_fragment>', `gl_FragColor.rgb *= 1. + .55 * abs(strike) * smoothstep(4., 22., rise);
+      #ifdef USE_FOG
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1. - smoothstep(-1., bank, rise));
       #endif`);
   };
   const skyMesh = new THREE.Mesh(geometry, material);
