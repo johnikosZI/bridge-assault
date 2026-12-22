@@ -249,7 +249,3 @@
   height: 18px;
   color: var(--gold);
 }
-.pk-shell .progress-fill {
-  /* The kit sets the width; the bridge HUD's rule would leave the bar scaled to nothing */
-  transform: none;
-}
