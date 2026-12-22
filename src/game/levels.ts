@@ -679,7 +679,7 @@ const stage1 = new StageBuilder({
   scrollSpeed: 9.8,
   clearBonusCoins: 200,
   killCoins: 260,
-  slam: 0.19,
+  slam: 0.16,
 })
   // ACT I, the iconic opening, sequenced so a fresh 10-trooper squad can win every beat of it:
   //   0-36m    +1 cascade on the right (10 -> 22 troops)
@@ -782,7 +782,9 @@ const stage1 = new StageBuilder({
   .knight(1124, 'left', 1600)
   .rate(1148, 'left')
   .plus(1148, 'right', 6)
-  .boss(5600, 'Crimson Warlord', 1.55)
+  // The opening keeps its known numbers. After it, demand what a first squad with half the gates can deliver.
+  .scaleThreat(0.6, 200)
+  .boss(3900, 'Crimson Warlord', 1.55)
   .build();
 
 // --- Stages 2-35 (composed from set-piece beats) ---------------------------------------------------
@@ -844,7 +846,12 @@ interface StageRecipe {
     raiders: number;
     /** Share of the squad's fire the stage soaks up, in place of the world's figure. */
     pressure: number;
-    /** Squad share lost to a slam, in place of the campaign ramp. */
+    /** Seconds of the squad's fire in the mid-boss and the stage boss, in place of the usual figures. */
+    midBoss?: number;
+    boss?: number;
+    /** Shells in a mortar barrage (usually 3). World 2 brings back mortars and adds lava, so it builds up to that. */
+    mortars?: number;
+    /** Squad share lost to a slam, in place of the campaign ramp. Mortars follow it. */
     slam?: number;
   };
 }
@@ -1235,8 +1242,9 @@ class StageComposer {
   private mortarRun(): number {
     const [a, b, c] = this.pick();
     this.b.mortar(this.z + 6, a);
-    this.b.mortar(this.z + 14, b);
-    this.b.mortar(this.z + 22, this.three ? c : a);
+    const shells = this.r.ease?.mortars ?? 3;
+    if (shells > 2) this.b.mortar(this.z + 14, b);
+    if (shells > 1) this.b.mortar(this.z + 22, this.three ? c : a);
     this.knight(this.z + 18, a);
     this.horde(this.z + 28, b, 1.6);
     return 36;
@@ -1405,7 +1413,7 @@ class StageComposer {
       if (!midPlaced && this.z + MID_BOSS_FRONT_CLEARANCE >= midTarget) {
         const mz = this.z + MID_BOSS_FRONT_CLEARANCE;
         const scale = 1.3 + (0.2 * (r.id - 1)) / (CAMPAIGN_STAGE_COUNT - 1);
-        this.b.midBoss(mz, niceHp(this.dps(mz) * 9 * (r.hard ?? 1)), r.midBoss ?? 'Gatekeeper', scale);
+        this.b.midBoss(mz, niceHp(this.dps(mz) * (r.ease?.midBoss ?? 9) * (r.hard ?? 1)), r.midBoss ?? 'Gatekeeper', scale);
         this.z = mz + MID_BOSS_REAR_CLEARANCE;
         midPlaced = true;
         continue;
@@ -1434,10 +1442,10 @@ class StageComposer {
     const fireSeconds = (arenaZ - firstActZ) / this.scroll;
     const target = (r.ease?.pressure ?? WORLD_PRESSURE[this.world - 1]) * (r.hard ?? 1);
     const demand = this.b.demandSeconds((z) => this.dps(z), firstActZ);
-    const k = Math.min(1.6, Math.max(0.6, (target * fireSeconds) / Math.max(1, demand)));
+    const k = Math.min(1.6, Math.max(r.ease ? 0.4 : 0.6, (target * fireSeconds) / Math.max(1, demand)));
     this.b.scaleThreat(k, firstActZ);
 
-    const bossSeconds = 17 + this.world * 0.6;
+    const bossSeconds = r.ease?.boss ?? 17 + this.world * 0.6;
     const bossScale = 1.55 + (0.4 * (r.id - 1)) / (CAMPAIGN_STAGE_COUNT - 1);
     this.b.boss(niceHp(designDps(r.id, 1) * bossSeconds * (r.hard ?? 1)), r.boss, Math.round(bossScale * 100) / 100, r.frostMove);
     return this.b.build();
@@ -1456,7 +1464,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['minigun', 'tank', 'helicopter', 'airstrike', 'sniper'],
     beats: 'gate cache rush casc kegs duo myst cache turret rush gate swarm mul cache saw duo',
     boss: 'Dust Reaver',
-    ease: { raiders: 0.8, pressure: 1, slam: 0.19 },
+    ease: { raiders: 0.75, pressure: 0.68, boss: 12, slam: 0.16 },
   },
   {
     id: 3,
@@ -1469,7 +1477,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache gate nest slide duo casc kegs myst nest cache rush gate turret mul swarm cache weave',
     midBoss: 'Iron Gatekeeper',
     boss: 'Trestle Tyrant',
-    ease: { raiders: 0.8, pressure: 1, slam: 0.19 },
+    ease: { raiders: 0.7, pressure: 0.62, midBoss: 5.5, boss: 12, slam: 0.16 },
   },
   {
     id: 4,
@@ -1481,6 +1489,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['sniper', 'minigun', 'laser', 'helicopter', 'airstrike'],
     beats: 'gate wall cache casc rush kegs myst duo cache nest gate wall slide mul turret cache swarm',
     boss: 'Roost Warden',
+    ease: { raiders: 0.85, pressure: 1.05, boss: 15, slam: 0.19 },
   },
   {
     id: 5,
@@ -1493,6 +1502,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache saw gate necro casc duo kegs myst rush cache wall gate swarm mul nest cache turret',
     midBoss: 'Gorge Marshal',
     boss: 'Goldvein Ravager',
+    ease: { raiders: 0.8, pressure: 0.88, midBoss: 7, boss: 14.5, slam: 0.18 },
   },
   {
     id: 6,
@@ -1504,6 +1514,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['drone', 'spread', 'laser', 'helicopter', 'tank', 'sniper'],
     beats: 'gate cache pincer casc duo kegs myst swarm cache rush gate slide turret mul wall cache weave',
     boss: 'Mesa Colossus',
+    ease: { raiders: 0.7, pressure: 0.8, slam: 0.19 },
   },
   {
     id: 7,
@@ -1516,7 +1527,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache gate phalanx casc saw pincer myst cache nest kegs gate gaunt slide mul swarm cache necro turret',
     midBoss: 'Sandstorm Reaver',
     boss: 'Canyon Juggernaut',
-    ease: { raiders: 0.8, pressure: 1.05 },
+    ease: { raiders: 0.7, pressure: 0.86, midBoss: 7.5, boss: 16.5 },
     hard: 1.05,
   },
 
@@ -1531,7 +1542,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['tank', 'airstrike', 'minigun', 'sniper', 'helicopter'],
     beats: 'gate mortar cache rush casc weave kegs myst duo cache gate nest mul swarm cache turret',
     boss: 'Magma Colossus',
-    ease: { raiders: 0.85, pressure: 1.1 },
+    ease: { raiders: 0.75, pressure: 0.85, boss: 14, slam: 0.18, mortars: 1 },
   },
   {
     id: 9,
@@ -1544,7 +1555,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache weave gate rush mortar casc saw myst cache wall kegs gate duo mul nest cache slide',
     midBoss: 'Magma Warden',
     boss: 'Cinder Baron',
-    ease: { raiders: 0.85, pressure: 1.1 },
+    ease: { raiders: 0.75, pressure: 0.78, midBoss: 6, boss: 13, slam: 0.18, mortars: 2 },
   },
   {
     id: 10,
@@ -1556,6 +1567,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['laser', 'minigun', 'airstrike', 'tesla', 'sniper'],
     beats: 'gate nest cache weave casc mortar necro myst cache rush gate turret swarm mul wall cache kegs',
     boss: 'Slag Sovereign',
+    ease: { raiders: 0.75, pressure: 0.9, boss: 15, slam: 0.19, mortars: 2 },
   },
   {
     id: 11,
@@ -1568,6 +1580,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache rush gate mortar gaunt casc kegs myst cache saw weave gate duo mul nest cache swarm slide',
     midBoss: 'Forge Tyrant',
     boss: 'Bellows Behemoth',
+    ease: { raiders: 0.8, pressure: 1, midBoss: 7.5, boss: 16, slam: 0.2, mortars: 2 },
   },
   {
     id: 12,
