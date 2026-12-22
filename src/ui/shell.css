@@ -377,7 +377,7 @@ button:active:enabled { transform: scale(.98); }
 .wpn-badge, .wpn-name { letter-spacing: -.015em; font-weight: 650; }
 .wpn-pip.on { background: var(--accent); }
 #tab-worlds { gap: 10px; }
-.world-tabs { grid-template-columns: repeat(5, minmax(0,1fr)); }
+.world-tabs { grid-template-columns: repeat(7, minmax(0,1fr)); }
 .world-tab { gap: 5px; }
 .world-tab-dot { height: 7px; width: 7px; border-radius: 50%; background: var(--biome); }
 .world-tab:has(.world-tab-check) .world-tab-dot { display: none; }
@@ -902,6 +902,7 @@ button:active:enabled { transform: scale(.98); }
 .ghost-paste { min-height: 40px; }
 .ghost-paste.hidden { display: none; }
 #ghost-invite { width: min(90vw, 340px); }
+#ghost-invite h2 { overflow-wrap: anywhere; }
 #ghost-invite p { margin: 8px 0 14px; color: var(--muted); font-size: 14px; line-height: 1.45; }
 #ghost-invite button { width: 100%; }
 #ghost-invite button + button { margin-top: 8px; }
