@@ -80,9 +80,9 @@ test('runs too short to race are not kept', () => {
 });
 
 // Builds text with a correct checksum around any bytes, as someone reading the source could.
-function forge(edit, track = run(60).track) {
-  const code = encodeGhost(track);
-  let bytes = [...Buffer.from(code.slice(0, -1), 'base64url')].slice(0, -2);
+const sample = Buffer.from(encodeGhost(run(60).track).slice(0, -1), 'base64url').subarray(0, -2);
+function forge(edit) {
+  let bytes = [...sample];
   bytes = edit(bytes) ?? bytes;
   let h = 0x811c9dc5;
   for (const b of bytes) h = Math.imul(h ^ b, 0x01000193);
@@ -227,9 +227,12 @@ function playDaily(seed, seconds = 45) {
   let state = seed;
   Math.random = () => ((state = Math.imul(state ^ state >>> 15, 0x2c1b3c6d) + 0x6d2b79f5 | 0) >>> 0) / 2 ** 32;
   try {
+    // Leftovers of the last run that a new stage keeps: walk cycles, camera shake, pool positions
+    Object.assign(engine, { animTime: 0, shakeStrength: 0, projCursor: 0, particleCursor: 0, hudThrottle: 0 });
     engine.loadStage(99, true);
     const seen = [];
     for (let i = 0; i < seconds * 60 && engine.phase === 'playing'; i++) {
+      engine.squadCount = Math.max(60, engine.squadCount);
       engine.targetX = Math.sin(i / 50) * 2.5;
       if (engine.perkDraft) engine.pickPerk(engine.perkDraft[0].id);
       engine.stepFrame(1 / 60);
@@ -244,8 +247,10 @@ test('a real Daily run is recorded at the leaderboard’s distance, and racing i
   ghostBook.forgetOwn();
   save.tutorialCompleted = true;
   await engine.startGame(99, 'daily');
+  playDaily(1234);
   const alone = playDaily(1234);
   assert.equal(engine.ghosts.view, null);
+  assert.deepEqual(playDaily(1234), alone, 'runs repeat exactly, or the comparison below means nothing');
   engine.recordEndlessDistance();
   const own = ghostBook.ownBest;
   assert.equal(own.track.metres, Math.round(alone.distance));
