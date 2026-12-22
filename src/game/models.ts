@@ -429,7 +429,9 @@ function buildSlamTelegraph(root: THREE.Group, scale: number): { slamRing: THREE
       color: 0xff3b2f,
       transparent: true,
       opacity: 0.9,
-      side: THREE.DoubleSide,
+      // Otherwise three.js draws it once per side and derives its shader again each time. Flat or unlit glowing
+      // shapes look the same in one pass.
+      side: THREE.DoubleSide, forceSinglePass: true,
       depthWrite: false,
     })
   );
@@ -444,7 +446,7 @@ function buildSlamTelegraph(root: THREE.Group, scale: number): { slamRing: THREE
       color: 0xff2b1f,
       transparent: true,
       opacity: 0.32,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       depthWrite: false,
     })
   );
@@ -577,7 +579,7 @@ function buildSawbladeModel(): EnemyPrototype {
       map: texture,
       transparent: true,
       opacity: 0.9,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       depthWrite: false,
     })
   );
@@ -772,7 +774,7 @@ function buildEnemyPrototype(archetype: EnemyArchetype, options: EnemyModelOptio
         map: texture,
         transparent: true,
         opacity: 0.92,
-        side: THREE.DoubleSide,
+        side: THREE.DoubleSide, forceSinglePass: true,
         depthWrite: false,
       })
     );
@@ -1389,7 +1391,7 @@ export function buildObstacleModel(biome: BiomeId, width: number, sliding = fals
       map: chevronTexture,
       transparent: true,
       opacity: 0.85,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       depthWrite: false,
     })
   );
@@ -1808,7 +1810,7 @@ function getMortarParts(style: MortarStyle): MortarParts {
       color,
       transparent: true,
       opacity,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       depthWrite: false,
     });
     mat.userData.shared = true;
@@ -1971,7 +1973,7 @@ export function buildCoachMarker(): CoachMarkerVisual {
       color: 0xffe66b,
       transparent: true,
       opacity,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
@@ -2481,7 +2483,7 @@ export function buildTerrainZoneModel(): TerrainZoneVisual {
   }
   const cloudTexture = new THREE.CanvasTexture(cloudCanvas);
   cloudTexture.colorSpace = THREE.SRGBColorSpace;
-  const cloudMat = new THREE.MeshBasicMaterial({map: cloudTexture, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false});
+  const cloudMat = new THREE.MeshBasicMaterial({map: cloudTexture, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false});
   const cloud = new THREE.Group();
   const curtain = new THREE.PlaneGeometry(1, 4.2);
   for (const z of [-.23, .18]) {
@@ -2548,7 +2550,7 @@ export function buildShieldPylonModel(): ShieldPylonVisual {
     transparent: true,
     opacity: 0.7,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    side: THREE.DoubleSide, forceSinglePass: true,
     toneMapped: false,
   });
   const ring = new THREE.Mesh(ringGeo, ringMat);
