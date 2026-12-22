@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { HitFlash } from './hitFlash';
 import { lit, mergeStaticMeshes, type LitMaterial } from './perf';
 import { createBarrelHpSprite } from './textures';
 
@@ -356,6 +357,7 @@ export interface KegVisual {
   body: THREE.Group;
   shellMat: LitMaterial;
   coreMat: THREE.MeshBasicMaterial;
+  hitFlash: HitFlash;
   hpSprite: { sprite: THREE.Sprite; update: (hp: number) => void };
 }
 
@@ -475,7 +477,7 @@ export function buildNukeKegModel(initialHp: number): KegVisual {
   hpSprite.sprite.position.set(0, 2.5, 0);
   root.add(hpSprite.sprite);
 
-  return { root, body, shellMat, coreMat, hpSprite };
+  return { root, body, shellMat, coreMat, hpSprite, hitFlash: new HitFlash([shellMat]) };
 }
 
 // ---------------------------------------------------------------------------
@@ -491,6 +493,7 @@ export interface TurretVisual {
   hpSprite: { sprite: THREE.Sprite; update: (hp: number) => void };
   /** World-space height of the discharge orb (lightning origin). */
   orbY: number;
+  hitFlash: HitFlash;
   setCaptured: (captured: boolean) => void;
 }
 
@@ -501,7 +504,6 @@ let turretGeoCache: {
   coil: THREE.BufferGeometry;
   orb: THREE.BufferGeometry;
 } | null = null;
-let turretBaseMat: LitMaterial | null = null;
 
 const TURRET_RED = 0xff2f2a;
 const TURRET_BLUE = 0x39d4ff;
@@ -527,7 +529,6 @@ export function buildTeslaTurretModel(initialHp: number): TurretVisual {
       orb: sharedGeo(new THREE.SphereGeometry(0.34, 12, 10)),
     };
     for (const part of [...standParts, ...coilParts]) part.dispose();
-    turretBaseMat = sharedMat(lit({ color: 0x232a36, roughness: 0.45, metalness: 0.7 }));
   }
   const geo = turretGeoCache;
   const root = new THREE.Group();
@@ -541,7 +542,9 @@ export function buildTeslaTurretModel(initialHp: number): TurretVisual {
   });
   const glowMat = new THREE.MeshBasicMaterial({ color: TURRET_RED, toneMapped: false });
 
-  const stand = new THREE.Mesh(geo.stand, turretBaseMat!);
+  // Its own copy: each turret flashes separately when hit
+  const standMat = lit({ color: 0x232a36, roughness: 0.45, metalness: 0.7 });
+  const stand = new THREE.Mesh(geo.stand, standMat);
   stand.castShadow = true;
   root.add(stand);
 
@@ -568,7 +571,7 @@ export function buildTeslaTurretModel(initialHp: number): TurretVisual {
     hpSprite.sprite.visible = !captured;
   };
 
-  return { root, coil, orb, glowMat, ringMat, hpSprite, orbY, setCaptured };
+  return { root, coil, orb, glowMat, ringMat, hpSprite, orbY, setCaptured, hitFlash: new HitFlash([standMat, ringMat]) };
 }
 
 // ---------------------------------------------------------------------------
