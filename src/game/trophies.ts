@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeStaticMeshes } from './perf';
 import type { Trophy } from './types';
 
-// Four silhouettes that read from above: lamp brim, furnace slit, respirator canisters, crown points.
+// Silhouettes that read from above: lamp brim, furnace slit, respirator canisters, crown points,
+// an iron lamp on a hood, a finned bronze dome.
 function contractHelm(kind: Exclude<Trophy, 'horns' | 'wake'>, root: THREE.Group): void {
   const colors = {
     mesa: [0xb18246, 0xffdc83], forge: [0x3a3542, 0xff822e],
@@ -32,7 +33,35 @@ function contractHelm(kind: Exclude<Trophy, 'horns' | 'wake'>, root: THREE.Group
       part(new THREE.CylinderGeometry(0.07,0.07,0.04,10),trim,x,-0.062,-0.1);
     }
     part(new THREE.BoxGeometry(0.23,0.064,0.045),trim,0,0.042,-0.16);
+  } else if (kind === 'lantern') {
+    // The hood carries its own lamp: a caged light with a pitched iron roof and a carrying ring
+    const iron = new THREE.MeshStandardMaterial({color: 0x9aa3c4, metalness: 0.5, roughness: 0.4});
+    part(new THREE.ConeGeometry(0.21,0.2,8),plate,0,0.05,0.07).rotation.x = 0.55;
+    part(new THREE.CylinderGeometry(0.2,0.215,0.04,16),iron,0,-0.035,0);
+    part(new THREE.CylinderGeometry(0.105,0.12,0.03,6),iron,0,0.135,0);
+    part(new THREE.CylinderGeometry(0.07,0.07,0.15,6),trim,0,0.215,0);
+    for (let i=0;i<6;i++) {
+      const a=i*Math.PI/3;
+      part(new THREE.BoxGeometry(0.016,0.16,0.016),iron,Math.sin(a)*0.09,0.215,Math.cos(a)*0.09);
+    }
+    part(new THREE.ConeGeometry(0.135,0.09,6),iron,0,0.335,0);
+    part(new THREE.TorusGeometry(0.034,0.01,6,12),iron,0,0.4,0);
+    for (const x of [-0.055,0.055]) part(new THREE.BoxGeometry(0.05,0.032,0.03),trim,x,0,-0.18);
+  } else if (kind === 'titanMask') {
+    // A drowned god's face: tall swept fin, gill fins at the temples, long glowing eye slits
+    const fin = new THREE.Shape([[-0.17,0.05],[-0.05,0.19],[0.11,0.33],[0.25,0.36],[0.2,0.22],[0.2,0.04]].map(([x,y]) => new THREE.Vector2(x,y)));
+    part(new THREE.ExtrudeGeometry(fin,{depth:0.036,bevelEnabled:false}),trim,0.018,0,0).rotation.y = -Math.PI / 2;
+    for (const side of [-1,1]) {
+      for (let i=0;i<3;i++) {
+        const gill = part(new THREE.ConeGeometry(0.042,0.24-i*0.045,4),i%2?plate:trim,side*(0.215-i*0.006),0.055-i*0.062,0.06+i*0.012);
+        gill.rotation.set(0.5,0,-side*(0.95+i*0.35));
+      }
+      part(new THREE.BoxGeometry(0.092,0.03,0.03),trim,side*0.068,0.024,-0.172).rotation.z = side*0.3;
+    }
+    part(new THREE.CylinderGeometry(0.2,0.205,0.045,16),plate,0,-0.04,0);
+    part(new THREE.BoxGeometry(0.05,0.17,0.06),plate,0,0.01,-0.175);
   } else {
+    kind satisfies 'crown';
     part(new THREE.CylinderGeometry(0.20,0.185,0.078,12),trim,0,0.04,0);
     for (let i=0;i<8;i++) {
       const a=i*Math.PI/4;

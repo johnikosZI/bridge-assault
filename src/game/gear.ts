@@ -26,12 +26,15 @@ export interface GearItem<T extends GearId = GearId> {
   clearStage?: number;
 }
 
+// Gear from the last two worlds opens as its stage is cleared and costs about one payout of that stage.
 export const HATS: GearItem<HatId>[] = [
   {id: 'hardhat', slot: 'hat', name: 'Bridge Crew Hard Hat', price: 1200, detail: 'Safety first on every crossing.'},
   {id: 'beret', slot: 'hat', name: 'Commando Beret', price: 1800, detail: 'A sharp beret with a gold badge.'},
   {id: 'viking', slot: 'hat', name: 'Raider Horns', price: 3200, detail: 'Steel cap with curved horns.'},
   {id: 'knight', slot: 'hat', name: 'Knight Great Helm', price: 4500, detail: 'Full steel helm with a red plume.'},
   {id: 'wizard', slot: 'hat', name: 'Battle Mage Hat', price: 6000, detail: 'Tall pointed hat for spell-slinging squads.'},
+  {id: 'pumpkin', slot: 'hat', name: 'Jack-o’-Lantern', clearStage: 36, price: 120000, detail: 'A carved pumpkin with a candle still burning inside.'},
+  {id: 'diver', slot: 'hat', name: 'Diver’s Helmet', clearStage: 43, price: 400000, detail: 'A bronze dome with a brass-ringed window.'},
 ];
 
 export const PACKS: GearItem<PackId>[] = [
@@ -39,6 +42,8 @@ export const PACKS: GearItem<PackId>[] = [
   {id: 'medic', slot: 'pack', name: 'Medic Pack', price: 2200, detail: 'White pack with a red cross.'},
   {id: 'crate', slot: 'pack', name: 'Ammo Crate', price: 3000, detail: 'A wooden crate strapped to every back.'},
   {id: 'rocket', slot: 'pack', name: 'Rocket Pack', price: 6500, detail: 'Twin thrusters with glowing nozzles.'},
+  {id: 'coffin', slot: 'pack', name: 'Coffin Pack', clearStage: 38, price: 160000, detail: 'Iron-bound and nailed shut. Something inside is knocking.'},
+  {id: 'anchor', slot: 'pack', name: 'Anchor Pack', clearStage: 45, price: 550000, detail: 'A ship’s anchor on a loop of chain.'},
 ];
 
 export const GUNS: GearItem<GunId>[] = [
@@ -46,6 +51,8 @@ export const GUNS: GearItem<GunId>[] = [
   {id: 'shotgun', slot: 'gun', name: 'Pump Shotgun', price: 2600, detail: 'Wooden stock and pump grip. Same stats, new look.'},
   {id: 'assault', slot: 'gun', name: 'Assault Rifle', price: 3800, detail: 'Carry handle and curved magazine. Same stats, new look.'},
   {id: 'sniper', slot: 'gun', name: 'Long Rifle', price: 5500, detail: 'Long barrel, scope and bipod. Same stats, new look.'},
+  {id: 'reaper', slot: 'gun', name: 'Reaper Rifle', clearStage: 40, price: 250000, detail: 'A scythe blade hooked under the barrel. Same stats, new look.'},
+  {id: 'harpoon', slot: 'gun', name: 'Harpoon Gun', clearStage: 47, price: 750000, detail: 'A barbed bronze bolt and a coil of line. Same stats, new look.'},
 ];
 
 // Roughly two and a half full stage payouts at each late-campaign boss.
@@ -71,13 +78,13 @@ export function ownsGear(save: SaveData, id: GearId): boolean {
   return !!save.ownedGear?.includes(id);
 }
 
-/** What the squad is wearing, ignoring anything not (or no longer) owned. */
+/** What the squad is wearing, ignoring anything not owned, no longer sold or saved under the wrong slot. */
 export function equippedLoadout(save: SaveData): Loadout {
-  const owned = (id: GearId | null | undefined) => (id && ownsGear(save, id) ? id : null);
+  const owned = (slot: GearSlot, id: GearId | null | undefined) => (id && ownsGear(save, id) && gearItem(id)?.slot === slot ? id : null);
   return {
-    hat: owned(save.equippedHat) as HatId | null,
-    pack: owned(save.equippedPack) as PackId | null,
-    gun: owned(save.equippedGun) as GunId | null,
+    hat: owned('hat', save.equippedHat) as HatId | null,
+    pack: owned('pack', save.equippedPack) as PackId | null,
+    gun: owned('gun', save.equippedGun) as GunId | null,
   };
 }
 

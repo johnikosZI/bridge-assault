@@ -914,6 +914,21 @@ class SoundEngine {
     this.playTimedSample('napalm', 0.82, duration);
   }
 
+  /** Midnight Muster: a low horn over the summoning swell. */
+  playMuster(): void {
+    this.playSample('summon', 0.72, 0.74);
+    this.playSample('brass', 0.46, 0.75);
+  }
+
+  playFistSlam(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    this.lastExplosionAt = ctx.currentTime;
+    this.playMaceSlam(true);
+    this.playSample('explosion_big', 0.78, 0.62);
+    this.playSample('shield_block', 0.5, 0.48);
+  }
+
   playTimeWarp(slow: boolean): void {
     this.playSample(slow ? 'orbital_drop' : 'close_call', slow ? 0.54 : 0.48, slow ? 0.80 : 0.88);
   }

@@ -19,6 +19,7 @@ import { SquadTrophy } from './trophies';
 import { equippedLoadout } from './gear';
 import { AMMO_COLORS, AMMO_SECONDS, CONTRACTS, MASTERIES, clearedStage, canOrder, hasAmmo, isAmmo } from './mastery';
 import type { AmmoKind, CacheReward } from './types';
+import { FIST_FAR, FIST_NEAR, WorldPowers } from './worldPowers';
 import * as THREE from 'three';
 import { bankCrossing, canCross, nextAfterBoss, crossingById, CROSSING_BORDER, type Crossing } from './crossings';
 import { FORK } from './fork';
@@ -112,6 +113,7 @@ import {
 import { LossLog, type LossCause } from './defeatReport';
 import {
   getChronoCritMult,
+  getGiantDamageMult,
   getChronoDuration,
   getCommanderLevel,
   getPaladinDomeDuration,
@@ -871,6 +873,35 @@ export class BridgeGameEngine {
   private targetX = 2.0;
   private squadCount = 10;
   private readonly losses = new LossLog();
+  private readonly powers = new WorldPowers({
+    giants: () => this.knights,
+    hordes: () => this.hordes,
+    laneXs: () => this.layout.laneXs,
+    playerX: () => this.playerX,
+    squadDps: () => this.squadDps(),
+    strikeGiant: (k, damage) => this.damageKnight(k as KnightEntity, damage, k.x, k.z, 'pierce'),
+    strikeHorde: (h, damage) => this.damageHorde(h as HordeEntity, damage, h.x, h.z),
+    sweep: (zMin, zMax, damage, hit) => this.napalmSweep(zMin, zMax, damage, hit, false),
+    slam: (x, z, damage) => this.titanSlam(x, z, damage),
+    recruit: troops => {
+      if (this.victoryTimer < 0 && this.squadCount > 0) this.squadCount += troops;
+    },
+    pop: (text, color, x, y, z, slot) => this.popText(text, color, x, y, z, slot),
+    banner: text => this.showBanner(text),
+    shake: strength => { this.shakeStrength = Math.max(this.shakeStrength, strength); },
+    burst: (x, y, z, color, amount, speed) => this.spawnBurst(x, y, z, color, amount, speed),
+    ring: (x, z, radius, color, seconds) => this.shocks.ring(x, z, radius, color, seconds),
+    sound: cue => {
+      switch (cue) {
+        case 'muster': return sound.playMuster();
+        case 'fistFall': return sound.playOrbitalDrop();
+        case 'fistSlam': return sound.playFistSlam();
+        case 'return': return sound.playPowerup();
+        case 'spirit': return sound.playAction('spirit');
+        case 'quake': return sound.playAction('quake');
+      }
+    },
+  });
   private runCoins = 0;
   private kills = 0;
   private fireRateBonus = 1;
@@ -1144,7 +1175,7 @@ export class BridgeGameEngine {
     // GRAND EXPANSION set pieces: all built once here (so warmUpShaders compiles them) and reused
     this.dome = buildAegisDomeModel();
     this.firewall = buildFirewallModel();
-    this.scene.add(this.dome.root, this.firewall.root);
+    this.scene.add(this.dome.root, this.firewall.root, this.powers.art.root);
     for (let i = 0; i < MAX_ZONES; i++) {
       const visual = buildTerrainZoneModel();
       this.scene.add(visual.mesh);
@@ -2885,6 +2916,7 @@ export class BridgeGameEngine {
     if (loss <= 0 || this.victoryTimer >= 0 || this.absorbHit()) return 0;
     this.squadCount -= loss;
     this.losses.add(cause, loss);
+    if (this.commanderId === 'warden') this.powers.mourn(loss, this.commanderLevel());
     return loss;
   }
 
@@ -5437,7 +5469,7 @@ export class BridgeGameEngine {
 
   private damageKnight(k: KnightEntity, rawDmg: number, hitX: number, hitZ: number, source: DamageSource): void {
     if (k.dead) return;
-    let dmg = rawDmg;
+    let dmg = this.commanderId === 'breaker' ? rawDmg * getGiantDamageMult(this.commanderLevel()) : rawDmg;
     if (k.isBoss) {
       if (k.z < BOSS_ANCHOR_Z) dmg *= BOSS_ENTRY_DAMAGE_SCALE;
       else if (k.bossState === 'shielded' || (k.bossState === 'special' && k.frostAttack?.kind === 'charge')) dmg *= 0.45;
@@ -5482,6 +5514,7 @@ export class BridgeGameEngine {
       this.spawnDebris(k.x, 1.9 * size, k.z, 0xffc23a, 12, 9.5, 0.85 * size, 0.8);
       this.spawnDebris(k.x, 1.3 * size, k.z, 0x2c2430, 8, 7, 1.3 * size, 0.9);
       this.addReinforceKills(k.isBoss ? 25 : 5);
+      if (this.hitRound?.ammo === 'spectral') this.powers.release(k, this.hitRound.damage, true);
       // Frozen solid: it bursts apart (on the Frost front the shards cut into everything nearby)
       if (this.isChilled(k)) this.iceShatter(k.x, k.z, 1.6 * k.scale);
 
@@ -5605,6 +5638,7 @@ export class BridgeGameEngine {
       this.addCombo(felled);
       this.addOverdrive(felled * 0.45);
       this.addReinforceKills(felled);
+      if (this.hitRound?.ammo === 'spectral') this.powers.release(h, this.hitRound.damage, false);
     }
     if (h.count <= 0) {
       this.killHorde(h);
@@ -5742,7 +5776,8 @@ export class BridgeGameEngine {
       this.ionState !== 'idle' ||
       this.domeTime > 0 ||
       this.napalmActive ||
-      this.chronoTime > 0
+      this.chronoTime > 0 ||
+      this.powers.busy
     );
   }
 
@@ -5810,6 +5845,12 @@ export class BridgeGameEngine {
       case 'chrono':
         this.startBulletTime();
         break;
+      case 'muster':
+        this.powers.startMuster(this.commanderLevel());
+        break;
+      case 'fist':
+        this.powers.startFist(this.commanderLevel());
+        break;
     }
     this.emitHud();
     return true;
@@ -5821,6 +5862,7 @@ export class BridgeGameEngine {
     this.updateDome(dt);
     this.updateNapalm(dt);
     this.updateBulletTime(dt);
+    this.powers.update(dt, scrollDz);
   }
 
   // --- TITANFALL WAR MECH ---
@@ -7613,6 +7655,7 @@ export class BridgeGameEngine {
   /** Fresh run: every perk, shield, zone, pylon and commander timer back to zero. */
   private resetExpansionState(): void {
     this.ascension?.reset();
+    this.powers.reset();
     this.perkCounts = {};
     this.activePerks = [];
     this.perkDraft = null;
@@ -7729,7 +7772,12 @@ export class BridgeGameEngine {
         return 'chrono';
       case 'blight':
         return 'bloom';
-      default:
+      case 'warden':
+        return 'muster';
+      case 'breaker':
+        return 'fist';
+      case 'vanguard':
+      case null:
         return 'mech';
     }
   }
@@ -7929,16 +7977,24 @@ export class BridgeGameEngine {
     }
   }
 
-  /** Everything the firewall rolls over is hit once and left burning. */
-  private napalmSweep(zMin: number, zMax: number): void {
-    const dmg = this.napalmDamage;
-    const hit = this.napalmHit;
+  /** The Titanbreaker's fist: full damage under the hand, half further out. */
+  private titanSlam(x: number, z: number, damage: number): void {
+    this.damageDeck(x, z, true);
+    this.applyAoeExplosion(x, z, damage * 0.5, FIST_FAR, false);
+    this.applyAoeExplosion(x, z, damage * 0.5, FIST_NEAR);
+    for (const o of this.obstacles) {
+      if (!o.hit && Math.abs(o.z - z) < FIST_FAR && o.z <= 2) this.shatterObstacle(o);
+    }
+  }
+
+  /** Everything the firewall rolls over is hit once and left burning. Midnight Muster charges through without the fire. */
+  private napalmSweep(zMin: number, zMax: number, dmg = this.napalmDamage, hit: Set<object> = this.napalmHit, burn = true): void {
     for (const k of this.knights) {
       if (k.dead || hit.has(k) || k.z < zMin - k.scale || k.z > zMax + k.scale) continue;
       hit.add(k);
-      this.spawnBurst(k.x, 2.0 * k.scale, k.z, 0xff7a1a, 10, 9);
+      this.spawnBurst(k.x, 2.0 * k.scale, k.z, burn ? 0xff7a1a : 0x9dffd2, 10, 9);
       this.damageKnight(k, dmg, k.x, k.z, 'explosive');
-      if (!k.dead) {
+      if (burn && !k.dead) {
         // Scorched: knights and bosses keep burning after the wall has passed
         k.burnPool += dmg * 0.5;
         k.burnTimer = BURN_SECONDS;
@@ -7949,7 +8005,7 @@ export class BridgeGameEngine {
       if (h.dead || hit.has(h) || h.z < zMin - 1.5 || h.z > zMax + 1.5) continue;
       hit.add(h);
       this.damageHorde(h, dmg * 1.8, h.x, h.z);
-      if (!h.dead) {
+      if (burn && !h.dead) {
         h.burnPool += dmg * 0.6;
         h.burnTimer = BURN_SECONDS;
         h.dotColor = 0xff7a1a;
@@ -8148,6 +8204,7 @@ export class BridgeGameEngine {
       e.burnTimer = BURN_SECONDS;
       e.dotColor = 0xffb747;
     }
+    if (p.ammo === 'quake') this.powers.round(p.x, p.z, p.damage);
     if (p.ammo === 'cryoAmmo') e.chillTimer = this.chillSeconds;
     if (p.ammo === 'ember') {
       e.burnPool += p.damage * 0.5;
