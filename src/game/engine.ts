@@ -26,7 +26,9 @@ import { CrossingBattle } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
 import { albedoScale, BattleScene, createGameRenderer, ResolutionGovernor, QUALITY, type LitMaterial } from './perf';
-import { FxSprites } from './fxSprites';
+import { FxSprites, type ImpactSurface } from './fxSprites';
+import { TracerBatch } from './tracers';
+import { createDebrisParts } from './debris';
 import {
   buildAegisDomeModel,
   buildFirewallModel,
@@ -254,7 +256,6 @@ interface KnightEntity {
   slamRecovery: number; // > 0 right after impact
   slamRadius: number;
   contactTimer: number;
-  flashTimer: number;
   bossState: NonNullable<HudSnapshot['bossState']>;
   frostAttack?: FrostBossAttack;
   bossPhaseTimer: number;
@@ -295,7 +296,6 @@ interface KegEntity {
   /** >= 0 while the chain-reaction fuse burns down; -1 when unlit. */
   fuse: number;
   exploded: boolean;
-  flashTimer: number;
   appear: number;
   visual: KegVisual;
 }
@@ -308,7 +308,6 @@ interface TurretEntity {
   captured: boolean;
   gone: boolean;
   zapTimer: number;
-  flashTimer: number;
   appear: number;
   visual: TurretVisual;
 }
@@ -345,7 +344,6 @@ interface BarrelEntity {
   destroyedByCrash: boolean;
   collected: boolean;
   rewardZ: number;
-  flashTimer: number;
   shakeTimer: number;
   appear: number;
   visual: BarrelVisual;
@@ -435,7 +433,6 @@ interface PylonEntity {
   z: number;
   hp: number;
   maxHp: number;
-  flashTimer: number;
   appear: number;
   linkTimer: number;
   visual: ShieldPylonVisual;
@@ -457,6 +454,8 @@ interface Projectile {
   ignore: object | null;
   ammo?: AmmoKind | null;
   gateAimX?: number;
+  /** Metres flown since it was fired or last bounced (its tail is never longer than that). */
+  flown: number;
   banked?: boolean;
   bloomed?: boolean;
 }
@@ -469,7 +468,10 @@ interface Particle {
   vx: number;
   vy: number;
   vz: number;
-  scale: number;
+  /** Splinter proportions. */
+  sx: number;
+  sy: number;
+  sz: number;
   color: number;
   life: number;
   maxLife: number;
@@ -497,6 +499,18 @@ const FORMATION_SPREAD = Math.sqrt(150 / MAX_VISIBLE_SOLDIERS);
 /** Gameplay pool (a full pool drops shots = real damage), so it is the same size on every device. */
 const MAX_PROJECTILES = 320;
 const MAX_PARTICLES = QUALITY.maxParticles;
+/** How hard each round lands (0..1); ordinary bullets use the default in spawnImpact. */
+const HIT_POWER: Partial<Record<Projectile['kind'], number>> = {
+  gold: 0.55, crit: 1, rail: 1, fireball: 0.8, rocket: 1, shell: 1, plasma: 0.8, ricochet: 0.15, drone: 0.2,
+};
+/** Rounds with a colour of their own pass it on to the sparks. */
+const HIT_TINT: Partial<Record<Projectile['kind'], number>> = {
+  crit: 0xb47aff, rail: 0xc28bff, plasma: 0x6ff2ff, ricochet: 0xbff4ff,
+};
+const CHIP_COLOR: Record<ImpactSurface, number> = {
+  armor: 0xffc25a, shield: 0xb9c3d6, raider: 0xb32018, cache: 0x51658f, stone: 0x8a7c6c, power: 0x5ee6ff, gate: 0x3ec8ff,
+};
+const WHITE = new THREE.Color(0xffffff);
 /** Enemies only start marching once they are this close, so handcrafted placements stay accurate. */
 const ACTIVATION_Z = -62;
 /** Campaign entities stream in this far ahead of the squad. */
@@ -734,7 +748,7 @@ export class BridgeGameEngine {
   private meteors: Meteor[] = [];
 
   // Projectile & particle pools
-  private projMesh!: THREE.InstancedMesh;
+  private tracers = new TracerBatch(MAX_PROJECTILES);
   private projectiles: Projectile[] = [];
   private particleMesh!: THREE.InstancedMesh;
   private particles: Particle[] = [];
@@ -743,6 +757,8 @@ export class BridgeGameEngine {
 
   /** Rotating search cursors so spawning never rescans the pools from slot 0. */
   private projCursor = 0;
+  /** The round being resolved right now: hits take their direction, weight and colour from it. */
+  private hitRound: Projectile | null = null;
   private particleCursor = 0;
   private hordeHpPool: HpBarSprite[] = [];
   private enemyPool = new Map<string, KnightVisual[]>();
@@ -1146,7 +1162,7 @@ export class BridgeGameEngine {
     for (let i = 0; i < 2; i++) {
       const visual = buildShieldPylonModel();
       this.scene.add(visual.root);
-      this.pylons.push({ active: false, x: 0, z: PYLON_Z, hp: 1, maxHp: 1, flashTimer: 0, appear: 1, linkTimer: 0, visual });
+      this.pylons.push({ active: false, x: 0, z: PYLON_Z, hp: 1, maxHp: 1, appear: 1, linkTimer: 0, visual });
     }
     sound.setMusicMuted(Boolean(save.musicMuted));
 
@@ -1214,13 +1230,6 @@ export class BridgeGameEngine {
   }
 
   private initProjectilePool(): void {
-    const geo = new THREE.BoxGeometry(0.16, 0.16, 0.95);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    // Frost tracers use a second instance behind the tip in the same draw call.
-    this.projMesh = new THREE.InstancedMesh(geo, mat, MAX_PROJECTILES * 2);
-    this.projMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.projMesh.frustumCulled = false;
-
     for (let i = 0; i < MAX_PROJECTILES; i++) {
       this.projectiles.push({
         active: false,
@@ -1233,23 +1242,16 @@ export class BridgeGameEngine {
         kind: 'bullet',
         life: 0,
         aoeRadius: 0,
+        flown: 0,
         pierced: [],
         ignore: null,
       });
-      this.dummy.position.set(0, -50, 0);
-      this.dummy.scale.setScalar(0.001);
-      this.dummy.updateMatrix();
-      this.projMesh.setMatrixAt(i, this.dummy.matrix);
-      this.projMesh.setColorAt(i, this.tmpColor.setHex(0x66e0ff));
     }
-    // Live rounds are packed into the first `count` instances every frame (see updateProjectiles)
-    this.projMesh.count = 0;
-    this.scene.add(this.projMesh);
+    this.scene.add(this.tracers.mesh);
   }
 
   private initParticlePool(): void {
-    const geo = new THREE.DodecahedronGeometry(0.18, 0);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const { geo, mat } = createDebrisParts();
     this.particleMesh = new THREE.InstancedMesh(geo, mat, MAX_PARTICLES);
     this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.particleMesh.frustumCulled = false;
@@ -1263,7 +1265,9 @@ export class BridgeGameEngine {
         vx: 0,
         vy: 0,
         vz: 0,
-        scale: 1,
+        sx: 1,
+        sy: 1,
+        sz: 1,
         color: 0xffffff,
         life: 0,
         maxLife: 1,
@@ -1788,7 +1792,7 @@ export class BridgeGameEngine {
 
     // Reset pools & hide stale instances immediately (nothing is drawn while `count` is 0)
     for (let i = 0; i < MAX_PROJECTILES; i++) this.projectiles[i].active = false;
-    this.projMesh.count = 0;
+    this.tracers.clear();
     for (let i = 0; i < MAX_PARTICLES; i++) this.particles[i].active = false;
     this.particleMesh.count = 0;
     this.fxSprites.reset();
@@ -2137,7 +2141,6 @@ export class BridgeGameEngine {
       slamRecovery: 0,
       slamRadius: 2.15 * Math.min(1.45, scale),
       contactTimer: 0,
-      flashTimer: 0,
       bossState: 'normal',
       bossPhaseTimer: 4.6,
       bossMortarTimer: 1.4,
@@ -2194,7 +2197,6 @@ export class BridgeGameEngine {
       destroyedByCrash: false,
       collected: false,
       rewardZ: z - 1.25,
-      flashTimer: 0,
       shakeTimer: 0,
       appear: this.spawnInstant ? 1 : 0,
       visual,
@@ -2328,6 +2330,7 @@ export class BridgeGameEngine {
     if (v.towerShield) v.towerShield.visible = true;
     if (v.rushArrow) v.rushArrow.mesh.visible = false;
     if (v.castOrb) v.castOrb.scale.setScalar(1);
+    v.hitFlash.reset();
     for (const mat of v.flashMaterials) {
       mat.emissive.setHex(v.baseEmissive);
       mat.emissiveIntensity = v.baseEmissiveIntensity;
@@ -2370,6 +2373,7 @@ export class BridgeGameEngine {
       visual.body.rotation.set(0, 0, 0);
       visual.hpSprite.update(hp);
       visual.hpSprite.sprite.visible = true;
+      visual.hitFlash.reset();
       return visual;
     }
     return buildNukeKegModel(hp);
@@ -2392,6 +2396,7 @@ export class BridgeGameEngine {
       visual.root.scale.setScalar(1);
       visual.setCaptured(false);
       visual.hpSprite.update(hp);
+      visual.hitFlash.reset();
       return visual;
     }
     return buildTeslaTurretModel(hp);
@@ -2445,7 +2450,6 @@ export class BridgeGameEngine {
       blast: spec.blast,
       fuse: -1,
       exploded: false,
-      flashTimer: 0,
       appear: this.spawnInstant ? 1 : 0,
       visual,
     });
@@ -2467,7 +2471,6 @@ export class BridgeGameEngine {
       captured: false,
       gone: false,
       zapTimer: 0,
-      flashTimer: 0,
       appear: this.spawnInstant ? 1 : 0,
       visual,
     });
@@ -3430,8 +3433,8 @@ export class BridgeGameEngine {
       const startZ = -0.6 - Math.random() * 0.45;
       const bulletKind = this.riflePickup === 'minigun' || titan || fever ? 'gold' : 'bullet';
       this.volleyCount += 1;
-      // v2: muzzle flash at the firing trooper's rifle
-      this.fxSprites.muzzle(startX, 0.92, startZ, bulletKind === 'gold' ? 0xffc23a : undefined);
+      // v2: muzzle flash at the front rank's rifles (rounds start deeper in the block, where it would be hidden)
+      this.fxSprites.muzzle(startX, 1.05, Math.min(startZ, 0.1 - this.formationRadius), this.ammo ? AMMO_COLORS[this.ammo] : bulletKind === 'gold' ? 0xffc23a : undefined);
       if (crossfire > 0) {
         this.spawnProjectile(startX, 0.95, startZ, -Math.sign(this.playerX) * 10, -48,
           damagePerProjectile * 0.3 * crossfire, 'ricochet', 0);
@@ -3667,7 +3670,6 @@ export class BridgeGameEngine {
       if (k.dead || k.z > 1 || k.z < -LASER_REACH) continue;
       if (Math.abs(k.x - px) <= 1.0 * k.scale + 0.7) {
         this.damageKnight(k, dmg, px, k.z, 'pierce');
-        this.spawnBurst(px, 1.3, k.z + 0.9, 0x7ff2ff, 2, 4);
       }
     }
     for (const b of this.barrels) {
@@ -4110,7 +4112,7 @@ export class BridgeGameEngine {
         sound.playMetalHit();
       }
     }
-    this.spawnBurst(hitX, 1.1, g.z + 0.2, 0x7ae2ff, 2, 3.5);
+    this.spawnImpact(hitX, 1.1, g.z + 0.2, 'gate');
   }
 
   // -------------------------------------------------------------------------
@@ -4137,17 +4139,7 @@ export class BridgeGameEngine {
         b.visual.barrelsGroup.position.x = 0;
       }
 
-      if (b.flashTimer > 0) {
-        b.flashTimer -= dt;
-        for (const m of b.visual.barrelMaterials) {
-          m.emissive.setHex(0x885522);
-          m.emissiveIntensity = b.flashTimer * 6;
-        }
-      } else {
-        for (const m of b.visual.barrelMaterials) {
-          m.emissiveIntensity = 0;
-        }
-      }
+      b.visual.hitFlash.update(dt);
 
       if (!b.broken) {
         // Crashing into unbroken barrels hurts your squad AND DESTROYS the cache reward!
@@ -4184,9 +4176,10 @@ export class BridgeGameEngine {
     sound.playAction('ironCrash');
     if (earnedByShooting) sound.playExplosion(true);
     this.shakeStrength = Math.max(this.shakeStrength, earnedByShooting ? 0.3 : 0.25);
-    this.spawnBurst(b.x, 0.85, b.z, 0xff8c22, 24, 9);
-    this.spawnBurst(b.x, 1.1, b.z, 0xffe455, 14, 7.5);
-    this.spawnBurst(b.x, 0.7, b.z, 0x303236, 12, 7.5);
+    this.fxSprites.blast(b.x, 1, b.z, 0xff8c22, 1.3);
+    this.spawnDebris(b.x, 1, b.z, 0x51658f, 14, 8.5, 1.5, 0.8);
+    this.spawnDebris(b.x, 1, b.z, 0xffad4b, 12, 9, 0.9, 0.7);
+    this.spawnDebris(b.x, 0.7, b.z, 0x303236, 6, 7, 1.1, 0.7);
 
     if (earnedByShooting) {
       const gold = this.bounty(b.coinReward);
@@ -4489,21 +4482,14 @@ export class BridgeGameEngine {
         this.updateSlamCycle(k, dt);
       }
 
-      // Hit flash decay
-      if (k.flashTimer > 0) {
-        k.flashTimer -= dt;
-        for (const m of k.visual.flashMaterials) {
-          m.emissive.setHex(k.bossState === 'vulnerable' ? 0xffe066 : 0xff9966);
-          m.emissiveIntensity = Math.max(0, k.flashTimer * 7);
-        }
-      } else {
-        const vulnerable = k.bossState === 'vulnerable';
-        // Chilled enemies wear a frosty blue sheen
-        const chilled = !vulnerable && this.isChilled(k);
-        for (const m of k.visual.flashMaterials) {
-          m.emissive.setHex(vulnerable ? 0x664400 : chilled ? 0x2a8fe0 : k.visual.baseEmissive);
-          m.emissiveIntensity = vulnerable ? 0.35 : chilled ? 0.8 : k.visual.baseEmissiveIntensity;
-        }
+      // The hit pulse is a layer of its own, so a target under fire still shows its state glow
+      k.visual.hitFlash.update(dt);
+      const vulnerable = k.bossState === 'vulnerable';
+      // Chilled enemies wear a frosty blue sheen
+      const chilled = !vulnerable && this.isChilled(k);
+      for (const m of k.visual.flashMaterials) {
+        m.emissive.setHex(vulnerable ? 0x664400 : chilled ? 0x2a8fe0 : k.visual.baseEmissive);
+        m.emissiveIntensity = vulnerable ? 0.35 : chilled ? 0.5 : k.visual.baseEmissiveIntensity;
       }
 
       // Direct body collision if the squad walks straight into an enemy
@@ -5134,6 +5120,7 @@ export class BridgeGameEngine {
         if (p.bloomed) p.damage *= 2;
         if (p.ammo === 'bankshot') p.vx = (x >= 0 ? 1 : -1) * 16;
         p.life = 1.45;
+        p.flown = 0;
         p.aoeRadius = aoeRadius;
         p.pierced.length = 0;
         p.ignore = null;
@@ -5166,27 +5153,7 @@ export class BridgeGameEngine {
     const maxRangeZ = this.isTutorial ? -42 : -74;
     const rail = this.layout.bridgeWidth / 2 - 0.2;
     const sporeContract = this.contract?.trophy === 'spore';
-    const flash40 = Math.floor(this.animTime * 40) % 2 === 0;
-    const flash30 = Math.floor(this.animTime * 30) % 2 === 0;
-    const goldScale = this.titanTime > 0 ? 1.7 : this.feverTime > 0 ? 1.25 : 1;
-    const bulletHex = this.chronoTime > 0 ? 0xc79bff : 0x63e8ff;
-    const m = this.projMesh.instanceMatrix.array as Float32Array;
-    const col = this.projMesh.instanceColor!.array as Float32Array;
-    const tmp = this.tmpColor;
-    // Live rounds are packed into instances [0, drawn): idle slots cost nothing at all
-    let drawn = 0;
-
-    const writeProj = (px: number, py: number, pz: number, cn: number, sn: number, sx: number, sy: number, sz: number, hex: number) => {
-      const o = drawn * 16;
-      m[o] = cn * sx;     m[o + 1] = 0;  m[o + 2] = -sn * sx; m[o + 3] = 0;
-      m[o + 4] = 0;       m[o + 5] = sy; m[o + 6] = 0;        m[o + 7] = 0;
-      m[o + 8] = sn * sz; m[o + 9] = 0;  m[o + 10] = cn * sz; m[o + 11] = 0;
-      m[o + 12] = px;     m[o + 13] = py; m[o + 14] = pz;     m[o + 15] = 1;
-      tmp.setHex(hex);
-      const co = drawn * 3;
-      col[co] = tmp.r; col[co + 1] = tmp.g; col[co + 2] = tmp.b;
-      drawn++;
-    };
+    const goldScale = this.titanTime > 0 ? 1.5 : this.feverTime > 0 ? 1.2 : 1;
 
     for (let i = 0; i < MAX_PROJECTILES; i++) {
       const p = this.projectiles[i];
@@ -5200,6 +5167,7 @@ export class BridgeGameEngine {
           p.x = Math.sign(p.x) * (2 * rail - Math.abs(p.x));
           p.vx *= -1;
           p.banked = true;
+          p.flown = 0;
         }
       }
       p.z += p.vz * dt;
@@ -5213,72 +5181,22 @@ export class BridgeGameEngine {
         p.bloomed = this.shotCrossesBloom(p, prevX, prevZ);
       }
 
+      this.hitRound = p;
       if (p.life <= 0 || p.z < maxRangeZ || Math.abs(p.x) > boundX || this.resolveProjectileHits(p, prevZ)) {
         p.active = false;
         continue;
       }
 
-      let cn = 1;
-      let sn = 0;
-      if (p.vx !== 0) {
-        const inv = 1 / Math.hypot(p.vx, p.vz);
-        sn = p.vx * inv;
-        cn = p.vz * inv;
-      } else if (p.vz < 0) {
-        cn = -1;
-      }
-
-      let sx = 1.0, sy = 1.0, sz = 1.25, hex = bulletHex;
-      if (p.kind === 'rocket' || p.kind === 'shell') {
-        sx = 2.0; sy = 2.0; sz = 1.7;
-        hex = p.kind === 'rocket' ? 0xff7722 : 0xffee55;
-      } else if (p.kind === 'rail') {
-        sx = 1.3; sy = 1.3; sz = 4.6;
-        hex = flash40 ? 0xb46bff : 0xffd447;
-      } else if (p.kind === 'plasma') {
-        sx = 2.3; sy = 2.3; sz = 2.6;
-        hex = flash30 ? 0x6ff2ff : 0xe8feff;
-      } else if (p.kind === 'gold') {
-        sx = 1.25 * goldScale; sy = 1.25 * goldScale; sz = 1.45 * goldScale;
-        hex = 0xffd94d;
-      } else if (p.kind === 'drone') {
-        sx = 0.95; sy = 0.95; sz = 1.2;
-        hex = 0xffe88a;
-      } else if (p.kind === 'crit') {
-        sx = 1.5; sy = 1.5; sz = 5.2;
-        hex = flash40 ? 0xb47aff : 0x7dffea;
-      } else if (p.kind === 'fireball') {
-        sx = 2.4; sy = 2.4; sz = 2.0;
-        hex = flash30 ? 0xff7a1a : 0xffd24a;
-      } else if (p.kind === 'ricochet') {
-        sx = 0.9; sy = 0.9; sz = 1.5;
-        hex = 0xeafcff;
-      }
-      if (p.ammo) hex = AMMO_COLORS[p.ammo];
-      let px = p.x, pz = p.z;
-      if (p.ammo === 'cryoAmmo') {
-        sx *= 1.65;
-        sy *= 1.65;
-        writeProj(px, p.y, pz, cn, sn, sx, sy, sz, 0xe9ffff);
-        // Join a narrower blue tail to the white tip along the round's flight path.
-        const tailLength = Math.max(2, sz * 1.35);
-        const back = -0.475 * (sz + tailLength);
-        px += sn * back;
-        pz += cn * back;
-        sx *= 0.8;
-        sy *= 0.8;
-        sz = tailLength;
-        hex = 0x287cff;
-      }
-      if (p.bloomed) {
-        hex = 0xffbc54;
-        sx *= 1.5;
-        sz *= 1.4;
-      }
-      writeProj(px, p.y, pz, cn, sn, sx, sy, sz, hex);
+      const speed = Math.hypot(p.vx, p.vz) || 1;
+      p.flown += speed * dt;
+      this.tracers.add(
+        p.kind, p.ammo ?? null, this.chronoTime > 0, !!p.bloomed,
+        p.x, p.y, p.z, p.vx / speed, p.vz / speed, p.kind === 'gold' ? goldScale : 1, p.flown
+      );
     }
+    this.hitRound = null;
 
-    this.commitInstances(this.projMesh, drawn);
+    this.tracers.commit();
   }
 
   private shotCrossesBloom(p: Projectile, prevX: number, prevZ: number): boolean {
@@ -5323,7 +5241,7 @@ export class BridgeGameEngine {
         sound.playZap('surge');
       } else if (hit === 'sealed') sound.playGateCue('big', 'latch');
       else if (hit === 'lock') sound.playMetalHit();
-      this.spawnBurst(p.x, 0.8, p.z, hit === 'body' ? 0xff806d : 0x73dcff, 2, 3.5);
+      this.spawnImpact(p.x, 0.8, p.z, hit === 'body' ? 'raider' : 'power');
       return true;
     }
 
@@ -5341,7 +5259,7 @@ export class BridgeGameEngine {
     if (!piercing) {
       for (const o of this.obstacles) {
         if (o.hit || !sweptCross(zLo, zHi, o.z, 0.8) || Math.abs(p.x - o.x) > o.width / 2) continue;
-        this.spawnBurst(p.x, 1.1, o.z + 0.8, 0xffb300, 2, 3.5);
+        this.spawnImpact(p.x, 1.1, o.z + 0.8, 'stone');
         if (explosive) this.applyAoeExplosion(p.x, o.z + 0.8, p.damage * 0.55, p.aoeRadius);
         else sound.playAction(o.biome === 'frost' ? 'iceChip' : o.biome === 'toxic' ? 'ironHit' : 'stoneChip');
         return true;
@@ -5418,7 +5336,6 @@ export class BridgeGameEngine {
         p.pierced.push(k);
         // Railgun rounds hit giants extra hard; the Chrono crit already carries its 2x
         this.damageKnight(k, p.damage * (p.kind === 'rail' ? RAIL_KNIGHT_BONUS : 1), p.x, k.z, 'pierce');
-        this.spawnBurst(p.x, 1.5, k.z + 0.6, p.kind === 'rail' ? 0xc28bff : 0x7dffea, 5, 6);
         if (p.pierced.length >= maxPierced) return true;
         continue;
       }
@@ -5492,12 +5409,17 @@ export class BridgeGameEngine {
     k.hp -= dmg;
     if (!k.isBoss) k.visual.hpBar.update(k.hp);
     if (source !== 'dot') {
-      k.flashTimer = 0.08;
+      k.visual.hitFlash.strike();
       const bossShielded = k.isBoss && (k.bossState === 'shielded' || k.z < BOSS_ANCHOR_Z);
       if (blocked || bossShielded) sound.playAction('shieldHit');
       else sound.playMetalHit();
-      const sparkColor = blocked ? 0xdfe6f5 : bossShielded ? 0xffaa33 : 0xffcc44;
-      this.spawnBurst(hitX, blocked ? 1.9 : 1.4, hitZ + (blocked ? 1.2 * k.scale : 0.4), sparkColor, 2, 4.5);
+      // On the plate that faces the squad, not at the edge of the (wider) hit box
+      const reach = 0.8 * k.scale;
+      const front = (blocked ? 1.55 : 0.9) * k.scale;
+      this.spawnImpact(
+        k.x + THREE.MathUtils.clamp(hitX - k.x, -reach, reach), (1.5 + Math.random()) * k.scale,
+        THREE.MathUtils.clamp(hitZ, k.z + front * 0.9, k.z + front * 1.1), blocked || bossShielded ? 'shield' : 'armor'
+      );
     }
 
     // Damage feeds the OVERDRIVE meter: chipping a giant counts, and hammering an anchored boss
@@ -5511,9 +5433,12 @@ export class BridgeGameEngine {
       const gold = this.bounty(k.coinReward);
       this.kills += k.isBoss ? 25 : 5;
       this.runCoins += gold;
-      const bodyColor = k.visual.bodyColor;
-      this.spawnBurst(k.x, 1.8, k.z, bodyColor, 26, 9.5);
-      this.spawnBurst(k.x, 2.1, k.z, 0xffd242, 20, 8.5);
+      // The armour comes apart: big plates in its own colour, gold trim, dark iron
+      const size = Math.min(2, k.scale);
+      this.fxSprites.blast(k.x, 1.6 * size, k.z, k.visual.bodyColor, 1.15 * size);
+      this.spawnDebris(k.x, 1.7 * size, k.z, k.visual.bodyColor, 16, 9.5, 1.5 * size, 0.9);
+      this.spawnDebris(k.x, 1.9 * size, k.z, 0xffc23a, 12, 9.5, 0.85 * size, 0.8);
+      this.spawnDebris(k.x, 1.3 * size, k.z, 0x2c2430, 8, 7, 1.3 * size, 0.9);
       this.addReinforceKills(k.isBoss ? 25 : 5);
       // Frozen solid: it bursts apart (on the Frost front the shards cut into everything nearby)
       if (this.isChilled(k)) this.iceShatter(k.x, k.z, 1.6 * k.scale);
@@ -5578,8 +5503,8 @@ export class BridgeGameEngine {
     this.shakeStrength = Math.max(this.shakeStrength, 0.6);
     this.shocks.ring(k.x, k.z, 11, 0xffe07a, 0.6);
     this.shocks.dome(k.x, k.z, 5.5, 0xffb050, 0.5);
-    this.spawnBurst(k.x, 3.0, k.z, 0xff8822, 30, 12);
-    this.spawnBurst(k.x, 2.4, k.z, 0xffffff, 16, 10);
+    this.fxSprites.blast(k.x, 2.6, k.z, 0xff8822, 2.4);
+    this.spawnDebris(k.x, 2.6, k.z, k.visual.bodyColor, 24, 12, 2.2, 1.1);
     // Gold fountain
     for (let i = 0; i < 5; i++) {
       this.spawnBurst(k.x + (Math.random() - 0.5) * 4, 1.6 + Math.random() * 2.4, k.z + 1, 0xffd447, 9, 8);
@@ -5606,11 +5531,11 @@ export class BridgeGameEngine {
     if (b.broken) return;
     this.idleTimer = 0;
     b.hp -= dmg;
-    b.flashTimer = 0.08;
+    b.visual.hitFlash.strike();
     b.shakeTimer = 0.09;
     b.visual.hpSprite.update(b.hp);
     sound.playBarrelHit();
-    this.spawnBurst(hitX, 0.85, b.z + 0.35, 0xffaa33, 2, 4.5);
+    this.spawnImpact(hitX, 0.6 + Math.random() * 0.8, b.z + 0.8, 'cache');
 
     if (b.hp <= 0) {
       this.breakBarrels(b, true);
@@ -5632,7 +5557,7 @@ export class BridgeGameEngine {
       }
     }
     h.hpBar.update(h.count);
-    this.spawnBurst(hitX, 0.85, hitZ, 0xff5242, 2, 4.2);
+    this.spawnImpact(hitX, 0.7 + Math.random() * 0.5, hitZ, 'raider');
     const felled = before - h.count;
     if (felled > 0) {
       this.addCombo(felled);
@@ -6389,10 +6314,10 @@ export class BridgeGameEngine {
     if (kg.exploded || kg.fuse >= 0) return;
     this.idleTimer = 0;
     kg.hp -= dmg;
-    kg.flashTimer = 0.1;
+    kg.visual.hitFlash.strike();
     kg.visual.hpSprite.update(kg.hp);
     sound.playBarrelHit();
-    this.spawnBurst(hitX, 1.0, kg.z + 0.5, 0xff7a2a, 2, 4.5);
+    this.spawnImpact(hitX, 0.6 + Math.random() * 0.8, kg.z + 0.75, 'cache');
     if (kg.hp <= 0) this.detonateKeg(kg);
   }
 
@@ -6420,10 +6345,11 @@ export class BridgeGameEngine {
     this.shocks.ring(x, z, r + 1.5, 0xff8a2a, 0.7);
     this.shocks.ring(x, z, r * 0.65, 0xfff0b0, 0.45);
     this.shocks.dome(x, z, r * 0.62, 0xffa040, 0.5);
-    this.spawnBurst(x, 1.2, z, 0xff5a1a, 30, 14);
-    this.spawnBurst(x, 1.6, z, 0xffe455, 22, 11);
-    this.spawnBurst(x, 0.6, z, 0x2a2a2e, 14, 9);
-    for (const lx of this.layout.laneXs) this.spawnBurst(lx, 0.6, z, 0xff8a2a, 6, 9);
+    this.fxSprites.blast(x, 1.3, z, 0xff7a1a, 2.6);
+    this.spawnDebris(x, 1.2, z, 0xc2261a, 18, 13, 1.8, 1.1);
+    this.spawnDebris(x, 1.6, z, 0xffb52e, 16, 12, 1, 0.8);
+    this.spawnDebris(x, 0.8, z, 0x2a2a2e, 12, 9, 1.4, 1);
+    for (const lx of this.layout.laneXs) if (Math.abs(lx - x) > 1) this.fxSprites.blast(lx, 0.6, z, 0xff8a2a, 0.9);
 
     for (const k of this.knights) {
       if (!k.dead && Math.abs(k.z - z) <= r + k.scale) this.damageKnight(k, kg.blast, k.x, k.z, 'explosive');
@@ -6463,8 +6389,8 @@ export class BridgeGameEngine {
 
       const lit = kg.fuse >= 0;
       const pulse = 0.5 + 0.5 * Math.sin(this.animTime * (lit ? 44 : 6) + kg.x);
-      kg.flashTimer = Math.max(0, kg.flashTimer - dt);
-      kg.visual.shellMat.emissiveIntensity = 0.35 + pulse * 0.45 + kg.flashTimer * 9 + (lit ? 1.3 : 0);
+      kg.visual.hitFlash.update(dt);
+      kg.visual.shellMat.emissiveIntensity = 0.35 + pulse * 0.45 + (lit ? 1.3 : 0);
       kg.visual.coreMat.color.setHex(pulse > 0.5 ? 0xfff2a0 : 0xff8a2a);
       kg.visual.body.scale.setScalar(lit ? 1.12 + pulse * 0.14 : 1 + pulse * 0.025);
 
@@ -6493,10 +6419,10 @@ export class BridgeGameEngine {
     if (t.captured || t.gone) return;
     this.idleTimer = 0;
     t.hp -= dmg;
-    t.flashTimer = 0.1;
+    t.visual.hitFlash.strike();
     t.visual.hpSprite.update(t.hp);
     sound.playMetalHit();
-    this.spawnBurst(hitX, 1.8, t.z + 0.4, 0xff6a5a, 2, 4.5);
+    this.spawnImpact(THREE.MathUtils.clamp(hitX, t.x - 0.5, t.x + 0.5), 1.4 + Math.random() * 0.8, t.z + 0.4, 'armor');
     if (t.hp <= 0) this.captureTurret(t);
   }
 
@@ -6528,10 +6454,10 @@ export class BridgeGameEngine {
         continue;
       }
 
-      t.flashTimer = Math.max(0, t.flashTimer - dt);
+      t.visual.hitFlash.update(dt);
       t.visual.coil.rotation.y += dt * (t.captured ? 9 : 2.2);
       const pulse = 0.5 + 0.5 * Math.sin(this.animTime * (t.captured ? 14 : 5) + t.z);
-      t.visual.orb.scale.setScalar(0.85 + pulse * 0.4 + t.flashTimer * 4);
+      t.visual.orb.scale.setScalar(0.85 + pulse * 0.4 + t.visual.hitFlash.value * 0.4);
       if (!t.captured) continue;
 
       t.zapTimer -= dt;
@@ -6736,6 +6662,7 @@ export class BridgeGameEngine {
     const p = 1 - Math.max(0, f.real) / FINISHER_REAL;
     k.visual.root.position.set(k.x, 0, k.z);
     art.update(p, reduced);
+    k.visual.hitFlash.update(realDt);
     for (const m of k.visual.flashMaterials) {
       m.emissive.setHex(mid);
       m.emissiveIntensity = reduced ? 0.25 : 0.08 + 0.34 * Math.sin(p * Math.PI);
@@ -6767,8 +6694,9 @@ export class BridgeGameEngine {
       this.shakeStrength = Math.max(this.shakeStrength, 0.42);
       this.shocks.ring(k.x, k.z, 14, light, 0.7);
       this.shocks.ring(k.x, k.z, 8, mid, 0.45);
-      this.spawnBurst(k.x, 2.4, k.z, mid, 32, 14);
-      this.spawnBurst(k.x, 3.0, k.z, light, 24, 12);
+      this.fxSprites.blast(k.x, 2.4, k.z, light, 2.8);
+      this.spawnDebris(k.x, 2.4, k.z, mid, 32, 14, 2, 1.2);
+      this.spawnDebris(k.x, 3.0, k.z, light, 24, 12, 1.1, 1);
     }
     // Endless: the biome swap / bridge widening waits until the body is gone
     if (this.isEndless) {
@@ -7215,10 +7143,24 @@ export class BridgeGameEngine {
   }
 
   private spawnBurst(x: number, y: number, z: number, color: number, amount: number, speed: number): void {
+    this.fxSprites.burst(x, y, z, color, amount, speed);
+    this.spawnDebris(x, y, z, color, amount, speed, 1, 0.6);
+  }
+
+  /** A hit by the round in flight (or by a beam or splash, which have none): sparks, and now and then a chip. */
+  private spawnImpact(x: number, y: number, z: number, surface: ImpactSurface): void {
+    const p = this.hitRound;
+    const speed = p ? Math.hypot(p.vx, p.vz) || 1 : 1;
+    const tint = !p ? undefined : p.ammo ? AMMO_COLORS[p.ammo] : HIT_TINT[p.kind];
+    this.fxSprites.impact(x, y, z, surface, p ? p.vx / speed : 0, p ? p.vz / speed : -1, p ? HIT_POWER[p.kind] ?? 0.35 : 0.3, tint);
+    if (Math.random() < 0.5) this.spawnDebris(x, y, z, CHIP_COLOR[surface], 1, 5, 0.5, 0.4);
+  }
+
+  /** Tumbling splinters. `size` is relative to a 0.26 m chunk, `life` is the longest any of them lasts. */
+  private spawnDebris(x: number, y: number, z: number, color: number, amount: number, speed: number, size: number, life: number): void {
     // Lighter profiles throw less debris per blast (keep small hits visible)
     const scale = QUALITY.mobile && this.resolution.step >= 2 ? 0.35 : QUALITY.burstScale;
     const count = scale < 1 ? Math.min(amount, Math.max(2, Math.round(amount * scale))) : amount;
-    this.fxSprites.burst(x, y, z, color, amount, speed);
     let spawned = 0;
     for (let n = 0; n < MAX_PARTICLES && spawned < count; n++) {
       const i = (this.particleCursor + n) % MAX_PARTICLES;
@@ -7226,17 +7168,20 @@ export class BridgeGameEngine {
       if (!pt.active) {
         this.particleCursor = (i + 1) % MAX_PARTICLES;
         pt.active = true;
-        pt.x = x + (Math.random() - 0.5) * 0.4;
-        pt.y = y + (Math.random() - 0.5) * 0.3;
-        pt.z = z + (Math.random() - 0.5) * 0.4;
+        pt.x = x + (Math.random() - 0.5) * 0.7 * size;
+        pt.y = y + (Math.random() - 0.5) * 0.7 * size;
+        pt.z = z + (Math.random() - 0.5) * 0.7 * size;
         const angle = Math.random() * Math.PI * 2;
         const spd = speed * (0.35 + Math.random() * 0.85);
         pt.vx = Math.cos(angle) * spd;
         pt.vy = speed * (0.4 + Math.random() * 0.75);
         pt.vz = Math.sin(angle) * spd;
-        pt.scale = 0.65 + Math.random() * 0.9;
+        const s = size * (0.6 + Math.random() * 0.6);
+        pt.sx = s * (0.7 + Math.random() * 0.7);
+        pt.sy = s * (0.2 + Math.random() * 0.35);
+        pt.sz = s * (0.7 + Math.random() * 0.7);
         pt.color = color;
-        pt.maxLife = 0.28 + Math.random() * 0.34;
+        pt.maxLife = life * (0.5 + Math.random() * 0.5);
         pt.life = pt.maxLife;
         pt.gravity = 19;
         spawned++;
@@ -7261,18 +7206,27 @@ export class BridgeGameEngine {
 
       pt.vy -= pt.gravity * dt;
       pt.x += pt.vx * dt;
-      pt.y = Math.max(0.08, pt.y + pt.vy * dt);
-      pt.z += pt.vz * dt;
+      pt.y += pt.vy * dt;
+      pt.z += pt.vz * dt + this.frameScroll;
+      if (pt.y < 0.08) {
+        // One low bounce, then it slides to rest on the deck
+        pt.y = 0.08;
+        pt.vy *= -0.35;
+        pt.vx *= 0.55;
+        pt.vz *= 0.55;
+      }
 
-      const s = pt.scale * (pt.life / pt.maxLife);
+      // Full size for most of its life, then gone quickly
+      const s = Math.min(1, (pt.life / pt.maxLife) * 2.5);
+      const sx = pt.sx * s, sy = pt.sy * s, sz = pt.sz * s;
       const ax = pt.life * 8;
       const ay = pt.life * 6;
-      const ca = Math.cos(ax) * s, sa = Math.sin(ax) * s;
+      const ca = Math.cos(ax), sa = Math.sin(ax);
       const cb = Math.cos(ay), sb = Math.sin(ay);
       const o = drawn * 16;
-      m[o] = cb * s;    m[o + 1] = sa * sb; m[o + 2] = -ca * sb; m[o + 3] = 0;
-      m[o + 4] = 0;     m[o + 5] = ca;      m[o + 6] = sa;       m[o + 7] = 0;
-      m[o + 8] = sb * s; m[o + 9] = -sa * cb; m[o + 10] = ca * cb; m[o + 11] = 0;
+      m[o] = cb * sx;     m[o + 1] = sa * sb * sx;  m[o + 2] = -ca * sb * sx; m[o + 3] = 0;
+      m[o + 4] = 0;       m[o + 5] = ca * sy;       m[o + 6] = sa * sy;       m[o + 7] = 0;
+      m[o + 8] = sb * sz; m[o + 9] = -sa * cb * sz; m[o + 10] = ca * cb * sz; m[o + 11] = 0;
       m[o + 12] = pt.x; m[o + 13] = pt.y;   m[o + 14] = pt.z;    m[o + 15] = 1;
       tmp.setHex(pt.color);
       const co = drawn * 3;
@@ -7399,7 +7353,7 @@ export class BridgeGameEngine {
       this.mech.root.visible = this.ion.root.visible = this.dome.root.visible = this.firewall.root.visible = false;
       for (const zone of this.zones) zone.visual.mesh.visible = false;
       for (const pylon of this.pylons) pylon.visual.root.visible = false;
-      this.projMesh.count = 0;
+      this.tracers.clear();
       this.hideSupportEffects();
       this.lightning.clear();
     }
@@ -8530,7 +8484,7 @@ export class BridgeGameEngine {
       py.z = PYLON_Z;
       py.hp = hp;
       py.maxHp = hp;
-      py.flashTimer = 0;
+      py.visual.hitFlash.reset();
       py.appear = 0;
       py.linkTimer = i * 0.15;
       py.visual.root.visible = true;
@@ -8554,10 +8508,10 @@ export class BridgeGameEngine {
   private damagePylon(py: PylonEntity, dmg: number, hitX: number): void {
     if (!py.active) return;
     py.hp -= dmg;
-    py.flashTimer = 0.1;
+    py.visual.hitFlash.strike();
     py.visual.hpBar.update(py.hp);
     sound.playMetalHit();
-    this.spawnBurst(hitX, 1.9, py.z + 0.4, 0x9ff6ff, 2, 4.5);
+    this.spawnImpact(THREE.MathUtils.clamp(hitX, py.x - 0.4, py.x + 0.4), 1.5 + Math.random() * 0.9, py.z + 0.4, 'power');
     if (py.hp > 0) return;
 
     py.active = false;
@@ -8583,7 +8537,8 @@ export class BridgeGameEngine {
     k.bossState = 'vulnerable';
     k.shattered = true;
     k.bossPhaseTimer = SHATTER_STUN;
-    k.flashTimer = 0.2;
+    k.visual.hitFlash.reset();
+    k.visual.hitFlash.strike();
     // Its mortar barrage dies with the shield
     for (const hz of this.hazards) {
       if (hz.state === 'falling') {
@@ -8624,13 +8579,13 @@ export class BridgeGameEngine {
       if (!py.active) continue;
       const v = py.visual;
       v.root.scale.setScalar(this.stepAppear(py, dt));
-      py.flashTimer = Math.max(0, py.flashTimer - dt);
+      v.hitFlash.update(dt);
       const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 9 + py.x);
-      const s = 0.9 + pulse * 0.2 + py.flashTimer * 3;
+      const s = 0.9 + pulse * 0.2 + v.hitFlash.value * 0.3;
       v.crystal.rotation.y += dt * 3.2;
       v.crystal.position.y = v.crystalY + Math.sin(this.animTime * 3 + py.x) * 0.12;
       v.crystal.scale.set(s, s * 1.55, s);
-      v.glowMat.color.setHex(py.flashTimer > 0 ? 0xffffff : 0x5ee6ff);
+      v.glowMat.color.setHex(0x5ee6ff).lerp(WHITE, v.hitFlash.value);
       v.ringMat.opacity = 0.45 + pulse * 0.4;
       // Power link feeding the boss's shield
       py.linkTimer -= dt;
