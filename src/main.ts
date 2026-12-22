@@ -328,6 +328,13 @@ let lastPerkSignature = '';
 const POPUP_POOL_SIZE = 10;
 const POPUP_MS = 750;
 const POPUP_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+/** Rough glyph width and line height of the 20px label: measuring the real ones would force a layout. */
+const POPUP_CHAR = 12;
+const POPUP_LINE = 25;
+/** Popups fade as they rise; past this age one is too faint to clash with. */
+const POPUP_CLASH_MS = 420;
+/** How far a popup climbs over its life, in its own heights (20% to 180%, see the keyframes). */
+const POPUP_CLIMB = 1.6;
 
 interface PopupSlot {
   el: HTMLDivElement;
@@ -335,6 +342,11 @@ interface PopupSlot {
   color: string;
   key: string | null;
   startedAt: number;
+  /** Where it was anchored, and its estimated size, so later popups can keep clear of it. */
+  x: number;
+  y: number;
+  halfWidth: number;
+  height: number;
   anim: Animation | null;
   hideTimer: number;
 }
@@ -344,7 +356,7 @@ for (let i = 0; i < POPUP_POOL_SIZE; i++) {
   const el = document.createElement('div');
   el.className = 'float-popup';
   popupLayer.appendChild(el);
-  popupPool.push({ el, text: '', color: '', key: null, startedAt: -Infinity, anim: null, hideTimer: 0 });
+  popupPool.push({ el, text: '', color: '', key: null, startedAt: -Infinity, x: 0, y: 0, halfWidth: 0, height: 0, anim: null, hideTimer: 0 });
 }
 
 const reducedMotion =
@@ -1196,6 +1208,30 @@ function renderCrazyHud(snap: HudSnapshot): void {
   feverVignette.classList.toggle('hidden', !(live && snap.fever));
 }
 
+/**
+ * Several things often happen to the squad in one instant (a hit, a lost combo, a warning), all
+ * anchored above it. A new popup that would print over a readable one is lifted clear of it instead.
+ */
+function placePopup(slot: PopupSlot, now: number): void {
+  // Each pass clears one neighbour; a few passes are enough for the busiest moments
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (const other of popupPool) {
+      const age = now - other.startedAt;
+      if (other === slot || age > POPUP_CLASH_MS) continue;
+      if (Math.abs(other.x - slot.x) > other.halfWidth + slot.halfWidth) continue;
+      // The easing front-loads the climb, so an older popup is already near the top of its path
+      const climbed = Math.min(1, age / 200) * POPUP_CLIMB * other.height;
+      const tallest = Math.max(slot.height, other.height);
+      const clearAbove = other.y - climbed - tallest;
+      if (slot.y <= clearAbove + 1 || slot.y >= other.y + tallest) continue;
+      slot.y = clearAbove;
+      moved = true;
+    }
+    if (!moved) return;
+  }
+}
+
 function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey?: string): void {
   const now = performance.now();
   // A keyed popup replaces its predecessor in place; otherwise take a finished slot, or failing that
@@ -1225,12 +1261,19 @@ function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey
   slot.key = slotKey ?? null;
   el.classList.toggle('jackpot', slotKey === 'jackpot');
   slot.startedAt = now;
+  const room = window.innerWidth - 16;
+  slot.halfWidth = Math.min(room, text.length * POPUP_CHAR) / 2;
+  slot.height = POPUP_LINE * Math.ceil((text.length * POPUP_CHAR) / room);
+  // Same clamp as the transform below, so labels pushed in from the screen edge compare correctly
+  slot.x = Math.max(slot.halfWidth + 8, Math.min(room + 8 - slot.halfWidth, sx));
+  slot.y = sy;
+  placePopup(slot, now);
 
   // Screen position lives in the transform (never left/top), so moving a popup is layout-free
   // Percentages follow the label's own size. Reserve 6% on each edge for its 1.12× peak scale.
   const x = `clamp(calc(var(--popup-left) + 6%), calc(${sx.toFixed(1)}px - 50%), calc(100cqw - var(--popup-right) - 106%))`;
   const at = (rise: number) => {
-    const y = `clamp(calc(var(--popup-top) + 6%), calc(${sy.toFixed(1)}px - ${rise}%), calc(100cqh - var(--popup-bottom) - 106%))`;
+    const y = `clamp(calc(var(--popup-top) + 6%), calc(${slot.y.toFixed(1)}px - ${rise}%), calc(100cqh - var(--popup-bottom) - 106%))`;
     return `translate3d(${x}, ${y}, 0)`;
   };
   slot.anim?.cancel();
