@@ -61,7 +61,7 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
     case 'Commanders':
       return [...COMMANDER_CATALOG].sort((a, b) => a.bossStage - b.bossStage).map(c => {
         const level = getCommanderLevel(save, c.id);
-        return { id: `commander-${c.id}`, icon: c.icon, name: c.name, text: `${save.unlockedCommanders.includes(c.id) ? 'Recruited · Lv. ' + level : 'Defeat stage ' + c.bossStage + ' to recruit'} · ${c.passive(level)}. ${c.ultName} — ${c.describeUltimate(level)}` };
+        return { id: `commander-${c.id}`, icon: c.icon, name: c.name, text: `${save.unlockedCommanders.includes(c.id) ? 'Recruited · Lv. ' + level : 'Defeat stage ' + c.bossStage + ' to recruit'} · ${c.passive(level).replace(/\.$/, '')}. ${c.ultName} — ${c.describeUltimate(level)}` };
       });
     case 'Field basics':
       return [...basics,
@@ -73,6 +73,8 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
         { id: 'effect-titan', icon: '🦾', name: 'Titan Squad', text: 'The mystery gate turns your troops into giants and doubles their damage while active.' },
         { id: 'ion', icon: '🛰️', name: 'Ion Cannon', text: 'The ion beam sweeps out across the bridge and back, hitting every lane.' },
         { id: 'napalm', icon: '🔥', name: 'Napalm Wall', text: 'A wall of fire sweeps every lane and leaves enemies burning.' },
+        { id: 'muster', icon: '👻', name: 'Midnight Muster', text: 'Gravewarden’s ghosts rise behind your squad and charge up every lane. Each enemy, cache and barricade in their path is hit once.' },
+        { id: 'fist', icon: '✊', name: 'Titan Fist', text: 'Titanbreaker’s fist lands on a boss first, then on the giant with the most health. The blow throws smaller enemies back, breaks barricades and does half damage further out.' },
         { id: 'fever', icon: '🔥', name: 'Fever Mode', text: 'Your combo grants quadruple gold and 25% more damage while Fever is active.' },
       ];
   }

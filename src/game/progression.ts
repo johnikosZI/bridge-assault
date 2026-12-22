@@ -91,21 +91,26 @@ export const COMMANDER_CATALOG: CommanderCatalogItem[] = [
     ],
     baseUpgradeCost: 900, maxLevel: 5,
   },
-  // Strength numbers and ultimates live with the rest of the commander tuning.
   {
     id: 'warden', name: 'Gravewarden', icon: '🏮', accent: '#9dffd2', bossStage: 42,
-    passive: () => 'Some lost soldiers find their way back.',
+    passive: level => `${Math.round(getWardenReturnShare(level) * 100)}% of soldiers lost in combat march back after four seconds`,
     ultName: 'Midnight Muster',
-    describeUltimate: () => 'A ghost platoon charges up every lane.',
-    upgradeStats: [],
+    describeUltimate: () => 'A ghost platoon charges up every lane and strikes everything in its way.',
+    upgradeStats: [
+      { label: 'Losses that return after 4s', value: level => Math.round(getWardenReturnShare(level) * 100) + '%' },
+      { label: 'Muster damage', value: level => Number(getMusterPower(level).toFixed(1)) + '× squad DPS' },
+    ],
     baseUpgradeCost: 1150, maxLevel: 5,
   },
   {
     id: 'breaker', name: 'Titanbreaker', icon: '⚓', accent: '#5fe0d6', bossStage: 49,
-    passive: () => 'Extra damage to bosses and giants.',
+    passive: level => `Bosses and armored giants take ${Math.round((getGiantDamageMult(level) - 1) * 100)}% more damage`,
     ultName: 'Titan Fist',
-    describeUltimate: () => 'A colossal bronze fist slams the deck.',
-    upgradeStats: [],
+    describeUltimate: () => 'A colossal bronze fist slams down on the toughest enemy. Others nearby take half damage.',
+    upgradeStats: [
+      { label: 'Damage to bosses and giants', value: level => bonus(getGiantDamageMult(level)) },
+      { label: 'Fist damage', value: level => Number(getFistPower(level).toFixed(1)) + '× squad DPS' },
+    ],
     baseUpgradeCost: 1300, maxLevel: 5,
   },
 ];
@@ -168,6 +173,26 @@ export function getChronoDuration(level: number): number {
   return 3.25 + (level - 1) * 0.5;
 }
 
+/** Gravewarden: the share of combat losses that walks back into the squad. */
+export function getWardenReturnShare(level: number): number {
+  return 0.2 + (level - 1) * 0.05;
+}
+
+/** Midnight Muster, in seconds of squad fire. */
+export function getMusterPower(level: number): number {
+  return 4.8 * (1 + (level - 1) * 0.15);
+}
+
+/** Titanbreaker: every source of damage against bosses and armored giants. */
+export function getGiantDamageMult(level: number): number {
+  return 1.2 + (level - 1) * 0.06;
+}
+
+/** Titan Fist, in seconds of squad fire, directly under the hand. */
+export function getFistPower(level: number): number {
+  return 6 * (1 + (level - 1) * 0.15);
+}
+
 function bonus(multiplier: number): string {
   return `+${Math.round((multiplier - 1) * 100)}%`;
 }
@@ -218,6 +243,9 @@ export const STAR_CHEST_MILESTONES: StarChestMilestone[] = [
   { stars: 45, gold: 3500 },
   { stars: 70, gold: 7500 },
   { stars: 100, gold: 15000 },
+  // Worlds 6 and 7: same doubling, and like the first set the last chest forgives five missed stars
+  { stars: 120, gold: 30000 },
+  { stars: 142, gold: 60000 },
 ];
 
 export const STAR_SQUAD_TARGET = 25;

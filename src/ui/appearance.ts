@@ -86,7 +86,7 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
       const owned = !id || ownsGear(save, id);
       return {
         id, slot, name, owned, detail: item?.detail ?? 'Standard issue.', price: item?.price,
-        prestige: !!item?.clearStage,
+        prestige: !!item && PRESTIGE.includes(item),
         requiredStage: item && !owned && !gearUnlocked(save, item) ? item.clearStage : undefined,
         image: uniformPortrait(uniform, null, {...NO_GEAR, [slot]: id}, 192, slot === 'pack'),
       };

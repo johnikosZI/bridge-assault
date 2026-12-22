@@ -1134,7 +1134,7 @@ function renderCrazyHud(snap: HudSnapshot): void {
     btnUltimate.classList.toggle('active', snap.ultimateActive);
     btnUltimate.disabled = !ready;
     btnUltimate.style.setProperty('--p', `${pct}%`);
-    const meta = ULTIMATE_META[snap.ultimateKind] ?? ULTIMATE_META.mech;
+    const meta = ULTIMATE_META[snap.ultimateKind];
     ultIcon.textContent = ready ? meta.icon : '⚡';
     ultLabel.textContent = ready ? 'TAP!' : snap.ultimateActive ? 'LIVE' : `${pct}%`;
     ultName.textContent = ready ? meta.name : 'OVERDRIVE';
