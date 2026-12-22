@@ -9,6 +9,7 @@ import { gateCrown, Regiment } from './art/regiment';
 import { WorldIntro } from './art/worldIntro';
 import { Legend } from './art/legend';
 import { Downfall } from './art/downfall';
+import { CHEST, Colossus, COLLAPSE_SECONDS, type ColossusHost, type GiantPart } from './colossus';
 import { Ascension } from './art/ascension';
 import { Triumph } from './art/triumph';
 import { betterDailyBest, createEndlessRun, getEndlessDifficultyWave, VETERAN_START_REINFORCEMENTS, veteranUnlocked, type EndlessMode } from './endless';
@@ -240,7 +241,9 @@ interface GateEntity {
 
 interface KnightEntity {
   legend?: Legend;
-  downfall?: Downfall;
+  downfall?: Pick<Downfall, 'world' | 'colors' | 'update'>;
+  /** Hand or chest of the colossus: it is moved, drawn and guarded in colossus.ts. */
+  giant?: GiantPart;
   z: number;
   x: number;
   hp: number;
@@ -822,6 +825,8 @@ export class BridgeGameEngine {
   };
   private get isGateTrial(): boolean { return this.stage === LINKED_GATE_TRIAL; }
   private isEndless = false;
+  /** Built the first time a stage asks for it, then kept. */
+  private colossus: Colossus | null = null;
   private ammo: AmmoKind | null = null;
   private ammoTime = 0;
   private trailVisual: SquadTrail | null = null;
@@ -971,7 +976,7 @@ export class BridgeGameEngine {
   private feverTime = 0;
 
   // Cinematic slow-mo boss finisher
-  private finisher: { k: KnightEntity; art: Downfall; real: number; burst: number; reduced: boolean } | null = null;
+  private finisher: { k: KnightEntity; art: NonNullable<KnightEntity['downfall']>; real: number; burst: number; reduced: boolean } | null = null;
   private camPunch = 0;
   private frameScroll = 0;
 
@@ -1828,6 +1833,16 @@ export class BridgeGameEngine {
     this.particleMesh.count = 0;
     this.fxSprites.reset();
 
+    if (this.stage.colossus && !this.colossus) {
+      this.colossus = new Colossus(this.colossusHost());
+      const { rig, marks } = this.colossus;
+      this.scene.add(rig.mesh, marks.mesh);
+      this.renderer.compile(this.scene, this.camera);
+      // An empty stand-in tells the rehearsal below there is something new to draw before play starts
+      this.shaderKeepers.push(new THREE.Group());
+    }
+    this.colossus?.load(this.stage, mobHealth);
+
     this.spawnInstant = true;
     if (this.isGateTrial) {
       this.gateDefense = new GateDefense(this.squadDps(), this.squadCount);
@@ -1871,7 +1886,9 @@ export class BridgeGameEngine {
       this.keys.clear();
       this.refreshCameraTargets(true);
       this.intro = new WorldIntro(opening, this.endIntro, this.env);
-      this.shaders.link();
+      // The giant is never in the opening shot, so its first draw has to happen here
+      if (this.stage.colossus) this.shaders.run(this.shaderKeepers);
+      else this.shaders.link();
       this.syncCombatAudio();
       return; // Start the HUD and run timer once the player has control.
     }
@@ -1899,6 +1916,12 @@ export class BridgeGameEngine {
       this.spawnGateRows(batch, this.distance);
     }
     while (this.cursorKnights < s.knights.length && s.knights[this.cursorKnights].z <= horizon) {
+      if (this.colossus?.owns(s.knights[this.cursorKnights])) {
+        if (!this.colossus.arrives(this.distance)) break;
+        this.cursorKnights++;
+        this.colossus.arrive();
+        continue;
+      }
       this.spawnKnightEntity(s.knights[this.cursorKnights++], this.distance);
     }
     while (this.cursorBarrels < s.barrels.length && s.barrels[this.cursorBarrels].z <= horizon) {
@@ -2191,13 +2214,15 @@ export class BridgeGameEngine {
     return THREE.MathUtils.clamp((((this.contract?.stage ?? this.stage.id) - 1) * 9) / (BASE_CAMPAIGN - 1), 0, 9);
   }
 
-  private spawnKnightEntity(spec: KnightSpec, currentDistance: number): void {
+  private spawnKnightEntity(spec: KnightSpec, currentDistance: number, giant?: GiantPart): void {
     const scale = spec.scale ?? 1.0;
     const archetype: EnemyArchetype = spec.archetype ?? 'knight';
     const isBoss = Boolean(spec.isBoss);
     const recruit = isBoss && !spec.isMidBoss ? commanderAtStage(spec.bossStage ?? this.contract?.stage ?? this.stage.id) : undefined;
     const hp = mobHealth(spec.hp);
-    const visual = recruit
+    const visual = giant !== undefined
+      ? this.colossus!.visuals[giant]
+      : recruit
       ? buildCommanderBoss(recruit.id, hp, scale)
       : isBoss
         ? buildEnemyModel(archetype, hp, scale, { isBoss, biome: this.env.biome })
@@ -2236,8 +2261,9 @@ export class BridgeGameEngine {
     const bossWorld = spec.bossStage ? STAGES[spec.bossStage - 1].biome : this.env.biome;
     this.knights.push({
       frostAttack,
-      legend: isBoss ? new Legend(visual.torso, bossWorld, !!recruit) : undefined,
-      downfall: isBoss && !spec.isMidBoss ? new Downfall(bossWorld, visual.root, visual.body, scale) : undefined,
+      giant,
+      legend: isBoss && giant === undefined ? new Legend(visual.torso, bossWorld, !!recruit) : undefined,
+      downfall: giant !== undefined ? this.colossus!.downfall : isBoss && !spec.isMidBoss ? new Downfall(bossWorld, visual.root, visual.body, scale) : undefined,
       z,
       x,
       hp,
@@ -2422,6 +2448,7 @@ export class BridgeGameEngine {
 
   private releaseEnemyVisual(k: KnightEntity): void {
     this.stageRoot.remove(k.visual.root);
+    if (k.giant !== undefined) return;
     if (k.isBoss || k.frostAttack || k.legend || k.downfall) {
       disposeObject3D(k.visual.root);
       return;
@@ -3430,6 +3457,7 @@ export class BridgeGameEngine {
     this.updateProjectiles(dt);
     this.updateIdlePunisher(dt);
     this.updateTutorial(dt);
+    this.colossus?.update(edt, scrollDz, this.distance);
     if (this.winningSquad) this.squadCount = this.winningSquad.count;
     this.updatePlayerSquadVisuals(dt);
 
@@ -3486,6 +3514,67 @@ export class BridgeGameEngine {
   }
 
   /** Surviving an anchored campaign boss brings relief to a depleted squad. */
+  private colossusHost(): ColossusHost {
+    const engine = this;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return {
+      reduced,
+      get layout() { return engine.layout; },
+      get playerX() { return engine.playerX; },
+      get troops() { return engine.squadCount; },
+      get dps() { return engine.squadDps(); },
+      get bossNear() { return engine.knights.some(k => k.isBoss && !k.dead && k.z > -45); },
+      addTroops: n => { this.squadCount += n; },
+      loseTroops: n => {
+        const loss = this.applyTroopDamage(n, 'colossus');
+        if (loss > 0) this.breakCombo();
+        return loss;
+      },
+      enlist: (part, spec) => {
+        this.spawnKnightEntity(spec, this.distance, part);
+        return this.knights[this.knights.length - 1];
+      },
+      expose: entity => {
+        const k = entity as KnightEntity;
+        k.burnTimer = k.burnPool = k.dotBank = k.chillTimer = k.bloomDamage = 0;
+        if (!this.knights.includes(k)) this.knights.push(k);
+      },
+      pay: base => {
+        const gold = this.contract ? 0 : this.bounty(base);
+        this.runCoins += gold;
+        return gold;
+      },
+      charge: amount => this.addOverdrive(amount),
+      crush: x => {
+        for (const h of this.hordes) if (!h.dead && Math.abs(h.x - x) < 2 && h.z > -16 && h.z < -5) this.damageHorde(h, this.squadDps() * 2, h.x, h.z);
+      },
+      fellLandmarks: side => {
+        for (const span of this.env.propChunks) span.fell(side, -44, 4, !this.env.motes.visible);
+      },
+      closeCall: () => this.closeCall(),
+      banner: text => this.showBanner(text),
+      pop: (text, color, x, y, z) => this.popText(text, color, x, y, z),
+      burst: (x, y, z, color, amount, speed) => this.spawnBurst(x, y, z, color, amount, speed),
+      debris: (x, y, z, color, amount, speed, size, life) => this.spawnDebris(x, y, z, color, amount, speed, size, life),
+      ring: (x, z, radius, color, life) => this.shocks.ring(x, z, radius, color, life),
+      deck: (x, z) => this.damageDeck(x, z, true),
+      shake: strength => { if (!reduced) this.shakeStrength = Math.max(this.shakeStrength, strength); },
+      play: cue => {
+        switch (cue) {
+          case 'grip': sound.playAction('stoneChip'); break;
+          case 'raise': sound.playAction('incoming'); break;
+          case 'swing': sound.playAction('swing'); break;
+          case 'slam': sound.playMechSlam(); break;
+          case 'seize': sound.playAction('ironCrash'); break;
+          case 'freed': sound.playCapture(); break;
+          case 'gold': sound.playAction('coins'); break;
+          case 'crack': sound.playShieldShatter(); break;
+          case 'roar': sound.playSlowBoom(true); break;
+        }
+      },
+    };
+  }
+
   private updateBossRelief(boss: KnightEntity | null, dt: number): void {
     const target = 24 + 6 * ((this.stage.worldId ?? 1) - 1);
     if (!boss || this.isEndless || this.contract || this.isTutorial || this.squadCount <= 0 || this.squadCount >= target) {
@@ -4531,6 +4620,11 @@ export class BridgeGameEngine {
 
     for (const k of this.knights) {
       if (k.dead) continue;
+      if (k.giant !== undefined) {
+        const dot = this.stepDot(k);
+        if (dot > 0) this.damageKnight(k, dot, k.x, k.z, 'dot');
+        continue;
+      }
 
       // The next act waits its turn: nothing behind an anchored mid-boss moves, casts or attacks
       if (!k.isBoss && k.z < holdZ) {
@@ -5553,6 +5647,16 @@ export class BridgeGameEngine {
   private damageKnight(k: KnightEntity, rawDmg: number, hitX: number, hitZ: number, source: DamageSource): void {
     if (k.dead) return;
     let dmg = rawDmg;
+    if (k.giant !== undefined) {
+      dmg = this.colossus!.strike(k.giant, rawDmg);
+      if (k.giant !== CHEST || dmg <= 0) {
+        if (source !== 'dot') {
+          sound.playMetalHit();
+          this.spawnImpact(hitX, 1.4 + Math.random(), k.z + 1, k.giant === CHEST ? 'shield' : 'armor');
+        }
+        return;
+      }
+    }
     if (k.isBoss) {
       if (k.z < BOSS_ANCHOR_Z) dmg *= BOSS_ENTRY_DAMAGE_SCALE;
       else if (k.bossState === 'shielded' || (k.bossState === 'special' && k.frostAttack?.kind === 'charge')) dmg *= 0.45;
@@ -5633,7 +5737,7 @@ export class BridgeGameEngine {
         if (this.squadCount > 0) {
           // Lock the survivors at the winning hit, before lingering effects or timers resolve.
           this.winningSquad = { count: this.squadCount, titanBlend: this.titanBlend };
-          this.victoryTimer = FINISHER_REAL * FINISHER_SCALE + 0.32;
+          this.victoryTimer = FINISHER_REAL * FINISHER_SCALE + 0.32 + (k.giant === undefined ? 0 : COLLAPSE_SECONDS);
         }
         for (const hz of this.hazards) {
           if (hz.state !== 'done') {
@@ -7511,6 +7615,7 @@ export class BridgeGameEngine {
       this.defenseLine.root.visible = false;
       this.mech.root.visible = this.ion.root.visible = this.dome.root.visible = this.firewall.root.visible = false;
       for (const zone of this.zones) zone.visual.mesh.visible = false;
+      this.colossus?.hide();
       for (const pylon of this.pylons) pylon.visual.root.visible = false;
       this.tracers.clear();
       this.hideSupportEffects();
@@ -7650,7 +7755,7 @@ export class BridgeGameEngine {
   private emitHud(): void {
     if (this.intro) return;
     this.syncCombatAudio();
-    const boss = this.knights.find((k) => k.isBoss && !k.dead && k.z > -54);
+    const boss = this.colossus?.barTarget() ?? this.knights.find((k) => k.isBoss && !k.dead && k.z > -54);
     const day = this.isEndless ? this.endlessRun.day : null;
     const dailyBest = this.save.dailyEndlessBest;
     const bestDistance = day ? (dailyBest?.day === day ? dailyBest.metres : 0) : this.save.bestEndlessDistance;
