@@ -42,7 +42,7 @@ export function trailSwatch(id: TrailId): HTMLCanvasElement {
       fade.addColorStop(1, color + '00');
       ctx.strokeStyle = fade;
       ctx.lineWidth = width;
-      // The wisps never join into a line, and the tide is drawn as waves below
+      // A softer edge makes the wisps' line look lit rather than painted
       if (id === 'wisps' && width === 19) ctx.globalAlpha = 0.5;
       ctx.setLineDash(id === 'dust' ? [14, 10] : id === 'spores' ? [4, 14] : []);
       ctx.lineCap = id === 'dust' || id === 'spores' ? 'round' : 'butt';

@@ -8,7 +8,7 @@ function contractHelm(kind: Exclude<Trophy, 'horns' | 'wake'>, root: THREE.Group
   const colors = {
     mesa: [0xb18246, 0xffdc83], forge: [0x3a3542, 0xff822e],
     spore: [0x45625b, 0xa7fd64], crown: [0x893349, 0xffcf6f],
-    lantern: [0x3a3f6b, 0x9dffd2], titanMask: [0xb87a3c, 0x5fe0d6],
+    lantern: [0x59629e, 0x9dffd2], titanMask: [0xb87a3c, 0x5fe0d6],
   }[kind];
   const plate = new THREE.MeshStandardMaterial({color: colors[0], metalness: 0.42, roughness: 0.43});
   const trim = new THREE.MeshStandardMaterial({color: colors[1], emissive: colors[1], emissiveIntensity: 0.28});
@@ -50,7 +50,7 @@ function contractHelm(kind: Exclude<Trophy, 'horns' | 'wake'>, root: THREE.Group
   } else if (kind === 'titanMask') {
     // A drowned god's face: tall swept fin, gill fins at the temples, long glowing eye slits
     const fin = new THREE.Shape([[-0.17,0.05],[-0.05,0.19],[0.11,0.33],[0.25,0.36],[0.2,0.22],[0.2,0.04]].map(([x,y]) => new THREE.Vector2(x,y)));
-    part(new THREE.ExtrudeGeometry(fin,{depth:0.036,bevelEnabled:false}),trim,0.018,0,0).rotation.y = -Math.PI / 2;
+    part(new THREE.ExtrudeGeometry(fin,{depth:0.056,bevelEnabled:false}),trim,0.028,0,0).rotation.y = -Math.PI / 2;
     for (const side of [-1,1]) {
       for (let i=0;i<3;i++) {
         const gill = part(new THREE.ConeGeometry(0.042,0.24-i*0.045,4),i%2?plate:trim,side*(0.215-i*0.006),0.055-i*0.062,0.06+i*0.012);
