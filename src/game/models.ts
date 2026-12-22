@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { buildCitadel, buildSpan, SPAN_LENGTH, type LivingSpan } from './art/spans';
-import { paintSky } from './art/sky';
+import { buildCitadel, spanSteps, SPAN_LENGTH, type LivingSpan } from './art/spans';
+import { skySteps } from './art/sky';
+import { finish, type Pause } from './slices';
 import { sculptGuard, type EnemyPalette } from './art/guard';
 import { sculptBombardier, sculptNecromancer, sculptSawblade } from './art/warband';
 import { atmosphere } from './art/atmosphere';
@@ -184,7 +185,7 @@ export interface BridgeEnvironment {
   chasmTexture: THREE.CanvasTexture;
   /** Texture V units per metre of bridge scroll. */
   deckScrollFactor: number;
-  sky: ReturnType<typeof paintSky>;
+  sky: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   motes: ReturnType<typeof atmosphere>;
   propChunks: LivingSpan[];
   chunkLength: number;
@@ -198,11 +199,7 @@ const DECK_LENGTH = 220;
 const DECK_CENTER_Z = -75;
 
 export function buildBridgeEnvironment(...args: Parameters<typeof bridgeEnvironmentSteps>): BridgeEnvironment {
-  const steps = bridgeEnvironmentSteps(...args);
-  for (;;) {
-    const step = steps.next();
-    if (step.done) return step.value;
-  }
+  return finish(bridgeEnvironmentSteps(...args));
 }
 
 /**
@@ -213,7 +210,7 @@ export function* bridgeEnvironmentSteps(
   biome: BiomeId,
   laneCount: 2 | 3,
   stretch?: { from: number; to: number; fadeIntoNext?: boolean; fork?: Side; treasury?: boolean }
-): Generator<void, BridgeEnvironment, void> {
+): Generator<Pause, BridgeEnvironment, void> {
   const deckLength = stretch ? stretch.to - stretch.from : DECK_LENGTH;
   const centerZ = stretch ? -(stretch.from + stretch.to) / 2 : DECK_CENTER_Z;
   const chasmLength = stretch ? deckLength : 280;
@@ -225,7 +222,7 @@ export function* bridgeEnvironmentSteps(
 
   const bridgeTexture = createBridgeTexture(biome, laneCount);
   yield;
-  const sky = paintSky(biome, edge);
+  const sky = yield* skySteps(biome, edge);
   yield;
   const motes = atmosphere(biome, edge);
   motes.visible = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -336,7 +333,7 @@ export function* bridgeEnvironmentSteps(
   const propChunks: LivingSpan[] = [];
   for (let i = 0; i < numChunks; i++) {
     const length = stretch ? Math.min(chunkLength, deckLength - i * chunkLength) : chunkLength;
-    const chunk = buildSpan(biome, edge, i, length, !!stretch?.treasury);
+    const chunk = yield* spanSteps(biome, edge, i, length, !!stretch?.treasury);
     chunk.position.z = (stretch ? -stretch.from : 22) - i * chunkLength;
     propChunks.push(chunk);
     root.add(chunk);
