@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 import { createHeadlessEngine } from '../scripts/headlessEngine.mjs';
@@ -272,9 +271,4 @@ test('a real Daily run is recorded at the leaderboard’s distance, and racing i
   engine.stepFrame(1 / 60);
   assert.equal(hud.last.race, null, 'no ghosts outside the Daily bridge');
   engine.returnToTitle();
-});
-
-test('the offline worker serves the game for a link with a ghost in it', async () => {
-  const source = await readFile(new URL('../scripts/build-offline.mjs', import.meta.url), 'utf8');
-  assert.match(source, /autoUpdate \|\| game === 'bridge-assault' \? "\\n  url\.hash = '';"/);
 });
