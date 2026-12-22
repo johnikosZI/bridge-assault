@@ -8,6 +8,7 @@ const server = await createServer({
 after(() => server.close());
 const { STAGES, BASE_CAMPAIGN } = await server.ssrLoadModule('/src/game/levels.ts');
 const { CONTRACTS } = await server.ssrLoadModule('/src/game/mastery.ts');
+const { checkBreaks } = await server.ssrLoadModule('/src/game/breakRules.ts');
 const late = STAGES.slice(BASE_CAMPAIGN);
 const bossesOf = stage => stage.knights.filter(k => k.isBoss).map(k => k.z);
 
@@ -47,4 +48,14 @@ test('the giant is met in person on Stage 49 and in its contract', () => {
   assert.equal(finale.bossTitle, STAGES[48].colossus.title);
   assert.ok(CONTRACTS.some(c => c.stage === 49));
   for (const stage of STAGES.slice(42, 48)) assert.ok(!stage.knights.some(k => k.bossTitle === stage.colossus.title));
+});
+
+test('every break is safe to play, and leaves the giant and the bargains alone', () => {
+  for (const stage of late) {
+    assert.equal(!!stage.breaks, stage.id >= 39, `stage ${stage.id}`);
+    assert.deepEqual(checkBreaks(stage), [], `stage ${stage.id}`);
+    for (const b of stage.breaks ?? []) for (const g of stage.gates) {
+      if (g.greed || g.cashOut) assert.ok(g.z < b.z - 12 || g.z > b.z + b.length + 12, `stage ${stage.id}: ${b.kind} at ${b.z} and the bargain at ${g.z}`);
+    }
+  }
 });

@@ -20,6 +20,7 @@ const COPY = {
   turncoats: ['Your own fallen', 'Lose fewer troops on the way and fewer will rise.'],
   clash: ['The red army', 'Collect more troops before you meet the red army.'],
   colossus: ['The colossus', 'Leave the marked lane, then shoot the hand while it is stuck.'],
+  bridge: ['The bridge', 'When the stones crack, move to the side the arrows point to.'],
 } as const;
 
 export type LossCause = keyof typeof COPY;

@@ -1011,6 +1011,8 @@ export interface BatchedHordeSource {
   offsets: FormationSlot[];
   /** Drawn by TurncoatRanks instead. */
   turncoat?: boolean;
+  /** Height of the ground under the pack, where the deck leans. */
+  lift?: number;
 }
 
 /**
@@ -1085,19 +1087,20 @@ export class HordeBatch {
       const vis = Math.max(0, Math.min(Math.ceil(h.count), h.offsets.length));
       if (vis === 0) continue;
       const s = h.appearScale;
+      const ground = h.lift ?? 0;
       const useDistant = this.distantBodies !== null && h.z < distantZ;
 
       if (useDistant) {
         const dst = this.distantBodies!;
         for (let i = 0; i < vis && distantCount < max; i++) {
           const o = h.offsets[i];
-          writeStaticSlot(dst, distantCount++, h.x + o.ox * s, SOLDIER_HIP_Y * s, h.z + o.oz * s, s);
+          writeStaticSlot(dst, distantCount++, h.x + o.ox * s, SOLDIER_HIP_Y * s + ground, h.z + o.oz * s, s);
         }
         continue;
       }
 
       const march = h.marching ? 1 : 0;
-      const hipY = SOLDIER_HIP_Y * s;
+      const hipY = SOLDIER_HIP_Y * s + ground;
       const legDx = SOLDIER_LEG_X * s;
       const shadowScale = 1.08 * s;
 
@@ -1118,7 +1121,7 @@ export class HordeBatch {
         legAnimArr[(legBase + 1) * 2] = o.phase;
         legAnimArr[(legBase + 1) * 2 + 1] = march;
 
-        writeStaticSlot(this.nearShadows, slot, rx, shadowY, rz, shadowScale);
+        writeStaticSlot(this.nearShadows, slot, rx, shadowY + ground, rz, shadowScale);
       }
     }
 

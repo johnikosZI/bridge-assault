@@ -435,6 +435,20 @@ export class LivingSpan extends THREE.Group {
     }
   }
 
+  /** Drops one side's parapet between two points of the bridge. `snap` skips the fall, for when nothing animates it. */
+  shedRails(x: number, far: number, near: number, snap: boolean) {
+    for (const p of this.pieces) {
+      const z = p.z + this.position.z;
+      if (!p.rail || p.time >= 0 || p.x * x < 0 || z < far || z > near) continue;
+      p.time = snap ? 1.8 : 0;
+      if (!snap) continue;
+      const rest = (p.rest ??= this.vertices.array.slice(p.start * 3, p.end * 3) as Float32Array);
+      for (let j = p.start * 3 + 1; j < p.end * 3; j += 3) this.vertices.array[j] = -60;
+      this.vertices.addUpdateRange(p.start * 3, rest.length);
+      this.vertices.needsUpdate = true;
+    }
+  }
+
   advance(
     dt: number,
     biome: BiomeId,
