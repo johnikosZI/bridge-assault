@@ -130,7 +130,8 @@ const GREED_OFFSET = 4;
  */
 export function endlessGreedGates(chunk: Pick<EndlessChunk, 'wave' | 'startZ' | 'gates'>, seed: number): GateSpec[] {
   const { wave, startZ } = chunk;
-  if (wave < GREED_FIRST_WAVE) return [];
+  // A veteran run opens on a late wave: its first chunk starts under the squad's feet, with no time to choose
+  if (wave < GREED_FIRST_WAVE || startZ === 0) return [];
   const step = (wave - 1) % 3;
   const random = seededRandom(seed ^ Math.imul(Math.floor((wave - 1) / 3), 0x47524545));
   const second = random() < 0.65;
