@@ -1,3 +1,4 @@
+import { addSetPieces } from './setPieces';
 import type {
   BarrelCacheSpec,
   BiomeId,
@@ -29,8 +30,10 @@ export const BOSS_ARENA_CLEARANCE = 36;
 export const MID_BOSS_FRONT_CLEARANCE = 30;
 /** Mid-boss rule: the next act starts at least this far behind the mid-boss. */
 export const MID_BOSS_REAR_CLEARANCE = 36;
-/** Campaign size: 5 worlds of 7 stages. */
-export const CAMPAIGN_STAGE_COUNT = 35;
+/** Campaign size: 7 worlds of 7 stages. */
+export const CAMPAIGN_STAGE_COUNT = 49;
+/** The original campaign. Difficulty ramps are measured against it, so later worlds never retune it. */
+export const BASE_CAMPAIGN = 35;
 export const STAGES_PER_WORLD = 7;
 /** Endless rule: every boss is followed by a clean, empty arena of this many metres. */
 export const ENDLESS_BOSS_BUFFER = 50;
@@ -138,12 +141,12 @@ class StageBuilder {
   private mulCount = 0;
 
   /**
-   * 0..9 difficulty tier driving enemy speed and size. Stage 1 is tier 0 and Stage 35 tier 9, the same
+   * 0..9 difficulty tier driving enemy speed and size. Stage 1 is tier 0, Stage 35 and beyond tier 9, the same
    * range the original 10-stage campaign used (Boot Camp, id 0, keeps its gentler tier of -1).
    */
   private get tier(): number {
     if (this.meta.id <= 1) return this.meta.id - 1;
-    return ((this.meta.id - 1) * 9) / (CAMPAIGN_STAGE_COUNT - 1);
+    return Math.min(9, ((this.meta.id - 1) * 9) / (BASE_CAMPAIGN - 1));
   }
 
   /** Scales positive troop income; red penalty values are never softened. */
@@ -607,7 +610,7 @@ export interface EndlessChunk {
 }
 
 // ---------------------------------------------------------------------------
-// CAMPAIGN: 5 worlds x 7 stages
+// CAMPAIGN: 7 worlds x 7 stages
 // ---------------------------------------------------------------------------
 
 const WORLD_INFO: Array<{ id: number; name: string; biome: BiomeId }> = [
@@ -616,11 +619,20 @@ const WORLD_INFO: Array<{ id: number; name: string; biome: BiomeId }> = [
   { id: 3, name: 'Frostbite Peaks', biome: 'frost' },
   { id: 4, name: 'Toxic Citadel', biome: 'toxic' },
   { id: 5, name: 'Crimson Empire', biome: 'crimson' },
+  { id: 6, name: 'The Hollow March', biome: 'hollow' },
+  { id: 7, name: 'Titan’s Reach', biome: 'titan' },
 ];
 
 const worldOf = (stageId: number): number => Math.ceil(stageId / STAGES_PER_WORLD);
 
 // --- Difficulty & economy model --------------------------------------------------------------------
+
+/** 0 at Stage 1, 1 at Stage 35. Worlds 6 and 7 keep climbing at a third of the rate: speed, slams and
+ * boss size are already near what a thumb can answer. */
+function ramp(stageId: number): number {
+  const t = (stageId - 1) / (BASE_CAMPAIGN - 1);
+  return t <= 1 ? t : 1 + (t - 1) / 3;
+}
 
 /** Upgrade level (per track) the campaign expects on arrival at a stage: one level every two stages. */
 function expectedLevel(stageId: number): number {
@@ -631,7 +643,7 @@ function expectedLevel(stageId: number): number {
  * Squad DPS a player at the expected upgrade level brings to `progress` (0..1) of a stage: the starting
  * squad plus the opening cascade, ~30 more troops by the boss, and fire-rate / damage gates on top.
  * Mirrors getStartingSquad / getBulletDamage / getFireRate in storage.ts. Every composed stage sizes
- * its enemy HP in "seconds of this DPS", which keeps all 35 stages on one curve.
+ * its enemy HP in "seconds of this DPS", which keeps every stage on one curve.
  */
 function designDps(stageId: number, progress: number): number {
   const lv = expectedLevel(stageId);
@@ -653,16 +665,17 @@ function stageIncome(stageId: number): number {
  * How much of a stage's raw squad fire its enemies and caches soak up, world by world. Above 1.0 on
  * purpose: kegs, turrets, super-weapons and OVERDRIVE make up the difference, and a squad that leans on
  * none of them has to pick its fights. (Handcrafted Stage 1 sits at about 1.3 by the same measure.)
+ * Worlds 6 and 7 ask for less fire: their risen dead, broken ground and giant ask for the rest.
  */
-const WORLD_PRESSURE = [1.15, 1.2, 1.25, 1.3, 1.35];
+const WORLD_PRESSURE = [1.15, 1.2, 1.25, 1.3, 1.35, 1.32, 1.27];
 
 function stageScroll(stageId: number, laneCount: 2 | 3): number {
-  const base = 9.8 + (1.8 * (stageId - 1)) / (CAMPAIGN_STAGE_COUNT - 1) - (laneCount === 3 ? 0.25 : 0);
+  const base = 9.8 + (stageId <= BASE_CAMPAIGN ? (1.8 * (stageId - 1)) / (BASE_CAMPAIGN - 1) : 1.8 * ramp(stageId)) - (laneCount === 3 ? 0.25 : 0);
   return Math.round(base * 10) / 10;
 }
 
 function stageSlam(stageId: number): number {
-  return Math.round((0.22 + (0.08 * (stageId - 1)) / (CAMPAIGN_STAGE_COUNT - 1)) * 1000) / 1000;
+  return Math.round((0.22 + Math.min(0.08, (0.08 * (stageId - 1)) / (BASE_CAMPAIGN - 1))) * 1000) / 1000;
 }
 
 // --- Stage 1 (handcrafted) -------------------------------------------------------------------------
@@ -679,7 +692,7 @@ const stage1 = new StageBuilder({
   scrollSpeed: 9.8,
   clearBonusCoins: 200,
   killCoins: 260,
-  slam: 0.22,
+  slam: 0.16,
 })
   // ACT I, the iconic opening, sequenced so a fresh 10-trooper squad can win every beat of it:
   //   0-36m    +1 cascade on the right (10 -> 22 troops)
@@ -707,17 +720,17 @@ const stage1 = new StageBuilder({
   .mortar(248, 'right')
   .charge(258, 'left', -10, 6, 24)
   .plus(258, 'right', 5)
-  .horde(264, 'right', 14, 18)
+  .horde(264, 'right', 12, 18)
   .knight(292, 'left', 900)
   // CRAZY: the first `?` gate spans the whole deck and is locked on TITAN SQUAD
   .mystery(306, 'center', 'titan')
   // ACT II, second cascade vs Minigun cache, first lane blocker
   .cascade(320, 'right', 6)
   .mortar(332, 'left')
-  .horde(336, 'right', 16, 20)
+  .horde(336, 'right', 14, 20)
   .cache(340, 'left', 1240, 'minigun')
   .keg(357, 'left', 180, 1500)
-  .horde(366, 'left', 26, 24)
+  .horde(366, 'left', 22, 24)
   .rate(392, 'left')
   .dmg(392, 'right')
   .turret(412, 'left', 220)
@@ -782,10 +795,12 @@ const stage1 = new StageBuilder({
   .knight(1124, 'left', 1600)
   .rate(1148, 'left')
   .plus(1148, 'right', 6)
-  .boss(5600, 'Crimson Warlord', 1.55)
+  // The opening keeps its known numbers. After it, demand what a first squad with half the gates can deliver.
+  .scaleThreat(0.6, 200)
+  .boss(3900, 'Crimson Warlord', 1.55)
   .build();
 
-// --- Stages 2-35 (composed from set-piece beats) ---------------------------------------------------
+// --- Stages 2-49 (composed from set-piece beats) ---------------------------------------------------
 
 /**
  * How a stage opens once the +1 cascade is laid down. All three are sized so a squad at the stage's
@@ -838,6 +853,20 @@ interface StageRecipe {
   frostMove?: FrostBossMove;
   /** Extra enemy-density multiplier for gauntlet stages (default 1). */
   hard?: number;
+  /** Early-stage easing. Gold is budgeted separately, so none of these change what the stage pays. */
+  ease?: {
+    /** Raider pack size against the usual count. Total HP stays put: a leaked pack hurts less. */
+    raiders: number;
+    /** Share of the squad's fire the stage soaks up, in place of the world's figure. */
+    pressure: number;
+    /** Seconds of the squad's fire in the mid-boss and the stage boss, in place of the usual figures. */
+    midBoss?: number;
+    boss?: number;
+    /** Shells in a mortar barrage (usually 3). World 2 brings back mortars and adds lava, so it builds up to that. */
+    mortars?: number;
+    /** Squad share lost to a slam, in place of the campaign ramp. Mortars follow it. */
+    slam?: number;
+  };
 }
 
 /** Nominal toughness of each target in seconds of design DPS (rescaled per stage by calibration). */
@@ -902,7 +931,7 @@ class StageComposer {
       scrollSpeed: this.scroll,
       clearBonusCoins: round10(income * 0.44),
       killCoins: round10(income * 0.56),
-      slam: stageSlam(r.id),
+      slam: r.ease?.slam ?? stageSlam(r.id),
     });
   }
 
@@ -978,7 +1007,7 @@ class StageComposer {
   /** Raider pack worth `seconds` of fire in total. Returns that total so kegs can be sized to it. */
   private horde(z: number, lane: Lane, seconds = SEC.horde): number {
     const progress = z / this.r.length;
-    const count = Math.round((16 + this.r.id * 0.8 + 12 * progress + this.int(0, 4)) * Math.min(1, seconds / 2));
+    const count = Math.round((16 + this.r.id * 0.8 + 12 * progress + this.int(0, 4)) * Math.min(1, seconds / 2) * (this.r.ease?.raiders ?? 1));
     const total = this.dps(z) * seconds;
     const hpPerEnemy = Math.max(1, Math.round(total / count));
     this.b.horde(z, lane, count, hpPerEnemy);
@@ -1226,8 +1255,9 @@ class StageComposer {
   private mortarRun(): number {
     const [a, b, c] = this.pick();
     this.b.mortar(this.z + 6, a);
-    this.b.mortar(this.z + 14, b);
-    this.b.mortar(this.z + 22, this.three ? c : a);
+    const shells = this.r.ease?.mortars ?? 3;
+    if (shells > 2) this.b.mortar(this.z + 14, b);
+    if (shells > 1) this.b.mortar(this.z + 22, this.three ? c : a);
     this.knight(this.z + 18, a);
     this.horde(this.z + 28, b, 1.6);
     return 36;
@@ -1395,8 +1425,8 @@ class StageComposer {
     while (this.z + 44 <= actEnd) {
       if (!midPlaced && this.z + MID_BOSS_FRONT_CLEARANCE >= midTarget) {
         const mz = this.z + MID_BOSS_FRONT_CLEARANCE;
-        const scale = 1.3 + (0.2 * (r.id - 1)) / (CAMPAIGN_STAGE_COUNT - 1);
-        this.b.midBoss(mz, niceHp(this.dps(mz) * 9 * (r.hard ?? 1)), r.midBoss ?? 'Gatekeeper', scale);
+        const scale = 1.3 + Math.min(0.2, (0.2 * (r.id - 1)) / (BASE_CAMPAIGN - 1));
+        this.b.midBoss(mz, niceHp(this.dps(mz) * (r.ease?.midBoss ?? 9) * (r.hard ?? 1)), r.midBoss ?? 'Gatekeeper', scale);
         this.z = mz + MID_BOSS_REAR_CLEARANCE;
         midPlaced = true;
         continue;
@@ -1423,13 +1453,13 @@ class StageComposer {
 
     // Calibrate enemy density so every stage soaks up its world's share of the squad's raw fire
     const fireSeconds = (arenaZ - firstActZ) / this.scroll;
-    const target = WORLD_PRESSURE[this.world - 1] * (r.hard ?? 1);
+    const target = (r.ease?.pressure ?? WORLD_PRESSURE[this.world - 1]) * (r.hard ?? 1);
     const demand = this.b.demandSeconds((z) => this.dps(z), firstActZ);
-    const k = Math.min(1.6, Math.max(0.6, (target * fireSeconds) / Math.max(1, demand)));
+    const k = Math.min(1.6, Math.max(r.ease ? 0.4 : 0.6, (target * fireSeconds) / Math.max(1, demand)));
     this.b.scaleThreat(k, firstActZ);
 
-    const bossSeconds = 17 + this.world * 0.6;
-    const bossScale = 1.55 + (0.4 * (r.id - 1)) / (CAMPAIGN_STAGE_COUNT - 1);
+    const bossSeconds = r.ease?.boss ?? 17 + this.world * 0.6;
+    const bossScale = 1.55 + Math.min(0.4, (0.4 * (r.id - 1)) / (BASE_CAMPAIGN - 1));
     this.b.boss(niceHp(designDps(r.id, 1) * bossSeconds * (r.hard ?? 1)), r.boss, Math.round(bossScale * 100) / 100, r.frostMove);
     return this.b.build();
   }
@@ -1447,6 +1477,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['minigun', 'tank', 'helicopter', 'airstrike', 'sniper'],
     beats: 'gate cache rush casc kegs duo myst cache turret rush gate swarm mul cache saw duo',
     boss: 'Dust Reaver',
+    ease: { raiders: 0.75, pressure: 0.68, boss: 12, slam: 0.16 },
   },
   {
     id: 3,
@@ -1459,6 +1490,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache gate nest slide duo casc kegs myst nest cache rush gate turret mul swarm cache weave',
     midBoss: 'Iron Gatekeeper',
     boss: 'Trestle Tyrant',
+    ease: { raiders: 0.7, pressure: 0.62, midBoss: 5.5, boss: 12, slam: 0.16 },
   },
   {
     id: 4,
@@ -1470,6 +1502,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['sniper', 'minigun', 'laser', 'helicopter', 'airstrike'],
     beats: 'gate wall cache casc rush kegs myst duo cache nest gate wall slide mul turret cache swarm',
     boss: 'Roost Warden',
+    ease: { raiders: 0.85, pressure: 1.05, boss: 15, slam: 0.19 },
   },
   {
     id: 5,
@@ -1482,6 +1515,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache saw gate necro casc duo kegs myst rush cache wall gate swarm mul nest cache turret',
     midBoss: 'Gorge Marshal',
     boss: 'Goldvein Ravager',
+    ease: { raiders: 0.8, pressure: 0.88, midBoss: 7, boss: 14.5, slam: 0.18 },
   },
   {
     id: 6,
@@ -1493,6 +1527,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['drone', 'spread', 'laser', 'helicopter', 'tank', 'sniper'],
     beats: 'gate cache pincer casc duo kegs myst swarm cache rush gate slide turret mul wall cache weave',
     boss: 'Mesa Colossus',
+    ease: { raiders: 0.7, pressure: 0.8, slam: 0.19 },
   },
   {
     id: 7,
@@ -1505,6 +1540,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache gate phalanx casc saw pincer myst cache nest kegs gate gaunt slide mul swarm cache necro turret',
     midBoss: 'Sandstorm Reaver',
     boss: 'Canyon Juggernaut',
+    ease: { raiders: 0.7, pressure: 0.86, midBoss: 7.5, boss: 16.5 },
     hard: 1.05,
   },
 
@@ -1519,6 +1555,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['tank', 'airstrike', 'minigun', 'sniper', 'helicopter'],
     beats: 'gate mortar cache rush casc weave kegs myst duo cache gate nest mul swarm cache turret',
     boss: 'Magma Colossus',
+    ease: { raiders: 0.75, pressure: 0.85, boss: 14, slam: 0.18, mortars: 1 },
   },
   {
     id: 9,
@@ -1531,6 +1568,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache weave gate rush mortar casc saw myst cache wall kegs gate duo mul nest cache slide',
     midBoss: 'Magma Warden',
     boss: 'Cinder Baron',
+    ease: { raiders: 0.75, pressure: 0.78, midBoss: 6, boss: 13, slam: 0.18, mortars: 2 },
   },
   {
     id: 10,
@@ -1542,6 +1580,7 @@ const RECIPES: StageRecipe[] = [
     weapons: ['laser', 'minigun', 'airstrike', 'tesla', 'sniper'],
     beats: 'gate nest cache weave casc mortar necro myst cache rush gate turret swarm mul wall cache kegs',
     boss: 'Slag Sovereign',
+    ease: { raiders: 0.75, pressure: 0.9, boss: 15, slam: 0.19, mortars: 2 },
   },
   {
     id: 11,
@@ -1554,6 +1593,7 @@ const RECIPES: StageRecipe[] = [
     beats: 'cache rush gate mortar gaunt casc kegs myst cache saw weave gate duo mul nest cache swarm slide',
     midBoss: 'Forge Tyrant',
     boss: 'Bellows Behemoth',
+    ease: { raiders: 0.8, pressure: 1, midBoss: 7.5, boss: 16, slam: 0.2, mortars: 2 },
   },
   {
     id: 12,
@@ -1866,6 +1906,200 @@ const RECIPES: StageRecipe[] = [
     boss: 'Dread Emperor',
     hard: 1.1,
   },
+
+  // ---- WORLD 6: THE HOLLOW MARCH (all three lanes, the fallen return) ----
+  {
+    id: 36,
+    name: 'Lychgate Road',
+    subtitle: 'Moonlit Causeway • Your Fallen Return • Lychgate Warden',
+    lanes: 3,
+    length: 1480,
+    opener: 'duel',
+    weapons: ['sniper', 'tesla', 'airstrike', 'laser', 'drone', 'tank', 'helicopter', 'minigun'],
+    beats:
+      'gate cache necro casc swarm gaunt kegs myst cache phalanx rush gate mul necro cache turret wall slide',
+    boss: 'Lychgate Warden',
+    hard: 1.0,
+  },
+  {
+    id: 37,
+    name: 'Whisperwood Span',
+    subtitle: 'Necromancer Pairs • Raider Packs • Pale Huntsman',
+    lanes: 3,
+    length: 1560,
+    opener: 'pack',
+    weapons: ['tesla', 'airstrike', 'laser', 'drone', 'tank', 'helicopter', 'minigun', 'spread'],
+    beats:
+      'cache gate swarm necro casc pincer saw myst cache gaunt weave gate necro mul kegs cache nest swarm',
+    midBoss: 'Pale Huntsman',
+    boss: 'Whisperwood Shade',
+    hard: 1.02,
+  },
+  {
+    id: 38,
+    name: 'Crooked Belfry',
+    subtitle: 'Shield Processions • Powder Crypts • Bell Ringer',
+    lanes: 3,
+    length: 1520,
+    opener: 'vanguard',
+    weapons: ['airstrike', 'laser', 'drone', 'tank', 'helicopter', 'minigun', 'spread', 'sniper'],
+    beats:
+      'gate phalanx cache casc kegs necro wall myst cache gaunt swarm gate slide mul saw cache necro mortar',
+    boss: 'The Bell Ringer',
+    hard: 1.04,
+  },
+  {
+    id: 39,
+    name: 'Sunken Mausoleum',
+    subtitle: 'Breaking Bridge • Crypt Elites • Tomb Sentinel',
+    lanes: 3,
+    length: 1620,
+    opener: 'duel',
+    weapons: ['laser', 'drone', 'tank', 'helicopter', 'minigun', 'spread', 'sniper', 'tesla'],
+    beats:
+      'cache gate gaunt necro casc phalanx kegs myst cache pincer swarm gate weave mul necro cache nest turret',
+    midBoss: 'Tomb Sentinel',
+    boss: 'Mausoleum Lord',
+    hard: 1.05,
+  },
+  {
+    id: 40,
+    name: 'Lantern Hollow',
+    subtitle: 'Greed Gates • Charger Pincers • Lantern Reaper',
+    lanes: 3,
+    length: 1580,
+    opener: 'pack',
+    weapons: ['drone', 'tank', 'helicopter', 'minigun', 'spread', 'sniper', 'tesla', 'airstrike'],
+    beats:
+      'gate cache pincer necro casc swarm saw myst cache gaunt kegs gate phalanx mul rush cache necro slide',
+    boss: 'Lantern Reaper',
+    hard: 1.06,
+  },
+  {
+    id: 41,
+    name: 'Widow’s Crossing',
+    subtitle: 'Splitting Bridge • Elite Gauntlets • Weeping Knight',
+    lanes: 3,
+    length: 1700,
+    opener: 'vanguard',
+    weapons: ['tank', 'helicopter', 'minigun', 'spread', 'sniper', 'tesla', 'airstrike', 'laser'],
+    beats:
+      'cache gate necro gaunt casc phalanx swarm myst cache pincer kegs necro gate saw mul gaunt cache weave wall',
+    midBoss: 'Weeping Knight',
+    boss: 'The Pale Widow',
+    hard: 1.07,
+  },
+  {
+    id: 42,
+    name: 'Throne of the Hollow King',
+    subtitle: 'Hollow Finale • Every Soldier You Lost • The Hollow King',
+    lanes: 3,
+    length: 1840,
+    opener: 'duel',
+    weapons: ['helicopter', 'minigun', 'spread', 'sniper', 'tesla', 'airstrike', 'laser', 'drone'],
+    beats:
+      'gate cache necro gaunt casc swarm phalanx myst cache pincer necro kegs gate gaunt mul swarm cache saw weave nest slide',
+    midBoss: 'Grave Marshal',
+    boss: 'The Hollow King',
+    hard: 1.09,
+  },
+
+  // ---- WORLD 7: TITAN'S REACH (all three lanes, the bridge breaks and the colossus climbs) ----
+  {
+    id: 43,
+    name: 'Stormbreak Quay',
+    subtitle: 'Something Stirs Below • Swinging Spans • Storm Harpooner',
+    lanes: 3,
+    length: 1560,
+    opener: 'pack',
+    weapons: ['minigun', 'spread', 'sniper', 'tesla', 'airstrike', 'laser', 'drone', 'tank'],
+    beats:
+      'gate cache gaunt casc rush phalanx kegs myst cache swarm saw gate pincer mul nest cache wall slide',
+    boss: 'Storm Harpooner',
+    hard: 1.04,
+  },
+  {
+    id: 44,
+    name: 'Chainlift Span',
+    subtitle: 'Tilting Deck • Bombardier Nests • Chainmaster',
+    lanes: 3,
+    length: 1640,
+    opener: 'duel',
+    weapons: ['spread', 'sniper', 'tesla', 'airstrike', 'laser', 'drone', 'tank', 'helicopter'],
+    beats:
+      'cache gate nest pincer casc gaunt kegs myst cache phalanx weave gate swarm mul saw cache rush turret',
+    midBoss: 'Tidebound Knight',
+    boss: 'The Chainmaster',
+    hard: 1.05,
+  },
+  {
+    id: 45,
+    name: 'Barnacle Gate',
+    subtitle: 'Giant Hands • Shield Legions • Reef Warden',
+    lanes: 3,
+    length: 1600,
+    opener: 'vanguard',
+    weapons: ['sniper', 'tesla', 'airstrike', 'laser', 'drone', 'tank', 'helicopter', 'minigun'],
+    beats:
+      'gate cache phalanx gaunt casc swarm saw myst cache pincer kegs gate wall mul necro cache gaunt slide',
+    boss: 'Reef Warden',
+    hard: 1.06,
+  },
+  {
+    id: 46,
+    name: 'Shattered Aqueduct',
+    subtitle: 'Splitting Bridge • Greed Gates • Deepwater Giant',
+    lanes: 3,
+    length: 1700,
+    opener: 'duel',
+    weapons: ['tesla', 'airstrike', 'laser', 'drone', 'tank', 'helicopter', 'minigun', 'spread'],
+    beats:
+      'cache gate gaunt pincer casc kegs phalanx myst cache saw swarm gate weave mul necro cache nest rush',
+    midBoss: 'Brine Champion',
+    boss: 'Deepwater Giant',
+    hard: 1.07,
+  },
+  {
+    id: 47,
+    name: 'Eye of the Storm',
+    subtitle: 'Collapsing Spans • Mortar Squalls • Tempest Herald',
+    lanes: 3,
+    length: 1660,
+    opener: 'pack',
+    weapons: ['airstrike', 'laser', 'drone', 'tank', 'helicopter', 'minigun', 'spread', 'sniper'],
+    beats:
+      'gate cache pincer gaunt casc mortar kegs myst cache phalanx swarm gate saw mul gaunt cache necro slide',
+    boss: 'Tempest Herald',
+    hard: 1.08,
+  },
+  {
+    id: 48,
+    name: 'The Titan’s Shoulder',
+    subtitle: 'Colossus Assault • Every Elite • Leviathan Rider',
+    lanes: 3,
+    length: 1780,
+    opener: 'vanguard',
+    weapons: ['laser', 'drone', 'tank', 'helicopter', 'minigun', 'spread', 'sniper', 'tesla'],
+    beats:
+      'cache gate gaunt phalanx casc pincer saw myst cache necro swarm kegs gate gaunt mul nest cache weave wall',
+    midBoss: 'Abyssal Guard',
+    boss: 'Leviathan Rider',
+    hard: 1.09,
+  },
+  {
+    id: 49,
+    name: 'The Drowned Colossus',
+    subtitle: 'Grand Finale • The Bridge Falls • The Drowned Colossus',
+    lanes: 3,
+    length: 1900,
+    opener: 'duel',
+    weapons: ['drone', 'tank', 'helicopter', 'minigun', 'spread', 'sniper', 'tesla', 'airstrike'],
+    beats:
+      'gate cache gaunt pincer casc phalanx swarm myst cache saw gaunt kegs gate necro mul phalanx cache nest pincer weave slide',
+    midBoss: 'Harbor Tyrant',
+    boss: 'The Drowned Colossus',
+    hard: 1.1,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -1919,10 +2153,10 @@ export const TUTORIAL_STAGE: StageDefinition = new StageBuilder({
   .boss(2600, 'Training Warlord', 1.35)
   .build();
 
-/** All 35 campaign stages in order: Stage 1 is handcrafted, 2-35 are composed from their recipes. */
-export const STAGES: StageDefinition[] = [stage1, ...RECIPES.map((recipe) => new StageComposer(recipe).compose())];
+/** Every campaign stage in order: Stage 1 is handcrafted, the rest are composed from their recipes. */
+export const STAGES: StageDefinition[] = [stage1, ...RECIPES.map((recipe) => addSetPieces(new StageComposer(recipe).compose()))];
 
-/** The 5 worlds of the campaign map, 7 stages each. */
+/** The worlds of the campaign map, 7 stages each. */
 export const WORLDS: WorldDefinition[] = WORLD_INFO.map((world) => ({
   id: world.id,
   name: world.name,
@@ -1934,7 +2168,7 @@ export const WORLDS: WorldDefinition[] = WORLD_INFO.map((world) => ({
 // Endless Mode
 // ---------------------------------------------------------------------------
 
-const ENDLESS_BIOMES: BiomeId[] = ['canyon', 'magma', 'frost', 'toxic', 'crimson'];
+export const ENDLESS_BIOMES: BiomeId[] = ['canyon', 'magma', 'frost', 'toxic', 'crimson'];
 
 /** Endless biomes rotate every 3 waves (right after each boss falls). */
 export function getEndlessBiome(wave: number): BiomeId {

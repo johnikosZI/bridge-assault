@@ -272,7 +272,7 @@ try {
       const ratios = await page.evaluate(() => {
         const g = window.game;
         g.loadStage(4, true);
-        g.resolution.step = 2;
+        g.resolution.step = g.resolution.steps.indexOf(1);
         g.renderer.setPixelRatio(1);
         g.resolution.reset();
         return [48, 48, 60, 48, 48, 48].map((fps) => {

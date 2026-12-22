@@ -1,15 +1,16 @@
+import type { DefeatReport } from './defeatReport';
 export type Lane = 'left' | 'right' | 'center';
 
-export type BiomeId = 'canyon' | 'magma' | 'frost' | 'toxic' | 'crimson';
+export type BiomeId = 'canyon' | 'magma' | 'frost' | 'toxic' | 'crimson' | 'hollow' | 'titan';
 
 export type GateOp = 'add' | 'mul' | 'firerate' | 'damage' | 'mystery';
 
 /** Outcomes a purple/gold `?` roulette gate can land on. */
 export type MysteryEffect = 'titan' | 'meteor' | 'tesla' | 'jackpot' | 'ambush' | 'overdrive';
 
-export type UltimateKind = 'mech' | 'ion' | 'aegis' | 'napalm' | 'chrono' | 'bloom';
+export type UltimateKind = 'mech' | 'ion' | 'aegis' | 'napalm' | 'chrono' | 'bloom' | 'muster' | 'fist';
 
-export type CommanderId = 'vanguard' | 'paladin' | 'pyromancer' | 'chrono' | 'blight';
+export type CommanderId = 'vanguard' | 'paladin' | 'pyromancer' | 'chrono' | 'blight' | 'warden' | 'breaker';
 
 export type PerkId = 'ricochet' | 'cryo' | 'reinforce' | 'aegis' | 'explosive' | 'siphon'
   | 'crossfire' | 'precision' | 'rescue' | 'escort';
@@ -33,10 +34,10 @@ export type SuperWeaponKind =
   | 'drone'
   | 'tesla';
 
-export type AmmoKind = 'bankshot' | 'ember' | 'cryoAmmo' | 'corrosive' | 'piercing';
+export type AmmoKind = 'bankshot' | 'ember' | 'cryoAmmo' | 'corrosive' | 'piercing' | 'spectral' | 'quake';
 export type CacheReward = SuperWeaponKind | AmmoKind;
-export type TrailId = 'dust' | 'cinder' | 'wake' | 'spores' | 'standard';
-export type Trophy = 'horns' | 'wake' | 'mesa' | 'forge' | 'spore' | 'crown';
+export type TrailId = 'dust' | 'cinder' | 'wake' | 'spores' | 'standard' | 'wisps' | 'tide';
+export type Trophy = 'horns' | 'wake' | 'mesa' | 'forge' | 'spore' | 'crown' | 'lantern' | 'titanMask';
 export type BuffKind = CacheReward | 'meteor' | 'overcharge' | 'mech' | 'titan' | 'aegis' | 'chrono';
 
 export type EnemyArchetype =
@@ -61,6 +62,10 @@ export interface GateSpec {
   moveSpeed?: number;
   /** Mystery gates only: force the roulette result (used for the very first `?` gate of Stage 1). */
   mystery?: MysteryEffect;
+  /** Multiplies the squad, and doubles the health of the next boss. */
+  greed?: boolean;
+  /** Only stands while the next boss is cursed: gives the greed troops back, pays gold and lifts the curse. */
+  cashOut?: boolean;
 }
 
 export type FrostBossMove = 'charge' | 'disc';
@@ -131,6 +136,22 @@ export interface TurretSpec {
   hp: number;
 }
 
+/** A stretch of bridge that fails under the squad. `side` is the half that falls or the way it leans. */
+export interface BridgeBreakSpec {
+  z: number;
+  kind: 'collapse' | 'tilt' | 'swing' | 'split';
+  side: 'left' | 'right';
+  length: number;
+  seconds?: number;
+}
+
+/** The giant that climbs beside the bridge, and what it does to the deck on the way. */
+export interface ColossusSpec {
+  hp: number;
+  title: string;
+  attacks: { z: number; kind: 'smash' | 'grab' | 'sweep'; lane: Lane }[];
+}
+
 /** What a Boot Camp lesson spotlights with the glowing 3D ground ring. */
 export type TutorialFocus =
   | 'cascade'
@@ -190,6 +211,10 @@ export interface StageDefinition {
   obstacles: ObstacleSpec[];
   kegs: KegSpec[];
   turrets: TurretSpec[];
+  breaks?: BridgeBreakSpec[];
+  /** Soldiers lost on this stage come back in red beside its next boss. */
+  turncoats?: boolean;
+  colossus?: ColossusSpec;
   clearBonusCoins: number;
   /** Distance-based coaching cards for Boot Camp and the first campaign stage. */
   tutorial?: TutorialLesson[];
@@ -266,6 +291,8 @@ export interface HudSnapshot {
   isEndless: boolean;
   /** An Endless run on today's shared Daily bridge layout. */
   endlessDaily: boolean;
+  /** The ghost army being raced on the Daily bridge, if any (see ghosts.ts). */
+  race: import('./ghosts').RaceView | null;
   /** Boot Camp (stage id 0). */
   isTutorial: boolean;
   trial: { remaining: number; recruits: number; missed: number; shattered: number; sealed: boolean; progress: number } | null;
@@ -295,6 +322,8 @@ export interface HudSnapshot {
   bossState: 'normal' | 'vulnerable' | 'shielded' | 'special' | null;
   bossShattered: boolean;
   bossIsMidBoss?: boolean;
+  /** What ended the run and how to avoid it, on the defeat screen only. */
+  defeat: DefeatReport | null;
   /** OVERDRIVE meter, 0..1. */
   overdrive: number;
   ultimateReady: boolean;
@@ -316,6 +345,10 @@ export interface HudSnapshot {
   recruited: CommanderId | null;
   /** Breaches suffered during this run (for 2-star mastery check). */
   runBreaches: number;
+  /** Grave lantern, in stages with turncoats: troops lost so far, or the risen still to beat. `sx`/`sy` is the squad on screen. */
+  fallen?: { count: number; risen: boolean; sx: number; sy: number } | null;
   /** Active Aegis shield charges protecting against the next breach/slam. */
   aegisCharges: number;
+  /** Greed gates: the next boss's health multiplier (1 = no curse), what beating it pays, and jackpots won this run. */
+  greed: { multiplier: number; jackpot: number; won: number };
 }

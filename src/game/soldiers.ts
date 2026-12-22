@@ -2,8 +2,10 @@ import { FIELD_ARMOR, UNIFORMS, ownsUniform, type ArmorPalette } from './uniform
 import type { BiomeId, SaveData } from './types';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { shadowStandIn } from './groundShadows';
 import { lit, type LitMaterial } from './perf';
 import { NO_GEAR, equippedLoadout, loadoutKey, type GunId, type HatId, type Loadout, type PackId } from './gear';
+import { addAnchor, addCoffin, addDiver, addGraveWatch, addPumpkin, addTitanHunter, harpoonGun, reaperRifle } from './worldGear';
 
 /**
  * Low-poly armored infantry built from vertex-colored boxes merged into single BufferGeometries, so a
@@ -85,7 +87,7 @@ interface CullOptions {
   directional?: boolean;
 }
 
-class PartBuilder {
+export class PartBuilder {
   private parts: Part[] = [];
   private color = new THREE.Color();
 
@@ -158,6 +160,27 @@ class PartBuilder {
     const geo = new THREE.SphereGeometry(1, sides, 3, 0, Math.PI * 2, 0, Math.PI / 2);
     geo.scale(r * sx, h, r * sz);
     return this.push(geo, hex, x, y, z, 0, Math.PI / sides, 0, null);
+  }
+
+  /** Box whose top and bottom widths differ (cloaks, coat hems, coffin lids). */
+  wedge(top: number, bottom: number, h: number, d: number, x: number, y: number, z: number, hex: number, rx = 0, ry = 0, rz = 0): this {
+    const geo = new THREE.BoxGeometry(1, h, d);
+    const p = geo.getAttribute('position');
+    for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (p.getY(i) > 0 ? top : bottom));
+    geo.computeVertexNormals();
+    return this.push(geo, hex, x, y, z, rx, ry, rz, null);
+  }
+
+  /** Squashed ball with every other meridian drawn in by `rib` (a pumpkin; rib 0 is a round helmet). */
+  gourd(r: number, h: number, sides: number, x: number, y: number, z: number, hex: number, rib = 0.1): this {
+    const geo = new THREE.SphereGeometry(1, sides, 5);
+    const p = geo.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const pull = 1 - (i % (sides + 1)) % 2 * rib;
+      p.setXYZ(i, p.getX(i) * r * pull, p.getY(i) * h, p.getZ(i) * r * pull);
+    }
+    geo.computeVertexNormals();
+    return this.push(geo, hex, x, y, z, 0, 0, 0, null);
   }
 
   /** Small faceted ball (gloves, lenses). */
@@ -282,11 +305,17 @@ export function getEquippedTrooperGeometry(save: SaveData, mobile = false): Troo
   return mobile ? mobileTrooper(owned, gear) : getTrooperGeometry(owned, false, gear);
 }
 
+/** The equipped trooper turned around to march at the squad (turncoats.ts). */
+export function getTurnedTrooperGeometry(save: SaveData): TrooperGeometry {
+  const uniform = save.equippedUniform;
+  return mobileTrooper(uniform && ownsUniform(save, uniform) ? uniform : null, equippedLoadout(save), true);
+}
+
 /** From the phone chase camera each soldier is about 20 pixels high. Preserve
  * the helmet stripe, loadout, uniform and independent stride, but leave out
  * details hidden by the pack or smaller than a pixel in a moving formation. */
-function mobileTrooper(uniform: BiomeId | null, gear: Loadout): TrooperGeometry {
-  const key = 'march:' + (uniform ?? 'standard') + ':' + loadoutKey(gear);
+function mobileTrooper(uniform: BiomeId | null, gear: Loadout, turned = false): TrooperGeometry {
+  const key = (turned ? 'turned:' : 'march:') + (uniform ?? 'standard') + ':' + loadoutKey(gear);
   const cached = trooperCache.get(key);
   if (cached) return cached;
   const a = uniform ? UNIFORMS[uniform].palette : FIELD_ARMOR;
@@ -319,13 +348,18 @@ function mobileTrooper(uniform: BiomeId | null, gear: Loadout): TrooperGeometry 
   }
   if (uniform === 'crimson' && !gear.pack) b.box(.26,.24,.02,0,.12,.26,a.shoulder,-.12);
   if (uniform === 'canyon' || uniform === 'frost') b.box(.26,.054,.23,0,.335,0,a.trim);
+  else if (uniform === 'hollow') addGraveWatch(b, a, {hat: !gear.hat, pack: !gear.pack}, false);
+  else if (uniform === 'titan') addTitanHunter(b, a, {hat: !gear.hat, pack: !gear.pack}, false);
+  // Faces hidden from the chase camera are dropped, so a trooper marching at it needs his own cut (and eyes).
+  if (turned) for (const s of [-1,1]) b.box(.062,.042,.05,s*.062,.435,-.13,0xffffff);
+  const cull = {directional: true, faceCamera: turned};
   const leg = new PartBuilder()
     .box(.14,.335,.165,0,-.167,0,a.plate)
-    .box(.16,.085,.23,0,-.378,-.03,0x121722).build();
+    .box(.16,.085,.23,0,-.378,-.03,0x121722).build({faceCamera: turned});
   const gun = gear.gun ? buildGun(gear.gun, a, false) : new PartBuilder()
     .box(.078,.103,.39,.02,.185,-.16,0x39424f)
     .box(.045,.043,.16,.02,.19,-.427,0xaab7c8);
-  const geometry = { body: b.build({directional:true}), leg, rifle: gun.build({directional:true}) };
+  const geometry = { body: b.build(cull), leg, rifle: gun.build(cull) };
   trooperCache.set(key, geometry);
   return geometry;
 }
@@ -392,6 +426,10 @@ export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = fa
     // Plume (on the standard helmet) and a short cape
     if (!gear.hat) upper.box(0.04, 0.1, 0.24, 0, 0.69, 0.02, armor.trim).box(0.03, 0.06, 0.18, 0, 0.75, 0.03, armor.beacon);
     if (!gear.pack) upper.box(0.26, 0.24, 0.02, 0, 0.12, 0.24, armor.shoulder, -0.12);
+  } else if (uniform === 'hollow') {
+    addGraveWatch(upper, armor, {hat: !gear.hat, pack: !gear.pack}, true);
+  } else if (uniform === 'titan') {
+    addTitanHunter(upper, armor, {hat: !gear.hat, pack: !gear.pack}, true);
   }
   const body = upper.build({ directional: !portrait });
 
@@ -479,7 +517,12 @@ function addHat(b: PartBuilder, hat: HatId | null, armor: ArmorPalette, portrait
       b.box(.119, .119, .042, 0, .563, -.202, SUN, 0, 0, Math.PI / 4)
         .box(.076, .076, .044, 0, .563, -.215, GEM, 0, 0, Math.PI / 4);
     }
+  } else if (hat === 'pumpkin') {
+    addPumpkin(b, portrait);
+  } else if (hat === 'diver') {
+    addDiver(b, portrait);
   } else {
+    hat satisfies 'wizard';
     // Wizard: wide brim, bent cone, gold band and a little star
     b.box(0.29, 0.1, 0.07, 0, 0.46, 0.1, 0x3a2a6a)
       .cyl(0.27, 0.27, 0.03, 8, 0, 0.52, 0, 0x45307d)
@@ -533,7 +576,12 @@ function addPack(b: PartBuilder, pack: PackId | null, armor: ArmorPalette, portr
     b.box(.156, .156, .046, 0, .182, .302, GOLD, 0, 0, Math.PI / 4)
       .box(.1, .1, .056, 0, .182, .319, 0x168aff, 0, 0, Math.PI / 4);
     if (portrait) b.box(.06, .06, .04, 0, .19, .344, GEM, 0, 0, Math.PI / 4);
+  } else if (pack === 'coffin') {
+    addCoffin(b, portrait);
+  } else if (pack === 'anchor') {
+    addAnchor(b, portrait);
   } else {
+    pack satisfies 'rocket';
     // Rocket pack: twin tanks, nozzles and hot exhaust glow
     b.box(0.2, 0.18, 0.06, 0, 0.22, 0.14, 0x3a4250);
     for (const side of [-1, 1]) {
@@ -600,7 +648,10 @@ function buildGun(gun: GunId | null, armor: ArmorPalette, portrait: boolean): Pa
     }
     return g;
   }
+  if (gun === 'reaper') return reaperRifle(g, x, y, portrait);
+  if (gun === 'harpoon') return harpoonGun(g, x, y, portrait);
   // Long rifle
+  gun satisfies 'sniper';
   return g
     .box(0.05, 0.11, 0.2, x + 0.012, y - 0.01, 0.06, 0x5b3d24)
     .box(0.065, 0.09, 0.22, x, y, -0.13, 0x2e343c)
@@ -723,17 +774,23 @@ export function getRaiderGeometry(): RaiderGeometry {
 }
 
 // ---------------------------------------------------------------------------
-// Shared contact shadow + materials
+// Shared shadow stand-in + materials
 // ---------------------------------------------------------------------------
 
 let shadowGeoCache: THREE.BufferGeometry | null = null;
 
-/** Flat dark blob that sits just above the deck under every soldier. */
-export function getContactShadowGeometry(): THREE.BufferGeometry {
+/** Rough standing soldier (boots, chest, helmet, rifle) that casts for a real one, on a footprint that grounds the front rank. */
+export function getSoldierShadowGeometry(): THREE.BufferGeometry {
   if (shadowGeoCache) return shadowGeoCache;
-  const geo = new THREE.CircleGeometry(0.25, 10);
-  geo.rotateX(-Math.PI / 2);
-  geo.scale(1, 1, 1.2);
+  const parts = [
+    new THREE.CircleGeometry(0.24, 8).rotateX(-Math.PI / 2),
+    new THREE.CylinderGeometry(0.17, 0.13, 0.44, 5, 1, true).translate(0, 0.22, 0),
+    new THREE.CylinderGeometry(0.15, 0.21, 0.4, 5, 1, true).translate(0, 0.64, 0),
+    new THREE.CylinderGeometry(0.08, 0.13, 0.26, 5, 1).translate(0, 0.95, 0),
+    new THREE.PlaneGeometry(0.07, 0.62).rotateX(-Math.PI / 2).translate(0.1, 0.62, -0.32),
+  ];
+  const geo = mergeGeometries(parts);
+  for (const part of parts) part.dispose();
   geo.userData.shared = true;
   shadowGeoCache = geo;
   return geo;
@@ -742,10 +799,6 @@ export function getContactShadowGeometry(): THREE.BufferGeometry {
 function shared<T extends THREE.Material>(mat: T): T {
   mat.userData.shared = true;
   return mat;
-}
-
-export function createContactShadowMaterial(): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false });
 }
 
 export function createTrooperMaterial(): LitMaterial {
@@ -798,8 +851,10 @@ export function applySquadAnimShader(
 ): void {
   const isLeg = kind === 'leg';
   const prevKey = material.customProgramCacheKey?.bind(material);
+  const prevCompile = material.onBeforeCompile.bind(material);
   material.customProgramCacheKey = () => `${prevKey ? prevKey() + '|' : ''}squad-anim-${kind}`;
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader, renderer) => {
+    prevCompile(shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     const decl = /* glsl */ `
 uniform float uSquadTime;
@@ -913,8 +968,10 @@ function applyRaiderAnimShader(
 ): void {
   const isLeg = kind === 'leg';
   const prevKey = material.customProgramCacheKey?.bind(material);
+  const prevCompile = material.onBeforeCompile.bind(material);
   material.customProgramCacheKey = () => `${prevKey ? prevKey() + '|' : ''}raider-anim-${kind}`;
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader, renderer) => {
+    prevCompile(shader, renderer);
     shader.uniforms.uRaiderTime = timeUniform;
     const decl = /* glsl */ `
 uniform float uRaiderTime;
@@ -993,6 +1050,10 @@ export interface BatchedHordeSource {
   appearScale: number;
   marching: boolean;
   offsets: FormationSlot[];
+  /** Drawn by TurncoatRanks instead. */
+  turncoat?: boolean;
+  /** Height of the ground under the pack, where the deck leans. */
+  lift?: number;
 }
 
 /**
@@ -1032,8 +1093,7 @@ export class HordeBatch {
 
     this.nearBodies = new THREE.InstancedMesh(bodyGeo, bodyMat, maxRaiders);
     this.nearLegs = new THREE.InstancedMesh(legGeo, legMat, maxRaiders * 2);
-    this.nearShadows = new THREE.InstancedMesh(getContactShadowGeometry(), baseMats.shadow, maxRaiders);
-    this.nearShadows.renderOrder = 1;
+    this.nearShadows = shadowStandIn(new THREE.InstancedMesh(getSoldierShadowGeometry(), undefined, maxRaiders));
 
     this.distantBodies = mobile
       ? new THREE.InstancedMesh(getDistantRaider(), baseMats.body, maxRaiders)
@@ -1064,23 +1124,24 @@ export class HordeBatch {
 
     for (let hIdx = 0; hIdx < hordes.length; hIdx++) {
       const h = hordes[hIdx];
-      if (h.dead || !h.drawn) continue;
+      if (h.dead || !h.drawn || h.turncoat) continue;
       const vis = Math.max(0, Math.min(Math.ceil(h.count), h.offsets.length));
       if (vis === 0) continue;
       const s = h.appearScale;
+      const ground = h.lift ?? 0;
       const useDistant = this.distantBodies !== null && h.z < distantZ;
 
       if (useDistant) {
         const dst = this.distantBodies!;
         for (let i = 0; i < vis && distantCount < max; i++) {
           const o = h.offsets[i];
-          writeStaticSlot(dst, distantCount++, h.x + o.ox * s, SOLDIER_HIP_Y * s, h.z + o.oz * s, s);
+          writeStaticSlot(dst, distantCount++, h.x + o.ox * s, SOLDIER_HIP_Y * s + ground, h.z + o.oz * s, s);
         }
         continue;
       }
 
       const march = h.marching ? 1 : 0;
-      const hipY = SOLDIER_HIP_Y * s;
+      const hipY = SOLDIER_HIP_Y * s + ground;
       const legDx = SOLDIER_LEG_X * s;
       const shadowScale = 1.08 * s;
 
@@ -1101,7 +1162,7 @@ export class HordeBatch {
         legAnimArr[(legBase + 1) * 2] = o.phase;
         legAnimArr[(legBase + 1) * 2 + 1] = march;
 
-        writeStaticSlot(this.nearShadows, slot, rx, shadowY, rz, shadowScale);
+        writeStaticSlot(this.nearShadows, slot, rx, shadowY + ground, rz, shadowScale);
       }
     }
 
@@ -1130,10 +1191,10 @@ export class HordeBatch {
   }
 }
 
-let raiderMatCache: { body: LitMaterial; shadow: THREE.MeshBasicMaterial } | null = null;
+let raiderMatCache: { body: LitMaterial } | null = null;
 
-/** One material pair shared by every horde on the bridge. */
-export function getRaiderMaterials(): { body: LitMaterial; shadow: THREE.MeshBasicMaterial } {
+/** One material shared by every horde on the bridge. */
+export function getRaiderMaterials(): { body: LitMaterial } {
   if (raiderMatCache) return raiderMatCache;
   raiderMatCache = {
     body: shared(
@@ -1145,7 +1206,6 @@ export function getRaiderMaterials(): { body: LitMaterial; shadow: THREE.MeshBas
         emissiveIntensity: 0.45,
       })
     ),
-    shadow: shared(createContactShadowMaterial()),
   };
   return raiderMatCache;
 }

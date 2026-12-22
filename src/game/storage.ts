@@ -1,6 +1,9 @@
 import { recordKeep } from './campaign';
 import { betterDailyBest } from './endless';
+import { BASE_CAMPAIGN, WORLDS } from './levels';
+import { CONTRACTS } from './mastery';
 import { COMMANDER_CATALOG, grantCommander } from './progression';
+import { TRAILS } from './trails';
 import type { CommanderId, SaveData, SuperWeaponKind } from './types';
 
 // Three save slots. Slot 1 keeps the original key, so existing saves become Slot 1 untouched.
@@ -72,8 +75,28 @@ export function loadSave(): SaveData {
   for (const commander of [...COMMANDER_CATALOG].sort((a, b) => a.bossStage - b.bossStage)) {
     if (save.unlockedStage > commander.bossStage || save.stageStars[commander.bossStage] > 0) grantCommander(save, commander);
   }
+  // Everyone who finished the original campaign walks straight into the worlds added after it.
+  if (save.stageStars[BASE_CAMPAIGN] > 0 && save.unlockedStage <= BASE_CAMPAIGN) {
+    save.unlockedStage = BASE_CAMPAIGN + 1;
+    if (save.selectedStage === BASE_CAMPAIGN) save.selectedStage = BASE_CAMPAIGN + 1;
+  }
   return remember(save);
 }
+const OWNED_LISTS = ['masteryWins', 'contracts', 'trophies', 'ownedGear', 'unlockedCommanders'] as const;
+/**
+ * A damaged field costs the player that field, never the whole save. Ids this version does not know stay
+ * in the owned lists, because another version may have written them, but nothing unknown is ever worn.
+ */
+function heal(save: Partial<SaveData>): void {
+  for (const list of OWNED_LISTS) {
+    if (save[list] !== undefined && !Array.isArray(save[list])) save[list] = [];
+  }
+  if (save.equippedTrophy && save.equippedTrophy !== 'wake' && !CONTRACTS.some(c => c.trophy === save.equippedTrophy)) save.equippedTrophy = null;
+  if (save.equippedTrail && !TRAILS.some(t => t.id === save.equippedTrail)) save.equippedTrail = null;
+  if (save.equippedUniform && !WORLDS.some(w => w.biome === save.equippedUniform)) save.equippedUniform = null;
+  if (save.selectedCommander && !COMMANDER_CATALOG.some(c => c.id === save.selectedCommander)) save.selectedCommander = null;
+}
+
 function migrateFrostRewards(save: Partial<SaveData>): void {
   if ((save.slalomBest ?? 0) >= 16 && !save.masteryWins?.includes('cryoAmmo')) {
     save.masteryWins = [...(save.masteryWins ?? []), 'cryoAmmo'];
@@ -107,6 +130,7 @@ function readSave(): SaveData {
       };
     }
     const parsed = JSON.parse(raw) as Partial<SaveData>;
+    heal(parsed);
     migrateFrostRewards(parsed);
     const unlocked =
       Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
@@ -148,6 +172,7 @@ export function writeSave(save: SaveData): void {
     let stored: Partial<SaveData> | undefined;
     try { if (raw) stored = JSON.parse(raw); } catch { /* Replace invalid saves. */ }
     if (stored) {
+      heal(stored);
       migrateFrostRewards(stored);
       const previous = lastSaved.get(save);
       if (previous && typeof stored.gold === 'number') {

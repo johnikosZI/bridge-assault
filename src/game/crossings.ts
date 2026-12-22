@@ -112,6 +112,50 @@ const routes: Route[] = [
     ],
     wave: 800,
   },
+  {
+    start: 78,
+    forks: [
+      ['×3', 95],
+      [135, '×2'],
+      ['×3', 150],
+      [160, '×2'],
+    ],
+    guards: [
+      [35, 'left', 80],
+      [59, 'right', 100],
+      [79, 'left', 105],
+      [98, 'right', 115],
+      [98, 'center', 90],
+    ],
+    rocks: [
+      [39, 'right'],
+      [71, 'center'],
+      [104, 'left'],
+    ],
+    wave: 920,
+  },
+  {
+    start: 92,
+    forks: [
+      [110, '×3'],
+      ['×2', 160],
+      [175, '×3'],
+      ['×2', 185],
+    ],
+    guards: [
+      [36, 'right', 95],
+      [60, 'left', 115],
+      [81, 'right', 125],
+      [97, 'left', 135],
+      [97, 'center', 105],
+    ],
+    rocks: [
+      [38, 'center'],
+      [72, 'left'],
+      [105, 'right'],
+    ],
+    wave: 1040,
+  },
 ];
 
 export interface Crossing extends StageDefinition {
@@ -161,7 +205,7 @@ export const CROSSINGS: Crossing[] = MASTERIES.map((prize, index) => {
     worldId: prize.world,
     name: prize.name,
     biome: WORLDS[index].biome,
-    destination: WORLDS[index + 1] ?? { name: 'Imperial Treasury', biome: 'crimson' },
+    destination: WORLDS[index + 1] ?? { name: 'Harbor of Heroes', biome: 'titan' },
     subtitle: 'Break the red army and reach the ammo chest.',
     length: 408,
     scrollSpeed: 5.2 + index * 0.18,

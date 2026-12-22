@@ -67,6 +67,8 @@
 
           <div class="buff-row">
             <div id="buff-row" role="group" aria-label="Upgrades this run"></div>
+            <div id="greed-chip" class="hidden" role="status"><b id="greed-times"></b><span id="greed-prize"></span></div>
+            <div id="ghost-gap" class="ghost-gap hidden"></div>
           </div>
           <div id="coach-card" class="coach-card hidden" role="status" aria-live="polite">
             <span id="coach-step" class="coach-step"></span>
@@ -226,11 +228,11 @@
             </div>
           </div>
 
-          <!-- TAB 3: WORLDS (5 Worlds × 7 Stages = 35 Levels) -->
+          <!-- TAB 3: WORLDS (7 Worlds × 7 Stages = 49 Levels) -->
           <div id="tab-worlds" class="tab-view tab-sheet hidden">
             <div class="sheet-header">
               <h2>Worlds</h2>
-              <span id="worlds-progress-meta" class="sheet-meta">Campaign ★ 0 / 105</span>
+              <span id="worlds-progress-meta" class="sheet-meta">Campaign ★ 0 / 147</span>
             </div>
 
             <!-- 3-Star Mastery Milestone Chest Bar -->
@@ -302,6 +304,9 @@
             </header>
             <button class="mode-option" id="endless-classic"><strong>Classic</strong><small>Wave 1 · New layout every run</small></button>
             <button class="mode-option" id="endless-daily"><strong>Daily bridge</strong><small id="endless-daily-detail"></small></button>
+            <div id="ghost-rivals" class="ghost-rivals hidden" role="radiogroup" aria-label="Race a ghost army on the Daily bridge"></div>
+            <button type="button" id="endless-challenge" class="board-callout hidden"></button>
+            <button type="button" id="ghost-paste" class="btn-ghost ghost-paste hidden">Paste a friend’s link</button>
           </div>
           <div id="endless-board-view" class="endless-view board-view hidden">
             <header>
@@ -327,6 +332,13 @@
           </div>
         </dialog>
 
+        <dialog id="ghost-invite" class="mode-picker" aria-labelledby="ghost-title">
+          <h2 id="ghost-title"></h2>
+          <p id="ghost-detail"></p>
+          <button type="button" id="ghost-accept" class="btn-primary"></button>
+          <button type="button" id="ghost-decline" class="btn-secondary">Not now</button>
+        </dialog>
+
         <dialog id="prototype-levels" class="mode-picker" aria-labelledby="prototype-title">
           <header><h2 id="prototype-title">Extra levels</h2>
             <form method="dialog"><button class="look-close" aria-label="Close Extra levels">×</button></form>
@@ -334,6 +346,8 @@
           <button class="mode-option" id="btn-linked-gates" type="button"><strong>Linked Gates Trial</strong><small>Shatter giants to electrify the lock. Seal it or defeat 640 raiders.</small></button>
           <a class="mode-option" href="./proto/forest.html"><strong>Forest Swarm Clash</strong><small>Steal crowns, smash boulders and storm the keep</small></a>
           <a class="mode-option" href="./proto/ramp.html"><strong>Split-Lane Barrel Ramp</strong><small>Launch crushers and take down the Compactor</small></a>
+          <a class="mode-option" href="./proto/graveyard.html"><strong>Graveyard Shift</strong><small>Free your fallen soldiers by lantern light and face the Hollow King</small></a>
+          <a class="mode-option" href="./proto/climb.html"><strong>Colossus Climb</strong><small>Scale a walking giant and bring it down</small></a>
         </dialog>
 
         <!-- Settings Modal -->
@@ -513,9 +527,13 @@
                 <span class="stat-lbl">GOLD</span>
               </div>
             </div>
+            <p id="def-tip" class="modal-sub def-tip hidden"></p>
+            <p id="def-race" class="modal-sub hidden"></p>
             <button id="def-board" class="board-callout hidden" type="button"></button>
+            <button id="def-challenge" class="board-callout hidden" type="button"></button>
             <div class="modal-actions">
               <button id="btn-retry" class="btn-primary">Retry</button>
+              <button id="btn-defeat-upgrade" class="btn-secondary def-upgrade hidden" type="button"><span><b></b><small></small></span><span class="def-upgrade-price"></span></button>
               <button id="btn-defeat-camp" class="btn-secondary">Home</button>
             </div>
           </div>

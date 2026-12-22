@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addContactShadow, lit, mergeStaticMeshes, type LitMaterial } from './perf';
+import { HitFlash } from './hitFlash';
+import { lit, mergeStaticMeshes, type LitMaterial } from './perf';
 import { createBarrelHpSprite } from './textures';
 
 // ---------------------------------------------------------------------------
@@ -254,7 +255,7 @@ export class ShockwavePool {
           transparent: true,
           opacity: 0,
           depthWrite: false,
-          side: THREE.DoubleSide,
+          side: THREE.DoubleSide, forceSinglePass: true,
           blending: THREE.AdditiveBlending,
           toneMapped: false,
         });
@@ -356,6 +357,7 @@ export interface KegVisual {
   body: THREE.Group;
   shellMat: LitMaterial;
   coreMat: THREE.MeshBasicMaterial;
+  hitFlash: HitFlash;
   hpSprite: { sprite: THREE.Sprite; update: (hp: number) => void };
 }
 
@@ -435,7 +437,7 @@ export function buildNukeKegModel(initialHp: number): KegVisual {
         transparent: true,
         opacity: 0.55,
         depthWrite: false,
-        side: THREE.DoubleSide,
+        side: THREE.DoubleSide, forceSinglePass: true,
       })
     );
   }
@@ -457,7 +459,6 @@ export function buildNukeKegModel(initialHp: number): KegVisual {
   shell.castShadow = true;
   body.add(shell);
   body.add(new THREE.Mesh(geo.bands, kegBandMat!));
-  addContactShadow(body, 1.15, 1.15);
   const core = new THREE.Mesh(geo.core, coreMat);
   core.position.y = 1.78;
   body.add(core);
@@ -476,7 +477,7 @@ export function buildNukeKegModel(initialHp: number): KegVisual {
   hpSprite.sprite.position.set(0, 2.5, 0);
   root.add(hpSprite.sprite);
 
-  return { root, body, shellMat, coreMat, hpSprite };
+  return { root, body, shellMat, coreMat, hpSprite, hitFlash: new HitFlash([shellMat]) };
 }
 
 // ---------------------------------------------------------------------------
@@ -492,6 +493,7 @@ export interface TurretVisual {
   hpSprite: { sprite: THREE.Sprite; update: (hp: number) => void };
   /** World-space height of the discharge orb (lightning origin). */
   orbY: number;
+  hitFlash: HitFlash;
   setCaptured: (captured: boolean) => void;
 }
 
@@ -502,7 +504,6 @@ let turretGeoCache: {
   coil: THREE.BufferGeometry;
   orb: THREE.BufferGeometry;
 } | null = null;
-let turretBaseMat: LitMaterial | null = null;
 
 const TURRET_RED = 0xff2f2a;
 const TURRET_BLUE = 0x39d4ff;
@@ -528,7 +529,6 @@ export function buildTeslaTurretModel(initialHp: number): TurretVisual {
       orb: sharedGeo(new THREE.SphereGeometry(0.34, 12, 10)),
     };
     for (const part of [...standParts, ...coilParts]) part.dispose();
-    turretBaseMat = sharedMat(lit({ color: 0x232a36, roughness: 0.45, metalness: 0.7 }));
   }
   const geo = turretGeoCache;
   const root = new THREE.Group();
@@ -542,10 +542,11 @@ export function buildTeslaTurretModel(initialHp: number): TurretVisual {
   });
   const glowMat = new THREE.MeshBasicMaterial({ color: TURRET_RED, toneMapped: false });
 
-  const stand = new THREE.Mesh(geo.stand, turretBaseMat!);
+  // Its own copy: each turret flashes separately when hit
+  const standMat = lit({ color: 0x232a36, roughness: 0.45, metalness: 0.7 });
+  const stand = new THREE.Mesh(geo.stand, standMat);
   stand.castShadow = true;
   root.add(stand);
-  addContactShadow(root, 1.05, 1.05);
 
   const coil = new THREE.Group();
   coil.position.y = 1.5;
@@ -570,7 +571,7 @@ export function buildTeslaTurretModel(initialHp: number): TurretVisual {
     hpSprite.sprite.visible = !captured;
   };
 
-  return { root, coil, orb, glowMat, ringMat, hpSprite, orbY, setCaptured };
+  return { root, coil, orb, glowMat, ringMat, hpSprite, orbY, setCaptured, hitFlash: new HitFlash([standMat, ringMat]) };
 }
 
 // ---------------------------------------------------------------------------
@@ -825,7 +826,7 @@ export function buildIonBeamModel(): IonBeamVisual {
       transparent: true,
       opacity,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
     });
@@ -880,7 +881,7 @@ export function buildMeteorModel(): THREE.Group {
       transparent: true,
       opacity: 0.7,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
     })
@@ -915,6 +916,8 @@ export function buildAegisDomeModel(): AegisDomeVisual {
       wireframe,
       depthWrite: false,
       side: THREE.DoubleSide,
+      // Lines have no back to cull, so the lattice really is drawn twice
+      forceSinglePass: !wireframe,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
     });
@@ -995,7 +998,7 @@ export function buildFirewallModel(): FirewallVisual {
       transparent: true,
       opacity,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
     });
