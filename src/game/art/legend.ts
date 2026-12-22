@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, painted } from './facets';
-import { colors } from './spans';
+import { HOLLOW_KING, kingBough, kingCrown, kingTabard } from './hollow';
+import { colors as worlds } from './spans';
+
+// The Hollow King keeps the red army's colours, so his armour never sinks into the night.
+const colors = { ...worlds, hollow: HOLLOW_KING };
 
 // Outlines run from the highest pinion down to the trailing edge.
 // Sun falcon, lava drake, ice crown, bioluminescent moth and blood wyvern.
+// The Hollow King has boughs instead (see hollow.ts).
 const tips: Record<BiomeId, [number, number][]> = {
   canyon: [
     [2.6, 2.38],
@@ -47,14 +52,7 @@ const tips: Record<BiomeId, [number, number][]> = {
     [2.22, -0.94],
     [1.28, -1.54],
   ],
-  hollow: [
-    [1.1, 2.3],
-    [2.35, 2.82],
-    [3.13, 1.46],
-    [2.56, 0.15],
-    [2.22, -0.94],
-    [1.28, -1.54],
-  ],
+  hollow: [],
   titan: [
     [1.1, 2.3],
     [2.35, 2.82],
@@ -92,7 +90,7 @@ function pinion(biome: BiomeId, s: number) {
       b.gem(s * x * 0.7, y * 0.7, 0.01, 0.19, 0.56, fire);
     }
   }
-  const wing = painted(b);
+  const wing = painted(biome === 'hollow' ? kingBough(s) : b);
   wing.position.set(0.65 * s, 1.35, -0.64);
   return wing;
 }
@@ -134,7 +132,11 @@ export class Legend {
       // Frame the recruit's own visor with a crested diadem and swept cheek guards.
       const crown = new Facets();
       const [dark, stone, light, trim, fire] = colors[biome];
-      for (const s of [-1, 1]) {
+      if (biome === 'hollow') {
+        kingCrown(crown, 2.14, 0.08, 0.54);
+        kingTabard(crown);
+      }
+      for (const s of biome === 'hollow' ? [] : [-1, 1]) {
         crown.loft(s * 0.52, 0.12, 6, [
           [1.46, 0, 0, dark, 0, 0.38],
           [1.98, 0.23, 0.46, stone],
@@ -145,8 +147,10 @@ export class Legend {
         crown.triangle([0, 2.21, 0.8], [s * 0.73, 2.48, 0.58], [s * 0.49, 2.12, 0.64], trim);
         crown.gem(s * 0.49, 2.29, 0.67, 0.088, 0.29, fire);
       }
-      crown.gem(0, 2.49, 0.67, 0.23, 1.09, trim);
-      crown.gem(0, 2.49, 0.8, 0.136, 0.66, fire);
+      if (biome !== 'hollow') {
+        crown.gem(0, 2.49, 0.67, 0.23, 1.09, trim);
+        crown.gem(0, 2.49, 0.8, 0.136, 0.66, fire);
+      }
       root.add(painted(crown));
     }
     torso.add(root);

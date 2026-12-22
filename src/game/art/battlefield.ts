@@ -132,7 +132,9 @@ export class Battlefield {
         ? [fire, cloth, fire, trim]
         : ice
           ? [light, 0xffffff, trim, fire]
-          : [stone, trim, 0xff5a1c, 0xffde73];
+          : this.biome === 'hollow'
+            ? [stone, trim, fire, light]
+            : [stone, trim, 0xff5a1c, 0xffde73];
     for (let i = 0; i < (rail ? 9 : 42); i++) {
       const p = this.chips[this.cursor++ % limit],
         rand = this.rand;
