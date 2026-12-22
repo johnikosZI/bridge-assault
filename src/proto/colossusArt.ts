@@ -239,7 +239,15 @@ function skyTexture(): THREE.CanvasTexture {
       ctx.restore();
     }
   }
-  return asTexture(c);
+  // Browsers dither canvas gradients, and stretched over the dome that dither is a visible grid. Averaging hides it.
+  let from = c;
+  for (const k of [2, 4]) {
+    const [small, to] = canvas(w / k, h / k);
+    to.imageSmoothingQuality = 'high';
+    to.drawImage(from, 0, 0, w / k, h / k);
+    from = small;
+  }
+  return asTexture(from);
 }
 
 function puffTexture(): THREE.CanvasTexture {
@@ -468,7 +476,8 @@ export class Colossus {
   readonly crown = new THREE.Group();
   readonly arms = [new THREE.Group(), new THREE.Group()];
   private eyes: THREE.MeshBasicMaterial;
-  private skin = lit({ map: plateTexture(), vertexColors: true, roughness: 0.62, metalness: 0.15 });
+  /** The plate texture is mid-grey, so the tint is lifted to give the painted colours back. */
+  private skin = lit({ map: plateTexture(), color: new THREE.Color().setScalar(1.9), vertexColors: true, roughness: 0.62, metalness: 0.15 });
   private plain = lit({ vertexColors: true, roughness: 0.55, metalness: 0.1 });
   readonly headHome = new THREE.Vector3();
   readonly crownHome = new THREE.Vector3();
@@ -785,7 +794,7 @@ export class Storm {
   flash = 0;
 
   constructor() {
-    this.sky = new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false, depthWrite: false });
+    this.sky = new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false, depthWrite: false, dithering: true });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1200, 32, 20), this.sky);
     dome.renderOrder = -10;
     dome.frustumCulled = false;
@@ -866,23 +875,25 @@ export class Storm {
     }
 
     const drops = QUALITY.mobile ? 150 : 260;
-    const streaks: number[] = [];
+    const streaks: number[] = [], tails: number[] = [];
     for (let i = 0; i < drops; i++) {
       const x = random() * 44 - 22, y = random() * 50, z = random() * 34 - 38;
-      streaks.push(x, y, z, 0, x, y, z, 1);
+      streaks.push(x, y, z, x, y, z);
+      tails.push(0, 1);
     }
     const rain = new THREE.BufferGeometry();
-    rain.setAttribute('position', new THREE.Float32BufferAttribute(streaks, 4));
+    rain.setAttribute('position', new THREE.Float32BufferAttribute(streaks, 3));
+    rain.setAttribute('tail', new THREE.Float32BufferAttribute(tails, 1));
     this.rain = new THREE.LineSegments(rain, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { time: { value: 0 } },
       vertexShader: `
-        uniform float time; varying float ink;
+        uniform float time; attribute float tail; varying float ink;
         void main() {
-          vec3 p = position.xyz;
+          vec3 p = position;
           p.y = mod(p.y - time * 46.0, 50.0) - 25.0;
           p.x += p.y * -0.16;
-          ink = position.w;
-          p += vec3(-0.22, 1.4, 0.0) * position.w;
+          ink = tail;
+          p += vec3(-0.22, 1.4, 0.0) * tail;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: 'varying float ink; void main() { gl_FragColor = vec4(0.72, 0.9, 0.9, 0.05 + 0.3 * (1.0 - ink)); }',
