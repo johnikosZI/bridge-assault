@@ -93,6 +93,9 @@ const bossBar = document.getElementById('boss-bar')!;
 const bossName = document.getElementById('boss-name')!;
 const bossHpText = document.getElementById('boss-hp-text')!;
 const bossFill = document.getElementById('boss-fill')!;
+const greedChip = document.getElementById('greed-chip')!;
+const greedTimes = document.getElementById('greed-times')!;
+const greedPrize = document.getElementById('greed-prize')!;
 const eventBanner = document.getElementById('event-banner')!;
 const dragHint = document.getElementById('drag-hint')!;
 const feverVignette = document.getElementById('fever-vignette')!;
@@ -1182,6 +1185,7 @@ function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey
     el.style.color = color;
   }
   slot.key = slotKey ?? null;
+  el.classList.toggle('jackpot', slotKey === 'jackpot');
   slot.startedAt = now;
 
   // Screen position lives in the transform (never left/top), so moving a popup is layout-free
@@ -1380,6 +1384,14 @@ function handleHud(snap: HudSnapshot): void {
     bossBar.classList.add('hidden');
   }
 
+  const cursed = snap.greed.multiplier > 1;
+  greedChip.classList.toggle('hidden', !cursed);
+  bossBar.classList.toggle('cursed', cursed);
+  if (cursed) {
+    setText(greedTimes, `BOSS ×${snap.greed.multiplier}`);
+    setText(greedPrize, `${snap.greed.jackpot.toLocaleString('en-US')} G`);
+  }
+
   if (snap.bannerText && isPlaying && !snap.coach) {
     setText(eventBanner, snap.bannerText);
     eventBanner.classList.toggle('boss-arrival', /^(MID-BOSS!|BOSS!)/.test(snap.bannerText));
@@ -1477,6 +1489,11 @@ function handleHud(snap: HudSnapshot): void {
         const existing = vicNote.textContent ? vicNote.textContent + '\n' : '';
         vicNote.classList.remove('hidden');
         vicNote.textContent = existing + UNIFORMS[snap.uniformReward].name + ' unlocked! Equip it in Customize squad.';
+      }
+      if (snap.greed.won) {
+        const existing = vicNote.textContent ? vicNote.textContent + '\n' : '';
+        vicNote.classList.remove('hidden');
+        vicNote.textContent = `${existing}Greed jackpot: ${snap.greed.won.toLocaleString('en-US')} G included.`;
       }
       if (snap.recruited) {
         const commander = commanderAtStage(snap.stageId)!;

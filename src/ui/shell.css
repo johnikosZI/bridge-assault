@@ -632,6 +632,24 @@ button:active:enabled { transform: scale(.98); }
 #buff-row [data-upgrade="perk-aegis"] svg { color: #7fb6ff; }
 #buff-row [data-upgrade="perk-cryo"] svg { color: #77ecff; }
 #buff-row [data-upgrade^="effect-"] svg { color: #c4abff; }
+#greed-chip {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 44px;
+  padding: 0 10px;
+  border: 2px solid #ffb52e;
+  border-radius: 12px;
+  background: linear-gradient(#241420f2, #0c080ff2);
+  color: #fff;
+  font: 800 13px/15px Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#greed-chip.hidden { display: none; }
+#greed-chip b { color: #ff6b6b; }
+#greed-chip span { color: #ffd84d; font-size: 11px; line-height: 13px; }
+.boss-bar.cursed .boss-fill { background: linear-gradient(90deg, #ff2d3c, #ffb52e); }
 .guide-kit svg, .guide-row svg { display: block; width: 21px; height: 21px; margin: auto; }
 .fps-label:not(:empty):not([hidden]) {
   margin-left: auto;
