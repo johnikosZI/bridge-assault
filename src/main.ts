@@ -10,6 +10,8 @@ import { equippedLoadout } from './game/gear';
 import { telemetry } from './game/telemetry';
 import { nextUpgrade } from './game/defeatReport';
 import { createLeaderboard } from './ui/leaderboard';
+import { createGhostRaces } from './ui/ghostRaces';
+import { ghostBook } from './game/ghosts';
 import { TRAILS, trailImage } from './game/trails';
 import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
@@ -1402,6 +1404,7 @@ function handleHud(snap: HudSnapshot): void {
   renderGraveLantern(snap);
   renderCoach(snap);
   renderPerkDraft(snap);
+  ghostRaces.render(snap);
 
   if (isTitle) {
     if (!wasTitle) {
@@ -1624,6 +1627,10 @@ document.addEventListener('click', event => {
 // v2: the title screen builds a bridge immediately, so let the surface photos arrive first.
 await Promise.all([detailTexturesReady(), preloadModels()]);
 const leaderboard = createLeaderboard(save);
+const ghostRaces = createGhostRaces(() => {
+  engine.startGame(99, 'daily');
+  showDragHintBriefly();
+});
 const engine = new BridgeGameEngine(canvasHost, save, handleHud, spawnPopup, playFx);
 telemetry.setEnabled(save.shareDiagnostics !== false);
 telemetry.sessionStart(engine.glContext(), () => engine.renderStats());
@@ -1710,6 +1717,7 @@ function openEndless(): void {
   const dailyDetail = document.getElementById('endless-daily-detail')!;
   dailyDetail.textContent = `Wave 1 · ${day} PT · ${best?.day === day ? 'Best ' + best.metres + 'm' : 'Shared layout'}`;
   leaderboard.showModes();
+  ghostRaces.renderPicker();
   endlessDialog.showModal();
 }
 for (const mode of ['classic', 'daily'] satisfies EndlessMode[]) {
@@ -1887,6 +1895,7 @@ btnCancelReset.addEventListener('click', () => {
 btnConfirmReset.addEventListener('click', () => {
   sound.unlock();
   resetSave(save.muted, save);
+  ghostBook.forgetOwn();
   refreshControls();
   setActiveMarketTab('squad');
   viewedCommander = save.selectedCommander ?? 'vanguard';
