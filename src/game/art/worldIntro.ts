@@ -14,6 +14,8 @@ const direction = {
   frost:   { color: 0x81f5ff, line: 'They’re still here. Under the ice.', side: 1 },
   toxic:   { color: 0xbaff59, line: 'Go on. Take a deep breath.', side: -1 },
   crimson: { color: 0xff739c, line: 'I’ve watched you fall a thousand times.', side: 1 },
+  hollow:  { color: 0x9dffd2, line: 'Everyone you left behind is waiting.', side: -1 },
+  titan:   { color: 0x8ff5ea, line: 'Look down.', side: 1 },
 };
 const CUT = 2.35, IMPACT = 2.98, CLOSE = 4.32, END = 6.95;
 const HANDOFF = 1.24;

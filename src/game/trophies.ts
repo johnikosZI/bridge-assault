@@ -7,6 +7,7 @@ function contractHelm(kind: Exclude<Trophy, 'horns' | 'wake'>, root: THREE.Group
   const colors = {
     mesa: [0xb18246, 0xffdc83], forge: [0x3a3542, 0xff822e],
     spore: [0x45625b, 0xa7fd64], crown: [0x893349, 0xffcf6f],
+    lantern: [0x3a3f6b, 0x9dffd2], titanMask: [0xb87a3c, 0x5fe0d6],
   }[kind];
   const plate = new THREE.MeshStandardMaterial({color: colors[0], metalness: 0.42, roughness: 0.43});
   const trim = new THREE.MeshStandardMaterial({color: colors[1], emissive: colors[1], emissiveIntensity: 0.28});

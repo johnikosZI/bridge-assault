@@ -1,5 +1,6 @@
 import { recordKeep } from './campaign';
 import { betterDailyBest } from './endless';
+import { BASE_CAMPAIGN } from './levels';
 import { COMMANDER_CATALOG, grantCommander } from './progression';
 import type { CommanderId, SaveData, SuperWeaponKind } from './types';
 
@@ -72,6 +73,8 @@ export function loadSave(): SaveData {
   for (const commander of [...COMMANDER_CATALOG].sort((a, b) => a.bossStage - b.bossStage)) {
     if (save.unlockedStage > commander.bossStage || save.stageStars[commander.bossStage] > 0) grantCommander(save, commander);
   }
+  // Everyone who finished the original campaign walks straight into the worlds added after it.
+  if (save.stageStars[BASE_CAMPAIGN] > 0) save.unlockedStage = Math.max(save.unlockedStage, BASE_CAMPAIGN + 1);
   return remember(save);
 }
 function migrateFrostRewards(save: Partial<SaveData>): void {
