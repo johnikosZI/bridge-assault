@@ -87,7 +87,7 @@ export function lean(plan: BreakPlan, u: number): number {
 
 /** Rise per metre across the deck. The high rail stays put and everything else sinks from it. */
 export const slope = (plan: BreakPlan, u: number, s: number) =>
-  -plan.side * lean(plan, u) * tied(plan, s) * (plan.lanes === 3 ? 0.115 : 0.14);
+  -plan.side * lean(plan, u) * tied(plan, s) * (plan.lanes === 3 ? 0.15 : 0.18);
 
 /** Sideways swing of the span `s` metres in. */
 export function sway(plan: BreakPlan, u: number, s: number): number {

@@ -39,7 +39,7 @@ export interface BreakHost {
 
 const KINDS: Kind[] = ['gates', 'barrels', 'obstacles', 'kegs', 'turrets', 'knights'];
 
-interface Falling { kind: Kind; actor: Actor; root: THREE.Object3D; vy: number; spin: number; y: number; rx: number; rz: number }
+interface Falling { kind: Kind; actor: Actor; root: THREE.Object3D; vy: number; spin: number; rx: number; rz: number; labels: THREE.Object3D[]; casters: THREE.Object3D[] }
 
 function callOut(plan: BreakPlan): string {
   const safe = plan.side < 0 ? 'GO RIGHT →' : '← GO LEFT';
@@ -69,7 +69,10 @@ export class BridgeBreaks {
   private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(private readonly host: BreakHost, trooper: TrooperGeometry) {
-    this.deck = new BrokenDeck(this.figure(trooper), createTrooperMaterial());
+    const cloth = createTrooperMaterial();
+    // The cool lift marching troopers get would turn a falling raider purple
+    cloth.emissiveIntensity = 0.12;
+    this.deck = new BrokenDeck(this.figure(trooper), cloth);
   }
 
   get root(): THREE.Group {
@@ -83,7 +86,7 @@ export class BridgeBreaks {
 
   /** Radians to roll the camera with a leaning deck. */
   get roll(): number {
-    return this.still.matches ? 0 : this.lean * 0.34;
+    return this.still.matches ? 0 : this.lean * 0.28;
   }
 
   /** Takes the stage about to be played and returns it with prizes set out and blockers cleared. */
@@ -320,7 +323,15 @@ export class BridgeBreaks {
       k.hp = 0;
       this.host.felled(1, k.coinReward, k.x, k.z);
     }
-    this.falling.push({ kind, actor: a, root, vy: 1.2, spin: (a.x < 0 ? 1 : -1) * (0.7 + Math.random() * 0.8), y: 0, rx: root.rotation.x, rz: kind === 'knights' ? root.rotation.z : 0 });
+    // Health figures and shadows belong to things standing on the deck
+    const labels: THREE.Object3D[] = [], casters: THREE.Object3D[] = [];
+    root.traverse(o => {
+      if ((o as THREE.Sprite).isSprite && o.visible) labels.push(o);
+      if (o.castShadow) casters.push(o);
+    });
+    for (const o of labels) o.visible = false;
+    for (const o of casters) o.castShadow = false;
+    this.falling.push({ labels, casters, kind, actor: a, root, vy: 1.2, spin: (a.x < 0 ? 1 : -1) * (0.7 + Math.random() * 0.8), rx: root.rotation.x, rz: kind === 'knights' ? root.rotation.z : 0 });
   }
 
   private fall(dt: number, scroll: number): void {
@@ -339,9 +350,11 @@ export class BridgeBreaks {
 
   /** Pooled models go back upright, because the next stage will stand them on solid ground. */
   private land(f: Falling): void {
-    f.root.position.y = f.y;
+    f.root.position.y = 0;
     f.root.rotation.x = f.rx;
     f.root.rotation.z = f.rz;
+    for (const o of f.labels) o.visible = true;
+    for (const o of f.casters) o.castShadow = true;
     this.host.release(f.kind, f.actor);
   }
 

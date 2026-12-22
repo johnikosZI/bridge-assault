@@ -427,7 +427,7 @@ export class BrokenDeck {
         const stripe = Math.round(s / 1.4) % 2 ? HAZARD : DARK;
         this.mark(run, low, s, low + way * 1.15, s + 0.5, low + way * 1.15, s + 1.9, low, s + 1.4, stripe, alpha * gone);
       }
-      this.arrows(run, low + way * 1.6, -low * 0.9, way, now, 0.9 * strain * gone);
+      this.arrows(run, low + way * 1.6, -low * 0.9, way, now, 0.75 * strain * gone);
     } else {
       this.lip(run, 2, 1, alpha);
       this.lip(run, 6, -1, alpha);
@@ -494,5 +494,5 @@ const ARROW = new THREE.Color(0xffffff);
 const ROPE = new THREE.Color(0xe9c98c);
 const POST = new THREE.Color(0x6b4526);
 const TROOPER = new THREE.Color(1, 1, 1);
-const RAIDER = new THREE.Color(2.4, 0.3, 0.26);
+const RAIDER = new THREE.Color(6, 0.3, 0.12);
 const ARROW_COATS: [number, THREE.Color, number][] = [[0.16, DARK, 0.08], [0, ARROW, 0.1]];
