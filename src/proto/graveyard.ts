@@ -224,6 +224,7 @@ class GraveyardGame implements Game {
         this.status('<b>The Hollow King</b> fears a full lantern');
         break;
       case 'kingBurn':
+        this.status('Hold the light on <b>the Hollow King</b>');
         sfx.playLava(false);
         break;
       case 'kingWeak':
@@ -279,7 +280,7 @@ class GraveyardGame implements Game {
       this.ended = true;
       const minutes = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
       if (run.state === 'won') {
-        stage.end(true, 'Dawn breaks', `<b>${run.rescued}</b> soldiers freed · ${run.candlesLit} / ${CANDLES.length} candles still burning · ${minutes}`);
+        stage.end(true, 'Dawn breaks', `<b>${run.rescued}</b> soldiers freed · ${run.candlesLit} / ${CANDLES.length} candles lit · ${minutes}`);
       } else {
         const why = run.cause === 'squad' ? 'The shades took your last soldier.' : 'The shades blew out every chapel candle.';
         const tip = run.king.mode !== 'away' ? 'Fill up at a lamp before you face the King.'
