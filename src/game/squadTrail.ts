@@ -153,7 +153,7 @@ export class SquadTrail {
     const texture = getTrailTexture(kind);
     const trail = TRAILS.find(t => t.id === kind)!;
     const highlight = new THREE.Color(trail.highlight);
-    const material = new THREE.MeshBasicMaterial({map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide});
+    const material = new THREE.MeshBasicMaterial({map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true});
     const time = this.time;
     material.customProgramCacheKey = () => 'squad-trail-ribbon';
     material.onBeforeCompile = shader => {
