@@ -1,3 +1,4 @@
+import { createGraveLantern } from './ui/graveLantern';
 import { veteranGuard } from './game/campaign';
 import { renderKeepResult, type KeepRecord } from './ui/keepResult';
 import { LINKED_GATE_TRIAL, RAIDERS } from './game/linkedGates';
@@ -101,6 +102,7 @@ const dragHint = document.getElementById('drag-hint')!;
 const feverVignette = document.getElementById('fever-vignette')!;
 const screenFlash = document.getElementById('screen-flash')!;
 const comboHud = document.getElementById('combo-hud')!;
+const renderGraveLantern = createGraveLantern(comboHud.parentElement!);
 const comboMult = document.getElementById('combo-mult')!;
 const comboLabel = document.getElementById('combo-label')!;
 const comboFill = document.getElementById('combo-fill')!;
@@ -1318,6 +1320,7 @@ function handleHud(snap: HudSnapshot): void {
   } catch { /* Never let telemetry or leaderboard side-effects block phase transitions. */ }
 
   renderCrazyHud(snap);
+  renderGraveLantern(snap);
   renderCoach(snap);
   renderPerkDraft(snap);
 
