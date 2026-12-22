@@ -1349,6 +1349,70 @@ export function createGateTexture(
   return { canvas, texture };
 }
 
+/** Greed cards name the deal: what the squad gains and what it wakes. Cash-out cards show the gold on offer. */
+export type GreedCard = { kind: 'greed'; times: number; cap: number } | { kind: 'cashOut'; gold: number };
+
+function drawGreedCanvas(canvas: HTMLCanvasElement, card: GreedCard): void {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.width, h = canvas.height;
+  const greed = card.kind === 'greed';
+  const back = ctx.createLinearGradient(0, 0, 0, h);
+  back.addColorStop(0, greed ? '#0c080f' : '#063b2b');
+  back.addColorStop(0.55, greed ? '#2b1a10' : '#0a6b4a');
+  back.addColorStop(1, greed ? '#120a12' : '#04291f');
+  ctx.fillStyle = back;
+  ctx.fillRect(0, 0, w, h);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  const line = (text: string, y: number, px: number, fill: string, stroke = 9) => {
+    fitFont(ctx, text, w - 34, px, 14);
+    ctx.lineWidth = stroke;
+    ctx.strokeStyle = greed ? '#070408' : '#02180f';
+    ctx.strokeText(text, w / 2, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(text, w / 2, y);
+  };
+  // Bottom band carries the price of the deal
+  const band = h * 0.7;
+  ctx.fillStyle = greed ? '#b3101f' : '#ffc23a';
+  ctx.fillRect(0, band, w, h - band);
+  ctx.fillStyle = greed ? '#ffcf5a' : '#fff0b0';
+  ctx.fillRect(0, band - 4, w, 5);
+  if (card.kind === 'greed') {
+    line(`×${card.times}`, h * 0.36, 88, '#ffd35c', 13);
+    line(`UP TO +${card.cap}`, h * 0.61, 21, '#ffeec2', 6);
+    line('BOSS ×2', band + (h - band) / 2 + 1, 46, '#ffffff', 9);
+  } else {
+    line('CASH OUT', h * 0.17, 40, '#ffffff', 9);
+    line(`+${card.gold.toLocaleString('en-US')} G`, h * 0.47, 62, '#ffd84d', 12);
+    ctx.fillStyle = '#063b2b';
+    fitFont(ctx, 'LIFT THE CURSE', w - 30, 32, 14);
+    ctx.fillText('LIFT THE CURSE', w / 2, band + (h - band) / 2 + 2);
+  }
+  ctx.strokeStyle = greed ? '#ffb52e' : '#54e6a4';
+  ctx.lineWidth = 7;
+  ctx.strokeRect(3.5, 3.5, w - 7, h - 7);
+}
+
+export function createGreedTexture(card: GreedCard, w: number, h: number): { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; draw: (card: GreedCard) => void } {
+  // Every greed card of one size says the same thing. A cash-out card follows the curse, so each owns its canvas.
+  const key = card.kind === 'greed' ? `greed/${w}/${h}/${card.times}/${card.cap}` : null;
+  let texture = key ? gateCards.get(key) : undefined;
+  if (!texture) {
+    const [canvas] = makeCanvas(w, h);
+    drawGreedCanvas(canvas, card);
+    texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    if (key) {
+      texture.userData.shared = true;
+      gateCards.set(key, texture);
+    }
+  }
+  const canvas = texture.image as HTMLCanvasElement;
+  return { canvas, texture, draw: next => drawGreedCanvas(canvas, next) };
+}
+
 // ---------------------------------------------------------------------------
 // Sprites
 // ---------------------------------------------------------------------------
