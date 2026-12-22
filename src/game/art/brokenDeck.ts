@@ -22,6 +22,9 @@ const FACE_NORMALS = [0, 1, 0, 0, -1, 0, 0, 0, 1, 1, 0, 0, 0, 0, -1, -1, 0, 0];
 const MARKS = 420;
 const FIGURES = 26;
 
+/** A rope hangs between posts that stand four rows apart. */
+const ropeHeight = (row: number) => 1.25 - 0.42 * Math.sin(Math.PI * ((row % 4) / 4));
+
 const smooth = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
 
 /**
@@ -80,7 +83,7 @@ export class BrokenDeck {
     lines.setAttribute('color', this.ink);
     lines.setIndex(order);
     this.marks = new THREE.Mesh(lines, new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
     }));
     this.marks.frustumCulled = false;
     this.marks.visible = false;
@@ -258,7 +261,7 @@ export class BrokenDeck {
         cs += this.gridS[g] / 4;
       }
       const weak = this.weak(run, cx, cs) * strain;
-      const crack = 1 - weak * (0.05 + 0.09 * this.loose[i]);
+      const crack = 1 - weak * (0.08 + 0.1 * this.loose[i]);
       const shake = tremble && t <= 0 ? weak * 0.05 * Math.sin(now * 43 + i * 1.7) : 0;
       const down = -weak * weak * 0.42 * this.sink[i] + shake;
       const push = part * Math.sign(cx) * this.held(plan, cs);
@@ -332,34 +335,43 @@ export class BrokenDeck {
   /** One flat quad on the deck, bent the way the deck is. Corners are (x, s). */
   private mark(run: BreakRun, ax: number, as: number, bx: number, bs: number, cx: number, cs: number, dx: number, ds: number, color: THREE.Color, alpha: number, lift = 0.06, half = 0): void {
     if (this.drawn >= MARKS) return;
-    const { plan, u } = run;
     const v = this.drawn++ * 4;
-    const p = this.inkAt.array, k = this.ink.array;
     const part = half ? this.parting(run) * half : 0;
-    const put = (i: number, x: number, s: number) => {
-      const push = part * this.held(plan, s);
-      p[i * 3] = x + push + sway(plan, u, s);
-      p[i * 3 + 1] = lift + slope(plan, u, s) * (x + plan.side * plan.half) - Math.abs(push) * 0.9 * (1 - Math.abs(x) / plan.half);
-      p[i * 3 + 2] = u - s;
-      k[i * 4] = color.r; k[i * 4 + 1] = color.g; k[i * 4 + 2] = color.b;
-      k[i * 4 + 3] = alpha;
-    };
-    put(v, ax, as); put(v + 1, bx, bs); put(v + 2, cx, cs); put(v + 3, dx, ds);
+    this.flat(run, v, ax, as, lift, part); this.flat(run, v + 1, bx, bs, lift, part);
+    this.flat(run, v + 2, cx, cs, lift, part); this.flat(run, v + 3, dx, ds, lift, part);
+    this.tint(v, color, alpha);
+  }
+
+  private flat(run: BreakRun, i: number, x: number, s: number, lift: number, part: number): void {
+    const { plan, u } = run;
+    const p = this.inkAt.array;
+    const push = part * this.held(plan, s);
+    p[i * 3] = x + push + sway(plan, u, s);
+    p[i * 3 + 1] = lift + slope(plan, u, s) * (x + plan.side * plan.half) - Math.abs(push) * 0.9 * (1 - Math.abs(x) / plan.half);
+    p[i * 3 + 2] = u - s;
+  }
+
+  private hang(run: BreakRun, i: number, x: number, y: number, s: number): void {
+    const p = this.inkAt.array;
+    p[i * 3] = x + sway(run.plan, run.u, s); p[i * 3 + 1] = y; p[i * 3 + 2] = run.u - s;
+  }
+
+  private tint(v: number, color: THREE.Color, alpha: number): void {
+    const k = this.ink.array;
+    for (let i = v * 4; i < v * 4 + 16; i += 4) {
+      k[i] = color.r; k[i + 1] = color.g; k[i + 2] = color.b; k[i + 3] = alpha;
+    }
   }
 
   /** An upright quad between two points of the deck, for ropes and posts. */
   private strand(run: BreakRun, x: number, s0: number, y0: number, s1: number, y1: number, thick: number, color: THREE.Color, wide = 0): void {
     if (this.drawn >= MARKS) return;
-    const { plan, u } = run;
     const v = this.drawn++ * 4;
-    const p = this.inkAt.array, k = this.ink.array;
-    const put = (i: number, s: number, y: number, dx: number) => {
-      p[i * 3] = x + dx + sway(plan, u, s); p[i * 3 + 1] = y; p[i * 3 + 2] = u - s;
-      k[i * 4] = color.r; k[i * 4 + 1] = color.g; k[i * 4 + 2] = color.b; k[i * 4 + 3] = 1;
-    };
-    // Flat ribbons facing the camera, which looks down the bridge from above
-    if (wide) { put(v, s0, y0, -wide); put(v + 1, s0, y0, wide); put(v + 2, s1, y1, wide); put(v + 3, s1, y1, -wide); }
-    else { put(v, s0, y0, -thick); put(v + 1, s0, y0 + thick, thick); put(v + 2, s1, y1 + thick, thick); put(v + 3, s1, y1, -thick); }
+    // Ribbons turned toward the camera, which looks down the bridge from above
+    const reach = wide || thick, tip = wide ? 0 : thick;
+    this.hang(run, v, x - reach, y0, s0); this.hang(run, v + 1, x + reach, y0 + tip, s0);
+    this.hang(run, v + 2, x + reach, y1 + tip, s1); this.hang(run, v + 3, x - reach, y1, s1);
+    this.tint(v, color, 1);
   }
 
   /** A lip along one line of the stone lattice: a dark cut with a bright rim, so it reads without colour. */
@@ -394,10 +406,11 @@ export class BrokenDeck {
         const t = ((i + now * 1.5) % n) / n;
         const x = way > 0 ? Math.min(x0, x1) + wide * t : Math.max(x0, x1) - wide * t;
         const a = alpha * Math.sin(Math.PI * Math.min(1, Math.max(0, t)));
-        for (const [grow, ink, lift] of ARROW_COATS) {
-          const g = grow as number, tip = x + way * (0.62 + g), tail = x - way * (0.18 + g);
+        for (let coat = 0; coat < 2; coat++) {
+          // A dark coat under the white one keeps the arrow readable on any deck
+          const g = coat ? 0 : 0.16, tip = x + way * (0.62 + g), tail = x - way * (0.18 + g);
           for (const f of [-1, 1]) {
-            this.mark(run, tip, s, tip - way * (0.5 + g), s, tail - way * 0.32, s + f * (0.92 + g), tail + way * (0.2 + g), s + f * (0.92 + g), ink as THREE.Color, a * (g ? 0.7 : 1), lift as number);
+            this.mark(run, tip, s, tip - way * (0.5 + g), s, tail - way * 0.32, s + f * (0.92 + g), tail + way * (0.2 + g), s + f * (0.92 + g), coat ? ARROW : DARK, a * (coat ? 1 : 0.7), coat ? 0.1 : 0.08);
           }
         }
       }
@@ -408,7 +421,7 @@ export class BrokenDeck {
   annotate(run: BreakRun, now: number, strain: number): void {
     this.drawn = 0;
     const { plan, u } = run;
-    const alpha = Math.min(1, 0.35 + strain) * (0.82 + 0.18 * Math.sin(now * 9));
+    const alpha = Math.min(1, 0.55 + strain) * (0.82 + 0.18 * Math.sin(now * 9));
     if (plan.kind === 'collapse') {
       const col = plan.lanes === 3 ? (plan.side < 0 ? 5 : 3) : 4;
       const safe = -plan.side;
@@ -434,9 +447,9 @@ export class BrokenDeck {
       const step = plan.length / ROWS;
       for (const side of [-1, 1]) {
         const x = side * (plan.edge + 0.1);
-        for (let r = 0; r < ROWS; r += 1) {
-          const s = r * step, y = (at: number) => 1.25 - 0.42 * Math.sin(Math.PI * ((at % 4) / 4));
-          this.strand(run, x, s, y(r), s + step, y(r + 1 === ROWS ? 4 : r + 1), 0.07, ROPE);
+        for (let r = 0; r < ROWS; r++) {
+          const s = r * step;
+          this.strand(run, x, s, ropeHeight(r), s + step, ropeHeight(r + 1), 0.07, ROPE);
           if (r % 4 === 0) this.strand(run, x, s, -0.3, s + 0.05, 1.5, 0, POST, 0.13);
         }
       }
@@ -495,4 +508,3 @@ const ROPE = new THREE.Color(0xe9c98c);
 const POST = new THREE.Color(0x6b4526);
 const TROOPER = new THREE.Color(1, 1, 1);
 const RAIDER = new THREE.Color(6, 0.3, 0.12);
-const ARROW_COATS: [number, THREE.Color, number][] = [[0.16, DARK, 0.08], [0, ARROW, 0.1]];
