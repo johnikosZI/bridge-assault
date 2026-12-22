@@ -49,7 +49,7 @@ function installPage() {
     },
     location: { search: '?gfx=mobile', pathname: '/', href: 'http://localhost/' },
     matchMedia: query => ({ matches: query.includes('reduced-motion'), addEventListener() {} }),
-    requestAnimationFrame: () => 0, cancelAnimationFrame() {}, addEventListener() {}, removeEventListener() {}, devicePixelRatio: 3,
+    requestAnimationFrame: () => 0, cancelAnimationFrame() {}, addEventListener() {}, removeEventListener() {}, devicePixelRatio: 3, screen: { width: 440, height: 956 },
     Image: class { addEventListener() {} decode() { return Promise.resolve(); } },
   };
   for (const [key, value] of Object.entries(page)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
@@ -60,6 +60,8 @@ function installPage() {
 export async function createHeadlessEngine(root) {
   installPage();
   globalThis.HeadlessRenderer = class {
+    // Anything not listed here is accepted and ignored
+    constructor() { return new Proxy(this, { get: (target, key) => key in target ? target[key] : blank() }); }
     domElement = fakeCanvas();
     shadowMap = {};
     info = { render: { calls: 0, triangles: 0 } };

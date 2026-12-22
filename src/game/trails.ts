@@ -15,6 +15,8 @@ export const TRAILS: readonly Trail[] = [
   {id: 'wake', trophy: 'horns', name: 'Sovereign’s Wake', edge: '#17648d', color: '#69d9ff', highlight: '#f1ffff'},
   {id: 'spores', trophy: 'spore', name: 'Spore Drift', edge: '#456536', color: '#abef68', highlight: '#ecffa8'},
   {id: 'standard', trophy: 'crown', name: 'Crimson Standard', edge: '#732e50', color: '#f66387', highlight: '#ffe29d'},
+  {id: 'wisps', trophy: 'lantern', name: 'Restless Wisps', edge: '#3b3f86', color: '#8dffd0', highlight: '#f0fff8'},
+  {id: 'tide', trophy: 'titanMask', name: 'Riptide', edge: '#0f5a66', color: '#4fd8d0', highlight: '#ffe3b0'},
 ];
 
 export function ownedTrail(save: SaveData, id: TrailId | null | undefined) {

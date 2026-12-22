@@ -36,6 +36,8 @@ export const marketSymbols = {
   paladin: shield,
   pyromancer: flame,
   chrono: symbol('M8 3h8m-4 0v3a8 8 0 1 0 .1 0m0 8 3-4M4 5l2 2m14-2-2 2'),
+  warden: symbol('M9 3h6M12 3v3m-5 4 5-4 5 4v9H7zM7 19h10M12 11v4'),
+  breaker: symbol('M12 6v15M5 13c0 5 3 8 7 8s7-3 7-8M8 9h8M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4'),
   blight: symbol('M9 2h6m-5 0v7L3 20q0 2 2 2h14q2 0 2-2L14 9V2M7 14q3-2 6 0t4 0'),
   helicopter: symbol('M5 4h14m-7 0v5M2 8l2 5h5l3-4h6q4 2 4 7H11l-2-3m5 3v4m5-4v4m-8 0h11'),
   minigun: flame,
