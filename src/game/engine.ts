@@ -73,6 +73,7 @@ import {
   buildBarrelBarricade,
   buildBombModel,
   buildBridgeEnvironment,
+  buildEnvironmentStandIns,
   buildCastleFinish,
   buildCoachMarker,
   buildCommanderModel, buildCommanderBoss,
@@ -1486,7 +1487,7 @@ export class BridgeGameEngine {
     warm.add(buildGateModel('add', 1, 3.9, true).root, buildGateModel('add', 5, 3.9, false, true, true).root);
     warm.add(buildNukeKegModel(1).root, buildTeslaTurretModel(1).root);
     warm.add(buildMortarHazardModel().root, buildMortarHazardModel('plasma').root);
-    warm.add(new SquadTrail('standard').root, new GearGlints().root);
+    warm.add(new SquadTrail('standard').root, new GearGlints().root, buildEnvironmentStandIns());
     setActiveCounterBatch(this.counterBatch);
 
     // Pre-upload static shared textures (GLB skins, digits, weapon pills, FX, keg/obstacle decals) before run start.
