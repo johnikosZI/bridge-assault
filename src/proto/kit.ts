@@ -507,7 +507,7 @@ export class Stage {
     const percent = Math.min(100, Math.round(100 * ratio));
     if (percent === this.lastProgress) return;
     this.lastProgress = percent;
-    this.progress.style.width = percent + '%';
+    this.progress.style.transform = `scaleX(${percent / 100})`;
   }
 
   setLoadout(items: { icon: string; value: string; label: string }[]) {

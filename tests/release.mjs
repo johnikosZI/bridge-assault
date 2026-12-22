@@ -109,6 +109,27 @@ test('Dino Ride only activates a complete download and can reopen a family link 
   assert.equal(await response, 'cached game');
 });
 
+test('a challenge link opens the installed game offline, at either address', async () => {
+  for (const prefix of ['', 'v2/']) {
+    const scope = 'https://example.test/bridge-assault/' + prefix;
+    const handlers = {};
+    runInNewContext(await read(prefix + 'sw.js'), {
+      URL, Request,
+      fetch() { throw new Error('offline'); },
+      self: { registration: { scope }, addEventListener(type, handler) { handlers[type] = handler; } },
+      caches: { open: async () => ({ match: async url => url === scope + 'index.html' ? 'cached game' : undefined }) },
+    });
+    for (const page of ['', 'index.html', '?gfx=mobile']) {
+      let response;
+      handlers.fetch({
+        request: { method: 'GET', mode: 'navigate', url: scope + page + '#by=Mia&race=AbCz' },
+        respondWith(pending) { response = pending; },
+      });
+      assert.equal(await response, 'cached game', prefix + page);
+    }
+  }
+});
+
 test('Monster Ruckus stays unlisted with its own offline install in either orientation', async () => {
   const base = 'monster-jam/';
   for (const prefix of ['', 'v2/']) {

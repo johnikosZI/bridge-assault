@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GAME_ASSET_BASE } from './assetBase';
+import { uploadFirst } from './partialUpload';
 import { QUALITY } from './perf';
 
 /**
@@ -57,6 +58,12 @@ interface Sprite {
   life: number;
   maxLife: number;
 }
+
+/**
+ * The instance being written: x, y, z, cos, sin, width, length, alpha, r, g, b. Passing eleven fractions
+ * as arguments made the JS engine box each one, several kilobytes of garbage per frame in a firefight.
+ */
+const QUAD = new Float64Array(11);
 
 class SpriteLayer {
   readonly mesh: THREE.InstancedMesh;
@@ -211,28 +218,29 @@ class SpriteLayer {
         // Point the streak along its velocity as the camera sees it
         const across = s.vx * camBasis[0] + s.vy * camBasis[1] + s.vz * camBasis[2];
         const up = s.vx * camBasis[4] + s.vy * camBasis[5] + s.vz * camBasis[6];
-        const seen = Math.hypot(across, up) || 1;
+        const seen = Math.sqrt(across * across + up * up) || 1;
         sn = -across / seen;
         c = up / seen;
-        length = Math.max(size, length * Math.min(1, (seen / (Math.hypot(s.vx, s.vy, s.vz) || 1)) * 1.2));
+        length = Math.max(size, length * Math.min(1, (seen / (Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz) || 1)) * 1.2));
       }
       // Fire holds its heat for a moment, then cools quickly
       const cool = Math.min(1, t * t * 2.4);
-      this.write(
-        s.x, s.y, s.z, c, sn, size, length, s.turn === LIE, s.tile, s.alpha * Math.max(0, fade),
-        s.color.r + (s.cool.r - s.color.r) * cool,
-        s.color.g + (s.cool.g - s.color.g) * cool,
-        s.color.b + (s.cool.b - s.color.b) * cool
-      );
+      const q = QUAD;
+      q[0] = s.x; q[1] = s.y; q[2] = s.z;
+      q[3] = c; q[4] = sn; q[5] = size; q[6] = length;
+      q[7] = s.alpha * Math.max(0, fade);
+      q[8] = s.color.r + (s.cool.r - s.color.r) * cool;
+      q[9] = s.color.g + (s.cool.g - s.color.g) * cool;
+      q[10] = s.color.b + (s.cool.b - s.color.b) * cool;
+      this.write(s.turn === LIE, s.tile);
     }
   }
 
-  /** Writes one instance. Also used directly for lights that are not pooled sprites. */
-  write(
-    x: number, y: number, z: number, c: number, sn: number, width: number, length: number, lie: boolean,
-    tile: number, alpha: number, r: number, g: number, b: number
-  ): void {
+  /** Writes the instance described by QUAD. Also used directly for lights that are not pooled sprites. */
+  write(lie: boolean, tile: number): void {
     if (this.drawn >= this.sprites.length) return;
+    const q = QUAD;
+    const c = q[3], sn = q[4], width = q[5], length = q[6];
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const col = this.mesh.instanceColor!.array as Float32Array;
     const e = this.basis;
@@ -249,11 +257,11 @@ class SpriteLayer {
       m[o + 4] = -e[0] * sl + e[4] * cl; m[o + 5] = -e[1] * sl + e[5] * cl; m[o + 6] = -e[2] * sl + e[6] * cl;  m[o + 7] = 0;
       m[o + 8] = e[8] * width;           m[o + 9] = e[9] * width;           m[o + 10] = e[10] * width;          m[o + 11] = 0;
     }
-    m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
+    m[o + 12] = q[0]; m[o + 13] = q[1]; m[o + 14] = q[2]; m[o + 15] = 1;
     const co = this.drawn * 3;
-    col[co] = r; col[co + 1] = g; col[co + 2] = b;
+    col[co] = q[8]; col[co + 1] = q[9]; col[co + 2] = q[10];
     (this.tileAttr.array as Float32Array)[this.drawn] = tile;
-    (this.alphaAttr.array as Float32Array)[this.drawn] = alpha;
+    (this.alphaAttr.array as Float32Array)[this.drawn] = q[7];
     this.drawn++;
   }
 
@@ -261,20 +269,10 @@ class SpriteLayer {
     const drawn = this.drawn;
     this.mesh.count = drawn;
     if (drawn === 0) return;
-    this.mesh.instanceMatrix.clearUpdateRanges();
-    this.mesh.instanceMatrix.addUpdateRange(0, drawn * 16);
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) {
-      this.mesh.instanceColor.clearUpdateRanges();
-      this.mesh.instanceColor.addUpdateRange(0, drawn * 3);
-      this.mesh.instanceColor.needsUpdate = true;
-    }
-    this.tileAttr.clearUpdateRanges();
-    this.tileAttr.addUpdateRange(0, drawn);
-    this.tileAttr.needsUpdate = true;
-    this.alphaAttr.clearUpdateRanges();
-    this.alphaAttr.addUpdateRange(0, drawn);
-    this.alphaAttr.needsUpdate = true;
+    uploadFirst(this.mesh.instanceMatrix, drawn * 16);
+    uploadFirst(this.mesh.instanceColor!, drawn * 3);
+    uploadFirst(this.tileAttr, drawn);
+    uploadFirst(this.alphaAttr, drawn);
   }
 }
 
@@ -301,11 +299,11 @@ const impact = (color: number, sparks: number, speed: number, spread: number, fl
 /** Plate rings: long bright sparks thrown straight back. Raiders do not: a dull red puff, barely a spark. */
 const IMPACTS: Record<ImpactSurface, ImpactStyle> = {
   armor: impact(0xffb640, 3, 9, 0.75, 0.85, 0),
-  shield: impact(0xd6e6ff, 4, 10, 1.5, 1.1, 0),
+  shield: impact(0xd6e6ff, 4, 10, 1.5, 0.85, 0),
   raider: impact(0xff5a38, 1, 5, 1, 0.45, 0.6),
   cache: impact(0xffa02e, 3, 7, 1, 0.7, 0.15),
   stone: impact(0xffc98a, 1, 5, 1.2, 0.4, 0.8),
-  power: impact(0x7fe9ff, 3, 8, 1.3, 1, 0),
+  power: impact(0x7fe9ff, 3, 8, 1.3, 0.7, 0),
   // Kept tiny: it lands on the gate's number
   gate: impact(0x7fe9ff, 1, 6, 1, 0.3, 0),
 };
@@ -494,9 +492,16 @@ export class FxSprites {
     this.glow.update(dt, e, scroll);
     if (this.light > 0.02) {
       const c = this.lightColor;
-      this.glow.write(this.lightX, 0.07, this.lightZ - 1.5, 1, 0, 3.8, 4.6, true, TILE_LIGHT, 0.26 * this.light, c.r, c.g, c.b);
+      const q = QUAD;
+      q[3] = 1; q[4] = 0;
+      q[8] = c.r; q[9] = c.g; q[10] = c.b;
+      q[0] = this.lightX; q[1] = 0.07; q[2] = this.lightZ - 1.5;
+      q[5] = 3.8; q[6] = 4.6; q[7] = 0.26 * this.light;
+      this.glow.write(true, TILE_LIGHT);
       // A second pool over the front rank's helmets stands in for light falling on the troopers
-      this.glow.write(this.lightX, 1.35, this.lightZ + 0.9, 1, 0, 3, 1.7, false, TILE_LIGHT, 0.3 * this.light, c.r, c.g, c.b);
+      q[1] = 1.35; q[2] = this.lightZ + 0.9;
+      q[5] = 3; q[6] = 1.7; q[7] = 0.3 * this.light;
+      this.glow.write(false, TILE_LIGHT);
       // Reduced motion: the light swells and fades instead of flickering with each volley
       this.light *= Math.exp(-dt / (this.calm.matches ? 0.5 : MUZZLE_LIGHT_FADE));
     }

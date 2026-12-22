@@ -1,3 +1,4 @@
+import { createGraveLantern } from './ui/graveLantern';
 import { veteranGuard } from './game/campaign';
 import { renderKeepResult, type KeepRecord } from './ui/keepResult';
 import { LINKED_GATE_TRIAL, RAIDERS } from './game/linkedGates';
@@ -7,7 +8,10 @@ import { createSupplyOrder } from './ui/supplyOrder';
 import { createAppearance } from './ui/appearance';
 import { equippedLoadout } from './game/gear';
 import { telemetry } from './game/telemetry';
+import { nextUpgrade } from './game/defeatReport';
 import { createLeaderboard } from './ui/leaderboard';
+import { createGhostRaces } from './ui/ghostRaces';
+import { ghostBook } from './game/ghosts';
 import { TRAILS, trailImage } from './game/trails';
 import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
@@ -93,11 +97,15 @@ const bossBar = document.getElementById('boss-bar')!;
 const bossName = document.getElementById('boss-name')!;
 const bossHpText = document.getElementById('boss-hp-text')!;
 const bossFill = document.getElementById('boss-fill')!;
+const greedChip = document.getElementById('greed-chip')!;
+const greedTimes = document.getElementById('greed-times')!;
+const greedPrize = document.getElementById('greed-prize')!;
 const eventBanner = document.getElementById('event-banner')!;
 const dragHint = document.getElementById('drag-hint')!;
 const feverVignette = document.getElementById('fever-vignette')!;
 const screenFlash = document.getElementById('screen-flash')!;
 const comboHud = document.getElementById('combo-hud')!;
+const renderGraveLantern = createGraveLantern(comboHud.parentElement!);
 const comboMult = document.getElementById('combo-mult')!;
 const comboLabel = document.getElementById('combo-label')!;
 const comboFill = document.getElementById('combo-fill')!;
@@ -214,6 +222,7 @@ const defProgress = document.getElementById('def-progress')!;
 const defKills = document.getElementById('def-kills')!;
 const defCoins = document.getElementById('def-coins')!;
 const btnRetry = document.getElementById('btn-retry')!;
+const btnDefeatUpgrade = document.querySelector<HTMLButtonElement>('#btn-defeat-upgrade')!;
 const btnDefeatCamp = document.getElementById('btn-defeat-camp')!;
 
 // Populate crisp inline SVG icons once
@@ -321,6 +330,13 @@ let lastPerkSignature = '';
 const POPUP_POOL_SIZE = 10;
 const POPUP_MS = 750;
 const POPUP_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+/** Rough glyph width and line height of the 20px label: measuring the real ones would force a layout. */
+const POPUP_CHAR = 12;
+const POPUP_LINE = 25;
+/** Popups fade as they rise; past this age one is too faint to clash with. */
+const POPUP_CLASH_MS = 420;
+/** How far a popup climbs over its life, in its own heights (20% to 180%, see the keyframes). */
+const POPUP_CLIMB = 1.6;
 
 interface PopupSlot {
   el: HTMLDivElement;
@@ -328,6 +344,11 @@ interface PopupSlot {
   color: string;
   key: string | null;
   startedAt: number;
+  /** Where it was anchored, and its estimated size, so later popups can keep clear of it. */
+  x: number;
+  y: number;
+  halfWidth: number;
+  height: number;
   anim: Animation | null;
   hideTimer: number;
 }
@@ -337,7 +358,7 @@ for (let i = 0; i < POPUP_POOL_SIZE; i++) {
   const el = document.createElement('div');
   el.className = 'float-popup';
   popupLayer.appendChild(el);
-  popupPool.push({ el, text: '', color: '', key: null, startedAt: -Infinity, anim: null, hideTimer: 0 });
+  popupPool.push({ el, text: '', color: '', key: null, startedAt: -Infinity, x: 0, y: 0, halfWidth: 0, height: 0, anim: null, hideTimer: 0 });
 }
 
 const reducedMotion =
@@ -352,6 +373,8 @@ const ULTIMATE_META: Record<UltimateKind, { icon: string; name: string }> = {
   napalm: { icon: '🔥', name: 'NAPALM' },
   bloom: { icon: '🧪', name: 'SPORE BLOOM' },
   chrono: { icon: '⏱️', name: 'BULLET TIME' },
+  muster: { icon: '👻', name: 'MIDNIGHT MUSTER' },
+  fist: { icon: '✊', name: 'TITAN FIST' },
 };
 
 const textCache = new WeakMap<HTMLElement, string>();
@@ -483,6 +506,40 @@ function getStatUpgrades(guided: boolean) {
     const cost = guided && key === 'squadLevel' ? TUTORIAL_GRADUATION_BONUS : getUpgradeCost(level, baseCost);
     return { key, title, level, value: format(save), nextValue: format({ ...save, [key]: level + 1 }), cost };
   });
+}
+
+/** One next step after a defeat: the most useful upgrade the player can afford, or a tip about what beat them. */
+function renderDefeatStep(snap: HudSnapshot, tipOnly: boolean): void {
+  const upgrade = tipOnly ? null : nextUpgrade(snap.defeat?.cause, getStatUpgrades(false), save.gold);
+  btnDefeatUpgrade.classList.toggle('hidden', !upgrade);
+  btnDefeatUpgrade.disabled = false;
+  const tip = document.getElementById('def-tip')!;
+  tip.classList.toggle('hidden', !!upgrade || !snap.defeat || !!snap.trial);
+  tip.textContent = snap.defeat ? 'Tip: ' + snap.defeat.tip : '';
+  if (!upgrade) return;
+  const name = btnDefeatUpgrade.querySelector('b')!;
+  const price = btnDefeatUpgrade.querySelector('.def-upgrade-price')!;
+  name.textContent = 'Upgrade ' + upgrade.title.toLowerCase();
+  btnDefeatUpgrade.querySelector('small')!.textContent = `${upgrade.value} → ${upgrade.nextValue}`;
+  price.textContent = formatCost(upgrade.cost);
+  btnDefeatUpgrade.onclick = async () => {
+    sound.unlock();
+    btnDefeatUpgrade.disabled = true;
+    const purchased = await updateWallet(save, current => {
+      if (current[upgrade.key] !== upgrade.level || current.gold < upgrade.cost) return false;
+      current.gold -= upgrade.cost;
+      current[upgrade.key]++;
+      return true;
+    });
+    if (purchased) sound.playAction('coins');
+    engine.setSave(save);
+    renderHome();
+    // Another tab may have spent the gold first. The button stays in place so Retry never moves.
+    name.textContent = purchased ? upgrade.title + ' upgraded' : 'Not enough gold';
+    price.textContent = purchased ? '✓' : '';
+    setText(hudGold, displayGold(save.gold));
+    btnRetry.focus({ preventScroll: true });
+  };
 }
 
 function setActiveMarketTab(sub: MarketSubTab): void {
@@ -941,7 +998,7 @@ function renderWorldsTab(): void {
       const trail = TRAILS.find(t => t.trophy === c.trophy);
       if (trail) names.push(trail.name + ' · Trail');
       const earned = !!save.trophies?.includes(c.trophy);
-      const hint = save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss + ' contract';
+      const hint = save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss.replace(/^The /, '') + ' contract';
       return names.map(name => ({name, earned, hint}));
     }),
   ];
@@ -1132,7 +1189,7 @@ function renderCrazyHud(snap: HudSnapshot): void {
     btnUltimate.classList.toggle('active', snap.ultimateActive);
     btnUltimate.disabled = !ready;
     btnUltimate.style.setProperty('--p', `${pct}%`);
-    const meta = ULTIMATE_META[snap.ultimateKind] ?? ULTIMATE_META.mech;
+    const meta = ULTIMATE_META[snap.ultimateKind];
     ultIcon.textContent = ready ? meta.icon : '⚡';
     ultLabel.textContent = ready ? 'TAP!' : snap.ultimateActive ? 'LIVE' : `${pct}%`;
     ultName.textContent = ready ? meta.name : 'OVERDRIVE';
@@ -1151,6 +1208,30 @@ function renderCrazyHud(snap: HudSnapshot): void {
   if (showCombo) setStyle(comboFill, 'transform', `scaleX(${Math.max(0, Math.min(1, snap.comboRatio)).toFixed(3)})`);
 
   feverVignette.classList.toggle('hidden', !(live && snap.fever));
+}
+
+/**
+ * Several things often happen to the squad in one instant (a hit, a lost combo, a warning), all
+ * anchored above it. A new popup that would print over a readable one is lifted clear of it instead.
+ */
+function placePopup(slot: PopupSlot, now: number): void {
+  // Each pass clears one neighbour; a few passes are enough for the busiest moments
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (const other of popupPool) {
+      const age = now - other.startedAt;
+      if (other === slot || age > POPUP_CLASH_MS) continue;
+      if (Math.abs(other.x - slot.x) > other.halfWidth + slot.halfWidth) continue;
+      // The easing front-loads the climb, so an older popup is already near the top of its path
+      const climbed = Math.min(1, age / 200) * POPUP_CLIMB * other.height;
+      const tallest = Math.max(slot.height, other.height);
+      const clearAbove = other.y - climbed - tallest;
+      if (slot.y <= clearAbove + 1 || slot.y >= other.y + tallest) continue;
+      slot.y = clearAbove;
+      moved = true;
+    }
+    if (!moved) return;
+  }
 }
 
 function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey?: string): void {
@@ -1180,13 +1261,21 @@ function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey
     el.style.color = color;
   }
   slot.key = slotKey ?? null;
+  el.classList.toggle('jackpot', slotKey === 'jackpot');
   slot.startedAt = now;
+  const room = window.innerWidth - 16;
+  slot.halfWidth = Math.min(room, text.length * POPUP_CHAR) / 2;
+  slot.height = POPUP_LINE * Math.ceil((text.length * POPUP_CHAR) / room);
+  // Same clamp as the transform below, so labels pushed in from the screen edge compare correctly
+  slot.x = Math.max(slot.halfWidth + 8, Math.min(room + 8 - slot.halfWidth, sx));
+  slot.y = sy;
+  placePopup(slot, now);
 
   // Screen position lives in the transform (never left/top), so moving a popup is layout-free
   // Percentages follow the label's own size. Reserve 6% on each edge for its 1.12× peak scale.
   const x = `clamp(calc(var(--popup-left) + 6%), calc(${sx.toFixed(1)}px - 50%), calc(100cqw - var(--popup-right) - 106%))`;
   const at = (rise: number) => {
-    const y = `clamp(calc(var(--popup-top) + 6%), calc(${sy.toFixed(1)}px - ${rise}%), calc(100cqh - var(--popup-bottom) - 106%))`;
+    const y = `clamp(calc(var(--popup-top) + 6%), calc(${slot.y.toFixed(1)}px - ${rise}%), calc(100cqh - var(--popup-bottom) - 106%))`;
     return `translate3d(${x}, ${y}, 0)`;
   };
   slot.anim?.cancel();
@@ -1312,8 +1401,10 @@ function handleHud(snap: HudSnapshot): void {
   } catch { /* Never let telemetry or leaderboard side-effects block phase transitions. */ }
 
   renderCrazyHud(snap);
+  renderGraveLantern(snap);
   renderCoach(snap);
   renderPerkDraft(snap);
+  ghostRaces.render(snap);
 
   if (isTitle) {
     if (!wasTitle) {
@@ -1376,6 +1467,14 @@ function handleHud(snap: HudSnapshot): void {
     setStyle(bossFill, 'transform', `scaleX(${Math.max(0, Math.min(1, snap.bossHpRatio)).toFixed(3)})`);
   } else {
     bossBar.classList.add('hidden');
+  }
+
+  const cursed = snap.greed.multiplier > 1;
+  greedChip.classList.toggle('hidden', !cursed);
+  bossBar.classList.toggle('cursed', cursed);
+  if (cursed) {
+    setText(greedTimes, `BOSS ×${snap.greed.multiplier}`);
+    setText(greedPrize, `${snap.greed.jackpot.toLocaleString('en-US')} G`);
   }
 
   if (snap.bannerText && isPlaying && !snap.coach) {
@@ -1476,6 +1575,11 @@ function handleHud(snap: HudSnapshot): void {
         vicNote.classList.remove('hidden');
         vicNote.textContent = existing + UNIFORMS[snap.uniformReward].name + ' unlocked! Equip it in Customize squad.';
       }
+      if (snap.greed.won) {
+        const existing = vicNote.textContent ? vicNote.textContent + '\n' : '';
+        vicNote.classList.remove('hidden');
+        vicNote.textContent = `${existing}Greed jackpot: ${snap.greed.won.toLocaleString('en-US')} G included.`;
+      }
       if (snap.recruited) {
         const commander = commanderAtStage(snap.stageId)!;
         vicTag.textContent = 'COMMANDER RECRUITED';
@@ -1489,9 +1593,10 @@ function handleHud(snap: HudSnapshot): void {
 
   if (snap.phase === 'defeat') {
     const gateSummary = document.getElementById('def-gate-summary')!;
-    const summary = snap.trial ? `${snap.trial.recruits} gates caught · ${snap.trial.missed} missed` : snap.defeatCause;
+    const summary = snap.trial ? `${snap.trial.recruits} gates caught · ${snap.trial.missed} missed` : snap.defeat?.headline;
     gateSummary.classList.toggle('hidden', !summary);
     gateSummary.textContent = summary ?? '';
+    if (prevPhase !== 'defeat') renderDefeatStep(snap, !!crossing || gateTrial);
     const isContract = CONTRACTS.some(c => c.id === snap.stageId);
     document.getElementById('def-progress-label')!.textContent = gateTrial ? 'RIGHT LOCK' : isContract ? 'BOSS HP LEFT' : 'PROGRESS';
     defProgress.textContent = snap.trial ? Math.round(snap.trial.progress * 100) + '%' : isContract
@@ -1522,6 +1627,10 @@ document.addEventListener('click', event => {
 // v2: the title screen builds a bridge immediately, so let the surface photos arrive first.
 await Promise.all([detailTexturesReady(), preloadModels()]);
 const leaderboard = createLeaderboard(save);
+const ghostRaces = createGhostRaces(() => {
+  engine.startGame(99, 'daily');
+  showDragHintBriefly();
+});
 const engine = new BridgeGameEngine(canvasHost, save, handleHud, spawnPopup, playFx);
 telemetry.setEnabled(save.shareDiagnostics !== false);
 telemetry.sessionStart(engine.glContext(), () => engine.renderStats());
@@ -1608,6 +1717,7 @@ function openEndless(): void {
   const dailyDetail = document.getElementById('endless-daily-detail')!;
   dailyDetail.textContent = `Wave 1 · ${day} PT · ${best?.day === day ? 'Best ' + best.metres + 'm' : 'Shared layout'}`;
   leaderboard.showModes();
+  ghostRaces.renderPicker();
   endlessDialog.showModal();
 }
 for (const mode of ['classic', 'daily'] satisfies EndlessMode[]) {
@@ -1785,6 +1895,7 @@ btnCancelReset.addEventListener('click', () => {
 btnConfirmReset.addEventListener('click', () => {
   sound.unlock();
   resetSave(save.muted, save);
+  ghostBook.forgetOwn();
   refreshControls();
   setActiveMarketTab('squad');
   viewedCommander = save.selectedCommander ?? 'vanguard';

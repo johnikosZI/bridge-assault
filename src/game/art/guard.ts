@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BiomeId, EnemyArchetype } from '../types';
 import { lit } from '../perf';
 import { Facets } from './facets';
+import { kingCrown, kingMace, kingPauldron } from './hollow';
 
 export interface EnemyPalette {
   main: number;
@@ -12,7 +13,7 @@ export interface EnemyPalette {
   emissiveIntensity: number;
 }
 
-/** Each gatekeeper carries its world: furnace hammer, ice blade, venom lance, royal greatsword. */
+/** Each gatekeeper carries its world: furnace hammer, ice blade, venom lance, storm anchor, royal greatsword. */
 function wield(b: Facets, realm: BiomeId, { main, dark, trim, visor }: EnemyPalette) {
   const iron = 0x20192c;
   if (realm === 'magma') {
@@ -20,6 +21,10 @@ function wield(b: Facets, realm: BiomeId, { main, dark, trim, visor }: EnemyPale
     b.block(0, -2.3, 0.42, 1.5, 0.86, 1.02, main, 0.9);
     b.block(0, -2.3, 0.42, 1.62, 0.2, 1.12, trim);
     b.block(0, -2.3, 0.96, 0.86, 0.44, 0.16, visor);
+    // The striking face, which the squad stares at through the whole windup
+    b.block(0, -2.75, 0.42, 1.16, 0.1, 0.72, trim);
+    b.block(0, -2.8, 0.42, 0.92, 0.1, 0.5, iron);
+    b.gem(0, -2.82, 0.42, 0.24, 0.3, visor);
   } else if (realm === 'frost') {
     b.block(0, -1.5, 0.42, 1.06, 0.2, 0.34, dark);
     b.gem(0, -2.42, 0.42, 0.4, 2.0, trim);
@@ -34,6 +39,18 @@ function wield(b: Facets, realm: BiomeId, { main, dark, trim, visor }: EnemyPale
       [-1.2, 0.24, 0.24, trim],
     ]);
     for (const x of [-0.26, 0, 0.26]) b.gem(x, -2.76, 0.42, 0.09, 0.96, trim);
+  } else if (realm === 'hollow') {
+    kingMace(b);
+  } else if (realm === 'titan') {
+    // A ship's anchor on a length of its own chain.
+    b.block(0, -1.5, 0.42, 0.24, 1.0, 0.24, iron);
+    b.block(0, -1.3, 0.42, 1.06, 0.2, 0.24, dark);
+    b.loft(0, 0.42, 6, [[-2.92, 0.2, 0.24, trim], [-2.7, 0.36, 0.34, trim], [-1.86, 0.2, 0.2, main]]);
+    for (const s of [-1, 1]) {
+      b.loft(0, 0.42, 5, [[-2.9, 0.24, 0.26, trim, s * 0.2], [-2.64, 0.24, 0.26, trim, s * 0.74], [-2.1, 0.22, 0.24, trim, s * 1.02], [-1.5, 0, 0, visor, s * 1.0]]);
+      b.gem(s * 1.02, -1.98, 0.42, 0.28, 0.8, trim, s * 0.1);
+    }
+    b.gem(0, -2.46, 0.76, 0.16, 0.44, visor);
   } else {
     b.block(0, -1.36, 0.42, 1.24, 0.2, 0.32, trim);
     b.gem(0, -1.36, 0.6, 0.18, 0.42, visor);
@@ -50,11 +67,7 @@ function wield(b: Facets, realm: BiomeId, { main, dark, trim, visor }: EnemyPale
  * Boots pivot at the hip and the mantle stays on the chest during a slam. */
 export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?: BiomeId) {
   const { main, dark, trim, visor } = palette;
-  const charging = !realm && kind === 'charger';
   const shielded = !realm && kind === 'shieldbearer';
-  // The charger leads with its horns: head down and thrust ahead of the shoulders.
-  const bow = charging ? 0.3 : 0,
-    reach = charging ? 0.42 : 0;
   const iron = 0x20192c;
   const armor = lit({
     vertexColors: true,
@@ -101,21 +114,21 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
       [2.96, 0.6, 0.55, trim],
     ]);
   } else {
-    chest.loft(0, 0.1 + reach, 8, [
-      [1.61 - bow, 0.45, 0.44, dark],
-      [1.99 - bow, 0.63, 0.57, iron],
-      [2.26 - bow, 0.65, 0.59, trim],
-      [2.34 - bow, 0.68, 0.61, main],
-      [2.66 - bow, 0.55, 0.52, main],
-      [2.85 - bow, 0.31, 0.28, charging ? main : trim],
+    chest.loft(0, 0.1, 8, [
+      [1.61, 0.45, 0.44, dark],
+      [1.99, 0.63, 0.57, iron],
+      [2.26, 0.65, 0.59, trim],
+      [2.34, 0.68, 0.61, main],
+      [2.66, 0.55, 0.52, main],
+      [2.85, 0.31, 0.28, trim],
     ]);
   }
-  chest.gem(0, 2.23 - bow, 0.7 + reach, 0.115, 0.86, trim);
+  chest.gem(0, 2.23, 0.7, 0.115, 0.86, trim);
   for (const s of [-1, 1]) {
-    chest.loft(s * 0.4, 0.49 + reach, 5, [
-      [1.55 - bow, 0, 0, main],
-      [2.03 - bow, 0.22, 0.17, dark],
-      [2.28 - bow, 0.17, 0.16, trim],
+    chest.loft(s * 0.4, 0.49, 5, [
+      [1.55, 0, 0, main],
+      [2.03, 0.22, 0.17, dark],
+      [2.28, 0.17, 0.16, trim],
     ]);
     if (shielded) {
       // Square slabs, level with the jaw.
@@ -126,15 +139,6 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
         [1.78, 0.8, 0.88, trim],
         [1.9, 0.72, 0.8, trim],
       ]);
-    } else if (charging) {
-      // A hunched yoke, rising behind the lowered head.
-      chest.loft(s * 0.98, -0.16, 6, [
-        [0.98, 0.5, 0.6, dark],
-        [1.3, 0.74, 0.84, main],
-        [1.96, 0.62, 0.7, main],
-        [2.3, 0.26, 0.3, trim, -s * 0.1],
-      ]);
-      chest.gem(s * 1.24, 2.26, -0.3, 0.17, 1.0, trim, s * 0.2);
     } else {
       const slim = realm ? 1 : 0.86;
       chest.loft(s * (realm ? 1.14 : 1.08), 0, 7, [
@@ -146,19 +150,12 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
       ]);
       chest.gem(s * 1.14, 1.53, 0.67 * slim, 0.14, 0.44, trim);
     }
-    if (charging) {
-      // Horns first sweep wide, then hook up and forward.
-      chest.loft(s * 0.5, 0.4, 6, [
-        [1.98, 0.24, 0.24, dark],
-        [2.12, 0.27, 0.27, trim, s * 0.36, 0.06],
-        [2.38, 0.25, 0.25, trim, s * 0.98, 0.18],
-        [2.86, 0.17, 0.17, 0xffd08a, s * 1.24, 0.4],
-        [3.5, 0, 0, 0xffd08a, s * 1.02, 0.72],
-      ]);
+    if (realm === 'hollow') {
+      kingPauldron(chest, s);
     } else if (realm) {
       // Frost grows a fan of crystals, the foundry has twin vents, and
       // the keep's monarch wears a high, sweeping crown.
-      const spikes = realm === 'frost' ? 4 : realm === 'toxic' ? 2 : 1;
+      const spikes = realm === 'frost' ? 4 : realm === 'toxic' ? 2 : realm === 'titan' ? 3 : 1;
       for (let i = 0; i < spikes; i++) {
         const x = s * (1.01 + i * 0.19);
         if (realm === 'toxic') {
@@ -188,8 +185,9 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
         [1.58, 0.37, 0.16, dark, -i * 0.12, 0.28],
       ]);
     }
-    chest.gem(0, 2.84, 0.43, 0.19, 1.1, trim);
-  } else if (!charging && !shielded) {
+    if (realm === 'hollow') kingCrown(chest, 2.62, 0.1, 0.5);
+    else chest.gem(0, 2.84, 0.43, 0.19, 1.1, trim);
+  } else if (!shielded) {
     // A centurion's crest, worn across the helm so it opens like a fan toward the squad.
     for (let i = -4; i < 4; i++) {
       const p = (k: number, r: number): [number, number, number] => {
@@ -206,9 +204,9 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
   const torso = joint(body, chest, 0, 1.45, 0);
   const eyes = new Facets(false);
   for (const s of [-1, 1]) {
-    eyes.loft(s * 0.23, 0.667 + reach, 4, [
-      [2.04 - bow, 0.19, 0.055, visor, -s * 0.035],
-      [2.18 - bow, 0.26, 0.055, visor, s * 0.025],
+    eyes.loft(s * 0.23, 0.667, 4, [
+      [2.04, 0.19, 0.055, visor, -s * 0.035],
+      [2.18, 0.26, 0.055, visor, s * 0.025],
     ]);
   }
   torso.add(new THREE.Mesh(eyes.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
@@ -236,9 +234,7 @@ export function sculptGuard(kind: EnemyArchetype, palette: EnemyPalette, realm?:
       [-0.5, 0.28, 0.29, iron],
       [0, 0.31, 0.31, iron],
     ]);
-    if (charging) {
-      b.gem(0, -0.91, 0.55, 0.17, 1.54, trim, side * 0.25);
-    } else if (side === 1 && realm && realm !== 'canyon') {
+    if (side === 1 && realm && realm !== 'canyon') {
       wield(b, realm, palette);
     } else if (side === 1) {
       // Oversized faceted sunstone on the striking hand.

@@ -54,9 +54,9 @@ test('reduced motion keeps one stable defeat pose across the whole sequence', ()
   }
 });
 
-test('the five forms deploy distinct geometry, retract and reset on replay', () => {
+test('the seven forms deploy distinct geometry, retract and reset on replay', () => {
   const shapes = new Set();
-  for (const id of ['vanguard', 'paladin', 'pyromancer', 'chrono', 'blight']) {
+  for (const id of ['vanguard', 'paladin', 'pyromancer', 'chrono', 'blight', 'warden', 'breaker']) {
     const torso = new Group();
     const form = new Ascension(torso, id);
     const [mesh] = torso.children;
@@ -77,5 +77,5 @@ test('the five forms deploy distinct geometry, retract and reset on replay', () 
     assert.equal(form.update(0, false, 6), 0);
     assert.equal(mesh.visible, false);
   }
-  assert.equal(shapes.size, 5);
+  assert.equal(shapes.size, 7);
 });

@@ -1,12 +1,18 @@
 import { telemetry } from './telemetry';
 import { Phoenix, GateShards } from './art/phoenix';
 import { GateWave } from './art/gateWave';
+import { buildCurseCrown, buildGreedGate, CoinShower, cursedScale, helmetTop } from './art/greedGate';
+import { curseBoss, cursedBlow, endlessGreedGates, GREED, GreedRun } from './greed';
+import { gateLift } from './gateLift';
 import { Battlefield } from './art/battlefield';
 import { crownGold, crownRoute, recordKeep, veteranGuard } from './campaign';
-import { gateCrown, Regiment } from './art/regiment';
+import { gateCrown, Regiment, regimentRank } from './art/regiment';
 import { WorldIntro } from './art/worldIntro';
+import { TIDE_TURN, tideRadius, tideRings } from './tide';
 import { Legend } from './art/legend';
+import { GRAVE_RADIUS, GraveToll } from './graveToll';
 import { Downfall } from './art/downfall';
+import { CHEST, Colossus, COLLAPSE_SECONDS, type ColossusHost, type GiantPart } from './colossus';
 import { Ascension } from './art/ascension';
 import { Triumph } from './art/triumph';
 import { betterDailyBest, createEndlessRun, getEndlessDifficultyWave, VETERAN_START_REINFORCEMENTS, veteranUnlocked, type EndlessMode } from './endless';
@@ -19,19 +25,26 @@ import { SquadTrophy } from './trophies';
 import { equippedLoadout } from './gear';
 import { AMMO_COLORS, AMMO_SECONDS, CONTRACTS, MASTERIES, clearedStage, canOrder, hasAmmo, isAmmo } from './mastery';
 import type { AmmoKind, CacheReward } from './types';
+import { FIST_FAR, FIST_NEAR, WorldPowers } from './worldPowers';
 import * as THREE from 'three';
 import { bankCrossing, canCross, nextAfterBoss, crossingById, CROSSING_BORDER, type Crossing } from './crossings';
 import { FORK } from './fork';
+import { BridgeBreaks, type BreakHost } from './bridgeBreaks';
 import { CrossingBattle } from './crossingBattle';
 import { BLOCK_BANK_Z, BLOCK_CROSSING_LENGTH, FrostBossAttack, slidingBlockX } from './frost';
 import { sound, type MusicMode } from './audio';
+import { Glow } from './glow';
 import { GroundShadows, shadowStandIn } from './groundShadows';
+import { GhostArmy } from './art/ghostArmy';
+import { GhostRun } from './ghosts';
 import { albedoScale, BattleScene, createGameRenderer, QUALITY, sceneryCut, type LitMaterial } from './perf';
 import { ResolutionGovernor } from './governor';
 import { FramePacer } from './pacing';
 import { ShaderRehearsal, WorldStager } from './staging';
 import { FxSprites, type ImpactSurface } from './fxSprites';
 import { TracerBatch } from './tracers';
+import { LossTally } from './lossTally';
+import { uploadFirst } from './partialUpload';
 import { createDebrisParts } from './debris';
 import {
   buildAegisDomeModel,
@@ -54,12 +67,13 @@ import {
   DEFAULT_DURATIONS,
   createEndlessBaseStage,
   createEndlessChunk,
+  ENDLESS_BIOMES,
   getEndlessBiome,
   getEndlessLaneCount,
   getEndlessThreat,
   mobHealth,
   seededRandom,
-  STAGES, WORLDS,
+  BASE_CAMPAIGN, STAGES, WORLDS,
   TUTORIAL_STAGE,
   TUTORIAL_STAGE_ID,
 } from './levels';
@@ -92,6 +106,7 @@ import {
   disposeObject3D,
   getLaneLayout,
   laneToX,
+  MARCH_POSE,
   type BarrelVisual,
   type BridgeEnvironment,
   type CommanderVisual,
@@ -111,8 +126,10 @@ import {
   type TerrainZoneVisual,
 } from './models';
 import { LossLog, type LossCause } from './defeatReport';
+import { CONTRACT_FALLEN, Turncoats, type TurncoatHorde } from './turncoats';
 import {
   getChronoCritMult,
+  getGiantDamageMult,
   getChronoDuration,
   getCommanderLevel,
   getPaladinDomeDuration,
@@ -132,6 +149,7 @@ import {
   createTrooperMaterial,
   getSoldierShadowGeometry,
   getEquippedTrooperGeometry,
+  getTurnedTrooperGeometry,
   HordeBatch,
   SOLDIER_HIP_Y,
   SOLDIER_LEG_X,
@@ -201,6 +219,9 @@ const GATE_PICKUP_FLASH = 0.42;
 
 interface GateEntity {
   crowned: boolean;
+  greed: boolean;
+  /** Out of sight and out of reach until the squad is cursed. */
+  cashOut: boolean;
   rowZ: number;
   pickupFlash: number;
   z: number;
@@ -236,7 +257,9 @@ interface GateEntity {
 
 interface KnightEntity {
   legend?: Legend;
-  downfall?: Downfall;
+  downfall?: Pick<Downfall, 'world' | 'colors' | 'update'>;
+  /** Hand or chest of the colossus: it is moved, drawn and guarded in colossus.ts. */
+  giant?: GiantPart;
   z: number;
   x: number;
   hp: number;
@@ -248,6 +271,9 @@ interface KnightEntity {
   isMidBoss: boolean;
   /** Set once the boss has anchored in front of the squad (arrival banner fires once). */
   bossArrived: boolean;
+  /** Greed gates already counted in this boss's health and blows. */
+  curse: number;
+  spec: KnightSpec;
   bossTitle: string;
   signatureBiome?: BiomeId;
   bloomDamage: number;
@@ -376,7 +402,10 @@ interface HordeEntity {
   dotTick: number;
   dotColor: number;
   offsets: FormationSlot[];
+  lift?: number;
   hpBar: HpBarSprite;
+  /** One of the player's own fallen (turncoats.ts). */
+  turncoat?: boolean;
 }
 
 interface ObstacleEntity {
@@ -535,11 +564,15 @@ const HORDE_FULL_VIS = 50;
 const HORDE_POOL_MAX = 8;
 /** Boot Camp: the squad can never drop below this, and the meter waits for the final lesson. */
 const TUTORIAL_MIN_SQUAD = 5;
+/** Seconds a recruit gets to find the OVERDRIVE button. Without it the last boss takes about three minutes. */
+const TUTORIAL_ULT_WAIT = 12;
 const TUTORIAL_OVERDRIVE_CAP = 85;
 const CAM_LOOK_Y = 0.3;
 const CAM_LOOK_Z = -15.5;
 /** Bosses anchor this far ahead of the squad; until then an entry shield soaks most damage. */
 const BOSS_ANCHOR_Z = -14.0;
+/** Phones draw a single baked mesh for enemies further up the bridge than this. */
+const JOINTED_Z = -38;
 const BOSS_ENTRY_DAMAGE_SCALE = 0.12;
 /** Standing in the same spot this long calls an artillery strike on the squad. */
 const IDLE_LIMIT = 6;
@@ -633,6 +666,8 @@ const ULT_READY_BANNERS: Record<UltimateKind, string> = {
   bloom: 'OVERDRIVE READY — SPORE BLOOM!',
   napalm: 'OVERDRIVE READY — TAP FOR NAPALM FIREWALL!',
   chrono: 'OVERDRIVE READY — TAP FOR BULLET TIME!',
+  muster: 'OVERDRIVE READY — TAP FOR MIDNIGHT MUSTER!',
+  fist: 'OVERDRIVE READY — TAP FOR TITAN FIST!',
 };
 /** Seconds between a mid-boss falling and the draft cards freezing the fight (lets the kill play out). */
 const PERK_DRAFT_DELAY = 0.9;
@@ -678,6 +713,9 @@ export class BridgeGameEngine {
   private sun: THREE.DirectionalLight;
   private rim: THREE.DirectionalLight;
   private readonly groundShadows = new GroundShadows();
+  private readonly glow = new Glow();
+  private readonly ghostArmy = new GhostArmy();
+  private readonly ghosts = new GhostRun(this.ghostArmy);
   private env!: BridgeEnvironment;
   private arrivalEnv: BridgeEnvironment | null = null;
   private layout: LaneLayout = getLaneLayout(2);
@@ -696,14 +734,22 @@ export class BridgeGameEngine {
   private camFollow = 0.1;
 
   private regiment!: Regiment;
+  /** 0..1, how far gates make room for Titans or the banner at the front. Eased, so a card never jumps. */
+  private gateHeadroom = 0;
   private crownGates = new Set<GateSpec>();
   private crowns = 0;
   private crownHintShown = false;
   private veterans = 0;
   private battlefield = new Battlefield();
+  /** The Hollow King's lanterns (World 6) */
+  private graveToll = new GraveToll();
   private phoenix = new Phoenix();
   private gateShards = new GateShards();
   private gateWave = new GateWave();
+  private readonly greed = new GreedRun();
+  private readonly curseCrown = buildCurseCrown();
+  private readonly coinShower = new CoinShower();
+  private breaks!: BridgeBreaks;
   private triumph: Triumph | null = null;
   private winningSquad: { count: number; titanBlend: number } | null = null;
   private stageRoot = new THREE.Group();
@@ -764,6 +810,8 @@ export class BridgeGameEngine {
   private projCursor = 0;
   /** The round being resolved right now: hits take their direction, weight and colour from it. */
   private hitRound: Projectile | null = null;
+  private readonly lossTally = new LossTally();
+  private readonly breachTally = new LossTally();
   private particleCursor = 0;
   private hordeHpPool: HpBarSprite[] = [];
   private enemyPool = new Map<string, KnightVisual[]>();
@@ -810,6 +858,8 @@ export class BridgeGameEngine {
   };
   private get isGateTrial(): boolean { return this.stage === LINKED_GATE_TRIAL; }
   private isEndless = false;
+  /** Built the first time a stage asks for it, then kept. */
+  private colossus: Colossus | null = null;
   private ammo: AmmoKind | null = null;
   private ammoTime = 0;
   private trailVisual: SquadTrail | null = null;
@@ -827,6 +877,7 @@ export class BridgeGameEngine {
   private coachTarget = { x: 0, z: 0, rx: 1, rz: 1, arrowY: 0 };
   private tutorialUltGranted = false;
   private tutorialUltUsed = false;
+  private tutorialUltWait = 0;
   private tutorialFloorCooldown = 0;
   private graduationBonus = 0;
   private endlessRun = createEndlessRun('classic');
@@ -872,6 +923,64 @@ export class BridgeGameEngine {
   private targetX = 2.0;
   private squadCount = 10;
   private readonly losses = new LossLog();
+  private readonly turncoats = new Turncoats({
+    spawn: (x, z, count, hp, speed, offsets) => {
+      const horde = this.spawnHordeAt(x, z, count, hp, speed, 0, this.layout.laneCount);
+      horde.hpPerEnemy = horde.currentFrontHp = hp;
+      horde.appear = horde.appearScale = 1;
+      horde.offsets = offsets;
+      horde.turncoat = true;
+      this.shocks.ring(x, z, 3.4, 0xff3b52, 0.45);
+    },
+    dismiss: horde => this.retireHorde(horde),
+    over: () => this.emitHud(),
+    recruit: (troops, x, z) => {
+      if (this.victoryTimer >= 0) return;
+      this.squadCount += troops;
+      this.popText(`+${troops} FREED`, '#86eeff', x, 2.4, z, 'freed');
+    },
+    reward: () => {
+      const gold = Math.max(120, Math.round(this.stage.clearBonusCoins * 0.12 / 25) * 25);
+      this.runCoins += gold;
+      return gold;
+    },
+    banner: text => this.showBanner(text),
+    sound: cue => cue === 'rise' ? sound.playSummon() : cue === 'land' ? sound.playMaceSlam() : sound.playPowerup(),
+    burst: (x, y, z, color, amount) => this.spawnBurst(x, y, z, color, amount, 4.5),
+    ring: (x, z, radius, color) => this.shocks.ring(x, z, radius, color, 0.9),
+  });
+  private readonly powers = new WorldPowers({
+    giants: () => this.knights,
+    hordes: () => this.hordes,
+    laneXs: () => this.layout.laneXs,
+    playerX: () => this.playerX,
+    squadDps: () => this.squadDps(),
+    strikeGiant: (k, damage) => this.damageKnight(k as KnightEntity, damage, k.x, k.z, 'pierce'),
+    strikeHorde: (h, damage) => this.damageHorde(h as HordeEntity, damage, h.x, h.z),
+    sweep: (zMin, zMax, damage, hit) => this.napalmSweep(zMin, zMax, damage, hit, false),
+    slam: (x, z, damage) => this.titanSlam(x, z, damage),
+    recruit: troops => {
+      if (this.victoryTimer < 0 && this.squadCount > 0) this.squadCount += troops;
+    },
+    pop: (text, color, x, y, z, slot) => this.popText(text, color, x, y, z, slot),
+    banner: text => this.showBanner(text),
+    shake: strength => {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      this.shakeStrength = Math.max(this.shakeStrength, strength);
+    },
+    burst: (x, y, z, color, amount, speed) => this.spawnBurst(x, y, z, color, amount, speed),
+    ring: (x, z, radius, color, seconds) => this.shocks.ring(x, z, radius, color, seconds),
+    sound: cue => {
+      switch (cue) {
+        case 'muster': return sound.playMuster();
+        case 'fistFall': return sound.playOrbitalDrop();
+        case 'fistSlam': return sound.playFistSlam();
+        case 'return': return sound.playPowerup();
+        case 'spirit': return sound.playAction('spirit');
+        case 'quake': return sound.playAction('quake');
+      }
+    },
+  });
   private runCoins = 0;
   private kills = 0;
   private fireRateBonus = 1;
@@ -961,7 +1070,7 @@ export class BridgeGameEngine {
   private feverTime = 0;
 
   // Cinematic slow-mo boss finisher
-  private finisher: { k: KnightEntity; art: Downfall; real: number; burst: number; reduced: boolean } | null = null;
+  private finisher: { k: KnightEntity; art: NonNullable<KnightEntity['downfall']>; real: number; burst: number; reduced: boolean } | null = null;
   private camPunch = 0;
   private frameScroll = 0;
 
@@ -1082,14 +1191,18 @@ export class BridgeGameEngine {
     this.rim.position.set(-16, 12, -20);
     this.scene.add(this.rim);
 
-    this.scene.add(this.groundShadows.strip);
-    this.scene.onBeforeRender = (renderer) => this.groundShadows.render(
-      renderer, this.scene, this.camera, this.sun.position, this.hemi.groundColor, this.layout.bridgeWidth);
+    this.scene.add(this.groundShadows.strip, this.glow.mesh, this.ghostArmy.mesh);
+    this.scene.onBeforeRender = (renderer) => {
+      this.glow.sync(this.gates, this.env, this.arrivalEnv);
+      this.groundShadows.render(renderer, this.scene, this.camera, this.sun.position, this.hemi.groundColor, this.layout.bridgeWidth);
+    };
 
-    this.scene.add(this.stageRoot, this.battlefield.root, this.phoenix.root, this.gateShards.mesh);
+    this.scene.add(this.stageRoot, this.battlefield.root, this.phoenix.root, this.gateShards.mesh, this.coinShower.mesh, this.graveToll.light);
 
     this.initPlayerSquad();
     this.scene.add(this.playerRoot);
+    this.breaks = new BridgeBreaks(this.breakHost(), this.squadGeometry());
+    this.scene.add(this.breaks.root);
 
     this.defenseLine.root.position.set(0, 0, DEFENSE_LINE_Z);
     this.scene.add(this.defenseLine.root);
@@ -1145,7 +1258,7 @@ export class BridgeGameEngine {
     // GRAND EXPANSION set pieces: all built once here (so warmUpShaders compiles them) and reused
     this.dome = buildAegisDomeModel();
     this.firewall = buildFirewallModel();
-    this.scene.add(this.dome.root, this.firewall.root);
+    this.scene.add(this.dome.root, this.firewall.root, this.powers.art.root);
     for (let i = 0; i < MAX_ZONES; i++) {
       const visual = buildTerrainZoneModel();
       this.scene.add(visual.mesh);
@@ -1195,6 +1308,53 @@ export class BridgeGameEngine {
   // Setup
   // -------------------------------------------------------------------------
 
+  private breakHost(): BreakHost {
+    const engine = this;
+    return {
+      get env() { return engine.env; },
+      actors: {
+        get gates() { return engine.gates; },
+        get barrels() { return engine.barrels; },
+        get obstacles() { return engine.obstacles; },
+        get kegs() { return engine.kegs; },
+        get turrets() { return engine.turrets; },
+        get knights() { return engine.knights; },
+        get hordes() { return engine.hordes; },
+      },
+      get squad() { return engine.squadCount; },
+      get x() { return engine.playerX; },
+      get radius() { return engine.formationRadius; },
+      lose: troops => this.loseTroops(0, troops, 'bridge'),
+      felled: (count, coins, x, z) => {
+        this.kills += count;
+        const gold = this.bounty(coins);
+        this.runCoins += gold;
+        this.addCombo(1);
+        if (gold > 0) this.popText(`+${gold}G`, '#ffd84d', x, 2, z);
+      },
+      release: (kind, actor) => {
+        if (kind === 'knights') this.releaseEnemyVisual(actor as KnightEntity);
+        else if (kind === 'obstacles') this.releaseObstacleVisual(actor as ObstacleEntity);
+        else if (kind === 'kegs') this.releaseKegVisual(actor as KegEntity);
+        else if (kind === 'turrets') this.releaseTurretVisual(actor as TurretEntity);
+        else {
+          const { root } = (actor as GateEntity | BarrelEntity).visual;
+          this.stageRoot.remove(root);
+          disposeObject3D(root);
+        }
+      },
+      banner: (text, seconds) => {
+        this.showBanner(text);
+        this.bannerTimer = seconds;
+      },
+      popup: (text, color, x, y, z) => this.popText(text, color, x, y, z, 'bridge'),
+      dust: (x, y, z, amount, speed) => this.spawnBurst(x, y, z, 0x9a8f84, amount, speed),
+      shake: strength => {
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) this.shakeStrength = Math.max(this.shakeStrength, strength);
+      },
+    };
+  }
+
   private squadGeometry() {
     return getEquippedTrooperGeometry(this.save, QUALITY.mobile);
   }
@@ -1229,7 +1389,8 @@ export class BridgeGameEngine {
 
     this.regiment = new Regiment(this.soldierBodies, this.squadAnim);
     this.playerRoot.add(this.regiment.root, this.soldierShadows, this.soldierLegs, this.soldierBodies, this.soldierRifles);
-    this.scene.add(this.hordeBatch.root, this.counterBatch.mesh);
+    this.turncoats.ranks.wear(getTurnedTrooperGeometry(this.save));
+    this.scene.add(this.hordeBatch.root, this.turncoats.ranks.mesh, this.counterBatch.mesh);
 
     setActiveCounterBatch(this.counterBatch);
     this.squadCounter = createSquadCounterSprite();
@@ -1462,7 +1623,7 @@ export class BridgeGameEngine {
     if (!this.stage.worldId || this.contract || this.isEndless || this.isTutorial || this.crossing) return;
     const hour = (this.stage.id - 1) % STAGE_SKIES.length;
     if (hour === 0) return;
-    this.tmpColor.setHex(STAGE_SKIES[hour]);
+    this.tmpColor.setHex((theme.hours ?? STAGE_SKIES)[hour]);
     sky.lerp(this.tmpColor, 0.48);
     fog.color.lerp(this.tmpColor, 0.24);
     this.sun.position.set(20 * Math.cos(hour * Math.PI / 6), 14 + 12 * Math.sin(hour * Math.PI / 6), 16);
@@ -1485,9 +1646,13 @@ export class BridgeGameEngine {
     warm.add(buildEnemyModel('knight', 1, 1.5, { isBoss: true, biome: this.env.biome }).root);
     warm.add(buildBarrelBarricade(1, 'helicopter').root, buildBarrelBarricade(1, 'minigun').root);
     warm.add(buildGateModel('add', 1, 3.9, true).root, buildGateModel('add', 5, 3.9, false, true, true).root);
+    warm.add(buildGreedGate({ kind: 'greed', times: 3, cap: GREED.troopCap }, 3.4).root, this.curseCrown.clone());
     warm.add(buildNukeKegModel(1).root, buildTeslaTurretModel(1).root);
-    warm.add(buildMortarHazardModel().root, buildMortarHazardModel('plasma').root);
-    warm.add(new SquadTrail('standard').root, new GearGlints().root, buildEnvironmentStandIns());
+    warm.add(buildMortarHazardModel().root, buildMortarHazardModel('plasma').root, buildMortarHazardModel('grave').root);
+    warm.add(new SquadTrail('standard').root, new GearGlints().root);
+    // Endless changes worlds mid-run. Any other world is warmed by the stage that opens it.
+    warm.add(buildEnvironmentStandIns(ENDLESS_BIOMES));
+    for (const biome of ENDLESS_BIOMES) this.warmedBiomes.add(biome);
     setActiveCounterBatch(this.counterBatch);
 
     // Pre-upload static shared textures (GLB skins, digits, weapon pills, FX, keg/obstacle decals) before run start.
@@ -1533,6 +1698,8 @@ export class BridgeGameEngine {
     const seenShootable = new Set<string>();
 
     const prewarmGate = (spec: GateSpec, width: number, moving: boolean) => {
+      if (spec.greed) upload(buildGreedGate({ kind: 'greed', times: spec.value, cap: this.greedCap }, width).texture);
+      if (spec.greed || spec.cashOut) return;
       const compact = Boolean(spec.compact);
       const height = compact ? 1.75 : 2.85;
       const { w, h } = gateCanvasSize(compact, width / height);
@@ -1597,6 +1764,7 @@ export class BridgeGameEngine {
         prewarmShootableBackdrops(w, h, false, false, upload);
         prewarmMysteryTextures(w, h, false, upload, jackpot);
       }
+      if (this.endlessRun.mode !== 'daily') for (const width of [3.4, 3.6]) prewarmGate({ z: 0, lane: 'left', op: 'mul', value: 3, greed: true }, width, false);
     }
   }
 
@@ -1604,8 +1772,8 @@ export class BridgeGameEngine {
   private warmUpBiome(biome: BiomeId): void {
     if (this.warmedBiomes.has(biome)) return;
     this.warmedBiomes.add(biome);
-    const blocker = buildObstacleModel(biome, 3.5).root;
-    blocker.traverse((child) => {
+    const standIns = buildEnvironmentStandIns([biome]);
+    standIns.traverse((child) => {
       const mat = (child as { material?: THREE.Material | THREE.Material[] }).material;
       if (!mat) return;
       for (const m of Array.isArray(mat) ? mat : [mat]) {
@@ -1613,8 +1781,8 @@ export class BridgeGameEngine {
         if (map && map.image) this.renderer.initTexture(map);
       }
     });
-    this.renderer.compile(blocker, this.camera, this.scene);
-    this.shaderKeepers.push(blocker);
+    this.renderer.compile(standIns, this.camera, this.scene);
+    this.shaderKeepers.push(standIns);
   }
 
   private unlockSignature(): string {
@@ -1703,6 +1871,7 @@ export class BridgeGameEngine {
       this.refreshCameraTargets(false);
     }
     this.nextWorld.clear();
+    this.graveToll.hide();
     for (const span of this.env.propChunks) {
       span.reset();
       span.scale.x = 1;
@@ -1715,6 +1884,7 @@ export class BridgeGameEngine {
     this.spawnLaneCount = laneCount;
 
     this.distance = 0;
+    this.ghosts.start(startPlaying && this.isEndless ? this.endlessRun.day : null);
     this.retreatFraming = 0;
     this.playerX = laneCount === 2 && (this.stage.id === 1 || this.isEndless) ? 2.0 : 0;
     if (this.isGateTrial) this.playerX = -3.15;
@@ -1725,6 +1895,8 @@ export class BridgeGameEngine {
     this.crowns = 0;
     this.crownHintShown = false;
     this.crownGates = crownRoute(this.stage);
+    this.stage = this.breaks.load(this.stage);
+    this.breaks.dress(this.squadGeometry());
     this.veterans = veteranGuard(this.save, this.stage.id);
     this.squadCount = course?.start ?? (this.isTutorial ? 10 : getStartingSquad(this.save) + this.veterans);
     this.stillFrame = false;
@@ -1734,6 +1906,12 @@ export class BridgeGameEngine {
     this.runCoins = 0;
     this.kills = 0;
     this.losses.reset();
+    this.greed.reset();
+    this.coinShower.reset();
+    this.curseCrown.removeFromParent();
+    this.turncoats.reset(!!this.stage.turncoats && !this.isEndless && !course, this.contract ? CONTRACT_FALLEN : 0,
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (this.stage.turncoats) this.turncoats.ranks.wear(getTurnedTrooperGeometry(this.save));
     this.fireRateBonus = 1;
     this.damageBonus = 1;
     this.victoryTimer = -1;
@@ -1751,6 +1929,7 @@ export class BridgeGameEngine {
     this.coachMarker.root.visible = false;
     this.tutorialUltGranted = false;
     this.tutorialUltUsed = false;
+    this.tutorialUltWait = 0;
     this.tutorialFloorCooldown = 0;
     this.graduationBonus = 0;
 
@@ -1812,6 +1991,16 @@ export class BridgeGameEngine {
     this.particleMesh.count = 0;
     this.fxSprites.reset();
 
+    if (this.stage.colossus && !this.colossus) {
+      this.colossus = new Colossus(this.colossusHost());
+      const { rig, marks } = this.colossus;
+      this.scene.add(rig.mesh, marks.mesh);
+      this.renderer.compile(this.scene, this.camera);
+      // An empty stand-in tells the rehearsal below there is something new to draw before play starts
+      this.shaderKeepers.push(new THREE.Group());
+    }
+    this.colossus?.load(this.stage, mobHealth);
+
     this.spawnInstant = true;
     if (this.isGateTrial) {
       this.gateDefense = new GateDefense(this.squadDps(), this.squadCount);
@@ -1855,7 +2044,9 @@ export class BridgeGameEngine {
       this.keys.clear();
       this.refreshCameraTargets(true);
       this.intro = new WorldIntro(opening, this.endIntro, this.env);
-      this.shaders.link();
+      // The giant is never in the opening shot, so its first draw has to happen here
+      if (this.stage.colossus) this.shaders.run(this.shaderKeepers);
+      else this.shaders.link();
       this.syncCombatAudio();
       return; // Start the HUD and run timer once the player has control.
     }
@@ -1883,6 +2074,12 @@ export class BridgeGameEngine {
       this.spawnGateRows(batch, this.distance);
     }
     while (this.cursorKnights < s.knights.length && s.knights[this.cursorKnights].z <= horizon) {
+      if (this.colossus?.owns(s.knights[this.cursorKnights])) {
+        if (!this.colossus.arrives(this.distance)) break;
+        this.cursorKnights++;
+        this.colossus.arrive();
+        continue;
+      }
       this.spawnKnightEntity(s.knights[this.cursorKnights++], this.distance);
     }
     while (this.cursorBarrels < s.barrels.length && s.barrels[this.cursorBarrels].z <= horizon) {
@@ -1944,6 +2141,10 @@ export class BridgeGameEngine {
       else rows.set(key, [gate]);
     }
     for (const row of rows.values()) { this.spawnGateRows(row, this.distance); yield; }
+    if (this.endlessRun.mode !== 'daily') {
+      this.spawnGateRows(endlessGreedGates(chunk, this.endlessRun.seed), this.distance);
+      yield;
+    }
     for (const k of chunk.knights) { this.spawnKnightEntity(k, this.distance); yield; }
     for (const b of chunk.barrels) { this.spawnBarrelEntity(b, this.distance); yield; }
     for (const h of chunk.hordes) { this.spawnHordeEntity(h, this.distance); yield; }
@@ -2025,7 +2226,9 @@ export class BridgeGameEngine {
       const steps = Math.max(0, Math.floor((value - 15) / 5));
       value += 5 * (Math.floor(this.lootRandom() * (2 * steps + 1)) - steps);
     }
-    const visual = buildGateModel(spec.op, value, width, compact, shootable, moving);
+    const visual = spec.greed ? buildGreedGate({ kind: 'greed', times: spec.value, cap: this.greedCap }, width)
+      : spec.cashOut ? buildGreedGate({ kind: 'cashOut', gold: this.greed.cashValue(this.greedStake()) }, width)
+        : buildGateModel(spec.op, value, width, compact, shootable, moving);
     const z = -(spec.z - currentDistance);
     visual.root.position.set(baseX, 0, z);
     if (this.crossing && spec.z === FORK.reward && Math.sign(baseX) === this.crossing.fork.guarded) {
@@ -2040,6 +2243,8 @@ export class BridgeGameEngine {
     if (crowned) visual.root.add(gateCrown());
     const gate: GateEntity = {
       crowned,
+      greed: Boolean(spec.greed),
+      cashOut: Boolean(spec.cashOut),
       rowZ: spec.z,
       pickupFlash: 0,
       z,
@@ -2069,6 +2274,7 @@ export class BridgeGameEngine {
       visual,
     };
     if (spec.op === 'mystery') this.initMysteryGate(gate);
+    if (this.gateDormant(gate)) visual.root.visible = false;
     this.positionMovingGate(gate);
     this.gates.push(gate);
   }
@@ -2088,6 +2294,82 @@ export class BridgeGameEngine {
     }
     this.mysterySpawned += 1;
     this.showMysteryPrize(gate);
+  }
+
+  private gateDormant(gate: GateEntity): boolean {
+    return gate.cashOut && this.greed.stacks === 0;
+  }
+
+  private get greedCap(): number {
+    return this.isEndless ? GREED.endlessCap : GREED.troopCap;
+  }
+
+  /** What a greed jackpot is measured in. Follows the boss at the end of the cycle, so the offer holds still. */
+  private greedStake(): number {
+    if (!this.isEndless) return this.jackpotGold();
+    return 75 + Math.ceil(this.endlessCurrentWave / 3) * 90;
+  }
+
+  /** Brings the next boss and any cash-out gate in line with the gates taken so far. */
+  private syncCurse(): void {
+    for (const gate of this.gates) {
+      if (gate.cashOut && !gate.triggered) gate.visual.refresh(gate.op, this.greed.cashValue(this.greedStake()));
+    }
+    let next: KnightEntity | null = null;
+    for (const k of this.knights) if (k.isBoss && !k.dead && !k.bossArrived && (!next || k.z > next.z)) next = k;
+    if (!next || next.curse === this.greed.stacks) return;
+    curseBoss(next, next.spec, this.greed.stacks);
+    this.curseCrown.removeFromParent();
+    // The giant has no helmet to crown: its banner says it instead
+    if (!next.curse || next.giant !== undefined) return;
+    // Worn on the torso group, which holds the head, so it nods and leans with the boss
+    const { torso } = next.visual;
+    this.curseCrown.position.y = helmetTop(torso) - 0.95;
+    torso.add(this.curseCrown);
+  }
+
+  private claimGreed(gate: GateEntity): void {
+    this.gateWave.collect(true, this.animTime);
+    this.gateShards.open(gate.x, gate.width, true);
+    if (gate.greed) {
+      const gained = this.greed.take(this.squadCount, gate.value, this.greedCap);
+      this.squadCount += gained;
+      sound.playGateCue('big', 'latch');
+      sound.playMaceSlam(true);
+      this.onFx('flash-gold');
+      this.shakeStrength = Math.max(this.shakeStrength, 0.42);
+      this.spawnBurst(gate.x, 1.6, 0, 0xffb52e, 18, 7);
+      this.spawnBurst(gate.x, 2.8, 0, 0xff2d3c, 10, 5);
+      this.popText(`+${gained} TROOPS`, '#ffd35c', gate.x, 1.9, 0);
+      this.showBanner(`GREED! NEXT BOSS ×${this.greed.multiplier} · JACKPOT ${this.greed.prize(this.greedStake()).toLocaleString('en-US')} G`);
+    } else {
+      const { troops, gold } = this.greed.cashOut(this.squadCount, this.greedStake());
+      this.squadCount -= troops;
+      this.runCoins += gold;
+      sound.playJackpot();
+      this.onFx('flash-gold');
+      this.coinShower.burst(gate.x, -2);
+      this.popText(`+${gold.toLocaleString('en-US')} G`, '#ffd84d', gate.x, 2.2, 0, 'jackpot');
+      this.showBanner(`CURSE LIFTED · ${troops} TROOPS PAID OFF`);
+    }
+    this.syncCurse();
+    this.emitHud();
+  }
+
+  /** The boss everyone was warned about is down. Call for any boss, cursed or not. */
+  private payGreedJackpot(x: number, z: number, midBoss: boolean): void {
+    if (!this.greed.stacks || this.squadCount <= 0) return;
+    const times = this.greed.multiplier;
+    const gold = this.greed.bossDown(this.greedStake(), midBoss);
+    this.runCoins += gold;
+    this.curseCrown.removeFromParent();
+    sound.playJackpot();
+    this.onFx('flash-gold');
+    this.coinShower.burst(x, z);
+    this.shocks.ring(x, z, 13, 0xffd447, 0.8);
+    this.spawnBurst(x, 3.4, z, 0xffd447, 26, 11);
+    this.popText(`JACKPOT! +${gold.toLocaleString('en-US')} G`, '#ffd84d', this.playerX, 3.4, 0, 'jackpot');
+    this.showBanner(`×${times} BOSS BEATEN · JACKPOT +${gold.toLocaleString('en-US')} G`);
   }
 
   private jackpotGold(): number {
@@ -2114,18 +2396,20 @@ export class BridgeGameEngine {
     gate.visual.root.position.x = gate.x;
   }
 
-  /** 0..9 difficulty tier of the loaded campaign stage (Stage 1 = 0, the last stage = 9). */
+  /** 0..9 difficulty tier of the loaded campaign stage (Stage 1 = 0, Stage 35 and beyond = 9). */
   private campaignTier(): number {
-    return THREE.MathUtils.clamp((((this.contract?.stage ?? this.stage.id) - 1) * 9) / Math.max(1, STAGES.length - 1), 0, 9);
+    return THREE.MathUtils.clamp((((this.contract?.stage ?? this.stage.id) - 1) * 9) / (BASE_CAMPAIGN - 1), 0, 9);
   }
 
-  private spawnKnightEntity(spec: KnightSpec, currentDistance: number): void {
+  private spawnKnightEntity(spec: KnightSpec, currentDistance: number, giant?: GiantPart): void {
     const scale = spec.scale ?? 1.0;
     const archetype: EnemyArchetype = spec.archetype ?? 'knight';
     const isBoss = Boolean(spec.isBoss);
     const recruit = isBoss && !spec.isMidBoss ? commanderAtStage(spec.bossStage ?? this.contract?.stage ?? this.stage.id) : undefined;
     const hp = mobHealth(spec.hp);
-    const visual = recruit
+    const visual = giant !== undefined
+      ? this.colossus!.visuals[giant]
+      : recruit
       ? buildCommanderBoss(recruit.id, hp, scale)
       : isBoss
         ? buildEnemyModel(archetype, hp, scale, { isBoss, biome: this.env.biome })
@@ -2149,8 +2433,8 @@ export class BridgeGameEngine {
       spec.frostMove, visual.torso, this.layout.bridgeWidth / 2 - 0.9, this.layout.rightX,
       event => {
         if (event === 'hit') {
-          const loss = this.loseTroops(spec.slamPercent ?? 0.24, this.contract ? 4 : 5, 'boss');
-          if (loss > 0) this.popText(`ICE HIT! -${loss}`, '#ff7061', this.playerX, 2.1, 0);
+          const loss = this.loseTroops(cursedBlow(spec.slamPercent ?? 0.24, this.greed.stacks), this.contract ? 4 : 5, 'boss');
+          if (loss > 0) this.popLoss('ICE HIT!', loss, '#ff7061');
         } else if (event === 'locked') {
           sound.playAction('iceChip');
           this.showBanner('CHARGE LOCKED — SLIDE CLEAR!');
@@ -2164,8 +2448,9 @@ export class BridgeGameEngine {
     const bossWorld = spec.bossStage ? STAGES[spec.bossStage - 1].biome : this.env.biome;
     this.knights.push({
       frostAttack,
-      legend: isBoss ? new Legend(visual.torso, bossWorld, !!recruit) : undefined,
-      downfall: isBoss && !spec.isMidBoss ? new Downfall(bossWorld, visual.root, visual.body, scale) : undefined,
+      giant,
+      legend: isBoss && giant === undefined ? new Legend(visual.torso, bossWorld, !!recruit) : undefined,
+      downfall: giant !== undefined ? this.colossus!.downfall : isBoss && !spec.isMidBoss ? new Downfall(bossWorld, visual.root, visual.body, scale) : undefined,
       z,
       x,
       hp,
@@ -2175,8 +2460,12 @@ export class BridgeGameEngine {
       isBoss,
       isMidBoss: isBoss && Boolean(spec.isMidBoss),
       bossArrived: false,
+      curse: 0,
+      spec,
       bloomDamage: 0,
-      signatureBiome: recruit && !frostAttack ? (spec.bossStage ? STAGES[spec.bossStage - 1].biome : this.stage.biome) : undefined,
+      signatureBiome: recruit && !frostAttack ? (spec.bossStage ? STAGES[spec.bossStage - 1].biome : this.stage.biome)
+        // Every stage boss in Titan's Reach fights with the tide, not only the last one.
+        : isBoss && !spec.isMidBoss && this.stage.biome === 'titan' ? 'titan' : undefined,
       bossTitle: this.contract?.boss ?? (recruit ? recruit.name + ' · ' + spec.bossTitle : spec.bossTitle ?? 'Crimson Warlord'),
       speed: spec.speed ?? (archetype === 'sawblade' ? 8.5 : 2.2),
       slamPercent: spec.slamPercent ?? 0.24,
@@ -2211,6 +2500,7 @@ export class BridgeGameEngine {
       shattered: false,
       visual,
     });
+    if (isBoss) this.syncCurse();
   }
 
   private spawnBarrelEntity(spec: BarrelCacheSpec, currentDistance: number): void {
@@ -2347,6 +2637,7 @@ export class BridgeGameEngine {
 
   private releaseEnemyVisual(k: KnightEntity): void {
     this.stageRoot.remove(k.visual.root);
+    if (k.giant !== undefined) return;
     if (k.isBoss || k.frostAttack || k.legend || k.downfall) {
       disposeObject3D(k.visual.root);
       return;
@@ -2640,6 +2931,7 @@ export class BridgeGameEngine {
     if (this.intro) this.endIntro();
     this.endTriumph();
     this.winningSquad = null;
+    this.breaks.clear();
     this.gateWave.reset();
     this.phoenix.root.visible = this.gateShards.mesh.visible = false;
     this.trailVisual = null;
@@ -2899,6 +3191,12 @@ export class BridgeGameEngine {
     this.onPopup(text, color, sx, sy, slotKey);
   }
 
+  /** Troops lost at the front rank. Hits in quick succession share one label showing the total. */
+  private popLoss(label: string, loss: number, color = '#ff4d4d'): void {
+    const total = this.lossTally.add(loss);
+    this.popText(`${label && total === loss ? `${label} ` : ''}-${total}`, color, this.playerX, 2.1, 0, 'loss');
+  }
+
   /** Removes troops (never during the victory beat). Returns how many were actually lost. */
   private loseTroops(percent: number, minLoss: number, cause: LossCause): number {
     const loss = this.applyTroopDamage(Math.max(minLoss, Math.round(this.squadCount * percent)), cause);
@@ -2912,6 +3210,9 @@ export class BridgeGameEngine {
     if (loss <= 0 || this.victoryTimer >= 0 || this.absorbHit()) return 0;
     this.squadCount -= loss;
     this.losses.add(cause, loss);
+    // Troops the Gravewarden brings back are not in the ground, so they cannot rise against the squad too
+    const returning = this.commanderId === 'warden' ? this.powers.mourn(loss, this.commanderLevel()) : 0;
+    this.turncoats.lose(loss - returning, cause);
     return loss;
   }
 
@@ -2958,6 +3259,7 @@ export class BridgeGameEngine {
     for (let step = 0; step < steps; step++) this.stepFrame(elapsed / steps);
     if (this.phase !== 'victory') this.cullDistantEntities();
     this.hordeBatch.sync(this.hordes, this.animTime, -(sceneryCut(this.resolution.step) ? 25 : 36), 0);
+    this.turncoats.draw(this.phase === 'victory' ? null : this.hordes, this.animTime, this.playerX, this.layout.bridgeWidth / 2);
     this.counterBatch.sync(this.scene);
     this.animateAtmosphere(this.env);
     if (this.arrivalEnv) this.animateAtmosphere(this.arrivalEnv);
@@ -3019,6 +3321,7 @@ export class BridgeGameEngine {
     this.updateParticles(dt);
     this.lightning.update(dt);
     this.shocks.update(dt, this.frameScroll);
+    this.coinShower.update(realDt, this.playerX, this.frameScroll);
     this.updateCamera(realDt);
   }
 
@@ -3030,12 +3333,12 @@ export class BridgeGameEngine {
     // Keep the full preview distance for gate choices. Even the shortest mobile
     // range gives enemies time to fade in before they start moving at 62 m.
     const far = QUALITY.mobile ? -(MOBILE_DRAW_DISTANCE[sceneryCut(this.resolution.step)] ?? 69) : -DRAW_DISTANCE;
-    for (const g of this.gates) if (!g.triggered) this.setDrawn(g, g.visual.root, g.z > -DRAW_DISTANCE);
+    for (const g of this.gates) if (!g.triggered) this.setDrawn(g, g.visual.root, g.z > -DRAW_DISTANCE && !this.gateDormant(g));
     for (const k of this.knights) {
       if (k.dead) continue;
       this.setDrawn(k, k.visual.root, k.z > far);
       if (k.visual.distantBody) {
-        const distant = k.z < -38 && k.visual.towerShield?.visible !== false;
+        const distant = k.z < JOINTED_Z && k.visual.towerShield?.visible !== false;
         k.visual.distantBody.visible = distant;
         k.visual.body.visible = !distant;
       }
@@ -3147,6 +3450,7 @@ export class BridgeGameEngine {
     }
     this.targetX = THREE.MathUtils.clamp(this.targetX, -clampX, clampX);
     if (this.crossing && this.distance >= this.stage.length - 14) this.targetX = 0;
+    this.targetX = this.breaks.steer(dt, this.targetX);
     const frostFloor = this.squadBiome === 'frost';
     if (frostFloor && !this.onIce) {
       sound.playAction('iceChip');
@@ -3341,6 +3645,9 @@ export class BridgeGameEngine {
     this.updateObstacles(dt, scrollDz);
     this.updateKnights(edt, scrollDz);
     this.updateHordes(edt, scrollDz);
+    this.turncoats.update(edt, this.getAnchoredBoss(), this.squadCount,
+      this.squadCount * getFireRate(this.save) * this.fireRateBonus * getBulletDamage(this.save) * this.damageBonus,
+      this.hordes, this.layout.laneXs, this.layout.bridgeWidth / 2);
     this.updateHazards(edt, scrollDz);
     this.updateKegs(dt, scrollDz);
     this.updateTurrets(dt, scrollDz);
@@ -3354,8 +3661,11 @@ export class BridgeGameEngine {
     this.updateProjectiles(dt);
     this.updateIdlePunisher(dt);
     this.updateTutorial(dt);
+    this.colossus?.update(edt, scrollDz, this.distance);
     if (this.winningSquad) this.squadCount = this.winningSquad.count;
+    this.breaks.update(dt, scrollDz, this.distance, this.targetX);
     this.updatePlayerSquadVisuals(dt);
+    this.ghosts.step(dt, this.distance, this.playerX, this.squadCount, clampX);
 
     // Periodic memory cleanup for retired entities (crucial for long stages & infinite Endless runs!)
     this.cleanupTimer += dt;
@@ -3392,7 +3702,8 @@ export class BridgeGameEngine {
 
   /** Real punishment for standing still: camp in one spot and enemy artillery zeroes in on the squad. */
   private updateIdlePunisher(dt: number): void {
-    if (Math.abs(this.playerX - this.idleAnchorX) > IDLE_RADIUS) {
+    // A squad with nowhere left to go is not idling
+    if (this.breaks.busy || Math.abs(this.playerX - this.idleAnchorX) > IDLE_RADIUS) {
       this.idleAnchorX = this.playerX;
       this.idleTimer = 0;
       return;
@@ -3410,6 +3721,70 @@ export class BridgeGameEngine {
   }
 
   /** Surviving an anchored campaign boss brings relief to a depleted squad. */
+  private colossusHost(): ColossusHost {
+    const engine = this;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return {
+      reduced,
+      get layout() { return engine.layout; },
+      get playerX() { return engine.playerX; },
+      get troops() { return engine.squadCount; },
+      get dps() { return engine.squadDps(); },
+      get bossNear() { return engine.knights.some(k => k.isBoss && !k.dead && k.z > -45); },
+      addTroops: n => { this.squadCount += n; },
+      loseTroops: n => {
+        // Greed makes the giant hit harder too, but only once it is the boss
+        const curse = this.knights.find(k => k.giant === CHEST && !k.dead)?.curse ?? 0;
+        const blow = curse ? Math.round(this.squadCount * cursedBlow(n / Math.max(1, this.squadCount), curse)) : n;
+        const loss = this.applyTroopDamage(blow, 'colossus');
+        if (loss > 0) this.breakCombo();
+        return loss;
+      },
+      enlist: (part, spec) => {
+        this.spawnKnightEntity(spec, this.distance, part);
+        return this.knights[this.knights.length - 1];
+      },
+      expose: entity => {
+        const k = entity as KnightEntity;
+        k.burnTimer = k.burnPool = k.dotBank = k.chillTimer = k.bloomDamage = 0;
+        if (!this.knights.includes(k)) this.knights.push(k);
+      },
+      pay: base => {
+        const gold = this.contract ? 0 : this.bounty(base);
+        this.runCoins += gold;
+        return gold;
+      },
+      charge: amount => this.addOverdrive(amount),
+      crush: x => {
+        for (const h of this.hordes) if (!h.dead && Math.abs(h.x - x) < 2 && h.z > -16 && h.z < -5) this.damageHorde(h, this.squadDps() * 2, h.x, h.z);
+      },
+      fellLandmarks: side => {
+        for (const span of this.env.propChunks) span.fell(side, -44, 4, !this.env.motes.visible);
+      },
+      closeCall: () => this.closeCall(),
+      banner: text => this.showBanner(text),
+      pop: (text, color, x, y, z) => this.popText(text, color, x, y, z),
+      burst: (x, y, z, color, amount, speed) => this.spawnBurst(x, y, z, color, amount, speed),
+      debris: (x, y, z, color, amount, speed, size, life) => this.spawnDebris(x, y, z, color, amount, speed, size, life),
+      ring: (x, z, radius, color, life) => this.shocks.ring(x, z, radius, color, life),
+      deck: (x, z) => this.damageDeck(x, z, true),
+      shake: strength => { if (!reduced) this.shakeStrength = Math.max(this.shakeStrength, strength); },
+      play: cue => {
+        switch (cue) {
+          case 'grip': sound.playAction('stoneChip'); break;
+          case 'raise': sound.playAction('incoming'); break;
+          case 'swing': sound.playAction('swing'); break;
+          case 'slam': sound.playMechSlam(); break;
+          case 'seize': sound.playAction('ironCrash'); break;
+          case 'freed': sound.playCapture(); break;
+          case 'gold': sound.playAction('coins'); break;
+          case 'crack': sound.playShieldShatter(); break;
+          case 'roar': sound.playSlowBoom(true); break;
+        }
+      },
+    };
+  }
+
   private updateBossRelief(boss: KnightEntity | null, dt: number): void {
     const target = 24 + 6 * ((this.stage.worldId ?? 1) - 1);
     if (!boss || this.isEndless || this.contract || this.isTutorial || this.squadCount <= 0 || this.squadCount >= target) {
@@ -3969,6 +4344,8 @@ export class BridgeGameEngine {
     // army. Resolve from the rear line so the number never hides the squad.
     const retreat = this.crossing?.leg === 'retreat';
     const pickupZ = retreat ? DEFENSE_LINE_Z + 1.2 : 1.2;
+    const headroom = Math.max(this.titanBlend, regimentRank(this.squadCount) >= 4 ? 1 : 0);
+    this.gateHeadroom += (headroom - this.gateHeadroom) * Math.min(1, dt * 6);
     for (const gate of this.gates) {
       if (gate.triggered) {
         if (gate.pickupFlash > 0) {
@@ -3987,6 +4364,7 @@ export class BridgeGameEngine {
       if (gate.op === 'mystery' && !gate.mysteryLocked && gate.z > -76) this.rollableGates.push(gate);
       gate.z += scrollDz;
       gate.visual.root.position.z = gate.z;
+      if (!retreat) gate.visual.root.position.y = gateLift(gate.z, this.squadFrontOz, this.gateHeadroom, gate.compact);
       if (gate.crowned && !this.crownHintShown && gate.z > -46 && gate.z < -20 && !this.bannerText) {
         this.crownHintShown = true;
         this.showBanner('TAKE 3 CROWNS · WIN +100 G');
@@ -4015,8 +4393,9 @@ export class BridgeGameEngine {
         if (!gate.visual.panelMat.transparent) gate.visual.panelMat.transparent = true;
         gate.visual.panelMat.opacity = .97 * THREE.MathUtils.smoothstep(gate.z, 0, pickupZ);
       }
-      if (gate.z >= -1.0 && gate.z <= pickupZ) {
-        const halfW = gate.width * 0.5 + 0.35;
+      if (gate.z >= -1.0 && gate.z <= pickupZ && !this.gateDormant(gate)) {
+        // A deal like this is never struck by brushing the post
+        const halfW = gate.width * 0.5 + (gate.greed || gate.cashOut ? -0.15 : 0.35);
         if (this.crossing) {
           const x = this.crossing.formationX;
           if (gate.x * x > 0 && Math.abs(x - gate.x) <= gate.width / 2 + this.crossing.halfWidth) this.triggerGate(gate);
@@ -4036,7 +4415,7 @@ export class BridgeGameEngine {
     let best = gate;
     let bestDist = Math.abs(this.playerX - gate.x);
     for (const other of this.gates) {
-      if (other === gate || other.triggered || other.compact) continue;
+      if (other === gate || other.triggered || other.compact || this.gateDormant(other)) continue;
       if (other.rowZ !== gate.rowZ) continue;
       const d = Math.abs(this.playerX - other.x);
       if (d < bestDist && d <= other.width * 0.5 + 0.35) {
@@ -4110,6 +4489,10 @@ export class BridgeGameEngine {
       this.crowns++;
       this.showBanner(`CROWN ${this.crowns}/3 · +${crownGold(this.crowns)} G ON VICTORY`);
       this.spawnBurst(gate.x, 2.95, gate.z, 0xffcc39, 14, 4);
+    }
+    if (gate.greed || gate.cashOut) {
+      this.claimGreed(gate);
+      return;
     }
     if (gate.op === 'mystery') {
       this.claimMystery(gate);
@@ -4428,7 +4811,7 @@ export class BridgeGameEngine {
 
       if (o.z >= -1.0 && o.z <= 1.2 && Math.abs((this.crossing?.formationX ?? this.playerX) - o.x) < o.width / 2 + (this.crossing?.halfWidth ?? 0.3)) {
         const loss = this.loseTroops(o.damagePercent, 5, 'barrier');
-        if (loss > 0) this.popText(`CRASH! -${loss}`, '#ff5c5c', this.playerX, 2.1, 0);
+        if (loss > 0) this.popLoss('CRASH!', loss, '#ff5c5c');
         this.shakeStrength = Math.max(this.shakeStrength, 0.32);
         this.shatterObstacle(o);
       }
@@ -4455,6 +4838,11 @@ export class BridgeGameEngine {
 
     for (const k of this.knights) {
       if (k.dead) continue;
+      if (k.giant !== undefined) {
+        const dot = this.stepDot(k);
+        if (dot > 0) this.damageKnight(k, dot, k.x, k.z, 'dot');
+        continue;
+      }
 
       // The next act waits its turn: nothing behind an anchored mid-boss moves, casts or attacks
       if (!k.isBoss && k.z < holdZ) {
@@ -4468,13 +4856,19 @@ export class BridgeGameEngine {
         if (!k.bossArrived) {
           k.bossArrived = true;
           if (k.isMidBoss) {
-            this.showBanner(`MID-BOSS! ${k.bossTitle.toUpperCase()}`);
+            this.showBanner(k.curse ? `MID-BOSS! CURSED ×${2 ** k.curse} · ${k.bossTitle.toUpperCase()}` : `MID-BOSS! ${k.bossTitle.toUpperCase()}`);
             this.onFx('flash-red');
             this.shakeStrength = Math.max(this.shakeStrength, 0.4);
             this.shocks.ring(k.x, k.z, 7, 0xff5a3a, 0.5);
             sound.playMaceSlam();
           } else {
-            this.showBanner(`BOSS! ${k.bossTitle.toUpperCase()}`);
+            this.showBanner(k.curse ? `BOSS! CURSED ×${2 ** k.curse} · ${k.bossTitle.toUpperCase()}` : `BOSS! ${k.bossTitle.toUpperCase()}`);
+          }
+          if (k.curse) {
+            this.onFx('flash-red');
+            this.shakeStrength = Math.max(this.shakeStrength, 0.55);
+            this.shocks.ring(k.x, k.z, 10, 0xffb52e, 0.7);
+            this.spawnBurst(k.x, 4, k.z, 0xffb52e, 22, 9);
           }
         }
         // The Dreadnought controls its own position during the charge, then retreats to this anchor.
@@ -4509,7 +4903,8 @@ export class BridgeGameEngine {
       }
 
       k.visual.root.position.set(k.x, 0, k.z);
-      k.visual.root.scale.setScalar(this.stepAppear(k, dt));
+      k.visual.root.scale.setScalar(this.stepAppear(k, dt) * cursedScale(k.curse));
+      if (k.curse) this.curseCrown.rotation.y = this.animTime * 0.9;
 
       if (k.z < -90) continue; // far up the bridge: nothing to animate yet
 
@@ -4535,10 +4930,12 @@ export class BridgeGameEngine {
           Math.min(1, dt * 10)
         );
       } else {
-        const stride = rushing ? 0.9 : 0.4;
+        // The far model stands still, so the walk grows out of that pose once the joints take over
+        const awake = THREE.MathUtils.clamp((k.z - JOINTED_Z) / 5, 0, 1);
+        const stride = (rushing ? 0.9 : 0.4) * awake;
         k.visual.leftLeg.rotation.x = Math.sin(k.animPhase) * stride;
         k.visual.rightLeg.rotation.x = -Math.sin(k.animPhase) * stride;
-        k.visual.leftArm.rotation.x = -Math.sin(k.animPhase) * 0.32;
+        k.visual.leftArm.rotation.x = -Math.sin(k.animPhase) * 0.32 * awake;
       }
 
       // Boss shield visual
@@ -4577,7 +4974,7 @@ export class BridgeGameEngine {
             this.shakeStrength = Math.max(this.shakeStrength, 0.22);
             sound.playAction('bodyImpact');
             this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 12, 7);
-            this.popText(`-${loss}`, '#ff4d4d', this.playerX, 2.0, 0);
+            this.popLoss('', loss);
           }
         }
       }
@@ -4637,8 +5034,8 @@ export class BridgeGameEngine {
     } else {
       k.visual.slamRing.visible = false;
       k.visual.slamFill.visible = false;
-      const idleArm = k.bossState === 'vulnerable' ? 0.2 : -0.65;
-      const idleTorso = k.bossState === 'vulnerable' ? 0.35 : 0.08;
+      const idleArm = k.bossState === 'vulnerable' ? 0.2 : MARCH_POSE.weapon;
+      const idleTorso = k.bossState === 'vulnerable' ? 0.35 : MARCH_POSE.torso;
       k.visual.rightArm.rotation.x = THREE.MathUtils.lerp(k.visual.rightArm.rotation.x, idleArm, dt * 6);
       k.visual.torso.rotation.x = THREE.MathUtils.lerp(k.visual.torso.rotation.x, idleTorso, dt * 6);
 
@@ -4685,7 +5082,7 @@ export class BridgeGameEngine {
           this.shakeStrength = Math.max(this.shakeStrength, 0.42);
           this.spawnBurst(this.playerX, 1.0, 0, 0xff5a1a, 22, 9.5);
           this.spawnBurst(this.playerX, 1.0, 0, 0xff3b3b, 14, 8);
-          if (loss > 0) this.popText(`TRAMPLED! -${loss}`, '#ff4d4d', this.playerX, 2.3, 0);
+          if (loss > 0) this.popLoss('TRAMPLED!', loss, '#ff4d4d');
           k.dead = true;
           k.visual.root.visible = false;
           return;
@@ -4711,21 +5108,32 @@ export class BridgeGameEngine {
       }
     }
 
-    let torsoLean = 0.1;
-    let armPose = -0.3;
+    // Four legs: diagonal pairs at a walk, then fore and hind in turn once it gallops
+    const v = k.visual;
+    const swing = Math.sin(k.animPhase);
+    const ease = Math.min(1, dt * 12);
+    let lean = 0;
+    let bound = 0;
+    let left = v.rightLeg.rotation.x;
+    let right = v.leftLeg.rotation.x;
     if (k.chargeState === 'telegraph') {
-      // Pawing the ground, coiling up
-      torsoLean = 0.5 + Math.sin(this.animTime * 22) * 0.05;
-      armPose = 0.6;
+      // Head down, pawing the deck
+      lean = 0.2;
+      left = 0.12;
+      right = 0.35 + Math.sin(this.animTime * 15) * 0.55;
+      v.leftLeg.rotation.x = v.rightLeg.rotation.x = -0.18;
     } else if (k.chargeState === 'rush') {
-      torsoLean = 0.85;
-      armPose = -1.3;
+      lean = 0.1 + Math.cos(k.animPhase) * 0.1;
+      bound = Math.max(0, swing) * 0.26;
+      left = -swing * 0.95;
+      right = -Math.sin(k.animPhase - 0.5) * 0.95;
+      v.rightLeg.rotation.x = Math.sin(k.animPhase - 0.4) * 0.9;
     }
-    k.visual.torso.rotation.x = THREE.MathUtils.lerp(k.visual.torso.rotation.x, torsoLean, Math.min(1, dt * 12));
-    k.visual.rightArm.rotation.x = THREE.MathUtils.lerp(k.visual.rightArm.rotation.x, armPose, Math.min(1, dt * 12));
-    if (k.chargeState !== 'approach') {
-      k.visual.leftArm.rotation.x = k.visual.rightArm.rotation.x;
-    }
+    v.body.position.y = bound;
+    v.torso.rotation.x = THREE.MathUtils.lerp(v.torso.rotation.x, lean, ease);
+    // Forelegs hang from the chest: undo its lean so they stay planted
+    v.leftArm.rotation.x = left - v.torso.rotation.x;
+    v.rightArm.rotation.x = right - v.torso.rotation.x;
   }
 
   /** Bombardier: floats in, holds its distance and lobs plasma mortars at the squad's lane. */
@@ -4821,6 +5229,15 @@ export class BridgeGameEngine {
           k.bossMortarTimer = this.contract ? 2.2 : 3.2;
         }
       }
+      if (k.signatureBiome === 'hollow') this.stepGraveToll(k, dt);
+      if (k.signatureBiome === 'titan' && k.bossState === 'special' && k.bossMortarTimer > 0) {
+        k.bossMortarTimer -= dt;
+        if (k.bossMortarTimer <= 0) {
+          // The rails have just been hit. Only now is the middle marked, with a full warning of its own.
+          for (const x of tideRings(this.layout.clampX, 'middle')) this.spawnAimedMortar(x, 0.18, TIDE_TURN, 'BACKWASH!', null, tideRadius(this.layout.clampX), 'wave');
+          this.showBanner('BACKWASH — BREAK FOR A RAIL!');
+        }
+      }
       if (k.bossPhaseTimer <= 0) {
         if (k.signatureBiome === 'toxic' && !k.shattered) {
           k.bossState = 'normal';
@@ -4902,7 +5319,24 @@ export class BridgeGameEngine {
       }
       k.bossPhaseTimer = 3.2;
       this.showBanner('ROYAL VOLLEY — CROSS BEHIND THE BLASTS!');
+    } else if (biome === 'hollow') {
+      k.bossPhaseTimer = this.graveToll.begin(!!this.contract);
+      this.showBanner('MIDNIGHT TOLL — STAND IN THE LANTERN LIGHT!');
+    } else if (biome === 'titan') {
+      k.bossMortarTimer = TIDE_TURN;
+      k.bossPhaseTimer = 2 * TIDE_TURN + 0.5;
+      for (const x of tideRings(this.layout.clampX, 'rails')) this.spawnAimedMortar(x, 0.18, TIDE_TURN, 'ANCHOR DROP!', null, tideRadius(this.layout.clampX), 'anchor');
+      this.showBanner('ANCHOR DROP — HOLD THE MIDDLE!');
     }
+  }
+
+  /** Each toll lights one neighbouring lane and opens a grave in every other. */
+  private stepGraveToll(k: KnightEntity, dt: number): void {
+    const toll = this.graveToll.step(dt, this.layout.laneXs, this.playerX, -0.4);
+    if (!toll) return;
+    for (const x of toll.graves) this.spawnAimedMortar(x, 0.18, toll.warning, 'GRAVE!', null, GRAVE_RADIUS, 'grave');
+    sound.playToll();
+    this.shocks.ring(k.x, k.z, 7, 0xb6ffdc, 0.5);
   }
 
   private triggerBloomSlam(k: KnightEntity): void {
@@ -4940,7 +5374,7 @@ export class BridgeGameEngine {
         const loss = this.loseTroops(k.slamPercent, minLoss, 'boss');
         if (loss > 0) {
           this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 16, 8);
-          this.popText(`SLAM! -${loss}`, '#ff4d4d', this.playerX, 2.2, 0);
+          this.popLoss('SLAM!', loss);
         }
       } else if (lateDodge) {
         this.closeCall();
@@ -4957,7 +5391,7 @@ export class BridgeGameEngine {
       const loss = this.loseTroops(k.slamPercent, 4, 'slam');
       if (loss > 0) {
         this.spawnBurst(this.playerX, 0.9, 0, 0xff3b3b, 16, 8);
-        this.popText(`SLAM! -${loss}`, '#ff4d4d', this.playerX, 2.1, 0);
+        this.popLoss('SLAM!', loss);
       }
     } else if (lateDodge) {
       // Stepped out of the red ring at the last instant
@@ -4991,7 +5425,7 @@ export class BridgeGameEngine {
       }
 
       // Falling shell toward the locked target zone
-      if (!hz.plasma && hz.timer > 0.42 && hz.timer - dt <= 0.42) sound.playAction('incoming');
+      if (!hz.plasma && hz.style !== 'grave' && hz.timer > 0.42 && hz.timer - dt <= 0.42) sound.playAction('incoming');
       hz.timer -= dt;
       hz.z += scrollDz * 0.08;
       if (Math.hypot(this.playerX - hz.x, hz.z) <= hz.radius) hz.lastInside = Math.max(0, hz.timer);
@@ -5006,6 +5440,8 @@ export class BridgeGameEngine {
             Math.max(0.4, hz.fromY * (1 - p) + Math.sin(p * Math.PI) * 5.5),
             (hz.fromZ - hz.z) * (1 - p)
           );
+        } else if (hz.style === 'grave') {
+          hz.visual.orb.position.y = -2.4 * (1 - p);
         } else {
           hz.visual.orb.position.y = Math.max(0.4, (1 - p) * 16);
         }
@@ -5023,7 +5459,7 @@ export class BridgeGameEngine {
         const blastDist = Math.hypot(this.playerX - hz.x, hz.z);
         if (blastDist <= hz.radius) {
           const loss = this.loseTroops(hz.damagePercent, 4, hz.style === 'artillery' ? 'idle' : 'mortar');
-          if (loss > 0) this.popText(`${hz.label} -${loss}`, '#ff5c5c', this.playerX, 2.1, 0);
+          if (loss > 0) this.popLoss(hz.label, loss, '#ff5c5c');
         } else if (hz.lastInside <= CLOSE_CALL_WINDOW) {
           // Left the blast circle in the last instant before impact
           this.closeCall();
@@ -5041,7 +5477,7 @@ export class BridgeGameEngine {
     for (const h of this.hordes) {
       if (h.dead) continue;
       h.z += scrollDz;
-      if (h.z > ACTIVATION_Z && h.z >= holdZ) h.z += h.speed * this.pace(h) * dt;
+      if (h.z > ACTIVATION_Z && (h.z >= holdZ || h.turncoat)) h.z += h.speed * this.pace(h) * dt;
       h.appearScale = this.stepAppear(h, dt);
       h.marching = this.phase === 'playing' && h.z > ACTIVATION_Z;
       h.hpBar.sprite.position.set(h.x, 2.55 * h.appearScale, h.z);
@@ -5060,7 +5496,7 @@ export class BridgeGameEngine {
         if (h.contactTimer <= 0 && this.victoryTimer < 0) {
           h.contactTimer = 0.13;
           const clash = Math.min(3, h.count, this.squadCount);
-          if (this.applyTroopDamage(clash, 'raiders') > 0) this.breakCombo();
+          if (this.applyTroopDamage(clash, h.turncoat ? 'turncoats' : 'raiders') > 0) this.breakCombo();
           h.count = Math.max(0, h.count - clash);
           h.hpBar.update(h.count);
           this.spawnBurst((this.playerX + h.x) * 0.5, 0.8, 0, 0xff4444, 7, 6);
@@ -5072,16 +5508,20 @@ export class BridgeGameEngine {
 
       // The survivors pour through the defense line and maul the rear of the squad
       if (!h.dead && h.z > BREACH_Z) {
-        this.breachRaiders(h.x, h.count);
-        h.dead = true;
-        h.drawn = false;
-        h.hpBar.sprite.visible = false;
+        this.breachRaiders(h.x, h.count, h.turncoat);
+        this.retireHorde(h);
       }
     }
   }
 
-  private breachRaiders(x: number, survivors: number): void {
-    this.breachDefenseLine(x, Math.max(3, Math.ceil(survivors * 0.55)), 'raiders');
+  private retireHorde(h: TurncoatHorde): void {
+    h.dead = true;
+    h.drawn = false;
+    (h as HordeEntity).hpBar.sprite.visible = false;
+  }
+
+  private breachRaiders(x: number, survivors: number, turncoat = false): void {
+    this.breachDefenseLine(x, Math.max(3, Math.ceil(survivors * 0.55)), turncoat ? 'turncoats' : 'raiders');
   }
 
   /**
@@ -5090,7 +5530,7 @@ export class BridgeGameEngine {
    */
   private breachDefenseLine(x: number, rawLoss: number, enemy: string): void {
     if (this.victoryTimer >= 0 || this.squadCount <= 0) return;
-    const loss = this.applyTroopDamage(rawLoss, enemy === 'raiders' ? 'raiders' : 'breach');
+    const loss = this.applyTroopDamage(rawLoss, enemy === 'raiders' || enemy === 'turncoats' ? enemy : 'breach');
     if (loss === 0) {
       this.shocks.ring(x, DEFENSE_LINE_Z, 4.2, 0xffd447, 0.45);
       return;
@@ -5113,10 +5553,13 @@ export class BridgeGameEngine {
       const bx = THREE.MathUtils.clamp(x + i * 0.75, -half, half);
       this.spawnBurst(bx, 0.35, DEFENSE_LINE_Z, i === 0 ? 0xffb3a8 : 0xff2338, i === 0 ? 10 : 7, 7.5);
     }
+    // Enemies often cross side by side: one label with the total, not two printed over each other
+    const total = this.breachTally.add(loss);
     const label = this.crossing
-      ? `BREACH · ${this.squadCount + loss} − ${loss} = ${this.squadCount}`
-      : `${enemy.toUpperCase()} BREACH · −${loss} ${loss === 1 ? 'TROOP' : 'TROOPS'}`;
-    this.popText(label, '#ff92a0', x, 1.7, DEFENSE_LINE_Z - 0.6);
+      ? `BREACH · ${this.squadCount + total} − ${total} = ${this.squadCount}`
+      : `${total > loss ? '' : `${enemy.toUpperCase()} `}BREACH · −${total}`;
+    // Short and near the middle: the overdrive button covers the right end of this row on small phones
+    this.popText(label, '#ff92a0', x * 0.15, 0.7, DEFENSE_LINE_Z - 0.6, 'breach');
   }
 
   /** Calm cyan pulse that snaps to a thick crimson flare whenever the line is breached. */
@@ -5469,7 +5912,17 @@ export class BridgeGameEngine {
 
   private damageKnight(k: KnightEntity, rawDmg: number, hitX: number, hitZ: number, source: DamageSource): void {
     if (k.dead) return;
-    let dmg = rawDmg;
+    let dmg = this.commanderId === 'breaker' ? rawDmg * getGiantDamageMult(this.commanderLevel()) : rawDmg;
+    if (k.giant !== undefined) {
+      dmg = this.colossus!.strike(k.giant, dmg);
+      if (k.giant !== CHEST || dmg <= 0) {
+        if (source !== 'dot') {
+          sound.playMetalHit();
+          this.spawnImpact(hitX, 1.4 + Math.random(), k.z + 1, k.giant === CHEST ? 'shield' : 'armor');
+        }
+        return;
+      }
+    }
     if (k.isBoss) {
       if (k.z < BOSS_ANCHOR_Z) dmg *= BOSS_ENTRY_DAMAGE_SCALE;
       else if (k.bossState === 'shielded' || (k.bossState === 'special' && k.frostAttack?.kind === 'charge')) dmg *= 0.45;
@@ -5514,6 +5967,7 @@ export class BridgeGameEngine {
       this.spawnDebris(k.x, 1.9 * size, k.z, 0xffc23a, 12, 9.5, 0.85 * size, 0.8);
       this.spawnDebris(k.x, 1.3 * size, k.z, 0x2c2430, 8, 7, 1.3 * size, 0.9);
       this.addReinforceKills(k.isBoss ? 25 : 5);
+      if (this.hitRound?.ammo === 'spectral') this.powers.release(k, this.hitRound.damage, true);
       // Frozen solid: it bursts apart (on the Frost front the shards cut into everything nearby)
       if (this.isChilled(k)) this.iceShatter(k.x, k.z, 1.6 * k.scale);
 
@@ -5530,6 +5984,7 @@ export class BridgeGameEngine {
 
       if (k.isMidBoss) {
         this.defeatMidBoss(k, gold);
+        this.payGreedJackpot(k.x, k.z, true);
         return;
       }
 
@@ -5549,7 +6004,7 @@ export class BridgeGameEngine {
         if (this.squadCount > 0) {
           // Lock the survivors at the winning hit, before lingering effects or timers resolve.
           this.winningSquad = { count: this.squadCount, titanBlend: this.titanBlend };
-          this.victoryTimer = FINISHER_REAL * FINISHER_SCALE + 0.32;
+          this.victoryTimer = FINISHER_REAL * FINISHER_SCALE + 0.32 + (k.giant === undefined ? 0 : COLLAPSE_SECONDS);
         }
         for (const hz of this.hazards) {
           if (hz.state !== 'done') {
@@ -5558,6 +6013,7 @@ export class BridgeGameEngine {
           }
         }
       }
+      this.payGreedJackpot(k.x, k.z, false);
     }
   }
 
@@ -5637,6 +6093,8 @@ export class BridgeGameEngine {
       this.addCombo(felled);
       this.addOverdrive(felled * 0.45);
       this.addReinforceKills(felled);
+      if (h.turncoat) this.turncoats.fell(felled, h.x, h.z);
+      if (this.hitRound?.ammo === 'spectral') this.powers.release(h, this.hitRound.damage, false);
     }
     if (h.count <= 0) {
       this.killHorde(h);
@@ -5727,7 +6185,7 @@ export class BridgeGameEngine {
   /** Any troop loss (slams, mortars, crashes, breaches, melee) ends the streak on the spot. */
   private breakCombo(): void {
     if (this.combo >= COMBO_TIERS[0]) {
-      this.popText('COMBO LOST', '#ff8a7a', this.playerX, 3.4, 0.8, 'combo');
+      this.popText('COMBO LOST', '#ff8a7a', this.playerX, 4, 0, 'combo');
     }
     this.combo = 0;
     this.comboTimer = 0;
@@ -5774,7 +6232,8 @@ export class BridgeGameEngine {
       this.ionState !== 'idle' ||
       this.domeTime > 0 ||
       this.napalmActive ||
-      this.chronoTime > 0
+      this.chronoTime > 0 ||
+      this.powers.busy
     );
   }
 
@@ -5842,6 +6301,12 @@ export class BridgeGameEngine {
       case 'chrono':
         this.startBulletTime();
         break;
+      case 'muster':
+        this.powers.startMuster(this.commanderLevel());
+        break;
+      case 'fist':
+        this.powers.startFist(this.commanderLevel());
+        break;
     }
     this.emitHud();
     return true;
@@ -5853,6 +6318,7 @@ export class BridgeGameEngine {
     this.updateDome(dt);
     this.updateNapalm(dt);
     this.updateBulletTime(dt);
+    this.powers.update(dt, scrollDz);
   }
 
   // --- TITANFALL WAR MECH ---
@@ -6479,7 +6945,7 @@ export class BridgeGameEngine {
       // Ramming a live keg sets it off right in the squad's face
       if (kg.z >= -1.0 && kg.z <= 1.2 && Math.abs(this.playerX - kg.x) < 1.3) {
         const loss = this.loseTroops(0.25, 6, 'keg');
-        if (loss > 0) this.popText(`BLAST! -${loss}`, '#ff5c5c', this.playerX, 2.2, 0);
+        if (loss > 0) this.popLoss('BLAST!', loss, '#ff5c5c');
         this.detonateKeg(kg);
       }
     }
@@ -6713,6 +7179,7 @@ export class BridgeGameEngine {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const art = k.downfall!;
     this.finisher = { k, art, real: FINISHER_REAL, burst: 0, reduced };
+    this.graveToll.hide();
     k.visual.hpBar.sprite.visible = false;
     k.visual.slamRing.visible = false;
     k.visual.slamFill.visible = false;
@@ -6750,6 +7217,8 @@ export class BridgeGameEngine {
         case 'toxic': sound.playAction('corrosion'); break;
         case 'crimson': sound.playAction('ironCrash'); break;
         case 'canyon': sound.playAction('rubbleFall'); break;
+        case 'hollow': sound.playAction('rubbleFall'); sound.playToll(); break;
+        case 'titan': sound.playBreaker(); break;
       }
     }
     f.burst -= realDt;
@@ -6815,7 +7284,7 @@ export class BridgeGameEngine {
         this.shakeStrength = Math.max(this.shakeStrength, 0.45);
         this.spawnBurst(this.playerX, 1.0, 0, 0xffb040, 22, 10);
         this.spawnBurst(this.playerX, 1.0, 0, 0xff3b3b, 14, 8);
-        if (loss > 0) this.popText(`SHREDDED! -${loss}`, '#ff4d4d', this.playerX, 2.3, 0);
+        if (loss > 0) this.popLoss('SHREDDED!', loss, '#ff4d4d');
         k.dead = true;
         k.visual.root.visible = false;
         return;
@@ -6917,6 +7386,10 @@ export class BridgeGameEngine {
       sound.playUltReady();
       this.spawnBurst(this.playerX, 1.6, 0, 0xffd447, 18, 8);
     }
+    if (this.tutorialUltGranted && !this.tutorialUltUsed && this.victoryTimer < 0) {
+      this.tutorialUltWait += dt;
+      if (this.tutorialUltWait > TUTORIAL_ULT_WAIT) this.triggerUltimate();
+    }
 
     this.updateCoachLessons();
   }
@@ -6991,7 +7464,7 @@ export class BridgeGameEngine {
     switch (kind) {
       case 'cascade':
         for (const g of this.gates) {
-          if (!g.triggered && g.compact) take(g.x, g.z, g.width / 2 + 0.25, 0.95, 2.7);
+          if (!g.triggered && g.compact) take(g.x, g.z, g.width / 2 + 0.25, 0.95, 2.7 + g.visual.root.position.y);
         }
         break;
       case 'upgrade':
@@ -7002,12 +7475,12 @@ export class BridgeGameEngine {
         break;
       case 'charge':
         for (const g of this.gates) {
-          if (!g.triggered && g.shootable) take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7);
+          if (!g.triggered && g.shootable) take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7 + g.visual.root.position.y);
         }
         break;
       case 'mystery':
         for (const g of this.gates) {
-          if (!g.triggered && g.op === 'mystery') take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7);
+          if (!g.triggered && g.op === 'mystery') take(g.x, g.z, g.width / 2 + 0.3, 1.15, 3.7 + g.visual.root.position.y);
         }
         break;
       case 'knight':
@@ -7091,6 +7564,7 @@ export class BridgeGameEngine {
   private updatePlayerSquadVisuals(dt: number): void {
     this.playerRoot.position.x = this.crossing?.formationX ?? this.playerX;
     if (this.crossing) this.playerRoot.scale.x = CROSSING_SQUAD_SCALE * this.crossing.spread;
+    else this.breaks.pose(this.playerRoot, dt);
     this.squadCounter.update(this.squadCount);
 
     // TITAN SQUAD: troopers swell into 1.6x golden juggernauts (fewer are drawn so they never overlap)
@@ -7308,7 +7782,11 @@ export class BridgeGameEngine {
       drawn++;
     }
 
-    this.commitInstances(this.particleMesh, drawn);
+    this.particleMesh.count = drawn;
+    if (drawn > 0) {
+      uploadFirst(this.particleMesh.instanceMatrix, drawn * 16);
+      uploadFirst(this.particleMesh.instanceColor!, drawn * 3);
+    }
     this.fxSprites.update(dt, this.camera, this.frameScroll, this.layout.bridgeWidth / 2);
   }
 
@@ -7348,6 +7826,7 @@ export class BridgeGameEngine {
     this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, closeZ, sweep);
     this.env.sky.scale.setScalar(1 + sweep);
     this.camera.lookAt(camX * 0.35, THREE.MathUtils.lerp(CAM_LOOK_Y, 4.04 * keepScale, sweep), this.bridgeLookZ + 11 * this.retreatFraming + sweep * 5.5);
+    if (this.breaks.roll) this.camera.rotateZ(this.breaks.roll);
   }
 
   // -------------------------------------------------------------------------
@@ -7426,6 +7905,7 @@ export class BridgeGameEngine {
       this.defenseLine.root.visible = false;
       this.mech.root.visible = this.ion.root.visible = this.dome.root.visible = this.firewall.root.visible = false;
       for (const zone of this.zones) zone.visual.mesh.visible = false;
+      this.colossus?.hide();
       for (const pylon of this.pylons) pylon.visual.root.visible = false;
       this.tracers.clear();
       this.hideSupportEffects();
@@ -7469,6 +7949,7 @@ export class BridgeGameEngine {
     this.save.bestEndlessDistance = Math.max(this.save.bestEndlessDistance, metres);
     if (this.endlessRun.day) {
       this.save.dailyEndlessBest = betterDailyBest(this.save.dailyEndlessBest, { day: this.endlessRun.day, metres });
+      this.ghosts.finish(this.distance, this.phase === 'defeat');
     }
   }
 
@@ -7565,8 +8046,9 @@ export class BridgeGameEngine {
   private emitHud(): void {
     if (this.intro) return;
     this.syncCombatAudio();
-    const boss = this.knights.find((k) => k.isBoss && !k.dead && k.z > -54);
+    const boss = this.colossus?.barTarget() ?? this.knights.find((k) => k.isBoss && !k.dead && k.z > -54);
     const day = this.isEndless ? this.endlessRun.day : null;
+    const fallen = this.turncoats.hud(this.hordes);
     const dailyBest = this.save.dailyEndlessBest;
     const bestDistance = day ? (dailyBest?.day === day ? dailyBest.metres : 0) : this.save.bestEndlessDistance;
 
@@ -7595,6 +8077,7 @@ export class BridgeGameEngine {
       crowns: this.crowns,
       endlessWave: this.endlessCurrentWave,
       endlessDaily: !!day,
+      race: this.ghosts.view,
       distanceMeters: Math.round(this.distance),
       bestEndlessDistance: bestDistance,
       squadCount: Math.max(0, Math.floor(this.squadCount)),
@@ -7614,7 +8097,7 @@ export class BridgeGameEngine {
       bossShattered: boss?.shattered ?? false,
       bossName: boss ? boss.bossTitle.toUpperCase() : null,
       bossState: boss ? (boss.z < BOSS_ANCHOR_Z ? 'shielded' : boss.bossState) : null,
-      defeatCause: this.phase === 'defeat' ? this.losses.report()?.headline ?? null : null,
+      defeat: this.phase === 'defeat' ? this.losses.report() : null,
       bossIsMidBoss: boss ? boss.isMidBoss : false,
       overdrive: this.overdrive / 100,
       ultimateReady: this.overdrive >= 100 && !this.ultimateBusy() && this.victoryTimer < 0,
@@ -7635,6 +8118,8 @@ export class BridgeGameEngine {
       recruited: this.recruited,
       runBreaches: this.runBreaches,
       aegisCharges: this.aegisCharges,
+      greed: { multiplier: this.greed.multiplier, jackpot: this.greed.prize(this.greedStake(), boss?.isMidBoss), won: this.greed.won },
+      fallen: fallen && { ...fallen, ...this.projectToScreen(this.playerX, 1, 0) },
     });
   }
 
@@ -7645,6 +8130,7 @@ export class BridgeGameEngine {
   /** Fresh run: every perk, shield, zone, pylon and commander timer back to zero. */
   private resetExpansionState(): void {
     this.ascension?.reset();
+    this.powers.reset();
     this.perkCounts = {};
     this.activePerks = [];
     this.perkDraft = null;
@@ -7695,6 +8181,8 @@ export class BridgeGameEngine {
     const fighting = playing && !this.perkDraft;
     sound.setRunSpeed(this.intro ? 1 : this.runSpeed);
     sound.setCombatLoops(fighting && this.chopperTime > 0, fighting && this.riflePickup === 'minigun');
+    sound.setMusicWorld(this.env.biome);
+    sound.setAmbience(playing && this.squadBiome === 'titan' ? 'storm' : null);
     let mode: MusicMode = 'off';
     if (playing) {
       mode = 'march';
@@ -7761,7 +8249,12 @@ export class BridgeGameEngine {
         return 'chrono';
       case 'blight':
         return 'bloom';
-      default:
+      case 'warden':
+        return 'muster';
+      case 'breaker':
+        return 'fist';
+      case 'vanguard':
+      case null:
         return 'mech';
     }
   }
@@ -7961,16 +8454,24 @@ export class BridgeGameEngine {
     }
   }
 
-  /** Everything the firewall rolls over is hit once and left burning. */
-  private napalmSweep(zMin: number, zMax: number): void {
-    const dmg = this.napalmDamage;
-    const hit = this.napalmHit;
+  /** The Titanbreaker's fist: full damage under the hand, half further out. */
+  private titanSlam(x: number, z: number, damage: number): void {
+    this.damageDeck(x, z, true);
+    this.applyAoeExplosion(x, z, damage * 0.5, FIST_FAR, false);
+    this.applyAoeExplosion(x, z, damage * 0.5, FIST_NEAR);
+    for (const o of this.obstacles) {
+      if (!o.hit && Math.abs(o.z - z) < FIST_FAR && o.z <= 2) this.shatterObstacle(o);
+    }
+  }
+
+  /** Everything the firewall rolls over is hit once and left burning. Midnight Muster charges through without the fire. */
+  private napalmSweep(zMin: number, zMax: number, dmg = this.napalmDamage, hit: Set<object> = this.napalmHit, burn = true): void {
     for (const k of this.knights) {
       if (k.dead || hit.has(k) || k.z < zMin - k.scale || k.z > zMax + k.scale) continue;
       hit.add(k);
-      this.spawnBurst(k.x, 2.0 * k.scale, k.z, 0xff7a1a, 10, 9);
+      this.spawnBurst(k.x, 2.0 * k.scale, k.z, burn ? 0xff7a1a : 0x9dffd2, 10, 9);
       this.damageKnight(k, dmg, k.x, k.z, 'explosive');
-      if (!k.dead) {
+      if (burn && !k.dead) {
         // Scorched: knights and bosses keep burning after the wall has passed
         k.burnPool += dmg * 0.5;
         k.burnTimer = BURN_SECONDS;
@@ -7981,7 +8482,7 @@ export class BridgeGameEngine {
       if (h.dead || hit.has(h) || h.z < zMin - 1.5 || h.z > zMax + 1.5) continue;
       hit.add(h);
       this.damageHorde(h, dmg * 1.8, h.x, h.z);
-      if (!h.dead) {
+      if (burn && !h.dead) {
         h.burnPool += dmg * 0.6;
         h.burnTimer = BURN_SECONDS;
         h.dotColor = 0xff7a1a;
@@ -8180,6 +8681,7 @@ export class BridgeGameEngine {
       e.burnTimer = BURN_SECONDS;
       e.dotColor = 0xffb747;
     }
+    if (p.ammo === 'quake') this.powers.round(p.x, p.z, p.damage);
     if (p.ammo === 'cryoAmmo') e.chillTimer = this.chillSeconds;
     if (p.ammo === 'ember') {
       e.burnPool += p.damage * 0.5;
@@ -8535,7 +9037,7 @@ export class BridgeGameEngine {
       const loss = this.loseTroops(LAVA_DAMAGE, 3, 'ground');
       if (loss > 0) {
         this.spawnBurst(this.playerX, 0.9, 0, 0xff5a1a, 14, 8);
-        this.popText(`LAVA! -${loss}`, '#ff5c3a', this.playerX, 2.2, 0);
+        this.popLoss('LAVA!', loss, '#ff5c3a');
       }
     } else if (zn.lastInside <= CLOSE_CALL_WINDOW) {
       this.closeCall();

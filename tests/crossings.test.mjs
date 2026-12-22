@@ -47,7 +47,7 @@ test('neutral steering defaults to safety and dragging across the gap waits unti
 });
 
 test('each crossing has a clear approach, separated gates and a guarded premium route', () => {
-  assert.equal(CROSSINGS.length, 5);
+  assert.equal(CROSSINGS.length, 7);
   for (const c of CROSSINGS) {
     const [safe, high] = c.gates.filter((g) => g.z === FORK.reward).sort((a, b) => a.value - b.value);
     assert.equal(high.lane, c.guardedSide > 0 ? 'right' : 'left');
