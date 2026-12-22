@@ -943,7 +943,7 @@ function renderWorldsTab(): void {
       const trail = TRAILS.find(t => t.trophy === c.trophy);
       if (trail) names.push(trail.name + ' · Trail');
       const earned = !!save.trophies?.includes(c.trophy);
-      const hint = save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss + ' contract';
+      const hint = save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss.replace(/^The /, '') + ' contract';
       return names.map(name => ({name, earned, hint}));
     }),
   ];
