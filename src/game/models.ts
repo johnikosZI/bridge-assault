@@ -180,6 +180,8 @@ export interface LaserBeamVisual {
 
 export interface BridgeEnvironment {
   root: THREE.Group;
+  /** The walking surface. A breaking bridge swaps its geometry for a while. */
+  deck: THREE.Mesh;
   biome: BiomeId;
   laneCount: 2 | 3;
   theme: BiomeTheme;
@@ -352,6 +354,7 @@ export function* bridgeEnvironmentSteps(
     sky,
     motes,
     root,
+    deck,
     biome,
     laneCount,
     theme,
