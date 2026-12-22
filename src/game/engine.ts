@@ -4796,7 +4796,7 @@ export class BridgeGameEngine {
         k.bossMortarTimer -= dt;
         if (k.bossMortarTimer <= 0) {
           // The rails have just been hit. Only now is the middle marked, with a full warning of its own.
-          for (const x of tideRings(this.layout.clampX, 'middle')) this.spawnAimedMortar(x, 0.18, TIDE_TURN, 'BACKWASH!', null, tideRadius(this.layout.clampX));
+          for (const x of tideRings(this.layout.clampX, 'middle')) this.spawnAimedMortar(x, 0.18, TIDE_TURN, 'BACKWASH!', null, tideRadius(this.layout.clampX), 'wave');
           this.showBanner('BACKWASH — BREAK FOR A RAIL!');
         }
       }
@@ -4884,7 +4884,7 @@ export class BridgeGameEngine {
     } else if (biome === 'titan') {
       k.bossMortarTimer = TIDE_TURN;
       k.bossPhaseTimer = 2 * TIDE_TURN + 0.5;
-      for (const x of tideRings(this.layout.clampX, 'rails')) this.spawnAimedMortar(x, 0.18, TIDE_TURN, 'ANCHOR DROP!', null, tideRadius(this.layout.clampX));
+      for (const x of tideRings(this.layout.clampX, 'rails')) this.spawnAimedMortar(x, 0.18, TIDE_TURN, 'ANCHOR DROP!', null, tideRadius(this.layout.clampX), 'anchor');
       this.showBanner('ANCHOR DROP — HOLD THE MIDDLE!');
     }
   }

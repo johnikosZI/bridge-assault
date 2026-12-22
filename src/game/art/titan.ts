@@ -240,6 +240,28 @@ export function titanGate(b: Facets, edge: number, palette: Palette) {
   }
 }
 
+/** What falls inside the boss's marked rings: an anchor on its chain, then the sea itself. */
+export function tideShot(kind: 'anchor' | 'wave') {
+  const b = new Facets(false);
+  if (kind === 'wave') {
+    b.loft(0, 0, 9, [[-0.4, 0, 0, 0xeafff6], [0.1, 1.05, 1.05, 0xeafff6], [0.7, 1.4, 1.4, 0x9fe9dc], [1.7, 1.12, 1.12, 0x4cc2ba], [3.4, 0.84, 0.84, 0x2b9a9c, 0.24], [5.4, 0.98, 0.98, 0x238388, -0.16], [7.6, 0.78, 0.78, 0x4cc2ba, 0.3], [9.4, 1.15, 1.15, 0xc8f7ea], [10, 0, 0, 0xeafff6]]);
+    for (let i = 0; i < 7; i++) {
+      const a = i * Math.PI * 2 / 7;
+      b.gem(1.5 * Math.cos(a), 1.3 + (i % 3) * 0.7, 1.5 * Math.sin(a), 0.22, 0.7, 0xeafff6);
+    }
+    return b.geometry();
+  }
+  const bronze = 0xe0a04c, light = 0xffd68a, green = 0x6fd0b2;
+  b.loft(0, 0, 6, [[-0.35, 0, 0, light], [0.1, 0.34, 0.34, bronze], [0.7, 0.2, 0.2, bronze], [3, 0.16, 0.16, bronze]]);
+  b.block(0, 2.6, 0, 1.7, 0.24, 0.26, green);
+  for (const s of [-1, 1]) {
+    b.loft(0, 0, 5, [[-0.05, 0.26, 0.28, bronze, s * 0.15], [0.2, 0.26, 0.28, bronze, s * 0.8], [0.9, 0.2, 0.22, bronze, s * 1.25], [1.7, 0, 0, light, s * 1.3]]);
+    b.gem(s * 1.28, 1.1, 0, 0.36, 1, light, s * 0.1);
+  }
+  for (let i = 0; i < 9; i++) chainLink(b, [0, 3.5 + i * 1.05, 0], [0, 1, 0], i % 2 ? [1, 0, 0] : [0, 0, 1], 0.7, 0.34, 0.1, i % 3 === 2 ? green : bronze, bronze);
+  return b.geometry();
+}
+
 /** Fallen masonry chained across the lane, with an anchor bedded in it. */
 export function titanBarricade(width: number) {
   const b = new Facets(false), rand = noise(557), half = width / 2;
@@ -294,7 +316,7 @@ export class TitanOmen {
     const profile = [[0, 0], [0.4, 0.3], [0.9, 0.56], [1.9, 0.78], [3.8, 0.94], [6.4, 1], [8, 0.92]];
     const tint = [0x0a333d, 0x0f4c56, 0x186c74, 0x2b949a, 0x74c9c4, 0xe9fff8];
     const columns = 22, shape = Array.from({ length: columns + 1 }, (_, i) => {
-      const u = i / columns * 2 - 1, tall = 29 - 9 * u * u + rand() * 3.4;
+      const u = i / columns * 2 - 1, tall = 25 - 7 * u * u + rand() * 3.4;
       return profile.map(([z, y]): Point => [u * 44 + (rand() - 0.5) * 2, SEA_LEVEL + y * tall, z * 1.3 + u * u * 9 + rand() * 0.8]);
     });
     for (let i = 0; i < columns; i++) for (let j = 1; j < profile.length; j++) {
@@ -323,7 +345,7 @@ export class TitanOmen {
 
   /** `age` runs from the commander's landing. */
   update(age: number) {
-    const rise = THREE.MathUtils.smoothstep(age, -0.1, 1.5);
+    const rise = THREE.MathUtils.smoothstep(age, -0.1, 0.95);
     this.wave.visible = age > -0.1;
     this.wave.position.y = SEA_LEVEL * 2.2 * (1 - rise);
     this.wave.position.z = -47 + 4 * rise + Math.sin(age * 1.4) * 0.5;

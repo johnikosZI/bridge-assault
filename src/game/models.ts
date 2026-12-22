@@ -5,7 +5,7 @@ import { sculptGuard, type EnemyPalette } from './art/guard';
 import { sculptBombardier, sculptNecromancer, sculptSawblade } from './art/warband';
 import { atmosphere } from './art/atmosphere';
 import { drawFork, furnace, splitDeck } from './art/crossing';
-import { titanBarricade } from './art/titan';
+import { tideShot, titanBarricade } from './art/titan';
 import { stormSea } from './art/titanSea';
 import type { Side } from './fork';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -1741,7 +1741,7 @@ interface MortarParts {
   orbMat: THREE.MeshBasicMaterial;
 }
 
-export type MortarStyle = 'shell' | 'plasma' | 'artillery';
+export type MortarStyle = 'shell' | 'plasma' | 'artillery' | 'anchor' | 'wave';
 const mortarPartsCache: Partial<Record<MortarStyle, MortarParts>> = {};
 
 /**
@@ -1754,6 +1754,7 @@ function getMortarParts(style: MortarStyle): MortarParts {
   if (cached) return cached;
   const plasma = style === 'plasma';
   const artillery = style === 'artillery';
+  const tide = style === 'anchor' || style === 'wave' ? style : null;
 
   const flat = (opacity: number, color: number) => {
     const mat = new THREE.MeshBasicMaterial({
@@ -1769,10 +1770,11 @@ function getMortarParts(style: MortarStyle): MortarParts {
   const parts: MortarParts = {
     ringGeo: new THREE.RingGeometry(1.65, 2.0, 26),
     fillGeo: new THREE.CircleGeometry(1.65, 22),
-    orbGeo: new THREE.SphereGeometry(plasma ? 0.46 : 0.52, 10, 8),
+    orbGeo: tide ? tideShot(tide) : new THREE.SphereGeometry(plasma ? 0.46 : 0.52, 10, 8),
     ringMat: flat(0.92, artillery ? 0xff93ff : plasma ? 0xff2a4a : 0xff4c24),
     fillMat: flat(artillery ? 0.52 : 0.28, artillery ? 0xbc44ff : plasma ? 0xff1a3a : 0xff3311),
-    orbMat: new THREE.MeshBasicMaterial({ color: artillery ? 0xffbaff : plasma ? 0xff5a6e : 0xff9b26 }),
+    orbMat: tide ? new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide, toneMapped: false })
+      : new THREE.MeshBasicMaterial({ color: artillery ? 0xffbaff : plasma ? 0xff5a6e : 0xff9b26 }),
   };
   parts.orbMat.userData.shared = true;
   for (const geo of [parts.ringGeo, parts.fillGeo, parts.orbGeo]) geo.userData.shared = true;
