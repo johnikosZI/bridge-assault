@@ -144,6 +144,15 @@ test('crossing a greed gate curses the boss ahead, and the one that spawns later
   assert.equal(boss().maxHp, base * 2);
 });
 
+test('an Endless greed gate adds fewer troops, because they stay for the rest of the run', () => {
+  g.endlessRun = { mode: 'classic', seed: 5, day: null, firstWave: 1 };
+  g.loadStage(99, true);
+  g.squadCount = 200;
+  g.triggerGate(lone(greedGate)[0]);
+  assert.equal(g.squadCount, 200 + GREED.endlessCap);
+  assert.ok(GREED.endlessCap < GREED.troopCap);
+});
+
 test('only the next boss is cursed; its jackpot is paid once and the curse ends', () => {
   const [gate] = lone(greedGate);
   const mid = boss({ isMidBoss: true });

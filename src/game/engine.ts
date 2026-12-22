@@ -1,7 +1,7 @@
 import { telemetry } from './telemetry';
 import { Phoenix, GateShards } from './art/phoenix';
 import { GateWave } from './art/gateWave';
-import { buildCurseCrown, buildGreedGate, CoinShower, cursedScale } from './art/greedGate';
+import { buildCurseCrown, buildGreedGate, CoinShower, cursedScale, helmetTop } from './art/greedGate';
 import { curseBoss, cursedBlow, endlessGreedGates, GREED, GreedRun } from './greed';
 import { Battlefield } from './art/battlefield';
 import { crownGold, crownRoute, recordKeep, veteranGuard } from './campaign';
@@ -802,7 +802,6 @@ export class BridgeGameEngine {
   private dummy = new THREE.Object3D();
   private tmpColor = new THREE.Color();
   private tmpVec = new THREE.Vector3();
-  private readonly tmpBox = new THREE.Box3();
   private aimScratch = { x: 0, z: 0 };
 
   // Active stage entities
@@ -1545,7 +1544,7 @@ export class BridgeGameEngine {
     const seenShootable = new Set<string>();
 
     const prewarmGate = (spec: GateSpec, width: number, moving: boolean) => {
-      if (spec.greed) upload(buildGreedGate({ kind: 'greed', times: spec.value, cap: GREED.troopCap }, width).texture);
+      if (spec.greed) upload(buildGreedGate({ kind: 'greed', times: spec.value, cap: this.greedCap }, width).texture);
       if (spec.greed || spec.cashOut) return;
       const compact = Boolean(spec.compact);
       const height = compact ? 1.75 : 2.85;
@@ -2018,7 +2017,7 @@ export class BridgeGameEngine {
       const steps = Math.max(0, Math.floor((value - 15) / 5));
       value += 5 * (Math.floor(this.lootRandom() * (2 * steps + 1)) - steps);
     }
-    const visual = spec.greed ? buildGreedGate({ kind: 'greed', times: spec.value, cap: GREED.troopCap }, width)
+    const visual = spec.greed ? buildGreedGate({ kind: 'greed', times: spec.value, cap: this.greedCap }, width)
       : spec.cashOut ? buildGreedGate({ kind: 'cashOut', gold: this.greed.cashValue(this.greedStake()) }, width)
         : buildGateModel(spec.op, value, width, compact, shootable, moving);
     const z = -(spec.z - currentDistance);
@@ -2092,6 +2091,10 @@ export class BridgeGameEngine {
     return gate.cashOut && this.greed.stacks === 0;
   }
 
+  private get greedCap(): number {
+    return this.isEndless ? GREED.endlessCap : GREED.troopCap;
+  }
+
   /** What a greed jackpot is measured in. Follows the boss at the end of the cycle, so the offer holds still. */
   private greedStake(): number {
     if (!this.isEndless) return this.jackpotGold();
@@ -2109,18 +2112,17 @@ export class BridgeGameEngine {
     curseBoss(next, next.spec, this.greed.stacks);
     this.curseCrown.removeFromParent();
     if (!next.curse) return;
-    this.tmpBox.setFromObject(next.visual.torso);
-    const size = next.visual.root.scale.y || 1;
-    this.curseCrown.position.set(0, (this.tmpBox.max.y - next.visual.root.position.y) / size + 0.55, 0);
-    this.curseCrown.scale.setScalar(Math.min(1.7, 0.8 * next.scale));
-    next.visual.root.add(this.curseCrown);
+    // Worn on the torso group, which holds the head, so it nods and leans with the boss
+    const { torso } = next.visual;
+    this.curseCrown.position.y = helmetTop(torso) - 0.95;
+    torso.add(this.curseCrown);
   }
 
   private claimGreed(gate: GateEntity): void {
     this.gateWave.collect(true, this.animTime);
     this.gateShards.open(gate.x, gate.width, true);
     if (gate.greed) {
-      const gained = this.greed.take(this.squadCount, gate.value);
+      const gained = this.greed.take(this.squadCount, gate.value, this.greedCap);
       this.squadCount += gained;
       sound.playGateCue('big', 'latch');
       sound.playMaceSlam(true);
@@ -2138,7 +2140,7 @@ export class BridgeGameEngine {
       this.onFx('flash-gold');
       this.coinShower.burst(gate.x, -2);
       this.popText(`+${gold.toLocaleString('en-US')} G`, '#ffd84d', gate.x, 2.2, 0, 'jackpot');
-      this.showBanner(`CASHED OUT · ${troops} TROOPS PAID OFF · CURSE LIFTED`);
+      this.showBanner(`CURSE LIFTED · ${troops} TROOPS PAID OFF`);
     }
     this.syncCurse();
     this.emitHud();
