@@ -161,7 +161,7 @@ test('every kind of damage reaches an exposed hand, and what it loses is missing
   assert.ok(Math.abs(c.boss.hp / c.boss.maxHp - (1 - c.wounds[0] - c.wounds[1])) < 1e-6);
   assert.ok(c.boss.hp / c.boss.maxHp <= 1 - lost);
   g.emitHud();
-  assert.equal(hud.last.bossName, TITLE.toUpperCase());
+  assert.equal(hud.last.bossName, TITLE.replace('The ', '').toUpperCase());
   assert.ok(g.getAnchoredBoss() === c.boss);
 });
 
@@ -198,6 +198,22 @@ test('the finale goes hands, core, rage, collapse, and always leaves a clear lan
   assert.equal(c.rig.mesh.visible, false);
 });
 
+test('a squad that hits without limit still sees the core and the rage phases fight back', () => {
+  const c = start(49, []);
+  toFinale(c);
+  const landed = { 2: 0, 3: 0 };
+  let last = null;
+  run(() => c.boss.dead, { seconds: 200, each: () => {
+    g.squadCount = 100;
+    if (c.attack && c.attack !== last && c.attack.step !== 'warn' && c.phase > 1) {
+      last = c.attack;
+      landed[c.phase]++;
+    }
+    for (const k of proxies()) g.damageKnight(k, 1e9, k.x, k.z, 'explosive');
+  } });
+  assert.ok(landed[2] >= 1 && landed[3] >= 1, JSON.stringify(landed));
+});
+
 test('killing it with troopers in its fist brings them home', () => {
   const c = start(49, []);
   toFinale(c);
@@ -208,6 +224,8 @@ test('killing it with troopers in its fist brings them home', () => {
   } });
   assert.equal(c.phase, 3);
   const all = g.squadCount + c.held;
+  c.boss.hp = c.boss.maxHp * 0.01;
+  c.allowance = c.boss.maxHp;
   g.damageKnight(c.boss, 1e9, 0, -14, 'explosive');
   assert.equal(c.held, 0);
   assert.equal(g.winningSquad.count, all);

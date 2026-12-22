@@ -78,9 +78,10 @@ function sculpt(): THREE.BufferGeometry {
     kelp(TORSO, s * 6.4, 1.2, 1.6, 2.8, s * 0.3);
   }
   add(CORE, b => {
-    b.gem(0, 0, 0, 1.15, 2.5, 0xffb13c);
-    b.gem(0, 0, 0.35, 0.8, 1.7, 0xfff0a6);
-  }, GLOW.core, 0, 0, 0, 0, 0.3);
+    b.gem(0, 0, 0, 1.45, 3, 0xff4a0c);
+    b.gem(0, 0, 0.62, 0.95, 2, 0xff9a1c);
+    b.gem(0, 0, 1.05, 0.5, 1.1, 0xffe27a);
+  }, GLOW.core);
   // Breastplate halves, hinged at the ribs
   for (const [index, s] of [[PLATE_L, -1], [PLATE_R, 1]]) {
     add(index, b => {
@@ -112,7 +113,7 @@ function sculpt(): THREE.BufferGeometry {
     });
   });
   for (const s of [-1, 1]) {
-    add(HEAD, b => { b.gem(0, 0, 0, 0.46, 0.86, 0xffd257); b.gem(0, 0, 0.22, 0.26, 0.5, 0xffffd8); }, GLOW.eyes, s * 0.98, 2.22, 2.2);
+    add(HEAD, b => { b.gem(0, 0, 0, 0.56, 1, 0xff5a10); b.gem(0, 0, 0.3, 0.3, 0.6, 0xffd24a); }, GLOW.eyes, s * 0.98, 2.22, 2.2);
     barnacles(HEAD, s * 1.5, 4.1, 0.8, 1.4, 4);
     kelp(HEAD, s * 1.9, 0.9, 1.6, 2.5, s * 0.4);
   }
@@ -151,9 +152,9 @@ function sculpt(): THREE.BufferGeometry {
     barnacles(arm + 2, s * 0.5, 0.75, 1, 1.4, 6);
     // Molten seams on the back of the hand: they brighten with every hit it has taken
     add(arm + 2, b => {
-      b.block(-0.5, 0.8, 1.35, 0.17, 0.12, 1.7, 0xffb13c);
-      b.block(0.45, 0.8, 0.95, 0.15, 0.12, 1.3, 0xffb13c);
-      b.block(0, 0.8, 1.5, 1.3, 0.12, 0.15, 0xffb13c);
+      b.block(-0.5, 0.8, 1.35, 0.17, 0.12, 1.7, 0xff7a1e);
+      b.block(0.45, 0.8, 0.95, 0.15, 0.12, 1.3, 0xff7a1e);
+      b.block(0, 0.8, 1.5, 1.3, 0.12, 0.15, 0xff7a1e);
     }, ember);
     add(arm + 3, b => {
       for (let i = 0; i < 4; i++) b.block((i - 1.5) * 0.8, 0, 0.75, 0.68, 0.8, 1.65, i % 2 ? BRONZE : UMBER, 0.86);
@@ -272,7 +273,7 @@ export class ColossusRig {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vLit; varying float vDeep;')
         .replace('#include <opaque_fragment>', `
-          outgoingLight = mix(outgoingLight, vColor.rgb * (0.35 + vLit), min(1.0, vLit * 1.4));
+          outgoingLight = mix(outgoingLight, vColor.rgb * (0.4 + vLit * 0.9), min(1.0, vLit * 1.4));
           outgoingLight = mix(outgoingLight, vec3(0.012, 0.075, 0.095), vDeep * 0.94);
           #include <opaque_fragment>`);
     };
@@ -293,7 +294,7 @@ export class ColossusRig {
     const p = this.parts;
     this.q.setFromEuler(this.e.set(this.lean, this.yaw, this.roll));
     p[TORSO].compose(this.body, this.q, ONE);
-    p[CORE].makeRotationY(Math.PI * 0.5 * this.open).setPosition(0, 0.5, 2.55 + this.open * 0.7).premultiply(p[TORSO]);
+    p[CORE].makeRotationZ(0).setPosition(0, 0.5, 2.55 + this.open * 0.7).premultiply(p[TORSO]);
     p[PLATE_L].makeRotationY(-2 * this.open).setPosition(-2.05, 0.5, 2.95).premultiply(p[TORSO]);
     p[PLATE_R].makeRotationY(2 * this.open).setPosition(2.05, 0.5, 2.95).premultiply(p[TORSO]);
 
