@@ -6,6 +6,7 @@ import { sculptBombardier, sculptNecromancer, sculptSawblade } from './art/warba
 import { atmosphere } from './art/atmosphere';
 import { drawFork, furnace, splitDeck } from './art/crossing';
 import type { Side } from './fork';
+import { graveWall, haunt, layGroundFog, tombGeometry } from './art/hollow';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HitFlash } from './hitFlash';
 import { shadowStandIn } from './groundShadows';
@@ -229,6 +230,7 @@ export function* bridgeEnvironmentSteps(
   yield;
   const motes = atmosphere(biome, edge);
   motes.visible = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (biome === 'hollow') motes.add(haunt(edge, motes.material.uniforms, QUALITY.mobile ? 6 : 10));
   root.add(sky, motes);
   yield;
   const chasmTexture = createChasmTexture(biome);
@@ -321,11 +323,12 @@ export function* bridgeEnvironmentSteps(
         transparent: true,
         opacity: theme.hazeOpacity,
         depthWrite: false,
-        blending: biome === 'frost' ? THREE.NormalBlending : THREE.AdditiveBlending,
+        blending: biome === 'frost' || biome === 'hollow' ? THREE.NormalBlending : THREE.AdditiveBlending,
       })
     );
     haze.rotation.x = -Math.PI / 2;
     haze.position.set(0, -8, centerZ);
+    if (biome === 'hollow') layGroundFog(haze, chasmTexture, motes.material.uniforms.elapsed, chasmLength);
     haze.matrixAutoUpdate = false;
     haze.updateMatrix();
     root.add(haze);
@@ -381,7 +384,7 @@ const BOSS_PALETTES: Record<BiomeId, EnemyPalette> = {
   frost: { main: 0x8fc4e6, dark: 0x2f5f8a, trim: 0xeefaff, visor: 0x9ff6ff, emissive: 0x1a6fa8, emissiveIntensity: 0.16 },
   toxic: { main: 0x3d6b2f, dark: 0x1e3319, trim: 0xb6ff3a, visor: 0xc8ff5a, emissive: 0x2aa01a, emissiveIntensity: 0.1 },
   crimson: { main: 0x6a1236, dark: 0x2c0d20, trim: 0xf0c040, visor: 0xff4a5a, emissive: 0x4a0818, emissiveIntensity: 0.2 },
-  hollow: { main: 0x4a4f86, dark: 0x1c1e3c, trim: 0xb9c4d8, visor: 0x9dffd2, emissive: 0x1a4a3c, emissiveIntensity: 0.18 },
+  hollow: { main: 0xb01c3a, dark: 0x2a1238, trim: 0xd9dcf5, visor: 0xb6ffdc, emissive: 0x3a0a22, emissiveIntensity: 0.2 },
   titan: { main: 0x2f7076, dark: 0x12303a, trim: 0xd49a52, visor: 0xaefcf2, emissive: 0x0e4a4c, emissiveIntensity: 0.16 },
 };
 
@@ -1269,6 +1272,8 @@ function getObstacleBody(biome: BiomeId, width: number, sliding: boolean): THREE
     const slit = new THREE.Mesh(new THREE.BoxGeometry(width - 0.7, 0.16, 0.54), acid);
     slit.position.y = 1.25;
     body.add(slit);
+  } else if (biome === 'hollow') {
+    body.add(graveWall(width));
   } else {
     // Royal obsidian & gold spiked barricade
     const obsidian = lit({ color: 0x1a1116, roughness: 0.3, metalness: 0.5 });
@@ -1736,7 +1741,7 @@ interface MortarParts {
   orbMat: THREE.MeshBasicMaterial;
 }
 
-export type MortarStyle = 'shell' | 'plasma' | 'artillery';
+export type MortarStyle = 'shell' | 'plasma' | 'artillery' | 'grave';
 const mortarPartsCache: Partial<Record<MortarStyle, MortarParts>> = {};
 
 /**
@@ -1769,6 +1774,13 @@ function getMortarParts(style: MortarStyle): MortarParts {
     fillMat: flat(artillery ? 0.52 : 0.28, artillery ? 0xbc44ff : plasma ? 0xff1a3a : 0xff3311),
     orbMat: new THREE.MeshBasicMaterial({ color: artillery ? 0xffbaff : plasma ? 0xff5a6e : 0xff9b26 }),
   };
+  if (style === 'grave') {
+    // A headstone that climbs out of the deck instead of a shell that falls on it
+    parts.orbGeo.dispose();
+    parts.orbGeo = tombGeometry();
+    parts.orbMat.color.setHex(0xffffff);
+    parts.orbMat.vertexColors = true;
+  }
   parts.orbMat.userData.shared = true;
   for (const geo of [parts.ringGeo, parts.fillGeo, parts.orbGeo]) geo.userData.shared = true;
 

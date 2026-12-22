@@ -6,6 +6,7 @@ import { crownGold, crownRoute, recordKeep, veteranGuard } from './campaign';
 import { gateCrown, Regiment } from './art/regiment';
 import { WorldIntro } from './art/worldIntro';
 import { Legend } from './art/legend';
+import { GRAVE_RADIUS, GraveToll } from './graveToll';
 import { Downfall } from './art/downfall';
 import { Ascension } from './art/ascension';
 import { Triumph } from './art/triumph';
@@ -702,6 +703,8 @@ export class BridgeGameEngine {
   private crownHintShown = false;
   private veterans = 0;
   private battlefield = new Battlefield();
+  /** The Hollow King's lanterns (World 6) */
+  private graveToll = new GraveToll();
   private phoenix = new Phoenix();
   private gateShards = new GateShards();
   private gateWave = new GateWave();
@@ -1085,7 +1088,7 @@ export class BridgeGameEngine {
     this.scene.onBeforeRender = (renderer) => this.groundShadows.render(
       renderer, this.scene, this.camera, this.sun.position, this.hemi.groundColor, this.layout.bridgeWidth);
 
-    this.scene.add(this.stageRoot, this.battlefield.root, this.phoenix.root, this.gateShards.mesh);
+    this.scene.add(this.stageRoot, this.battlefield.root, this.phoenix.root, this.gateShards.mesh, this.graveToll.light);
 
     this.initPlayerSquad();
     this.scene.add(this.playerRoot);
@@ -1461,7 +1464,7 @@ export class BridgeGameEngine {
     if (!this.stage.worldId || this.contract || this.isEndless || this.isTutorial || this.crossing) return;
     const hour = (this.stage.id - 1) % STAGE_SKIES.length;
     if (hour === 0) return;
-    this.tmpColor.setHex(STAGE_SKIES[hour]);
+    this.tmpColor.setHex((theme.hours ?? STAGE_SKIES)[hour]);
     sky.lerp(this.tmpColor, 0.48);
     fog.color.lerp(this.tmpColor, 0.24);
     this.sun.position.set(20 * Math.cos(hour * Math.PI / 6), 14 + 12 * Math.sin(hour * Math.PI / 6), 16);
@@ -1485,7 +1488,7 @@ export class BridgeGameEngine {
     warm.add(buildBarrelBarricade(1, 'helicopter').root, buildBarrelBarricade(1, 'minigun').root);
     warm.add(buildGateModel('add', 1, 3.9, true).root, buildGateModel('add', 5, 3.9, false, true, true).root);
     warm.add(buildNukeKegModel(1).root, buildTeslaTurretModel(1).root);
-    warm.add(buildMortarHazardModel().root, buildMortarHazardModel('plasma').root);
+    warm.add(buildMortarHazardModel().root, buildMortarHazardModel('plasma').root, buildMortarHazardModel('grave').root);
     warm.add(new SquadTrail('standard').root, new GearGlints().root);
     setActiveCounterBatch(this.counterBatch);
 
@@ -1702,6 +1705,7 @@ export class BridgeGameEngine {
       this.refreshCameraTargets(false);
     }
     this.nextWorld.clear();
+    this.graveToll.hide();
     for (const span of this.env.propChunks) {
       span.reset();
       span.scale.x = 1;
@@ -4789,6 +4793,7 @@ export class BridgeGameEngine {
           k.bossMortarTimer = this.contract ? 2.2 : 3.2;
         }
       }
+      if (k.signatureBiome === 'hollow') this.stepGraveToll(k, dt);
       if (k.bossPhaseTimer <= 0) {
         if (k.signatureBiome === 'toxic' && !k.shattered) {
           k.bossState = 'normal';
@@ -4870,7 +4875,19 @@ export class BridgeGameEngine {
       }
       k.bossPhaseTimer = 3.2;
       this.showBanner('ROYAL VOLLEY — CROSS BEHIND THE BLASTS!');
+    } else if (biome === 'hollow') {
+      k.bossPhaseTimer = this.graveToll.begin(!!this.contract);
+      this.showBanner('MIDNIGHT TOLL — STAND IN THE LANTERN LIGHT!');
     }
+  }
+
+  /** Each toll lights one neighbouring lane and opens a grave in every other. */
+  private stepGraveToll(k: KnightEntity, dt: number): void {
+    const toll = this.graveToll.step(dt, this.layout.laneXs, this.playerX, -0.4);
+    if (!toll) return;
+    for (const x of toll.graves) this.spawnAimedMortar(x, 0.18, toll.warning, 'GRAVE!', null, GRAVE_RADIUS, 'grave');
+    sound.playToll();
+    this.shocks.ring(k.x, k.z, 7, 0xb6ffdc, 0.5);
   }
 
   private triggerBloomSlam(k: KnightEntity): void {
@@ -4959,7 +4976,7 @@ export class BridgeGameEngine {
       }
 
       // Falling shell toward the locked target zone
-      if (!hz.plasma && hz.timer > 0.42 && hz.timer - dt <= 0.42) sound.playAction('incoming');
+      if (!hz.plasma && hz.style !== 'grave' && hz.timer > 0.42 && hz.timer - dt <= 0.42) sound.playAction('incoming');
       hz.timer -= dt;
       hz.z += scrollDz * 0.08;
       if (Math.hypot(this.playerX - hz.x, hz.z) <= hz.radius) hz.lastInside = Math.max(0, hz.timer);
@@ -4974,6 +4991,8 @@ export class BridgeGameEngine {
             Math.max(0.4, hz.fromY * (1 - p) + Math.sin(p * Math.PI) * 5.5),
             (hz.fromZ - hz.z) * (1 - p)
           );
+        } else if (hz.style === 'grave') {
+          hz.visual.orb.position.y = -2.4 * (1 - p);
         } else {
           hz.visual.orb.position.y = Math.max(0.4, (1 - p) * 16);
         }
@@ -6681,6 +6700,7 @@ export class BridgeGameEngine {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const art = k.downfall!;
     this.finisher = { k, art, real: FINISHER_REAL, burst: 0, reduced };
+    this.graveToll.hide();
     k.visual.hpBar.sprite.visible = false;
     k.visual.slamRing.visible = false;
     k.visual.slamFill.visible = false;
@@ -6718,6 +6738,7 @@ export class BridgeGameEngine {
         case 'toxic': sound.playAction('corrosion'); break;
         case 'crimson': sound.playAction('ironCrash'); break;
         case 'canyon': sound.playAction('rubbleFall'); break;
+        case 'hollow': sound.playAction('rubbleFall'); sound.playToll(); break;
       }
     }
     f.burst -= realDt;
@@ -7663,6 +7684,7 @@ export class BridgeGameEngine {
     const fighting = playing && !this.perkDraft;
     sound.setRunSpeed(this.intro ? 1 : this.runSpeed);
     sound.setCombatLoops(fighting && this.chopperTime > 0, fighting && this.riflePickup === 'minigun');
+    sound.setMusicWorld(this.env.biome);
     let mode: MusicMode = 'off';
     if (playing) {
       mode = 'march';

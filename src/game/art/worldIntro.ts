@@ -6,6 +6,7 @@ import { BattleScene } from '../perf';
 import { commanderAtStage } from '../progression';
 import type { BiomeId, WorldDefinition } from '../types';
 import { Facets, painted } from './facets';
+import { filmMoon } from './hollow';
 import { Legend } from './legend';
 
 const direction = {
@@ -14,7 +15,7 @@ const direction = {
   frost:   { color: 0x81f5ff, line: 'They’re still here. Under the ice.', side: 1 },
   toxic:   { color: 0xbaff59, line: 'Go on. Take a deep breath.', side: -1 },
   crimson: { color: 0xff739c, line: 'I’ve watched you fall a thousand times.', side: 1 },
-  hollow:  { color: 0x9dffd2, line: 'Everyone you left behind is waiting.', side: -1 },
+  hollow:  { color: 0xb9ffe0, line: 'Everyone you left behind is still marching.', side: -1 },
   titan:   { color: 0x8ff5ea, line: 'Look down.', side: 1 },
 };
 const CUT = 2.35, IMPACT = 2.98, CLOSE = 4.32, END = 6.95;
@@ -35,6 +36,7 @@ export class WorldIntro {
   private readonly pieces;
   private readonly glow;
   private readonly dial = new THREE.Group();
+  private readonly moon: THREE.Mesh | null = null;
   private readonly dummy = new THREE.Object3D();
   private readonly overlay = document.getElementById('world-intro')!;
   private readonly title = document.getElementById('intro-location')!;
@@ -109,10 +111,14 @@ export class WorldIntro {
       this.dial.position.set(0, 5.1, -18.4);
       this.scene.add(this.dial);
     }
+    if (biome === 'hollow') {
+      this.moon = filmMoon(13);
+      this.scene.add(this.moon);
+    }
     this.scene.add(this.hero.root, this.glow, this.ring, this.pieces, this.env.root);
 
     this.overlay.style.setProperty('--flare', '#' + color.toString(16));
-    this.title.querySelector('small')!.textContent = 'Chapter ' + ['I', 'II', 'III', 'IV', 'V'][world.id - 1];
+    this.title.querySelector('small')!.textContent = 'Chapter ' + ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][world.id - 1];
     this.title.querySelector('strong')!.textContent = world.name;
     this.quote.querySelector('small')!.textContent = commander.name;
     this.quote.querySelector('strong')!.textContent = '“' + line + '”';
@@ -150,6 +156,7 @@ export class WorldIntro {
       if (biome === 'toxic') sound.playSummon();
       if (biome === 'canyon') sound.playAction('rubbleFall');
       if (biome === 'crimson') sound.playTimeWarp(true);
+      if (biome === 'hollow') sound.playToll();
     }
     if (prev < CLOSE && t >= CLOSE) sound.playAction('ironCrash');
 
@@ -159,7 +166,7 @@ export class WorldIntro {
     const rise = smooth(t, IMPACT, CLOSE);
     const hero = this.hero.root;
     hero.visible = t >= CUT;
-    const floating = biome === 'toxic' || biome === 'crimson';
+    const floating = biome === 'toxic' || biome === 'crimson' || biome === 'hollow';
     const lift = floating ? (.68 + .22 * Math.sin(t * 4)) * rise : 0;
     const height = biome === 'magma' ? -9 * (1 - fall)
       : floating ? 9 * (1 - fall) : 12 * (1 - fall * fall);
@@ -179,6 +186,8 @@ export class WorldIntro {
       this.dial.children[3].rotation.z = 2.6 * age;
       this.dial.children[4].rotation.z = -1.2 * age;
     }
+    // The moon climbs from behind the gatehouse until it stands at his back.
+    this.moon?.position.set(side * -1.5, -6 + 15 * smooth(t, 0, CLOSE), -52);
     this.effects(biome, age);
 
     const cam = this.camera;
@@ -243,6 +252,13 @@ export class WorldIntro {
       } else if (biome === 'toxic') {
         radius = 2.2 + Math.sin(a + age) * 1.3;
         y = (age * speed * .38 + seed * 3) % 10;
+      } else if (biome === 'hollow') {
+        // Lamp-lit wisps wind up out of the ground and stay with him.
+        radius = 2.4 + seed * 2.6 + Math.sin(age * 1.3 + i) * .4;
+        y = (age * (1.1 + seed * 1.6) + seed * 9) % 9;
+        const glow = smooth(age, 0, .4) * (1 - smooth(y, 6.5, 9)) * smooth(y, 0, .8);
+        p.scale.set(size * glow, size * 2.4 * glow, size * glow);
+        p.rotation.set(0, a, 0);
       } else if (biome === 'crimson') {
         const orbit = Math.min(age, 1.1) * 2 - age;
         radius = 3 + seed * 3;
@@ -252,7 +268,7 @@ export class WorldIntro {
         p.scale.set(.06, .15, .06);
       }
       if (biome !== 'crimson') {
-        const angle = a + (biome === 'toxic' ? age * 1.8 : 0);
+        const angle = a + (biome === 'toxic' ? age * 1.8 : biome === 'hollow' ? age * .7 : 0);
         const z = Math.sin(angle) * radius;
         // Keep the lens clear of near-side ice and the rising lava curtain.
         const behind = (biome === 'frost' && i < 20) || biome === 'magma';

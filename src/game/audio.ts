@@ -1,6 +1,7 @@
 import { ACTION_CUES, type ActionSound } from './actionSounds';
 import { GAME_ASSET_BASE } from './assetBase';
-import type { SaveData } from './types';
+import { bakeHollowCue, bakeToll, SCORE_RATE, type HollowCue } from './hollowScore';
+import type { BiomeId, SaveData } from './types';
 
 // Minimal valid 1-sample silent PCM WAV data URI (44-byte header + 2 silent bytes).
 // Playing a looping silent HTMLAudioElement inside a user gesture switches iOS Safari's
@@ -87,6 +88,8 @@ const MUSIC_TRACKS: Record<Exclude<MusicMode, 'off'>, { file: string; seconds: n
   boss: { file: 'boss.mp3', seconds: 62.439, volume: 0.66 }, // "Raiders March" (loop) by Bobjt
   fever: { file: 'fever.mp3', seconds: 18.965, volume: 0.62 }, // "Heavy battle music" by Davieplier
 };
+/** Level of the baked Hollow cues, on the same scale as the recordings. */
+const HOLLOW_VOLUME = 0.62;
 /** LAME's standard encoder delay at 44.1 kHz, for browsers that don't strip it while decoding. */
 const MP3_LEAD_IN = 1105 / 44100;
 
@@ -147,6 +150,10 @@ class SoundEngine {
   private trackBuffers = new Map<Exclude<MusicMode, 'off'>, AudioBuffer>();
   private trackSource: AudioBufferSourceNode | null = null;
   private trackLoading = false;
+  /** World 6 replaces the march and boss recordings with a score baked on the device. */
+  private musicWorld: BiomeId = 'canyon';
+  private worldCues = new Map<HollowCue, AudioBuffer | null>();
+  private tollBuffer: AudioBuffer | null = null;
 
   initialize(settings: Pick<SaveData, 'muted' | 'musicMuted' | 'sfxVolume'>): void {
     this.setMuted(settings.muted);
@@ -262,6 +269,48 @@ class SoundEngine {
     this.refreshMusic(true);
   }
 
+  /** The bridge's biome. Only the Hollow has a score of its own. */
+  setMusicWorld(world: BiomeId): void {
+    if (this.musicWorld === world) return;
+    const changed = world === 'hollow' || this.musicWorld === 'hollow';
+    this.musicWorld = world;
+    if (changed) this.refreshMusic(true);
+  }
+
+  /** The Hollow's cue once baked, or null while a few milliseconds at a time go into baking it. */
+  private hollowCue(ctx: AudioContext, cue: HollowCue): AudioBuffer | null {
+    const ready = this.worldCues.get(cue);
+    if (ready !== undefined) return ready;
+    this.worldCues.set(cue, null);
+    const bake = bakeHollowCue(cue);
+    const work = (): void => {
+      const until = performance.now() + 3;
+      do {
+        const step = bake.next();
+        if (!step.done) continue;
+        this.worldCues.set(cue, this.toBuffer(ctx, step.value));
+        return;
+      } while (performance.now() < until);
+      window.setTimeout(work, 24);
+    };
+    work();
+    return this.worldCues.get(cue) ?? null;
+  }
+
+  private toBuffer(ctx: AudioContext, samples: Float32Array<ArrayBuffer>): AudioBuffer {
+    const buffer = ctx.createBuffer(1, samples.length, SCORE_RATE);
+    buffer.copyToChannel(samples, 0);
+    return buffer;
+  }
+
+  /** The Hollow King's bell. */
+  playToll(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    this.tollBuffer ??= this.toBuffer(ctx, bakeToll());
+    this.playEffect(ctx, this.tollBuffer, 0.8, 1, false);
+  }
+
   getMusicMode(): MusicMode {
     return this.musicMode;
   }
@@ -311,6 +360,11 @@ class SoundEngine {
 
     // v2: a loaded recording replaces the procedural cue for this mode.
     if (this.trackSource) return;
+    if (this.musicWorld === 'hollow' && mode !== 'fever') {
+      const cue = this.hollowCue(ctx, mode);
+      if (cue) this.startTrack(ctx, this.musicGain, mode, cue, now, true);
+      return;
+    }
     const track = this.trackBuffers.get(mode);
     if (track) {
       this.startTrack(ctx, this.musicGain, mode, track, now);
@@ -329,8 +383,8 @@ class SoundEngine {
     }
   };
 
-  private startTrack(ctx: AudioContext, bus: GainNode, mode: Exclude<MusicMode, 'off'>, buffer: AudioBuffer, now: number): void {
-    const info = MUSIC_TRACKS[mode];
+  private startTrack(ctx: AudioContext, bus: GainNode, mode: Exclude<MusicMode, 'off'>, buffer: AudioBuffer, now: number, baked = false): void {
+    const info = baked ? { seconds: buffer.duration, volume: HOLLOW_VOLUME } : MUSIC_TRACKS[mode];
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
     src.buffer = buffer;
