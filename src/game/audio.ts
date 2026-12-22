@@ -971,8 +971,8 @@ class SoundEngine {
 
   /** Something the size of a pier, calling from below. */
   playDeepCall(): void {
-    this.playSample('brass', 0.34, 0.5, true);
-    this.playSample('drum_low', 0.4, 0.55, true);
+    this.playSample('brass', 0.24, 0.5, true);
+    this.playSample('drum_low', 0.28, 0.55, true);
   }
 
   /** A breaker closing over stone. */
