@@ -302,7 +302,7 @@ export function buildSpan(biome: BiomeId, edge: number, index: number, length: n
       const variant = (index + (s < 0 ? 1 : 0)) % 2;
       landmark(b, biome, x, z, s, variant);
       b.stretch(start, x, -1, z, 0.88 + rand() * 0.2, 0.78 + rand() * 0.62);
-      if (variant) pieces.push({ start, end: b.vertexCount, x, z, rail: false, time: -1 });
+      pieces.push({ start, end: b.vertexCount, x, z, rail: false, quiet: !variant, time: -1 });
     }
     // Brass-capped parapet stones. Inset lighting is below the players' sightline.
     for (let j = 0; j < length; j += 3.25) {
@@ -344,6 +344,8 @@ interface Piece {
   x: number;
   z: number;
   rail: boolean;
+  /** Stands until something knocks it over (see fell). */
+  quiet?: boolean;
   time: number;
   flight?: number;
   rest?: Float32Array;
@@ -390,6 +392,23 @@ export class LivingSpan extends THREE.Group {
     }
   }
 
+  /** The colossus climbs through here: towers on its side topple clear, or are simply gone when `calm`. */
+  fell(side: number, from: number, to: number, calm: boolean) {
+    for (const p of this.pieces) {
+      const z = p.z + this.position.z;
+      if (p.rail || p.time >= 0 || p.x * side < 0 || z < from || z > to) continue;
+      p.time = 0;
+      if (!calm) continue;
+      // Nothing advances the topple when motion is reduced: drop the tower below the mist at once
+      p.time = 1.8;
+      const at = this.vertices.array as Float32Array;
+      p.rest ??= at.slice(p.start * 3, p.end * 3);
+      for (let i = p.start; i < p.end; i++) at[i * 3 + 1] -= 60;
+      this.vertices.addUpdateRange(p.start * 3, (p.end - p.start) * 3);
+      this.vertices.needsUpdate = true;
+    }
+  }
+
   advance(
     dt: number,
     biome: BiomeId,
@@ -402,7 +421,7 @@ export class LivingSpan extends THREE.Group {
     let dirtyMax = 0;
     for (const p of this.pieces) {
       const z = p.z + this.position.z;
-      if (!p.rail && p.time < 0 && z >= -42 && z < -20) {
+      if (!p.rail && !p.quiet && p.time < 0 && z >= -42 && z < -20) {
         if (biome === 'crimson' || biome === 'canyon') {
           p.flight = (p.flight ?? 0) + dt;
           if (p.flight < 1) {
