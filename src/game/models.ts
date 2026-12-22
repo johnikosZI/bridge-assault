@@ -304,26 +304,25 @@ export function* bridgeEnvironmentSteps(
   root.add(chasm);
 
   if (theme.haze !== null) {
-    const plane = new THREE.PlaneGeometry(QUALITY.mobile ? 96 : 170, chasmLength, 1, 5);
-    // Thin the layer out up the road, where depth fog already does its work and an
-    // additive sheet would glow brighter than the cliffs behind it.
-    const rows = plane.attributes.position;
-    const veil = [];
-    for (let i = 0; i < rows.count; i++) {
-      veil.push(1, 1, 1, stretch ? 1 : THREE.MathUtils.smoothstep(centerZ + rows.getY(i), -150, -40));
-    }
-    plane.setAttribute('color', new THREE.Float32BufferAttribute(veil, 4));
-    const haze = new THREE.Mesh(
-      plane,
-      new THREE.MeshBasicMaterial({
-        color: theme.haze,
-        vertexColors: true,
-        transparent: true,
-        opacity: theme.hazeOpacity,
-        depthWrite: false,
-        blending: biome === 'frost' ? THREE.NormalBlending : THREE.AdditiveBlending,
-      })
-    );
+    const plane = new THREE.PlaneGeometry(QUALITY.mobile ? 96 : 170, chasmLength);
+    const vapor = new THREE.MeshBasicMaterial({
+      color: theme.haze,
+      transparent: true,
+      opacity: theme.hazeOpacity,
+      depthWrite: false,
+      blending: biome === 'frost' ? THREE.NormalBlending : THREE.AdditiveBlending,
+    });
+    // Fog tints a surface toward its own colour, which makes an additive sheet glow brighter with
+    // distance and end in a hard line against the far cliffs. Let it thin out with the fog instead.
+    vapor.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <fog_fragment>',
+        `#ifdef USE_FOG
+          gl_FragColor.a *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+        #endif`
+      );
+    };
+    const haze = new THREE.Mesh(plane, vapor);
     haze.rotation.x = -Math.PI / 2;
     haze.position.set(0, -8, centerZ);
     haze.matrixAutoUpdate = false;
