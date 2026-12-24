@@ -2168,7 +2168,8 @@ export const WORLDS: WorldDefinition[] = WORLD_INFO.map((world) => ({
 // Endless Mode
 // ---------------------------------------------------------------------------
 
-export const ENDLESS_BIOMES: BiomeId[] = ['canyon', 'magma', 'frost', 'toxic', 'crimson'];
+/** Every campaign world, in campaign order: a world added to WORLD_INFO joins Endless by itself. */
+export const ENDLESS_BIOMES: BiomeId[] = WORLD_INFO.map((world) => world.biome);
 
 /** Endless biomes rotate every 3 waves (right after each boss falls). */
 export function getEndlessBiome(wave: number): BiomeId {
@@ -2187,7 +2188,7 @@ export function createEndlessBaseStage(): StageDefinition {
     name: 'Endless Bridge',
     biome: 'canyon',
     laneCount: 2,
-    subtitle: 'Infinite Waves • 5 Biomes • 3 Lanes from Wave 7',
+    subtitle: `Infinite Waves • ${ENDLESS_BIOMES.length} Worlds • 3 Lanes from Wave 7`,
     length: Number.POSITIVE_INFINITY,
     scrollSpeed: 10.2,
     clearBonusCoins: 0,

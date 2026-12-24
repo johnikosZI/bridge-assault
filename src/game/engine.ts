@@ -139,6 +139,7 @@ import {
   getVanguardFireRateMult,
   getVanguardUltMult,
   getVanguardMechDuration,
+  PERK_EFFECTS,
   rollPerkChoices,
 } from './progression';
 import {
@@ -676,7 +677,6 @@ const ENDLESS_DRAFT_EVERY_BOSSES = 1;
 const RICOCHET_RANGE = 16;
 const RICOCHET_SPEED = 62;
 const RICOCHET_DAMAGE = 0.55;
-const CHILL_SECONDS = 2.5;
 const ICE_SHATTER_RADIUS = 2.8;
 const ICE_STEERING = 21;
 const ICE_DRAG = 3.1;
@@ -1107,8 +1107,8 @@ export class BridgeGameEngine {
   private endlessBossKills = 0;
   private ricochetChance = 0;
 
-  private chillSlow = 0;
-  private chillSeconds = CHILL_SECONDS;
+  private chillSlow = PERK_EFFECTS.chillSlow(0);
+  private chillSeconds = PERK_EFFECTS.chillSeconds(0);
   private reinforceEvery = 0;
   private reinforceProgress = 0;
   private explosiveEvery = 0;
@@ -1650,7 +1650,7 @@ export class BridgeGameEngine {
     warm.add(buildNukeKegModel(1).root, buildTeslaTurretModel(1).root);
     warm.add(buildMortarHazardModel().root, buildMortarHazardModel('plasma').root, buildMortarHazardModel('grave').root);
     warm.add(new SquadTrail('standard').root, new GearGlints().root);
-    // Endless changes worlds mid-run. Any other world is warmed by the stage that opens it.
+    // Endless changes worlds mid-run, and visits them all.
     warm.add(buildEnvironmentStandIns(ENDLESS_BIOMES));
     for (const biome of ENDLESS_BIOMES) this.warmedBiomes.add(biome);
     setActiveCounterBatch(this.counterBatch);
@@ -3886,7 +3886,7 @@ export class BridgeGameEngine {
       this.fxSprites.muzzle(startX, 1.05, Math.min(startZ, 0.1 - this.formationRadius), this.ammo ? AMMO_COLORS[this.ammo] : bulletKind === 'gold' ? 0xffc23a : undefined);
       if (crossfire > 0) {
         this.spawnProjectile(startX, 0.95, startZ, -Math.sign(this.playerX) * 10, -48,
-          damagePerProjectile * 0.3 * crossfire, 'ricochet', 0);
+          damagePerProjectile * PERK_EFFECTS.crossfireDamage(crossfire), 'ricochet', 0);
       }
       // Chrono passive: every 6th volley is a piercing 2x crit rail round.
       // Blast Crits perk: every Nth volley is a fireball that splashes.
@@ -4520,7 +4520,7 @@ export class BridgeGameEngine {
       const precision = this.perkCounts.precision ?? 0;
       if (precision && !gate.compact && Math.abs(this.playerX - gate.x) <= gate.width / 6) {
         const before = this.overdrive;
-        this.addOverdrive(8 * precision, true);
+        this.addOverdrive(PERK_EFFECTS.precisionCharge(precision), true);
         if (this.overdrive > before) this.popText('PRECISION!', '#9affdb', gate.x, 2.8, 0, 'precision');
       }
       if (gate.compact && gate.op === 'add') {
@@ -4705,7 +4705,7 @@ export class BridgeGameEngine {
     b.collected = true;
     b.visual.root.visible = false;
     const px = this.playerX;
-    const escorts = (this.perkCounts.escort ?? 0) * 3;
+    const escorts = PERK_EFFECTS.escortTroops(this.perkCounts.escort ?? 0);
     if (escorts) {
       this.squadCount += escorts;
       this.popText(`ESCORT +${escorts}`, '#9affdb', px, 2.4, 0, 'escort');
@@ -8569,17 +8569,12 @@ export class BridgeGameEngine {
   /** Recomputes the numbers every perk drives from how many copies have been drafted. */
   private refreshPerkStats(): void {
     const n = (id: PerkId): number => this.perkCounts[id] ?? 0;
-    const ricochet = n('ricochet');
-    this.ricochetChance = ricochet > 0 ? Math.min(1, 0.55 + 0.25 * (ricochet - 1)) : 0;
-    const cryo = n('cryo');
-
-    this.chillSlow = Math.min(0.55, 0.25 + 0.1 * cryo);
-    this.chillSeconds = CHILL_SECONDS + 0.5 * cryo;
-    const reinforce = n('reinforce');
-    this.reinforceEvery = reinforce > 0 ? Math.max(5, 12 - 3 * (reinforce - 1)) : 0;
-    const explosive = n('explosive');
-    this.explosiveEvery = explosive > 0 ? Math.max(3, 8 - 2 * (explosive - 1)) : 0;
-    this.siphonRate = 1 + 0.35 * n('siphon');
+    this.ricochetChance = PERK_EFFECTS.ricochetChance(n('ricochet'));
+    this.chillSlow = PERK_EFFECTS.chillSlow(n('cryo'));
+    this.chillSeconds = PERK_EFFECTS.chillSeconds(n('cryo'));
+    this.reinforceEvery = PERK_EFFECTS.reinforceEvery(n('reinforce'));
+    this.explosiveEvery = PERK_EFFECTS.explosiveEvery(n('explosive'));
+    this.siphonRate = PERK_EFFECTS.siphonRate(n('siphon'));
   }
 
   /** Freezes the fight and deals three perk cards. Returns false when no draft can open right now. */
@@ -8825,7 +8820,7 @@ export class BridgeGameEngine {
   private closeCall(): void {
     if (this.closeCallCooldown > 0 || this.victoryTimer >= 0 || this.squadCount <= 0) return;
     this.closeCallCooldown = 0.35;
-    const recruits = (this.perkCounts.rescue ?? 0) * 2;
+    const recruits = PERK_EFFECTS.rescueTroops(this.perkCounts.rescue ?? 0);
     this.squadCount += recruits;
     this.popText(recruits ? `CLOSE CALL! +${recruits} TROOPS` : 'CLOSE CALL!', '#7dffea', this.playerX, 3.0, 0, 'dodge');
     this.addOverdrive(10, true);
