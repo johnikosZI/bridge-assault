@@ -16,7 +16,7 @@ import { CHEST, Colossus, COLLAPSE_SECONDS, type ColossusHost, type GiantPart } 
 import { Ascension } from './art/ascension';
 import { Triumph } from './art/triumph';
 import { betterDailyBest, createEndlessRun, getEndlessDifficultyWave, VETERAN_START_REINFORCEMENTS, veteranUnlocked, type EndlessMode } from './endless';
-import { holidayRank, holidayStage, isHoliday, nextHolidayStage } from './holiday';
+import { holidayStage, isHoliday, nextHolidayStage, recordHolidayResult } from './holiday';
 import { ownsUniform } from './uniforms';
 import { LINKED_GATE_TRIAL, GateDefense, PICKUP_VALUE } from './linkedGates';
 import { GearGlints, SquadTrail } from './squadTrail';
@@ -1820,7 +1820,7 @@ export class BridgeGameEngine {
       this.updatePlayerSquadVisuals(0);
     }
     if (this.phase !== 'title') return;
-    const retuned = isHoliday(this.stage.id) && holidayRank(save) !== this.stage.rank;
+    const retuned = isHoliday(this.stage.id) && holidayStage(this.stage.id, save) !== this.stage;
     if (retuned || this.unlockSignature() !== this.previewUnlocks) {
       // A weapon was unlocked (or the save was reset): rebuild the title preview so its barrel
       // caches show the rewards they will really drop. A holiday stage is also rebuilt to match new upgrades.
@@ -7889,6 +7889,7 @@ export class BridgeGameEngine {
       const best = this.save.holidayStars?.[this.stage.id] ?? 0;
       this.save.holidayStars = { ...this.save.holidayStars, [this.stage.id]: Math.max(best, this.earnedStars) };
       if (!alreadyOwned && ownsUniform(this.save, 'holiday')) this.uniformReward = 'holiday';
+      recordHolidayResult(this.save, this.earnedStars, this.squadCount);
       this.save.selectedStage = nextHolidayStage(this.stage.id) ?? this.stage.id;
     } else if (!this.isEndless && !this.isTutorial && !this.contract) {
       if (!this.save.stageStars) this.save.stageStars = {};
@@ -8010,6 +8011,7 @@ export class BridgeGameEngine {
     }
     if (this.contract) this.runCoins = 0;
     this.save.gold += this.runCoins;
+    if (isHoliday(this.stage.id)) recordHolidayResult(this.save, 0, 0);
     if (this.isEndless) {
       this.recordEndlessDistance();
     }

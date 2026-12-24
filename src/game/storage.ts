@@ -56,6 +56,7 @@ const DEFAULT_SAVE: SaveData = {
   selectedCommander: null,
   stageStars: {},
   holidayStars: undefined,
+  holidayHeat: undefined,
   claimedStarChests: [],
 };
 

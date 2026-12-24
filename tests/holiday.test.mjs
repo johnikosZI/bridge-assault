@@ -9,7 +9,7 @@ const holiday = await load('/src/game/holiday.ts');
 const { STAGES, WORLDS, ENDLESS_BIOMES, BOSS_ARENA_CLEARANCE } = await load('/src/game/levels.ts');
 const { loadSave, resetSave, writeSave } = await load('/src/game/storage.ts');
 const { ownsUniform } = await load('/src/game/uniforms.ts');
-const { HOLIDAY_STAGE_IDS: IDS, holidayStage, holidayRank, holidaySeason, holidayEntryStage, nextHolidayStage, squadLevelOf } = holiday;
+const { HOLIDAY_STAGE_IDS: IDS, holidayStage, holidayRank, holidayHeat, recordHolidayResult, holidaySeason, holidayEntryStage, nextHolidayStage, squadLevelOf } = holiday;
 
 const at = (squadLevel, damageLevel = squadLevel, fireRateLevel = squadLevel) => ({ ...resetSave(), squadLevel, damageLevel, fireRateLevel });
 const bossOf = stage => stage.knights.find(k => k.isBoss && !k.isMidBoss);
@@ -45,6 +45,52 @@ test('enemies toughen with the squad, on any mix of upgrades', () => {
     assert.ok(level > 1 && level < 12, `${level}`);
   }
   assert.equal(holidayRank(at(1)), 1);
+});
+
+test('Super Weapon levels and the Vanguard make it tougher, and new squads get no extra', () => {
+  const plain = at(12), geared = { ...at(12), weaponLevels: { helicopter: 5, minigun: 5 } };
+  const led = { ...geared, selectedCommander: 'vanguard', unlockedCommanders: ['vanguard'], commanderLevels: { vanguard: 5 } };
+  const [a, b, c] = [plain, geared, led].map(save => bossOf(holidayStage(701, save)).hp);
+  assert.ok(a < b && b < c, `${a} ${b} ${c}`);
+});
+
+test('a developed save with a strong record faces more than the campaign does at its level', () => {
+  for (const [level, campaign] of [[13, 25], [18, 35], [25, 49]]) {
+    const save = { ...at(level), weaponLevels: { helicopter: 4, minigun: 4 },
+      stageStars: Object.fromEntries(Array.from({ length: campaign - 1 }, (_, i) => [i + 1, 3])) };
+    assert.ok(bossOf(holidayStage(705, save)).hp > bossOf(STAGES[campaign - 1]).hp, `level ${level}`);
+  }
+});
+
+test('clean wins make it tougher, losses ease it, and both have a limit', () => {
+  const save = at(12), hp = () => bossOf(holidayStage(703, save)).hp, start = hp();
+  recordHolidayResult(save, 3, 30);
+  const won = hp();
+  assert.ok(won > start);
+  recordHolidayResult(save, 2, 200);
+  assert.equal(hp(), won, 'a scrappy win changes nothing');
+  recordHolidayResult(save, 0, 0);
+  assert.ok(hp() < start);
+  for (let i = 0; i < 30; i++) recordHolidayResult(save, 0, 0);
+  assert.ok(hp() > start * 0.4 && holidayHeat(save) === -5);
+  for (let i = 0; i < 30; i++) recordHolidayResult(save, 3, 200);
+  assert.equal(holidayHeat(save), 10);
+});
+
+test('a strong campaign record starts the event harder', () => {
+  const record = (n, stars) => ({ ...at(9), stageStars: Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, stars])) });
+  assert.deepEqual([record(0, 3), record(4, 3), record(20, 1), record(20, 3)].map(holidayHeat), [0, 0, 0, 2]);
+  assert.equal(holidayHeat({ ...record(20, 3), holidayHeat: -2 }), -2, 'results take over from there');
+});
+
+test('the real engine records a holiday defeat, and a campaign one leaves the event alone', () => {
+  g.save = at(5);
+  g.loadStage(702, true);
+  g.handleDefeat();
+  assert.equal(g.save.holidayHeat, -2);
+  g.loadStage(3, true);
+  g.handleDefeat();
+  assert.equal(g.save.holidayHeat, -2);
 });
 
 test('pay never beats the last campaign stage', () => {
