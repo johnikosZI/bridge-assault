@@ -271,6 +271,8 @@ export interface SaveData {
   stageStars: Record<number, number>;
   /** Best star rating per holiday stage. Kept apart so an event never moves campaign totals or star chests. */
   holidayStars?: Record<number, number>;
+  /** How far recent holiday results have pushed that world's difficulty up or down (see holiday.ts). */
+  holidayHeat?: number;
   /** Best surviving army and crown haul, independently, for each captured keep. */
   keeps?: Record<number, { survivors: number; crowns: number }>;
   /** Which bonus star was earned on a stage's best two-star clear. */
