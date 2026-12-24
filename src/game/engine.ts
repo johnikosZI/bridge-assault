@@ -16,6 +16,7 @@ import { CHEST, Colossus, COLLAPSE_SECONDS, type ColossusHost, type GiantPart } 
 import { Ascension } from './art/ascension';
 import { Triumph } from './art/triumph';
 import { betterDailyBest, createEndlessRun, getEndlessDifficultyWave, VETERAN_START_REINFORCEMENTS, veteranUnlocked, type EndlessMode } from './endless';
+import { holidayRank, holidayStage, isHoliday, nextHolidayStage } from './holiday';
 import { ownsUniform } from './uniforms';
 import { LINKED_GATE_TRIAL, GateDefense, PICKUP_VALUE } from './linkedGates';
 import { GearGlints, SquadTrail } from './squadTrail';
@@ -73,7 +74,7 @@ import {
   getEndlessThreat,
   mobHealth,
   seededRandom,
-  BASE_CAMPAIGN, STAGES, WORLDS,
+  BASE_CAMPAIGN, STAGES, STAGES_PER_WORLD, WORLDS,
   TUTORIAL_STAGE,
   TUTORIAL_STAGE_ID,
 } from './levels';
@@ -1620,7 +1621,7 @@ export class BridgeGameEngine {
     sky.setHex(theme.sky);
     fog.color.setHex(theme.fog);
     this.sun.position.set(14, 28, 16);
-    if (!this.stage.worldId || this.contract || this.isEndless || this.isTutorial || this.crossing) return;
+    if ((!this.stage.worldId && !isHoliday(this.stage.id)) || this.contract || this.isEndless || this.isTutorial || this.crossing) return;
     const hour = (this.stage.id - 1) % STAGE_SKIES.length;
     if (hour === 0) return;
     this.tmpColor.setHex((theme.hours ?? STAGE_SKIES)[hour]);
@@ -1819,9 +1820,10 @@ export class BridgeGameEngine {
       this.updatePlayerSquadVisuals(0);
     }
     if (this.phase !== 'title') return;
-    if (this.unlockSignature() !== this.previewUnlocks) {
+    const retuned = isHoliday(this.stage.id) && holidayRank(save) !== this.stage.rank;
+    if (retuned || this.unlockSignature() !== this.previewUnlocks) {
       // A weapon was unlocked (or the save was reset): rebuild the title preview so its barrel
-      // caches show the rewards they will really drop
+      // caches show the rewards they will really drop. A holiday stage is also rebuilt to match new upgrades.
       this.loadStage(this.isEndless ? 99 : this.stage.id, false);
       return;
     }
@@ -1850,7 +1852,7 @@ export class BridgeGameEngine {
       ? createEndlessBaseStage()
       : this.isTutorial
         ? TUTORIAL_STAGE
-        : stageId === LINKED_GATE_TRIAL.id ? LINKED_GATE_TRIAL : course ?? STAGES.find((s) => s.id === stageId) ?? STAGES[0];
+        : stageId === LINKED_GATE_TRIAL.id ? LINKED_GATE_TRIAL : course ?? holidayStage(stageId, this.save) ?? STAGES.find((s) => s.id === stageId) ?? STAGES[0];
 
     this.squadLayoutSlots = 0;
     this.soldierOffsets = this.isGateTrial ? this.trialFormation : this.standardFormation;
@@ -2396,9 +2398,14 @@ export class BridgeGameEngine {
     gate.visual.root.position.x = gate.x;
   }
 
+  /** The campaign stage the loaded one plays like. Event stages carry their own, set from the player's upgrades. */
+  private stageRank(): number {
+    return this.contract?.stage ?? this.stage.rank ?? this.stage.id;
+  }
+
   /** 0..9 difficulty tier of the loaded campaign stage (Stage 1 = 0, Stage 35 and beyond = 9). */
   private campaignTier(): number {
-    return THREE.MathUtils.clamp((((this.contract?.stage ?? this.stage.id) - 1) * 9) / (BASE_CAMPAIGN - 1), 0, 9);
+    return THREE.MathUtils.clamp(((this.stageRank() - 1) * 9) / (BASE_CAMPAIGN - 1), 0, 9);
   }
 
   private spawnKnightEntity(spec: KnightSpec, currentDistance: number, giant?: GiantPart): void {
@@ -2464,8 +2471,8 @@ export class BridgeGameEngine {
       spec,
       bloomDamage: 0,
       signatureBiome: recruit && !frostAttack ? (spec.bossStage ? STAGES[spec.bossStage - 1].biome : this.stage.biome)
-        // Every stage boss in Titan's Reach fights with the tide, not only the last one.
-        : isBoss && !spec.isMidBoss && this.stage.biome === 'titan' ? 'titan' : undefined,
+        // Every stage boss in Titan's Reach fights with the tide, not only the last one. Holiday bosses all deliver.
+        : isBoss && !spec.isMidBoss && (this.stage.biome === 'titan' || this.stage.biome === 'holiday') ? this.stage.biome : undefined,
       bossTitle: this.contract?.boss ?? (recruit ? recruit.name + ' · ' + spec.bossTitle : spec.bossTitle ?? 'Crimson Warlord'),
       speed: spec.speed ?? (archetype === 'sawblade' ? 8.5 : 2.2),
       slamPercent: spec.slamPercent ?? 0.24,
@@ -3087,7 +3094,7 @@ export class BridgeGameEngine {
     this.startingRun = true;
     try {
       const audioReady = sound.prepareRun();
-      if (this.save.supplyOrder && STAGES.find(s => s.id === targetStage)?.barrels.length) {
+      if (this.save.supplyOrder && (isHoliday(targetStage) || STAGES.find(s => s.id === targetStage)?.barrels.length)) {
         reward = await updateWallet(this.save, current => {
           const order = current.supplyOrder;
           if (!order || !canOrder(current, order)) return null;
@@ -3114,7 +3121,7 @@ export class BridgeGameEngine {
         ? `${this.endlessRun.day ? 'DAILY BRIDGE' : 'ENDLESS BRIDGE'} — WAVE ${this.endlessCurrentWave}`
         : this.isTutorial
           ? 'BOOT CAMP — TRAINING BRIDGE'
-          : this.contract ? this.contract.boss.toUpperCase() : `STAGE ${this.stage.id}: ${this.stage.name.toUpperCase()}`
+          : this.contract ? this.contract.boss.toUpperCase() : isHoliday(this.stage.id) ? this.stage.name.toUpperCase() : `STAGE ${this.stage.id}: ${this.stage.name.toUpperCase()}`
     );
   }
 
@@ -3787,7 +3794,8 @@ export class BridgeGameEngine {
   }
 
   private updateBossRelief(boss: KnightEntity | null, dt: number): void {
-    const target = 24 + 6 * ((this.stage.worldId ?? 1) - 1);
+    const world = this.stage.worldId ?? Math.min(WORLDS.length, Math.ceil(this.stageRank() / STAGES_PER_WORLD));
+    const target = 24 + 6 * (world - 1);
     if (!boss || this.isEndless || this.contract || this.isTutorial || this.squadCount <= 0 || this.squadCount >= target) {
       this.bossReliefTime = 0;
       return;
@@ -5231,6 +5239,15 @@ export class BridgeGameEngine {
         }
       }
       if (k.signatureBiome === 'hollow') this.stepGraveToll(k, dt);
+      if (k.signatureBiome === 'holiday') {
+        // One parcel at a time, always at your feet, and none so late that it lands on the opening after it.
+        k.bossMortarTimer -= dt;
+        if (k.bossMortarTimer <= 0 && k.bossPhaseTimer > 1.2) {
+          k.bossMortarTimer = 0.95;
+          const limit = this.layout.clampX - 0.6;
+          this.spawnAimedMortar(THREE.MathUtils.clamp(this.playerX, -limit, limit), k.slamPercent * 0.75, 1.2, 'SPECIAL DELIVERY!', null, 1.7, 'gift');
+        }
+      }
       if (k.signatureBiome === 'titan' && k.bossState === 'special' && k.bossMortarTimer > 0) {
         k.bossMortarTimer -= dt;
         if (k.bossMortarTimer <= 0) {
@@ -5323,6 +5340,9 @@ export class BridgeGameEngine {
     } else if (biome === 'hollow') {
       k.bossPhaseTimer = this.graveToll.begin(!!this.contract);
       this.showBanner('MIDNIGHT TOLL — STAND IN THE LANTERN LIGHT!');
+    } else if (biome === 'holiday') {
+      k.bossPhaseTimer = 4.4;
+      this.showBanner('SPECIAL DELIVERY — KEEP MOVING!');
     } else if (biome === 'titan') {
       k.bossMortarTimer = TIDE_TURN;
       k.bossPhaseTimer = 2 * TIDE_TURN + 0.5;
@@ -7220,6 +7240,7 @@ export class BridgeGameEngine {
         case 'canyon': sound.playAction('rubbleFall'); break;
         case 'hollow': sound.playAction('rubbleFall'); sound.playToll(); break;
         case 'titan': sound.playBreaker(); break;
+        case 'holiday': sound.playCapture(); break;
       }
     }
     f.burst -= realDt;
@@ -7861,6 +7882,15 @@ export class BridgeGameEngine {
       // 3-star mastery: clear it, hold the defense line all run, finish with a 25+ squad
       this.earnedStars =
         1 + (this.runBreaches === 0 ? 1 : 0) + (this.squadCount >= STAR_SQUAD_TARGET ? 1 : 0);
+    }
+    if (isHoliday(this.stage.id)) {
+      // The event keeps its own stars and never moves the campaign along
+      const alreadyOwned = ownsUniform(this.save, 'holiday');
+      const best = this.save.holidayStars?.[this.stage.id] ?? 0;
+      this.save.holidayStars = { ...this.save.holidayStars, [this.stage.id]: Math.max(best, this.earnedStars) };
+      if (!alreadyOwned && ownsUniform(this.save, 'holiday')) this.uniformReward = 'holiday';
+      this.save.selectedStage = nextHolidayStage(this.stage.id) ?? this.stage.id;
+    } else if (!this.isEndless && !this.isTutorial && !this.contract) {
       if (!this.save.stageStars) this.save.stageStars = {};
       recordKeep(this.save, this.stage.id, this.squadCount, this.crowns);
       const alreadyOwned = ownsUniform(this.save, this.stage.biome);
@@ -8593,7 +8623,7 @@ export class BridgeGameEngine {
   }
 
   private perkRerollCost(): number {
-    const stage = this.isEndless ? this.endlessCurrentWave : this.stage.id;
+    const stage = this.isEndless ? this.endlessCurrentWave : Math.round(this.stageRank());
     return 50 + 25 * (stage - 1);
   }
 

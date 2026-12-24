@@ -116,6 +116,59 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
 [data-landscape=titan] { --sky:#123f49; --mist:#d9a45f; --light:#ffe0a0; --peaks:#2c6a6c; --cliff:#10323a; --rim:#5fe0cc; }
 [data-landscape=crimson], [data-landscape=endless] { --sky:#432e63; --mist:#db6498; --light:#ff9188; --peaks:#5b3369; --cliff:#2d2145; --rim:#fc5f88; }
 [data-landscape=hollow] { --sky:#23235a; --mist:#7f86d6; --light:#f2f6ff; --peaks:#45488f; --cliff:#1c1d47; --rim:#9dffd2; }
+[data-landscape=holiday] { --sky:#1d3478; --mist:#7f9ae0; --light:#ffe6b8; --peaks:#4a63ab; --cliff:#1a2658; --rim:#ffe08a; }
+/* Holiday: moon, sleigh, firs and falling snow laid over the usual bridge. */
+.holiday-scene { display: none; }
+[data-landscape=holiday] .holiday-scene { display: block; }
+[data-landscape=holiday] .campaign-scene { overflow: hidden; }
+.snowfall {
+  position: absolute;
+  inset: -240px 0 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, #fff 1.7px, transparent 2.3px), radial-gradient(circle, #ffffffd0 1.2px, transparent 1.8px),
+    radial-gradient(circle, #ffffffb0 2.2px, transparent 3px), radial-gradient(circle, #ffffffa0 1px, transparent 1.6px);
+  background-size: 120px 120px, 80px 80px, 240px 240px, 60px 60px;
+  background-position: 14px 22px, 47px 61px, 130px 90px, 33px 12px;
+  animation: snowfall 11s linear infinite;
+}
+@keyframes snowfall { to { transform: translateY(240px); } }
+@media (prefers-reduced-motion: reduce) { .snowfall { animation: none; } }
+.holiday-promo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #ffe08a80;
+  border-radius: 16px;
+  background: linear-gradient(100deg, #17553f, #123c4c 62%, #1d3478);
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.holiday-promo.hidden { display: none; }
+.holiday-promo svg { flex: none; width: 40px; height: 40px; }
+.hp-text { flex: 1; min-width: 0; display: grid; gap: 1px; font-size: 13px; line-height: 1.35; color: #dbe9f2; }
+.hp-text small { font-size: 11px; font-weight: 700; color: #ffe08a; }
+.hp-text strong { font-size: 18px; font-weight: 720; letter-spacing: -.03em; line-height: 1.2; color: #fff; }
+.hp-go { flex: none; padding: 9px 14px; border-radius: 11px; background: #ffe08a; color: #2b1c05; font-size: 14px; font-weight: 720; }
+.hp-stars { flex: none; font-size: 13px; color: #ffe08a; font-variant-numeric: tabular-nums; }
+.holiday-promo.back {
+  justify-self: start;
+  width: auto;
+  min-height: 44px;
+  padding: 4px 14px;
+  border-color: #ffffff30;
+  border-radius: 22px;
+  background: #0d1627b8;
+  font-size: 13px;
+  font-weight: 620;
+}
+#world-holiday { flex: none; padding-block: 8px; }
+#world-holiday svg { width: 32px; height: 32px; }
+#world-holiday strong { font-size: 16px; }
 .home-play-dock {
   position: relative;
   margin-top: -40px;
@@ -747,6 +800,9 @@ button:active:enabled { transform: scale(.98); }
   :root { --mast: calc(58px + env(safe-area-inset-top, 0px)); }
   .home-play-dock { gap: 10px; margin-top: -22px; padding-bottom: 12px; }
   .look-entry, #home-commander { min-height: 48px; }
+  .holiday-promo { padding-block: 7px; }
+  .holiday-promo svg { width: 32px; height: 32px; }
+  .hp-text strong { font-size: 16px; }
   .btn-play-main, .btn-endless-side { min-height: 52px; }
   .bottom-nav { padding-block: 3px calc(env(safe-area-inset-bottom, 0px) + 4px); }
   .tab-sheet, #tab-worlds { gap: 7px; }

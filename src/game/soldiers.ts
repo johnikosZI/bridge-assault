@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { shadowStandIn } from './groundShadows';
 import { lit, type LitMaterial } from './perf';
 import { NO_GEAR, equippedLoadout, loadoutKey, type GunId, type HatId, type Loadout, type PackId } from './gear';
-import { addAnchor, addCoffin, addDiver, addGraveWatch, addPumpkin, addTitanHunter, harpoonGun, reaperRifle } from './worldGear';
+import { addAnchor, addCoffin, addDiver, addGraveWatch, addSleighGuard, addPumpkin, addTitanHunter, harpoonGun, reaperRifle } from './worldGear';
 
 /**
  * Low-poly armored infantry built from vertex-colored boxes merged into single BufferGeometries, so a
@@ -350,6 +350,7 @@ function mobileTrooper(uniform: BiomeId | null, gear: Loadout, turned = false): 
   if (uniform === 'canyon' || uniform === 'frost') b.box(.26,.054,.23,0,.335,0,a.trim);
   else if (uniform === 'hollow') addGraveWatch(b, a, {hat: !gear.hat, pack: !gear.pack}, false);
   else if (uniform === 'titan') addTitanHunter(b, a, {hat: !gear.hat, pack: !gear.pack}, false);
+  else if (uniform === 'holiday') addSleighGuard(b, a, {hat: !gear.hat, pack: !gear.pack}, false);
   // Faces hidden from the chase camera are dropped, so a trooper marching at it needs his own cut (and eyes).
   if (turned) for (const s of [-1,1]) b.box(.062,.042,.05,s*.062,.435,-.13,0xffffff);
   const cull = {directional: true, faceCamera: turned};
@@ -430,6 +431,8 @@ export function getTrooperGeometry(uniform: BiomeId | null = null, portrait = fa
     addGraveWatch(upper, armor, {hat: !gear.hat, pack: !gear.pack}, true);
   } else if (uniform === 'titan') {
     addTitanHunter(upper, armor, {hat: !gear.hat, pack: !gear.pack}, true);
+  } else if (uniform === 'holiday') {
+    addSleighGuard(upper, armor, {hat: !gear.hat, pack: !gear.pack}, true);
   }
   const body = upper.build({ directional: !portrait });
 

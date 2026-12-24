@@ -32,6 +32,7 @@ const DECK_DETAIL_STRENGTH: Record<BiomeId, number> = {
   crimson: 0.18,
   hollow: 0.17,
   titan: 0.17,
+  holiday: 0.12,
 };
 
 /** Resolves once both detail photos have loaded (or failed), or after `timeoutMs`. */
@@ -273,6 +274,30 @@ export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
     haze: null,
     hazeOpacity: 0,
   },
+  holiday: {
+    id: 'holiday',
+    label: 'Holiday',
+    accentCss: '#ffe08a',
+    sky: 0x0a1238,
+    fog: 0x5673b8,
+    fogDensity: 0.0098,
+    hemiSky: 0xeaf1ff,
+    hemiGround: 0x4a4668,
+    hemiIntensity: 1.05,
+    sun: 0xfff2d6,
+    sunIntensity: 1.5,
+    rim: 0xffc27a,
+    rimIntensity: 0.6,
+    curb: 0x35457c,
+    rockTint: 0x6b83b8,
+    pillar: 0x24305c,
+    glowA: 0xffd977,
+    glowB: 0xff6a5e,
+    haze: null,
+    hazeOpacity: 0,
+    // Always a clear night: blue, violet, teal, rose, midnight.
+    hours: [0, 0x5b4aa6, 0x2f6f96, 0x7d5590, 0x27327c, 0, 0],
+  },
 };
 
 /** Lane divider positions as a 0..1 fraction across the deck texture. */
@@ -409,6 +434,22 @@ const DECK_STYLES: Record<BiomeId, DeckStyle> = {
     seam: 'rgba(196, 128, 54, 0.95)',
     seamHighlight: 'rgba(255, 216, 146, 0.6)',
     crack: 'rgba(8, 24, 28, 0.55)',
+    crackGlow: null,
+  },
+  holiday: {
+    stops: [
+      [0, '#5c3524'],
+      [0.18, '#8d5a3a'],
+      [0.5, '#a56c46'],
+      [0.82, '#8d5a3a'],
+      [1, '#5c3524'],
+    ],
+    noiseLight: 'rgba(255,236,206,0.07)',
+    noiseDark: 'rgba(48,20,10,0.12)',
+    groove: 'rgba(255, 242, 224, 0.2)',
+    seam: 'rgba(255, 244, 228, 0.9)',
+    seamHighlight: 'rgba(255, 255, 255, 0.72)',
+    crack: 'rgba(58, 26, 14, 0.3)',
     crackGlow: null,
   },
 };
@@ -567,7 +608,7 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
       ctx.rotate(Math.PI/4);
       ctx.fillStyle = '#392a39';
       ctx.fillRect(-7,-7,14,14);
-      ctx.fillStyle = biome === 'frost' ? '#caffff' : biome === 'hollow' ? '#e6fff4' : '#ffcf69';
+      ctx.fillStyle = biome === 'frost' ? '#caffff' : biome === 'hollow' ? '#e6fff4' : biome === 'holiday' ? '#8ff0b4' : '#ffcf69';
       ctx.fillRect(-4,-4,8,8);
       ctx.restore();
     }
@@ -582,7 +623,7 @@ export function createBridgeTexture(biome: BiomeId = 'canyon', laneCount: 2 | 3 
     ctx.fillRect(0,0,68,S);
     ctx.fillStyle = '#281d32aa';
     ctx.fillRect(12,0,18,S);
-    ctx.fillStyle = biome === 'frost' ? '#9aedff' : biome === 'hollow' ? '#a9b2dc' : '#eda950';
+    ctx.fillStyle = biome === 'frost' ? '#9aedff' : biome === 'hollow' ? '#a9b2dc' : biome === 'holiday' ? '#fff2e0' : '#eda950';
     ctx.fillRect(14,0,2,S);
     ctx.fillRect(26,0,2,S);
     for (let y = 0; y < S; y += 16) ctx.fillRect(18,y+2,6,4);
@@ -613,6 +654,7 @@ export function createRockTexture(biome: BiomeId = 'canyon'): THREE.CanvasTextur
     crimson: [42, 28, 34],
     hollow: [40, 43, 66],
     titan: [44, 66, 70],
+    holiday: [128, 146, 186],
   };
   const [r, g, b] = base[biome];
   ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
@@ -638,6 +680,7 @@ export function createRockTexture(biome: BiomeId = 'canyon'): THREE.CanvasTextur
     crimson: 'rgba(230, 180, 70, 0.55)',
     hollow: 'rgba(150, 255, 208, 0.4)',
     titan: 'rgba(72, 170, 152, 0.5)',
+    holiday: 'rgba(248, 252, 255, 0.7)',
   };
   const veinColor = vein[biome];
   if (veinColor) {
@@ -739,6 +782,12 @@ export function createChasmTexture(biome: BiomeId): THREE.CanvasTexture {
     ctx.fillRect(0, 0, S, S);
     blobs(12, ['rgba(120,14,34,0.7)', 'rgba(70,10,24,0.7)'], 30, 80);
     veins(22, 'rgba(232, 184, 72, 0.85)', 1.6, '#f0c040');
+  } else if (biome === 'holiday') {
+    // A snowed-in valley under the moon, with a few lit windows
+    ctx.fillStyle = '#33509a';
+    ctx.fillRect(0, 0, S, S);
+    blobs(24, ['rgba(214,228,255,0.55)', 'rgba(120,152,220,0.55)', 'rgba(38,56,122,0.6)'], 24, 74);
+    blobs(9, ['rgba(255,222,140,0.7)'], 4, 9);
   } else if (biome === 'hollow') {
     // Moonlit fog pooled in the ravine
     ctx.fillStyle = '#23265c';

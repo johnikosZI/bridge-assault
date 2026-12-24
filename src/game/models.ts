@@ -10,6 +10,7 @@ import { drawFork, furnace, splitDeck } from './art/crossing';
 import { tideShot, titanBarricade } from './art/titan';
 import { stormSea } from './art/titanSea';
 import type { Side } from './fork';
+import { giftGeometry, giftWall, sleighGift } from './art/holiday';
 import { graveWall, haunt, layGroundFog, tombGeometry } from './art/hollow';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HitFlash } from './hitFlash';
@@ -416,6 +417,7 @@ const BOSS_PALETTES: Record<BiomeId, EnemyPalette> = {
   crimson: { main: 0x6a1236, dark: 0x2c0d20, trim: 0xf0c040, visor: 0xff4a5a, emissive: 0x4a0818, emissiveIntensity: 0.2 },
   hollow: { main: 0xb01c3a, dark: 0x2a1238, trim: 0xd9dcf5, visor: 0xb6ffdc, emissive: 0x3a0a22, emissiveIntensity: 0.2 },
   titan: { main: 0xa85f2c, dark: 0x4a2a20, trim: 0x4fc7b2, visor: 0xc4fff0, emissive: 0x5a2a08, emissiveIntensity: 0.16 },
+  holiday: { main: 0xc4202f, dark: 0x174a35, trim: 0xfff0dc, visor: 0xffd65c, emissive: 0x3a0a0c, emissiveIntensity: 0.16 },
 };
 
 /** Resting lean and weapon arm of an enemy on the march. */
@@ -1228,7 +1230,9 @@ function getObstacleBody(biome: BiomeId, width: number, sliding: boolean): THREE
 
   const warnMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
 
-  if (sliding) {
+  if (sliding && biome === 'holiday') {
+    body.add(sleighGift(width));
+  } else if (sliding) {
     const ice = lit({ color: 0x71ceef, emissive: 0x195875, roughness: 0.16, flatShading: true });
     const slab = new THREE.Mesh(new THREE.BoxGeometry(width, 1.5, 1.8), ice);
     slab.position.y = 0.78;
@@ -1323,6 +1327,8 @@ function getObstacleBody(biome: BiomeId, width: number, sliding: boolean): THREE
     body.add(slit);
   } else if (biome === 'hollow') {
     body.add(graveWall(width));
+  } else if (biome === 'holiday') {
+    body.add(giftWall(width));
   } else {
     // Royal obsidian & gold spiked barricade
     const obsidian = lit({ color: 0x1a1116, roughness: 0.3, metalness: 0.5 });
@@ -1790,7 +1796,7 @@ interface MortarParts {
   orbMat: THREE.MeshBasicMaterial;
 }
 
-export type MortarStyle = 'shell' | 'plasma' | 'artillery' | 'grave' | 'anchor' | 'wave';
+export type MortarStyle = 'shell' | 'plasma' | 'artillery' | 'grave' | 'anchor' | 'wave' | 'gift';
 const mortarPartsCache: Partial<Record<MortarStyle, MortarParts>> = {};
 
 /**
@@ -1825,10 +1831,10 @@ function getMortarParts(style: MortarStyle): MortarParts {
     orbMat: tide ? new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide, toneMapped: false })
       : new THREE.MeshBasicMaterial({ color: artillery ? 0xffbaff : plasma ? 0xff5a6e : 0xff9b26 }),
   };
-  if (style === 'grave') {
-    // A headstone that climbs out of the deck instead of a shell that falls on it
+  if (style === 'grave' || style === 'gift') {
+    // A headstone that climbs out of the deck instead of a shell that falls on it, or a present that does fall
     parts.orbGeo.dispose();
-    parts.orbGeo = tombGeometry();
+    parts.orbGeo = style === 'grave' ? tombGeometry() : giftGeometry();
     parts.orbMat.color.setHex(0xffffff);
     parts.orbMat.vertexColors = true;
   }
