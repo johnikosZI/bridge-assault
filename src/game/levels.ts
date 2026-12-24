@@ -97,6 +97,8 @@ function makePlusOneCascade(
 
 interface StageMeta {
   id: number;
+  /** See StageDefinition.rank. */
+  rank?: number;
   worldId?: number;
   name: string;
   biome: BiomeId;
@@ -145,8 +147,9 @@ class StageBuilder {
    * range the original 10-stage campaign used (Boot Camp, id 0, keeps its gentler tier of -1).
    */
   private get tier(): number {
-    if (this.meta.id <= 1) return this.meta.id - 1;
-    return Math.min(9, ((this.meta.id - 1) * 9) / (BASE_CAMPAIGN - 1));
+    const rank = this.meta.rank ?? this.meta.id;
+    if (rank <= 1) return rank - 1;
+    return Math.min(9, ((rank - 1) * 9) / (BASE_CAMPAIGN - 1));
   }
 
   /** Scales positive troop income; red penalty values are never softened. */
@@ -571,6 +574,7 @@ class StageBuilder {
 
     return {
       id: this.meta.id,
+      ...(this.meta.rank === undefined ? {} : { rank: this.meta.rank }),
       worldId: this.meta.worldId,
       name: this.meta.name,
       biome: this.meta.biome,
@@ -836,8 +840,12 @@ type BeatId =
   | 'phalanx'
   | 'gaunt';
 
-interface StageRecipe {
+export interface StageRecipe {
   id: number;
+  /** Event stages only: the campaign stage this one is as hard as. May be a fraction. Campaign stages use their id. */
+  rank?: number;
+  /** Event stages only: their own look, in place of the campaign world's. */
+  biome?: BiomeId;
   name: string;
   subtitle: string;
   lanes: 2 | 3;
@@ -900,6 +908,8 @@ class StageComposer {
   private readonly b: StageBuilder;
   private readonly lanes: Lane[];
   private readonly three: boolean;
+  /** Campaign stage this one is as hard as: difficulty, pace and pay all follow it. */
+  private readonly rank: number;
   private readonly world: number;
   private readonly scroll: number;
   private readonly rand: () => number;
@@ -912,33 +922,38 @@ class StageComposer {
   private shadow: Record<Lane, number> = { left: -999, center: -999, right: -999 };
 
   constructor(private readonly r: StageRecipe) {
-    const world = worldOf(r.id);
-    const income = stageIncome(r.id);
+    const rank = r.rank ?? r.id;
+    // Pace and pay stop climbing where the campaign ends; past that only toughness does
+    const pace = Math.min(CAMPAIGN_STAGE_COUNT, rank);
+    const world = worldOf(pace);
+    const income = stageIncome(pace);
+    this.rank = rank;
     this.world = world;
     this.three = r.lanes === 3;
     this.lanes = this.three ? ['left', 'center', 'right'] : ['left', 'right'];
-    this.scroll = stageScroll(r.id, r.lanes);
+    this.scroll = stageScroll(pace, r.lanes);
     this.rand = seededRandom(r.id * 97 + 13);
     this.rot = r.id;
     this.b = new StageBuilder({
       id: r.id,
-      worldId: world,
+      rank: r.rank,
+      worldId: r.rank === undefined ? world : undefined,
       name: r.name,
-      biome: WORLD_INFO[world - 1].biome,
+      biome: r.biome ?? WORLD_INFO[world - 1].biome,
       laneCount: r.lanes,
       subtitle: r.subtitle,
       length: r.length,
       scrollSpeed: this.scroll,
       clearBonusCoins: round10(income * 0.44),
       killCoins: round10(income * 0.56),
-      slam: r.ease?.slam ?? stageSlam(r.id),
+      slam: r.ease?.slam ?? stageSlam(pace),
     });
   }
 
   // --- helpers ---
 
   private dps(z: number): number {
-    return designDps(this.r.id, z / this.r.length);
+    return designDps(this.rank, z / this.r.length);
   }
 
   /** HP worth `seconds` of design DPS at bridge position `z`. */
@@ -1007,7 +1022,7 @@ class StageComposer {
   /** Raider pack worth `seconds` of fire in total. Returns that total so kegs can be sized to it. */
   private horde(z: number, lane: Lane, seconds = SEC.horde): number {
     const progress = z / this.r.length;
-    const count = Math.round((16 + this.r.id * 0.8 + 12 * progress + this.int(0, 4)) * Math.min(1, seconds / 2) * (this.r.ease?.raiders ?? 1));
+    const count = Math.round((16 + Math.min(CAMPAIGN_STAGE_COUNT, this.rank) * 0.8 + 12 * progress + this.int(0, 4)) * Math.min(1, seconds / 2) * (this.r.ease?.raiders ?? 1));
     const total = this.dps(z) * seconds;
     const hpPerEnemy = Math.max(1, Math.round(total / count));
     this.b.horde(z, lane, count, hpPerEnemy);
@@ -1358,7 +1373,7 @@ class StageComposer {
   /** The opening route offers about twelve troops before the first pack, guard or duel. */
   private opening(): number {
     const [a, b] = this.pick();
-    const d0 = designDps(this.r.id, 0);
+    const d0 = designDps(this.rank, 0);
     if (this.r.id === 22) {
       this.b.shield(57, 'left', niceHp(d0 * 3.1));
       this.b.cascade(52, 'right', 12);
@@ -1425,7 +1440,7 @@ class StageComposer {
     while (this.z + 44 <= actEnd) {
       if (!midPlaced && this.z + MID_BOSS_FRONT_CLEARANCE >= midTarget) {
         const mz = this.z + MID_BOSS_FRONT_CLEARANCE;
-        const scale = 1.3 + Math.min(0.2, (0.2 * (r.id - 1)) / (BASE_CAMPAIGN - 1));
+        const scale = 1.3 + Math.min(0.2, (0.2 * (this.rank - 1)) / (BASE_CAMPAIGN - 1));
         this.b.midBoss(mz, niceHp(this.dps(mz) * (r.ease?.midBoss ?? 9) * (r.hard ?? 1)), r.midBoss ?? 'Gatekeeper', scale);
         this.z = mz + MID_BOSS_REAR_CLEARANCE;
         midPlaced = true;
@@ -1459,8 +1474,8 @@ class StageComposer {
     this.b.scaleThreat(k, firstActZ);
 
     const bossSeconds = r.ease?.boss ?? 17 + this.world * 0.6;
-    const bossScale = 1.55 + Math.min(0.4, (0.4 * (r.id - 1)) / (BASE_CAMPAIGN - 1));
-    this.b.boss(niceHp(designDps(r.id, 1) * bossSeconds * (r.hard ?? 1)), r.boss, Math.round(bossScale * 100) / 100, r.frostMove);
+    const bossScale = 1.55 + Math.min(0.4, (0.4 * (this.rank - 1)) / (BASE_CAMPAIGN - 1));
+    this.b.boss(niceHp(designDps(this.rank, 1) * bossSeconds * (r.hard ?? 1)), r.boss, Math.round(bossScale * 100) / 100, r.frostMove);
     return this.b.build();
   }
 }
@@ -2152,6 +2167,11 @@ export const TUTORIAL_STAGE: StageDefinition = new StageBuilder({
   .lesson(548, Number.POSITIVE_INFINITY, 'Overdrive ready', 'Tap the glowing button at the bottom right to call in the mech.', ['boss'])
   .boss(2600, 'Training Warlord', 1.35)
   .build();
+
+/** Builds a stage that belongs to an event instead of the campaign. */
+export function composeEventStage(recipe: StageRecipe & { rank: number; biome: BiomeId }): StageDefinition {
+  return new StageComposer(recipe).compose();
+}
 
 /** Every campaign stage in order: Stage 1 is handcrafted, the rest are composed from their recipes. */
 export const STAGES: StageDefinition[] = [stage1, ...RECIPES.map((recipe) => addSetPieces(new StageComposer(recipe).compose()))];

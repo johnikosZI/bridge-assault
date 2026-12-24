@@ -1,3 +1,4 @@
+import { HOLIDAY_STAGE_IDS } from './holiday';
 import { WORLDS } from './levels';
 import type { BiomeId, SaveData, WorldDefinition } from './types';
 
@@ -33,13 +34,17 @@ export const UNIFORMS: Record<BiomeId, {name: string; palette: ArmorPalette}> = 
     shoulder: 0x343a6a, trim: 0xc9d2e4, pack: 0x2b2f52, beacon: 0x9dffd2, helmet: 0x555d96, visor: 0x9dffd2}},
   titan: {name: 'Titan Hunter', palette: {suit: 0x17363f, plate: 0x2f7c82, panel: 0xd19a55,
     shoulder: 0xb87a3c, trim: 0xf0cf95, pack: 0x21474f, beacon: 0x7df5ea, helmet: 0x3a8a8f, visor: 0x0d2329}},
+  holiday: {name: 'Sleigh Guard', palette: {suit: 0x17432f, plate: 0xc92a3a, panel: 0xfff1e0,
+    shoulder: 0xe0404c, trim: 0xffd56a, pack: 0x7a4a2c, beacon: 0xffe08a, helmet: 0xd12f3f, visor: 0x16241f}},
 };
 
 export function worldStars(save: SaveData, world: WorldDefinition): number {
   return world.stageIds.reduce((sum, id) => sum + Math.max(0, Math.min(3, Math.floor(save.stageStars[id] || 0))), 0);
 }
 
+/** A campaign world's uniform takes every star in it. The holiday one only takes a clear of each stage, whatever your level. */
 export function ownsUniform(save: SaveData, biome: BiomeId): boolean {
+  if (biome === 'holiday') return HOLIDAY_STAGE_IDS.every(id => (save.holidayStars?.[id] ?? 0) > 0);
   const world = WORLDS.find(w => w.biome === biome);
   return !!world && worldStars(save, world) === world.stageIds.length * 3;
 }

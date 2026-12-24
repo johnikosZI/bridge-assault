@@ -1,6 +1,7 @@
 /** Crisp inline SVG icon library — replaces inconsistent OS emojis across iOS/Android/Desktop. */
 
 export const SVG = {
+  present: '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#a9182b" d="M7 22h34v20a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3z"/><path fill="#d62839" d="M7 22h17v23H10a3 3 0 0 1-3-3z"/><path fill="#ee4356" d="M4 14h40v9H4z"/><path fill="#fff1dc" d="M20 14h8v31h-8z"/><path fill="#ffce5c" d="M24 14C10 15 7 4 14 3c5-.6 8 5 10 11zm0 0C38 15 41 4 34 3c-5-.6-8 5-10 11z"/><path fill="#b8791f" d="M22 13c-6 0-9-3-8-6 2-2 6 1 8 6zm4 0c6 0 9-3 8-6-2-2-6 1-8 6z"/></svg>',
   keep: '<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M15 2h2v8h-2zm2 0h10l-3 3 3 3H17zM2 11h3v3h3v-3h3v6h2v-6h6v6h2v-6h3v3h3v-3h3v18H20v-5a4 4 0 0 0-8 0v5H2z"/></svg>',
   squadLevel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M18 14q4 1 4 6"/></svg>',
   damageLevel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',

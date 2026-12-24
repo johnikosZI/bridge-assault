@@ -15,10 +15,14 @@ import { ghostBook } from './game/ghosts';
 import { TRAILS, trailImage } from './game/trails';
 import { uniformPortrait } from './ui/uniformPortrait';
 import { UNIFORMS, worldStars } from './game/uniforms';
+import {
+  HOLIDAY_NAME, HOLIDAY_STAGE_IDS, holidayEntryStage, holidaySeason, holidayStage, holidayStarTotal, isHoliday, nextHolidayStage, squadLevelOf,
+} from './game/holiday';
 import { checkPublishedBuild, registerGameUpdates } from './ui/gameUpdates';
 import './styles.css';
 import './ui/shell.css';
 import approach from './ui/approach.svg?raw';
+import holidayScene from './ui/holidayScene.svg?raw';
 import { detailTexturesReady } from './game/textures';
 import { preloadModels } from './game/characterModels';
 // v2: gate and HP-bar textures are drawn on canvases with Inter, so fetch it before the first stage.
@@ -89,6 +93,8 @@ import {
 const canvasHost = document.getElementById('canvas-host')!;
 const popupLayer = document.getElementById('popup-layer')!;
 
+const holidayPromo = document.getElementById('holiday-promo')!;
+const worldHoliday = document.getElementById('world-holiday')!;
 const hudTop = document.getElementById('hud-top')!;
 const hudGold = document.getElementById('hud-gold')!;
 const hudStageLabel = document.getElementById('hud-stage-label')!;
@@ -229,7 +235,7 @@ const btnDefeatCamp = document.getElementById('btn-defeat-camp')!;
 // Populate crisp inline SVG icons once
 btnPause.innerHTML = SVG.pause;
 btnSettings.innerHTML = SVG.settings;
-document.querySelector('.campaign-scene')!.innerHTML = approach;
+document.querySelector('.campaign-scene')!.innerHTML = approach + holidayScene;
 document.getElementById('look-arrow')!.innerHTML = SVG.chevronRight;
 btnCloseSettings.innerHTML = SVG.close;
 btnInstallDismiss.innerHTML = SVG.close;
@@ -252,7 +258,7 @@ const renderUpgrades = createUpgradeBar(document.getElementById('buff-row')!, (e
 });
 let viewedCommander: CommanderId = save.selectedCommander ?? 'vanguard';
 // Clamp legacy saves nicely if selectedStage is out of range
-if (!crossingById(save.selectedStage) && save.selectedStage !== 99 && (save.selectedStage < 1 || save.selectedStage > STAGES.length)) {
+if (!crossingById(save.selectedStage) && !isHoliday(save.selectedStage) && save.selectedStage !== 99 && (save.selectedStage < 1 || save.selectedStage > STAGES.length)) {
   save.selectedStage = Math.min(save.unlockedStage, STAGES.length);
 }
 sound.initialize(save);
@@ -484,6 +490,8 @@ function selectStage(stageId: number, switchToPlay = false): void {
 }
 
 function recruitStep(current: SaveData): 'training' | 'purchase' | null {
+  // The holiday bridge matches any squad, so a brand-new player may go straight there.
+  if (isHoliday(current.selectedStage)) return null;
   if (current.unlockedStage > 1 || current.squadLevel > 1 || current.damageLevel > 1 || current.fireRateLevel > 1) return null;
   if (!current.tutorialCompleted) return 'training';
   // A graduate from an older save may already have spent the reward in the Market.
@@ -653,12 +661,13 @@ function renderMarketTab(): void {
   }
 
   const preview = document.getElementById('squad-preview')!;
-  const campaign = !step && save.selectedStage <= STAGES.length && save.selectedStage > 0;
+  const holiday = isHoliday(save.selectedStage);
+  const campaign = !step && (holiday || (save.selectedStage <= STAGES.length && save.selectedStage > 0));
   preview.hidden = !campaign;
   if (campaign && activeMarketTab === 'squad') {
     const veterans = veteranGuard(save, save.selectedStage);
     const base = getStartingSquad(save);
-    document.getElementById('preview-stage')!.textContent = `STAGE ${save.selectedStage} · SQUAD`;
+    document.getElementById('preview-stage')!.textContent = holiday ? 'HOLIDAY · SQUAD' : `STAGE ${save.selectedStage} · SQUAD`;
     document.getElementById('preview-count')!.textContent = `${base + veterans} troops`;
     document.getElementById('preview-detail')!.textContent = veterans
       ? `${base} base + ${veterans} veteran${veterans === 1 ? '' : 's'}` : 'Starting formation';
@@ -668,7 +677,8 @@ function renderMarketTab(): void {
   squadBrief.classList.toggle('hidden', !guided);
   squadBrief.textContent = 'Spend your graduation gold on Starting squad to add three troops to every campaign stage.';
   btnMarketPlay.classList.toggle('hidden', !!step || save.selectedStage === 99);
-  btnMarketPlay.textContent = crossingById(save.selectedStage) ? 'Play crossing' : 'Play stage ' + save.selectedStage;
+  btnMarketPlay.textContent = holiday ? 'Play holiday stage ' + holidayNumber(save.selectedStage)
+    : crossingById(save.selectedStage) ? 'Play crossing' : 'Play stage ' + save.selectedStage;
   armoryGrid.classList.toggle('guided', guided);
   armoryGrid.innerHTML = '';
   for (const u of stats) {
@@ -895,7 +905,29 @@ function starGoals(stars: number, bonus?: 'defense' | 'squad'): string {
   }).join('');
 }
 
+/** 1 to 5, as shown to the player. */
+const holidayNumber = (stageId: number): number => HOLIDAY_STAGE_IDS.indexOf(stageId) + 1;
+
+/** The holiday advert on the home screen, which turns into the way back once its world is on show. */
+function renderHolidayPromo(): void {
+  const there = isHoliday(save.selectedStage);
+  holidayPromo.classList.toggle('hidden', !there && !holidaySeason());
+  holidayPromo.classList.toggle('back', there);
+  if (there) {
+    holidayPromo.innerHTML = '<span>‹ Back to the campaign</span>';
+    return;
+  }
+  const stars = holidayStarTotal(save);
+  holidayPromo.innerHTML = `${SVG.present}
+    <span class="hp-text"><small>Holiday event · ${stars ? `★ ${stars}/${HOLIDAY_STAGE_IDS.length * 3}` : 'New world'}</small>
+      <strong>${HOLIDAY_NAME}</strong><span>Any level can play</span></span>
+    <b class="hp-go">${stars ? 'Continue' : 'Go'}</b>`;
+}
+const openHoliday = (): void => selectStage(holidayEntryStage(save), true);
+
 function renderWorldsTab(): void {
+  worldHoliday.innerHTML = `${SVG.present}<span class="hp-text"><strong>${HOLIDAY_NAME}</strong>
+    <span>Set for squad level ${Math.round(squadLevelOf(save))}</span></span><b class="hp-stars">★ ${holidayStarTotal(save)}/${HOLIDAY_STAGE_IDS.length * 3}</b>`;
   renderChallenges();
   const totalStars = getTotalStars(save);
   worldsProgressMeta.textContent = `Campaign ★ ${totalStars} / ${STAGES.length * 3}`;
@@ -1058,6 +1090,7 @@ function renderWorldsTab(): void {
 }
 
 function renderHome(): void {
+  renderHolidayPromo();
   document.querySelector<HTMLImageElement>('#squad-look-thumb')!.src = uniformPortrait(save.equippedUniform ?? null, save.equippedTrophy ?? null, equippedLoadout(save), 128);
   const commanderLabel = document.getElementById('home-commander')!;
   const commander = COMMANDER_CATALOG.find(c => c.id === save.selectedCommander);
@@ -1086,7 +1119,8 @@ function renderHome(): void {
   // Selected stage card
   const isEndlessSelected = save.selectedStage === 99;
   const crossing = crossingById(save.selectedStage);
-  const chosen = crossing ?? STAGES.find((s) => s.id === save.selectedStage) ?? STAGES[0];
+  const holiday = holidayStage(save.selectedStage, save);
+  const chosen = crossing ?? holiday ?? STAGES.find((s) => s.id === save.selectedStage) ?? STAGES[0];
   const theme = BIOME_THEMES[chosen.biome];
   overlayTitle.dataset.landscape = isEndlessSelected ? 'endless' : chosen.biome;
   overlayTitle.style.setProperty('--biome', isEndlessSelected ? '#c58bff' : theme.accentCss);
@@ -1104,6 +1138,15 @@ function renderHome(): void {
     btnPlayLabel.textContent = 'Play Endless';
     btnStagePrev.disabled = false;
     btnStageNext.disabled = true;
+  } else if (holiday) {
+    const number = holidayNumber(holiday.id), earned = save.holidayStars?.[holiday.id] ?? 0;
+    homeWorldPill.textContent = HOLIDAY_NAME;
+    spNum.textContent = `Stage ${number} / ${HOLIDAY_STAGE_IDS.length}${earned ? ' · ' + '★'.repeat(earned) : ''}`;
+    spLanes.textContent = `For level ${Math.round(squadLevelOf(save))}`;
+    spName.textContent = holiday.name;
+    btnPlayLabel.textContent = 'Play stage ' + holidayNumber(save.selectedStage);
+    btnStagePrev.disabled = number === 1;
+    btnStageNext.disabled = !nextPickerStage();
   } else {
     const world = WORLDS.find((w) => w.id === chosen.worldId);
     homeWorldPill.textContent = world
@@ -1440,7 +1483,8 @@ function handleHud(snap: HudSnapshot): void {
   } else {
     setText(
       hudStageLabel,
-      snap.isTutorial ? 'BOOT CAMP' : CONTRACTS.some(c => c.id === snap.stageId) ? 'CONTRACT' : `STAGE ${snap.stageId}`
+      snap.isTutorial ? 'BOOT CAMP' : CONTRACTS.some(c => c.id === snap.stageId) ? 'CONTRACT'
+        : isHoliday(snap.stageId) ? `HOLIDAY ${holidayNumber(snap.stageId)}` : `STAGE ${snap.stageId}`
     );
     setText(hudSquadInline, snap.bossHpValue !== null ? `${snap.squadCount} ${snap.squadCount === 1 ? 'troop' : 'troops'}` : String(snap.squadCount));
   }
@@ -1494,8 +1538,9 @@ function handleHud(snap: HudSnapshot): void {
     const worldAward = document.getElementById('vic-world-complete')!;
     worldAward.classList.toggle('hidden', !snap.uniformReward);
     if (snap.uniformReward) {
-      const world = WORLDS.find(w => w.biome === snap.uniformReward)!;
-      worldAward.textContent = '🏆 ' + world.name + ' complete · ' + (world.stageIds.length * 3) + '/' + (world.stageIds.length * 3) + ' stars';
+      const world = WORLDS.find(w => w.biome === snap.uniformReward);
+      const stars = world && world.stageIds.length * 3;
+      worldAward.textContent = world ? `🏆 ${world.name} complete · ${stars}/${stars} stars` : `🎁 ${HOLIDAY_NAME} complete`;
     }
     vicTag.textContent = snap.isTutorial ? 'BOOT CAMP' : 'STAGE CLEAR';
     vicTitle.textContent = snap.isTutorial ? 'Graduated!' : 'Victory';
@@ -1513,12 +1558,14 @@ function handleHud(snap: HudSnapshot): void {
       }
     }
     const showStars = !gateTrial && !contract && !crossing && !snap.isTutorial && !snap.isEndless;
+    const holiday = isHoliday(snap.stageId);
     vicSquadLabel.textContent = showStars ? 'SURVIVORS' : 'SQUAD';
-    renderKeepResult(save, snap, previousKeep, showStars);
+    renderKeepResult(save, snap, previousKeep, showStars && !holiday);
     vicStars.classList.toggle('hidden', !showStars);
     if (showStars) {
       vicStars.innerHTML = starGoals(snap.earnedStars, snap.runBreaches === 0 ? 'defense' : 'squad');
-      vicTag.textContent = `STAGE ${snap.stageId} · ${snap.crowns === 3 ? 'ROYAL CAPTURE' : 'KEEP CAPTURED'}`;
+      vicTag.textContent = holiday ? `HOLIDAY STAGE ${holidayNumber(snap.stageId)} CLEAR`
+        : `STAGE ${snap.stageId} · ${snap.crowns === 3 ? 'ROYAL CAPTURE' : 'KEEP CAPTURED'}`;
     }
     vicNote.textContent = snap.isTutorial && snap.graduationBonus > 0 ? `+${snap.graduationBonus} G graduation bonus banked` : '';
     vicNote.classList.toggle('hidden', !vicNote.textContent);
@@ -1526,6 +1573,8 @@ function handleHud(snap: HudSnapshot): void {
       ? 'Play stage 1'
       : snap.isEndless
         ? 'Play again'
+        : holiday
+          ? nextHolidayStage(snap.stageId) ? 'Next holiday stage' : 'Back to the campaign'
         : snap.stageId < STAGES.length
           ? `Play stage ${snap.stageId + 1}`
           : 'ENDLESS';
@@ -1686,6 +1735,7 @@ mtabWeapons.addEventListener('click', () => setActiveMarketTab('weapons'));
 
 // Place each crossing directly between its world boss and the next world in the stepper.
 function nextPickerStage(): number | undefined {
+  if (isHoliday(save.selectedStage)) return nextHolidayStage(save.selectedStage) ?? undefined;
   const crossing = crossingById(save.selectedStage);
   const after = crossingAfter(save.selectedStage);
   if (after && canCross(save, after)) return after.id;
@@ -1696,7 +1746,8 @@ function nextPickerStage(): number | undefined {
 btnStagePrev.addEventListener('click', () => {
   const selected = save.selectedStage;
   const crossing = crossingById(selected);
-  if (crossing) selectStage(crossing.prize.world * STAGES_PER_WORLD);
+  if (isHoliday(selected)) selectStage(HOLIDAY_STAGE_IDS[Math.max(0, HOLIDAY_STAGE_IDS.indexOf(selected) - 1)]);
+  else if (crossing) selectStage(crossing.prize.world * STAGES_PER_WORLD);
   else if (selected === 99) {
     const last = CROSSINGS[CROSSINGS.length - 1];
     selectStage(canCross(save, last) ? last.id : Math.min(save.unlockedStage, STAGES.length));
@@ -1709,6 +1760,12 @@ btnStageNext.addEventListener('click', () => {
 });
 
 btnStageOpenWorlds.addEventListener('click', () => setActiveTab('worlds'));
+const campaignStage = (): number => Math.min(save.unlockedStage, STAGES.length);
+holidayPromo.addEventListener('click', () => {
+  if (isHoliday(save.selectedStage)) selectStage(campaignStage());
+  else openHoliday();
+});
+worldHoliday.addEventListener('click', openHoliday);
 
 // Launchers
 const endlessDialog = document.querySelector<HTMLDialogElement>('#endless-launch')!;
@@ -1999,9 +2056,15 @@ btnNextStage.addEventListener('click', () => {
     return;
   }
   const completed = lastSnap?.stageId ?? 0;
+  if (isHoliday(completed) && !nextHolidayStage(completed)) {
+    save.selectedStage = campaignStage();
+    writeSave(save);
+    engine.returnToTitle();
+    return;
+  }
   const crossing = crossingById(completed);
-  const nextId = crossing ? beyondCrossing(crossing) : nextAfterBoss(save, completed)
-    ?? (lastSnap?.isTutorial ? 1 : completed < STAGES.length ? completed + 1 : 99);
+  const nextId = nextHolidayStage(completed) ?? (crossing ? beyondCrossing(crossing) : nextAfterBoss(save, completed)
+    ?? (lastSnap?.isTutorial ? 1 : completed < STAGES.length ? completed + 1 : 99));
   save.selectedStage = nextId;
   writeSave(save);
   if (nextId === 99) {

@@ -1,7 +1,7 @@
 import type { DefeatReport } from './defeatReport';
 export type Lane = 'left' | 'right' | 'center';
 
-export type BiomeId = 'canyon' | 'magma' | 'frost' | 'toxic' | 'crimson' | 'hollow' | 'titan';
+export type BiomeId = 'canyon' | 'magma' | 'frost' | 'toxic' | 'crimson' | 'hollow' | 'titan' | 'holiday';
 
 export type GateOp = 'add' | 'mul' | 'firerate' | 'damage' | 'mystery';
 
@@ -196,6 +196,8 @@ export interface WorldDefinition {
 
 export interface StageDefinition {
   id: number;
+  /** Event stages: the campaign stage this one is as hard as, set from the player's own upgrades. */
+  rank?: number;
   worldId?: number;
   name: string;
   biome: BiomeId;
@@ -267,6 +269,8 @@ export interface SaveData {
   selectedCommander: CommanderId | null;
   /** Best star rating (1..3) earned per campaign stage ID. */
   stageStars: Record<number, number>;
+  /** Best star rating per holiday stage. Kept apart so an event never moves campaign totals or star chests. */
+  holidayStars?: Record<number, number>;
   /** Best surviving army and crown haul, independently, for each captured keep. */
   keeps?: Record<number, { survivors: number; crowns: number }>;
   /** Which bonus star was earned on a stage's best two-star clear. */

@@ -1,5 +1,6 @@
 import type { BiomeId } from '../types';
 import { noise } from './facets';
+import { iceSlab } from './holiday';
 
 /**
  * Light and dark tint that ages a paving block, then the colour drifted against each curb.
@@ -11,6 +12,7 @@ const WEAR: Partial<Record<BiomeId, { pale: string; deep: string; polish: string
   frost: { pale: '255,255,255', deep: '58,118,166', polish: '236,252,255', drift: '255,255,255' },
   toxic: { pale: '168,200,196', deep: '6,14,16', polish: '176,214,206', drift: '58,96,44' },
   crimson: { pale: '255,206,190', deep: '6,2,6', polish: '255,196,176', drift: '8,2,8' },
+  holiday: { pale: '255,232,196', deep: '58,24,14', polish: '255,234,204', drift: '244,249,255' },
 };
 
 /**
@@ -69,7 +71,7 @@ export function wearDeck(ctx: CanvasRenderingContext2D, S: number, biome: BiomeI
 
   // Sand, soot, snow or moss banked against the curbs. Whole waves, so the tile repeats cleanly.
   for (const right of [false, true]) {
-    for (const [reach, alpha] of [[58, 0.16], [44, 0.2]]) {
+    for (const [reach, alpha] of biome === 'holiday' ? [[60, 0.5], [46, 0.85]] : [[58, 0.16], [44, 0.2]]) {
       ctx.fillStyle = `rgba(${drift},${alpha})`;
       ctx.beginPath();
       ctx.moveTo(right ? S : 0, 0);
@@ -131,6 +133,8 @@ function inlay(ctx: CanvasRenderingContext2D, biome: BiomeId, x: number, y: numb
       ctx.fillStyle = `rgba(${pale},0.36)`;
       ctx.fillRect(x + dx, y + dy, 4, 3);
     }
+  } else if (biome === 'holiday') {
+    iceSlab(ctx, x, y, W, H);
   } else {
     // Gilt corners let into the marble
     ctx.fillStyle = 'rgba(224,170,72,0.3)';

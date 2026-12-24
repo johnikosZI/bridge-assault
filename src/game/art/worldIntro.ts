@@ -19,6 +19,8 @@ const direction = {
   crimson: { color: 0xff739c, line: 'I’ve watched you fall a thousand times.', side: 1 },
   hollow:  { color: 0xb9ffe0, line: 'Everyone you left behind is still marching.', side: -1 },
   titan:   { color: 0x6ff0dc, line: 'Look down. It’s already climbing.', side: 1 },
+  // The event opens straight into play. This entry only completes the table.
+  holiday: { color: 0xffe08a, line: 'Somebody has to save the holidays.', side: 1 },
 };
 const CUT = 2.35, IMPACT = 2.98, CLOSE = 4.32, END = 6.95;
 const HANDOFF = 1.24;

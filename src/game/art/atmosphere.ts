@@ -14,6 +14,7 @@ const weather = {
   crimson: { mote: 0xffb54d, debris: 0xff6145, mist: 0xc33857, flash: 0xfe99ed, rise: 1.7, wind: 4.5 },
   hollow:  { mote: 0xb7ffd9, debris: 0x9089cf, mist: 0xa4ace8, flash: 0xd6e2ff, rise: 0.7, wind: 1.9 },
   titan:   { mote: 0xc9f2e8, debris: 0xe6fbf4, mist: 0x8fbdb5, flash: 0xffe6bd, rise: 2.4, wind: 8.2 },
+  holiday: { mote: 0xffffff, debris: 0xf4f9ff, mist: 0xa9c4f0, flash: 0xfff0c4, rise: -1.5, wind: 2.6 },
 };
 
 /** One pass, even during a strike. The fork sits at the end of the buffer so it

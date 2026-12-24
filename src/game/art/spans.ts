@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, noise, painted } from './facets';
 import { finish } from '../slices';
+import { HOLIDAY_COLORS, holidayCliffTop, holidayLandmark, holidayLights, holidayPost, holidaySkyline } from './holiday';
 import { HOLLOW_COLORS, TURF, hollowCliffTop, hollowLandmark, hollowPost, hollowSkyline } from './hollow';
 import { titanGate, titanSpan } from './titan';
 
@@ -14,6 +15,7 @@ export const colors = {
   crimson: [0x211730, 0x59234b, 0xb53559, 0xffbc4d, 0xffed99, 0xe21d46],
   hollow: HOLLOW_COLORS,
   titan: [0x132c33, 0x45686b, 0x8fb0a8, 0xcf8c40, 0xffd78c, 0x2f9c8c],
+  holiday: HOLIDAY_COLORS,
 };
 
 // The abyss each world rises out of, and the air between the bridge and its far cliffs.
@@ -25,6 +27,7 @@ const air = {
   crimson: [0x7c2350, 0xe37a8d],
   hollow: [0x353b82, 0x8d93cf],
   titan: [0x0d4a50, 0x86b3ab],
+  holiday: [0x24397c, 0x86a2de],
 };
 
 function standard(b: Facets, x: number, y: number, z: number, w: number, h: number, cloth: number, trim: number) {
@@ -181,6 +184,8 @@ function landmark(b: Facets, biome: BiomeId, x: number, z: number, s: number, va
     for (const j of [-5, -3, 3, 5]) b.block(x - s * 1.8, -1, z + j, 1, 1, 0.42, trim);
   } else if (biome === 'hollow') {
     hollowLandmark(b, x, z, s, variant);
+  } else if (biome === 'holiday') {
+    holidayLandmark(b, x, z, s, variant);
   } else {
     watchtower(b, x, z, 2 + variant * 2, biome);
     watchtower(b, x + s * 3, z - 2, 6 + variant * 2, biome);
@@ -225,6 +230,8 @@ function skyline(b: Facets, biome: BiomeId, x: number, z: number, s: number, h: 
     b.block(x - s * 5.2, h * 0.5, z, 5.4, 0.8, 0.8, light);
   } else if (biome === 'hollow') {
     hollowSkyline(b, x, z, s, h);
+  } else if (biome === 'holiday') {
+    holidaySkyline(b, x, z, s, h);
   } else {
     // A needle keep, far taller than the towers along the parapet.
     b.loft(x, z, 6, [
@@ -287,6 +294,7 @@ export function* spanSteps(biome: BiomeId, edge: number, index: number, length: 
         rand() * 3,
       );
       if (biome === 'hollow') hollowCliffTop(b, x, h, z, i, rand);
+      if (biome === 'holiday') holidayCliffTop(b, x, h, z, r, i, rand);
       if (biome === 'frost' || biome === 'canyon') {
         for (let j = 0; j < i % 4; j++) {
           const px = x + (rand() - 0.5) * r,
@@ -345,11 +353,13 @@ export function* spanSteps(biome: BiomeId, edge: number, index: number, length: 
       b.block(x, 0.48, z, 0.74, 0.12, size - 0.06, stone);
       b.block(x, 0.56, z, 0.45, 0.07, size - 0.14, light);
       b.block(x, 0.61, z, 0.13, 0.04, size * 0.66, fire);
+      if (biome === 'holiday') holidayLights(b, x, z, size, Math.round(j / 3.25));
       if (j % 13 === 0) {
         b.block(x, 0.2, z, 1, 1.38, 1, dark, 0.77);
         b.block(x, 0.87, z, 0.94, 0.16, 0.94, trim);
         b.block(x, 1.02, z, 0.86, 0.21, 0.86, stone, 0.76);
         if (biome === 'hollow') hollowPost(b, x, z, s);
+        else if (biome === 'holiday') holidayPost(b, x, z, s);
         else b.gem(x, 1.37, z, 0.28, 0.72, fire);
       }
       pieces.push({ start, end: b.vertexCount, x, z, rail: true, time: -1, half: size * 0.33, crystal: j % 13 === 0 });

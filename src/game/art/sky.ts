@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, noise, painted } from './facets';
+import { SLEIGH_MOON, paintAurora, paintFirs, paintSleigh } from './holiday';
 import { MOON, paintGraveRidge, paintMoon } from './hollow';
 import { colors } from './spans';
 import { paintStormscape } from './titan';
@@ -13,6 +14,7 @@ const skies = {
   crimson: ['#260f42', '#b02356', '#ffad71', '#872252', '#411838', '#fff9bd'],
   hollow: ['#0b0d2c', '#3a3a86', '#9fa6e8', '#4a4c92', '#23244f', '#f2f6ff'],
   titan: ['#0a2229', '#286a6e', '#d9b27c', '#24565a', '#0f2d33', '#ffe2a6'],
+  holiday: ['#0a1238', '#25408c', '#8fa9e6', '#3c5597', '#1c2a5e', '#fff3cf'],
 };
 
 /** Where the painted world stands. The deck stops five metres short of it, at y = 0. */
@@ -58,9 +60,10 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
     ctx.lineTo(x + w, y);
     ctx.fill();
   };
-  const moonlit = biome === 'hollow';
-  const sx = moonlit ? MOON.x : 16,
-    sy = moonlit ? MOON.y : 24;
+  const moonlit = biome === 'hollow', festive = biome === 'holiday';
+  const sx = moonlit ? MOON.x : festive ? SLEIGH_MOON.x : 16,
+    sy = moonlit ? MOON.y : festive ? SLEIGH_MOON.y : 24;
+  if (festive) paintAurora(ctx);
   const glow = ctx.createRadialGradient(sx, sy, 7, sx, sy, 48);
   glow.addColorStop(0, sun + 'ed');
   glow.addColorStop(0.43, sun + '55');
@@ -79,7 +82,7 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
   }
   ctx.strokeStyle = sun + '99';
   ctx.lineWidth = 0.3;
-  for (const r of moonlit ? [] : [15, 16, 23]) {
+  for (const r of moonlit || festive ? [] : [15, 16, 23]) {
     disc(sx, sy, r);
     ctx.stroke();
   }
@@ -88,7 +91,7 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
       y = 3 + rand() * 77;
     ctx.fillStyle = sun + 'aa';
     ctx.fillRect(x, y, 0.4, 0.4);
-    if (i % 4) continue;
+    if (i % 4 || festive) continue;
     ctx.fillStyle = sun + '35';
     ctx.beginPath();
     ctx.moveTo(x - 31, y);
@@ -97,6 +100,7 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
     ctx.fill();
   }
   if (moonlit) paintMoon(ctx, sun);
+  if (festive) paintSleigh(ctx, near);
   // Broken ridgelines and a half-buried citadel. The further the paler, so the
   // backdrop always sits behind the hazy end of the modelled scenery.
   const tones = [mixed(mist, far, 0.34), mixed(mist, far, 0.62), mixed(mist, far, 0.86)];
@@ -124,6 +128,7 @@ function paintPanel(ctx: CanvasRenderingContext2D, biome: BiomeId, edge: number)
     }
   }
   if (moonlit) paintGraveRidge(ctx, mixed(mist, far, 0.9));
+  if (festive) paintFirs(ctx, mixed(mist, far, 0.92), rand);
   paintGatehouse(ctx, biome, edge);
 }
 
@@ -248,7 +253,7 @@ export function* skySteps(biome: BiomeId, edge: number) {
   // The Hollow's moon sits on the horizon, so its bank stays low.
   // Titan's Reach keeps its fog low, so the drowned host stands clear of it, and its cloud base
   // warms while the far lightning does. Every other world holds both at rest.
-  const bank = { value: biome === 'hollow' ? 5 : biome === 'titan' ? 8 : 15 }, strike = { value: 0 };
+  const bank = { value: biome === 'hollow' || biome === 'holiday' ? 5 : biome === 'titan' ? 8 : 15 }, strike = { value: 0 };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.bank = bank;
     shader.uniforms.strike = skyMesh.userData.strike ?? strike;

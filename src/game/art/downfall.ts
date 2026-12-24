@@ -1,6 +1,7 @@
 import type { Group } from 'three';
 import type { BiomeId } from '../types';
 import { Facets, painted } from './facets';
+import { sculptGiftBox } from './holiday';
 import { sculptCoffin } from './hollow';
 import { titanDownfall } from './titan';
 
@@ -12,6 +13,7 @@ const palettes: Record<BiomeId, [number, number]> = {
   crimson: [0xff274b, 0xffcd60],
   hollow: [0x6fe8b4, 0xe4fff0],
   titan: [0x38bdb4, 0xffc878],
+  holiday: [0xe8364b, 0xffe08a],
 };
 
 // Both parts are baked when the boss spawns. The killing blow only changes
@@ -39,6 +41,8 @@ function sculpt(world: BiomeId) {
     }
   } else if (world === 'hollow') {
     sculptCoffin(base, crown);
+  } else if (world === 'holiday') {
+    sculptGiftBox(base, crown);
   } else {
     if (world === 'magma') {
       base.loft(0, 0, 16, [
@@ -156,6 +160,18 @@ export class Downfall {
         body.scale.setScalar(this.size * (1 - 0.34 * inside));
         body.position.set(0, 0.5 * s * inside, -0.85 * s * inside);
         body.visible = shut < 1;
+        break;
+      }
+      case 'holiday': {
+        // Gift-wrapped: the box climbs around it, the lid drops on, and the parcel shrinks away.
+        const lid = ramp(p, 0.36, 0.58), away = ramp(p, 0.74, 1) ** 2, left = 1 - 0.94 * away;
+        base.scale.set(s * left, s * ramp(p, 0, 0.32) * left, s * left);
+        crown.scale.setScalar(s * left);
+        crown.visible = p >= 0.3;
+        crown.position.y = s * (5.2 + 6.5 * (1 - lid) ** 2) * left;
+        crown.rotation.y = 0.8 * (1 - lid);
+        body.scale.setScalar(this.size * (1 - 0.3 * ramp(p, 0.1, 0.5)));
+        body.visible = lid < 1;
         break;
       }
       case 'titan': {

@@ -1,4 +1,5 @@
 import { CONTRACTS } from '../game/mastery';
+import { HOLIDAY_NAME, HOLIDAY_STAGE_IDS } from '../game/holiday';
 import { WORLDS } from '../game/levels';
 import { UNIFORMS, ownsUniform, worldStars } from '../game/uniforms';
 import type { BiomeId, SaveData, TrailId, Trophy } from '../game/types';
@@ -52,6 +53,11 @@ export function createAppearance(save: SaveData, onApply: (uniform: BiomeId | nu
         detail: w.name + ' · ' + worldStars(save, w) + '/' + (w.stageIds.length * 3) + ' stars',
         image: uniformPortrait(w.biome, null),
       })),
+      {
+        id: 'holiday', name: UNIFORMS.holiday.name, owned: ownsUniform(save, 'holiday'),
+        detail: HOLIDAY_NAME + ' · ' + HOLIDAY_STAGE_IDS.filter(id => save.holidayStars?.[id]).length + '/' + HOLIDAY_STAGE_IDS.length + ' stages cleared',
+        image: uniformPortrait('holiday', null),
+      },
     ];
   }
   function trophies(): LookItem[] {

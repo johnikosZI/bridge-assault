@@ -54,6 +54,30 @@ export function addTitanHunter(b: PartBuilder, a: ArmorPalette, bare: { hat: boo
     .cone(.055, .13, .215, .575, .285, a.panel, 0, -.62);
 }
 
+/** Sleigh Guard: fur collar and cuffs, a floppy hat over the helmet and a full sack over the pack. */
+export function addSleighGuard(b: PartBuilder, a: ArmorPalette, bare: { hat: boolean; pack: boolean }, detail: boolean): void {
+  const FUR = 0xfff8ee, BOWS = [0x3fbf78, 0x5b9cff];
+  b.wedge(.3, .36, .06, .27, 0, .335, 0, FUR)
+    .box(.35, .045, .28, 0, .075, 0, FUR)
+    .box(.31, .05, .22, 0, .022, 0, 0x2a1c18);
+  if (detail) b.box(.075, .06, .03, 0, .022, -.115, a.trim).box(.05, .19, .02, 0, .19, -.138, FUR);
+  if (bare.hat) {
+    b.cyl(.232, .24, .075, 8, 0, .515, 0, FUR)
+      .taper(.115, .218, .19, 8, 0, .645, .01, a.helmet)
+      .taper(.05, .11, .15, 6, .035, .765, .06, a.helmet, .75, 0, -.35)
+      .ball(.062, .075, .8, .13, FUR);
+  }
+  if (!bare.pack) return;
+  b.gourd(.165, .2, 8, 0, .17, .25, a.pack)
+    .taper(.09, .05, .07, 6, 0, .395, .24, a.pack)
+    .cyl(.062, .062, .03, 6, 0, .355, .24, a.trim);
+  // Two presents that would not fit
+  for (const s of [-1, 1]) {
+    b.box(.085, .085, .085, s * .075, .41, .22, BOWS[s < 0 ? 0 : 1], .2, s * .4, s * .3)
+      .box(.09, .022, .09, s * .075, .41, .22, FUR, .2, s * .4, s * .3);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Hats
 // ---------------------------------------------------------------------------

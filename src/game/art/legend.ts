@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../types';
 import { Facets, painted } from './facets';
+import { HOLIDAY_BOSS } from './holiday';
 import { HOLLOW_KING, kingBough, kingCrown, kingTabard } from './hollow';
 import { colors as worlds } from './spans';
 
 // The Hollow King keeps the red army's colours, so his armour never sinks into the night.
-const colors = { ...worlds, hollow: HOLLOW_KING };
+// The holiday bosses wear holly.
+const colors = { ...worlds, hollow: HOLLOW_KING, holiday: HOLIDAY_BOSS };
 
 // Outlines run from the highest pinion down to the trailing edge.
 // Sun falcon, lava drake, ice crown, bioluminescent moth, blood wyvern and bronze-spined sail fin.
@@ -53,6 +55,15 @@ const tips: Record<BiomeId, [number, number][]> = {
     [1.28, -1.54],
   ],
   hollow: [],
+  holiday: [
+    [1.02, 2.82],
+    [1.96, 2.62],
+    [2.3, 1.78],
+    [3.02, 1.26],
+    [2.5, 0.44],
+    [2.72, -0.42],
+    [1.72, -0.72],
+  ],
   titan: [
     [0.72, 3.06],
     [1.62, 3.12],

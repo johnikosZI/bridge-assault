@@ -55,6 +55,7 @@ const DEFAULT_SAVE: SaveData = {
   commanderLevels: {},
   selectedCommander: null,
   stageStars: {},
+  holidayStars: undefined,
   claimedStarChests: [],
 };
 
@@ -93,7 +94,8 @@ function heal(save: Partial<SaveData>): void {
   }
   if (save.equippedTrophy && save.equippedTrophy !== 'wake' && !CONTRACTS.some(c => c.trophy === save.equippedTrophy)) save.equippedTrophy = null;
   if (save.equippedTrail && !TRAILS.some(t => t.id === save.equippedTrail)) save.equippedTrail = null;
-  if (save.equippedUniform && !WORLDS.some(w => w.biome === save.equippedUniform)) save.equippedUniform = null;
+  if (save.equippedUniform && save.equippedUniform !== 'holiday' && !WORLDS.some(w => w.biome === save.equippedUniform)) save.equippedUniform = null;
+  if (save.holidayStars !== undefined && (typeof save.holidayStars !== 'object' || !save.holidayStars || Array.isArray(save.holidayStars))) save.holidayStars = undefined;
   if (save.selectedCommander && !COMMANDER_CATALOG.some(c => c.id === save.selectedCommander)) save.selectedCommander = null;
 }
 
@@ -204,6 +206,9 @@ export function writeSave(save: SaveData): void {
       save.twoStarGoal = { ...stored.twoStarGoal, ...save.twoStarGoal };
       for (const [stage, stars] of Object.entries(stored.stageStars ?? {})) {
         save.stageStars[Number(stage)] = Math.max(stars, save.stageStars[Number(stage)] ?? 0);
+      }
+      for (const [stage, stars] of Object.entries(stored.holidayStars ?? {})) {
+        save.holidayStars = { ...save.holidayStars, [stage]: Math.max(stars, save.holidayStars?.[Number(stage)] ?? 0) };
       }
       if (save.commanderRefundGold !== undefined) {
         for (const cmd of COMMANDER_CATALOG) {
