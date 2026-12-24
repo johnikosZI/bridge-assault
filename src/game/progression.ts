@@ -232,6 +232,59 @@ export const PERK_CATALOG: PerkDefinition[] = [
   { id: 'escort', name: 'Supply Escorts', desc: 'Collect a weapon or ammo pickup to recruit 3 troops.', icon: '📦' },
 ];
 
+/** What a perk is worth after `n` picks. The engine plays by these numbers and the draft cards print them. */
+export const PERK_EFFECTS = {
+  ricochetChance: (n: number) => (n > 0 ? Math.min(1, 0.55 + 0.25 * (n - 1)) : 0),
+  chillSlow: (n: number) => Math.min(0.55, 0.25 + 0.1 * n),
+  chillSeconds: (n: number) => 2.5 + 0.5 * n,
+  reinforceEvery: (n: number) => (n > 0 ? Math.max(5, 12 - 3 * (n - 1)) : 0),
+  explosiveEvery: (n: number) => (n > 0 ? Math.max(3, 8 - 2 * (n - 1)) : 0),
+  siphonRate: (n: number) => 1 + 0.35 * n,
+  crossfireDamage: (n: number) => 0.3 * n,
+  precisionCharge: (n: number) => 8 * n,
+  rescueTroops: (n: number) => 2 * n,
+  escortTroops: (n: number) => 3 * n,
+};
+
+/** Perks whose only effect has a ceiling. Cryo is not one: its slow caps, but the chill keeps getting longer. */
+const CAPPED_PERKS: Partial<Record<PerkId, (n: number) => number>> = {
+  ricochet: PERK_EFFECTS.ricochetChance,
+  reinforce: PERK_EFFECTS.reinforceEvery,
+  explosive: PERK_EFFECTS.explosiveEvery,
+};
+
+/** True once another pick would change nothing. */
+export function perkMaxed(id: PerkId, picks: number): boolean {
+  const effect = CAPPED_PERKS[id];
+  return !!effect && effect(picks) === effect(picks + 1);
+}
+
+/** Draft card text: what the perk does on a first pick, then what one more pick changes. */
+export function perkCardText(perk: PerkChoice): string {
+  const n = perk.stacks;
+  if (n === 0) return perk.desc;
+  const fx = PERK_EFFECTS;
+  const step = (label: string, value: (picks: number) => string): string => {
+    const now = value(n);
+    const next = value(n + 1);
+    return now === next ? `${label} ${now} (max)` : `${label} ${now} → ${next}`;
+  };
+  const pct = (value: number): string => `${Math.round(value * 100)}%`;
+  switch (perk.id) {
+    case 'ricochet': return step('Bounce chance', (p) => pct(fx.ricochetChance(p)));
+    case 'cryo': return `${step('Slow', (p) => pct(fx.chillSlow(p)))} · ${step('Chill', (p) => `${fx.chillSeconds(p)}s`)}`;
+    case 'reinforce': return step('Kills per troop', (p) => `${fx.reinforceEvery(p)}`);
+    case 'explosive': return step('Shots per blast', (p) => `${fx.explosiveEvery(p)}`);
+    case 'siphon': return step('Overdrive charge', (p) => `+${pct(fx.siphonRate(p) - 1)}`);
+    case 'crossfire': return step('Diagonal shot damage', (p) => pct(fx.crossfireDamage(p)));
+    case 'precision': return step('Overdrive per gate', (p) => `+${fx.precisionCharge(p)}%`);
+    case 'rescue': return step('Troops per close call', (p) => `+${fx.rescueTroops(p)}`);
+    case 'escort': return step('Troops per pickup', (p) => `+${fx.escortTroops(p)}`);
+    // Shield charges are spent, not levelled: every pick is worth the same.
+    case 'aegis': return perk.desc;
+  }
+}
+
 export interface StarChestMilestone {
   stars: number;
   gold: number;
@@ -270,7 +323,7 @@ export function rollPerkChoices(
   previous: readonly PerkChoice[] = [],
   cryoUnlocked = false
 ): PerkChoice[] {
-  const eligible = PERK_CATALOG.filter(perk => perk.id !== 'cryo' || cryoUnlocked);
+  const eligible = PERK_CATALOG.filter(perk => (perk.id !== 'cryo' || cryoUnlocked) && !perkMaxed(perk.id, ownedCounts[perk.id] ?? 0));
   const pool = eligible.filter(perk => !previous.some(card => card.id === perk.id));
   if (pool.length < 3) pool.push(...eligible.filter(perk => !pool.includes(perk)).slice(0, 3 - pool.length));
   // Fisher-Yates shuffle

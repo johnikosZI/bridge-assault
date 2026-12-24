@@ -55,6 +55,7 @@ import {
   getCommanderUpgradeCost, commanderAtStage,
   getNextUnclaimedChest,
   getTotalStars,
+  perkCardText,
   STAR_SQUAD_TARGET,
 } from './game/progression';
 import {
@@ -1326,7 +1327,7 @@ function renderPerkDraft(snap: HudSnapshot): void {
           <span class="perk-name">${perk.name}</span>
           ${stackHtml}
         </span>
-        <span class="perk-desc">${perk.desc}</span>
+        <span class="perk-desc">${perkCardText(perk)}</span>
       </span>
     `;
     btn.addEventListener('click', () => {
