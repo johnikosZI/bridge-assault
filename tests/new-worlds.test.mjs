@@ -83,10 +83,12 @@ test('a repeat perk card says what the next pick changes', () => {
 test('a draft never offers a maxed perk, and always has three different cards', () => {
   const firstMaxed = id => Array.from({ length: 12 }, (_, n) => n).find(n => perkMaxed(id, n));
   assert.deepEqual(['ricochet', 'reinforce', 'explosive', 'cryo', 'aegis'].map(firstMaxed), [3, 4, 4, undefined, undefined]);
+  const capped = ['ricochet', 'reinforce', 'explosive'];
   for (const cryo of [false, true]) {
     for (let run = 0; run < 40; run++) {
       const owned = {};
-      for (let draft = 0; draft < 40; draft++) {
+      // Draft until all three are maxed, however the cards fall, then 20 more to see that none comes back
+      for (let draft = 0, extra = 20; extra > 0 && draft < 400; draft++) {
         const first = rollPerkChoices(owned, [], cryo);
         const second = rollPerkChoices(owned, first, cryo);
         for (const cards of [first, second]) {
@@ -96,8 +98,9 @@ test('a draft never offers a maxed perk, and always has three different cards', 
         }
         assert.ok(second.every(c => !first.some(f => f.id === c.id)), 'a reroll deals new cards');
         // Take a capped perk whenever one is on offer, to max them all as early as possible
-        const pick = second.find(c => ['ricochet', 'reinforce', 'explosive'].includes(c.id)) ?? second[0];
+        const pick = second.find(c => capped.includes(c.id)) ?? second[0];
         owned[pick.id] = (owned[pick.id] ?? 0) + 1;
+        if (capped.every(id => perkMaxed(id, owned[id] ?? 0))) extra--;
       }
       assert.deepEqual([owned.ricochet, owned.reinforce, owned.explosive], [3, 4, 4]);
     }
