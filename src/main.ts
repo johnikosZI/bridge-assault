@@ -80,7 +80,7 @@ import {
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
 import type { CommanderId, HudSnapshot, PerkChoice, SaveData, UltimateKind } from './game/types';
-import { createUpgradeBar, upgradeIcons } from './ui/upgradeBar';
+import { createUpgradeBar, perkIcons, upgradeIcons } from './ui/upgradeBar';
 import { createWiki } from './ui/wiki';
 import { marketSymbols, SVG, symbol } from './ui/icons';
 import {
@@ -130,7 +130,7 @@ const coachText = document.getElementById('coach-text')!;
 const overlayTitle = document.getElementById('overlay-title')!;
 const overlaySettings = document.getElementById('overlay-settings')!;
 const overlayInstall = document.getElementById('overlay-install')!;
-const overlayPause = document.getElementById('overlay-pause')!;
+const overlayPause = document.querySelector<HTMLDialogElement>('#overlay-pause')!;
 const overlayPerkDraft = document.getElementById('overlay-perk-draft')!;
 const btnReroll = document.querySelector<HTMLButtonElement>('#btn-reroll')!;
 const rerollBalance = document.getElementById('reroll-balance')!;
@@ -240,6 +240,14 @@ btnPause.innerHTML = SVG.pause;
 btnSettings.innerHTML = SVG.settings;
 document.getElementById('pause-icon')!.innerHTML = SVG.pause;
 const pauseStatus = document.getElementById('pause-status')!;
+const btnPauseMute = document.getElementById('btn-pause-mute')!;
+const pauseSquad = document.getElementById('pause-squad')!;
+const pauseCoins = document.getElementById('pause-coins')!;
+const pauseTrack = overlayPause.querySelector<HTMLElement>('.pause-track')!;
+pauseSquad.querySelector('span')!.innerHTML = SVG.squadLevel;
+btnResume.querySelector('span')!.innerHTML = SVG.play;
+document.querySelector('#btn-pause-wiki span')!.innerHTML = symbol('M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14');
+btnRestartPause.querySelector('span')!.innerHTML = symbol('M3 4v6h6M3.7 10a8.5 8.5 0 1 1 .8 6');
 document.querySelector('.campaign-scene')!.innerHTML = approach + holidayScene;
 document.getElementById('edit-icon')!.innerHTML = symbol('m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4');
 document.getElementById('switch-icon')!.innerHTML = symbol('M3 7h17l-4-4M21 17H4l4 4');
@@ -430,11 +438,10 @@ function unlockStatus(cost: number): string {
 
 function updateMuteIcons(): void {
   const icon = save.muted ? SVG.soundOff : SVG.soundOn;
-  for (const button of [btnMute, btnTitleMute]) {
+  for (const button of [btnMute, btnTitleMute, btnPauseMute]) {
+    button.innerHTML = icon;
     button.setAttribute('aria-label', save.muted ? 'Turn sound on' : 'Mute sound');
   }
-  btnMute.innerHTML = icon;
-  btnTitleMute.innerHTML = icon;
 }
 
 function updateMusicButton(): void {
@@ -1420,19 +1427,6 @@ function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey
   }, POPUP_MS);
 }
 
-const perkIcons: Record<PerkChoice['id'], string> = {
-  ricochet: upgradeIcons.bankshot,
-  cryo: upgradeIcons['perk-cryo'],
-  reinforce: SVG.squadLevel,
-  aegis: upgradeIcons['perk-aegis'],
-  explosive: symbol('m13 2 1 7 7-4-4 7 5 4-8-1-2 7-3-7-7 1 5-5-4-7 7 4z'),
-  siphon: SVG.fireRateLevel,
-  crossfire: symbol('M4 19 20 3m-7 0h7v7M4 3l5 5m6 6 5 5m0-7v7h-7'),
-  precision: SVG.damageLevel,
-  rescue: symbol('M9 3h6v6h6v6h-6v6H9v-6H3V9h6z'),
-  escort: symbol('m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7 5l9 5'),
-};
-
 function renderPerkDraft(snap: HudSnapshot): void {
   const draft: PerkChoice[] | null = snap.phase === 'playing' ? snap.perkDraft : null;
   if (draft) {
@@ -1516,6 +1510,27 @@ function trackRun(prev: HudSnapshot['phase'] | undefined, snap: HudSnapshot): vo
   }
 }
 
+function showPause(snap: HudSnapshot, progress: number, showCoins: boolean): void {
+  setText(pauseStatus, snap.isEndless ? (snap.endlessDaily ? 'Daily Bridge' : 'Endless Bridge') : snap.stageName);
+  const stage = document.getElementById('pause-stage')!;
+  stage.textContent = hudStageLabel.textContent;
+  stage.hidden = snap.isTutorial || stage.textContent?.toLowerCase() === snap.stageName.toLowerCase();
+  pauseSquad.querySelector('b')!.textContent = String(snap.squadCount);
+  pauseSquad.setAttribute('aria-label', `${snap.squadCount} ${snap.squadCount === 1 ? 'troop' : 'troops'}`);
+  pauseCoins.hidden = !showCoins;
+  pauseCoins.querySelector('b')!.textContent = displayGold(snap.runCoins);
+  pauseCoins.setAttribute('aria-label', `${snap.runCoins} gold collected this run`);
+  const percent = Math.round(Math.max(0, Math.min(1, progress)) * 100);
+  pauseTrack.setAttribute('aria-valuenow', String(percent));
+  pauseTrack.setAttribute('aria-label', snap.isEndless ? 'Wave progress' : 'Run progress');
+  pauseTrack.style.setProperty('--progress', percent + '%');
+  document.getElementById('pause-percent')!.textContent = percent + '%';
+  btnQuitPause.querySelector('span')!.innerHTML = snap.isEndless
+    ? symbol('M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0') : SVG.home;
+  setText(btnQuitPause.querySelector('span:last-child')!, snap.isEndless ? 'End run' : 'Home');
+  overlayPause.showModal();
+}
+
 function handleHud(snap: HudSnapshot): void {
   const prevPhase = lastSnap?.phase;
   const wasTitle = prevPhase === 'title';
@@ -1524,9 +1539,9 @@ function handleHud(snap: HudSnapshot): void {
   const isTitle = snap.phase === 'title';
   if (!isPlaying || snap.coach) dragHint.classList.add('hidden');
 
-  hudTop.classList.toggle('hidden', isTitle);
+  if (overlayPause.open && snap.phase !== 'paused') overlayPause.close();
+  hudTop.classList.toggle('hidden', isTitle || snap.phase === 'paused');
   overlayTitle.classList.toggle('hidden', !isTitle);
-  overlayPause.classList.toggle('hidden', snap.phase !== 'paused');
   overlayVictory.classList.toggle('hidden', snap.phase !== 'victory');
   overlayDefeat.classList.toggle('hidden', snap.phase !== 'defeat');
 
@@ -1582,10 +1597,7 @@ function handleHud(snap: HudSnapshot): void {
   setStyle(hudProgressFill, 'transform', `scaleX(${Math.max(0, Math.min(1, progress)).toFixed(3)})`);
   setStyle(hudTop, '--biome', BIOME_THEMES[snap.biome].accentCss);
 
-  if (snap.phase === 'paused') {
-    setText(pauseStatus, `${snap.isEndless ? hudStageLabel.textContent : snap.stageName} · ${snap.squadCount} ${snap.squadCount === 1 ? 'troop' : 'troops'}`);
-    setText(btnQuitPause, snap.isEndless ? 'End run' : 'Home');
-  }
+  if (snap.phase === 'paused' && !overlayPause.open) showPause(snap, progress, !crossing && !gateTrial);
 
   if (snap.bossHpRatio !== null && snap.bossHpValue !== null) {
     bossBar.classList.remove('hidden', 'shielded', 'vulnerable', 'midboss');
@@ -1763,7 +1775,7 @@ document.addEventListener('click', event => {
   const button = (event.target as Element | null)?.closest?.('button');
   if (!button || button.disabled) return;
   const id = button.id;
-  if (id === 'btn-ultimate' || id === 'btn-mute' || id === 'btn-title-mute') return;
+  if (id === 'btn-ultimate' || id === 'btn-mute' || id === 'btn-pause-mute' || id === 'btn-title-mute') return;
   const label = `${id} ${button.className}`.toLowerCase();
   if (/btn-play|market-play|endless-quick|btn-resume|claim|restart|start/.test(label)) sound.playUi('confirm');
   else if (/close|quit|back|dismiss|cancel|prev/.test(label)) sound.playUi('back');
@@ -2086,7 +2098,12 @@ for (const id of ['btn-settings-wiki', 'btn-pause-wiki']) {
   button.addEventListener('click', () => openWiki(lastSnap, button));
 }
 btnPause.addEventListener('click', () => engine.setPaused(true));
+btnPauseMute.addEventListener('click', toggleMute);
 btnResume.addEventListener('click', () => engine.setPaused(false));
+overlayPause.addEventListener('cancel', event => {
+  event.preventDefault();
+  engine.setPaused(false);
+});
 
 function confirmAction(title: string, detail: string, accept: string): Promise<boolean> {
   const dialog = document.querySelector<HTMLDialogElement>('#confirm-action')!;
@@ -2111,7 +2128,7 @@ function confirmAction(title: string, detail: string, accept: string): Promise<b
 }
 
 btnRestartPause.addEventListener('click', async () => {
-  if (!await confirmAction('Restart this run?', 'Your progress in this run will be lost.', 'Restart')) return;
+  if (!await confirmAction('Restart this run?', 'You’ll lose this run’s progress.', 'Restart')) return;
   engine.restartStage();
   showDragHintBriefly();
 });
@@ -2120,11 +2137,11 @@ btnQuitPause.addEventListener('click', async () => {
   const endless = lastSnap?.isEndless;
   const gold = engine.campaignRetreatGold;
   const detail = endless
-    ? 'Ends this run here and banks your gold and distance record. You cannot resume from this wave.'
+    ? 'Keep your gold and distance record. This wave ends here.'
     : gold > 0
-      ? `Bank ${gold.toLocaleString()} G, half your earnings so far. This stage will start over.`
+      ? `Keep ${gold.toLocaleString()} G (50% after distance pay). Stage progress resets.`
       : 'This round will start over.';
-  if (!await confirmAction('End this run?', detail, 'End run')) return;
+  if (!await confirmAction(endless ? 'End this run?' : 'Return home?', detail, endless ? 'End run' : 'Home')) return;
   if (endless) {
     engine.retireEndlessRun();
     void leaderboard.syncBests();

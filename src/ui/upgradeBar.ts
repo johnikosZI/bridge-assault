@@ -1,4 +1,4 @@
-import type { BuffKind, HudSnapshot } from '../game/types';
+import type { BuffKind, HudSnapshot, PerkId } from '../game/types';
 import { marketSymbols, SVG, symbol } from './icons';
 
 // Use the same keys for the live buttons and their entries in the paused run guide.
@@ -43,6 +43,19 @@ export const upgradeIcons: Record<Upgrade, string> = {
   tesla: symbol('M13 3 7 12h5l-1 8 7-10h-6zM5 4 2 10m17 10 3-6'),
   overcharge: symbol('M6 14a4 4 0 0 1 1-8 6 6 0 0 1 11 1 4 4 0 0 1 0 8M13 9l-5 7h5l-2 6 6-8h-5z'),
   meteor: symbol('M3 13 13 3m-3 18L21 10M8 11l8-8m-2 13 7-10M14 15a5 5 0 1 1-10 0 5 5 0 1 1 10 0'),
+};
+
+export const perkIcons: Record<PerkId, string> = {
+  ricochet: upgradeIcons.bankshot,
+  cryo: upgradeIcons['perk-cryo'],
+  reinforce: SVG.squadLevel,
+  aegis: upgradeIcons['perk-aegis'],
+  explosive: symbol('m13 2 1 7 7-4-4 7 5 4-8-1-2 7-3-7-7 1 5-5-4-7 7 4z'),
+  siphon: SVG.fireRateLevel,
+  crossfire: symbol('M4 19 20 3m-7 0h7v7M4 3l5 5m6 6 5 5m0-7v7h-7'),
+  precision: SVG.damageLevel,
+  rescue: symbol('M9 3h6v6h6v6h-6v6H9v-6H3V9h6z'),
+  escort: symbol('m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7 5l9 5'),
 };
 
 export function createUpgradeBar(row: HTMLElement, onInfo: (entry: Upgrade) => void) {

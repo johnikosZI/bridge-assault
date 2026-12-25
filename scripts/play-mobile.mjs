@@ -99,6 +99,36 @@ async function menus(page) {
   await tap('#appearance .look-close');
 }
 
+async function pauseMenu(page) {
+  const tap = selector => page.locator(selector).tap();
+  const dialog = page.getByRole('dialog', { name: /Paused Dustwind Span/i });
+  await page.evaluate(() => engine.startGame(2));
+  await tap('#btn-pause');
+  await dialog.waitFor();
+  const frozen = await page.evaluate(() => engine.distance);
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+  const targets = await dialog.getByRole('button').evaluateAll(buttons =>
+    buttons.map(button => button.clientWidth >= 44 && button.clientHeight >= 44));
+  assert.deepEqual(targets, [true, true, true, true, true]);
+  await tap('#btn-pause-mute');
+  assert.equal(await page.locator('#btn-mute').getAttribute('aria-label'),
+    await page.locator('#btn-pause-mute').getAttribute('aria-label'));
+  await tap('#btn-pause-mute');
+  await tap('#btn-pause-wiki');
+  await tap('#guide-library');
+  await tap('#wiki-close');
+  await tap('#btn-restart-pause');
+  await tap('#confirm-action [value=cancel]');
+  assert.equal(await page.evaluate(() => engine.distance), frozen);
+  await tap('#btn-resume');
+  await page.waitForFunction(start => engine.distance > start, frozen);
+  await tap('#btn-pause');
+  await tap('#btn-quit-pause');
+  await tap('#confirm-accept');
+  await page.waitForFunction(() => engine.phase === 'title');
+  assert.ok(!await dialog.isVisible());
+}
+
 async function twoThumbs(page) {
   await page.evaluate(async () => {
     await engine.startGame(2);
@@ -139,6 +169,7 @@ try {
         await page.waitForFunction(() => !!window.engine);
         await menus(page);
         if (browserType === chromium && width === 390) await twoThumbs(page);
+        await pauseMenu(page);
         assert.deepEqual(errors, []);
         await page.close();
         console.log(browserType.name(), width, height, 'passed');
