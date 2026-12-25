@@ -1,7 +1,7 @@
 // Regenerates public/uniforms/*.webp (shop portraits) from the current trooper geometry.
 //   CHROME=/path/to/chrome node scripts/render-portraits.mjs
 import { createServer } from 'vite';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -13,9 +13,15 @@ try {
   page.on('pageerror', e => console.error(e));
   await page.goto('http://localhost:5196/tools/render-portraits.html');
   await page.waitForSelector('body[data-ready="1"]', { state: 'attached' });
-  const files = await page.evaluate(() => window.renderAll());
+  // Pass --market for the commander and weapon art instead of the uniform catalog.
+  const market = process.argv.includes('--market');
+  const output = new URL(market ? '../public/market/' : '../public/uniforms/', import.meta.url);
+  await mkdir(output, { recursive: true });
+  const files = market
+    ? await page.evaluate(async () => (await import('/scripts/render-market.js')).renderMarket())
+    : await page.evaluate(() => window.renderAll());
   for (const [name, url] of Object.entries(files)) {
-    await writeFile(new URL(`../public/uniforms/${name}.webp`, import.meta.url), Buffer.from(url.split(',')[1], 'base64'));
+    await writeFile(new URL(name + '.webp', output), Buffer.from(url.split(',')[1], 'base64'));
   }
   console.log(Object.keys(files).length + ' portraits');
 } finally {

@@ -44,6 +44,7 @@
                 <span id="hud-stage-label">1 · CANYON BRIDGE</span>
                 <span id="hud-squad-inline">10</span>
               </div>
+              <div id="hud-mission" class="hidden"></div>
               <div class="progress-track">
                 <div id="hud-progress-fill" class="progress-fill"></div>
               </div>
@@ -91,7 +92,7 @@
         <button id="btn-ultimate" class="ult-btn hidden" aria-label="Overdrive Ultimate" disabled>
           <span class="ult-ring"></span>
           <span class="ult-core">
-            <span id="ult-icon" class="ult-icon">⚡</span>
+            <span id="ult-icon" class="ult-icon" aria-hidden="true"></span>
             <span id="ult-label" class="ult-label">0%</span>
           </span>
           <span id="ult-name" class="ult-name">OVERDRIVE</span>
@@ -112,7 +113,7 @@
                 <path d="M1 20h34v5h-3v5h-5v-5H9v5H4v-5H1zM5 6h4v13H5zm22 0h4v13h-4z"/>
                 <path d="M1 15 7 9q11 14 22 0l6 6" fill="none" stroke="currentColor" stroke-width="2.5"/>
               </svg>
-              Bridge Assault <span>V2</span>
+              Bridge Assault
             </h1>
             <div class="home-top-actions">
               <div class="pill gold-pill large"><span class="coin-dot"></span><span id="title-gold">0</span></div>
@@ -123,16 +124,16 @@
           <button id="btn-update" class="hidden" type="button">Update available</button>
           <div id="tab-play" class="tab-view tab-play">
             <div class="campaign-scene" aria-hidden="true"></div>
-            <div class="home-play-dock">
-              <!-- Subtle iOS Add-to-Home-Screen chip (hidden when standalone or dismissed) -->
-              <div id="install-chip" class="install-chip hidden">
-                <button id="btn-install-open" class="install-chip-main">
-                  <img src="./icon-192.png" alt="" class="install-chip-icon" />
-                  <span>Add to Home Screen</span>
-                </button>
-                <button id="btn-install-dismiss" class="install-chip-close" aria-label="Dismiss"></button>
-              </div>
+            <!-- Subtle iOS Add-to-Home-Screen chip (hidden when standalone or dismissed) -->
+            <div id="install-chip" class="install-chip hidden">
+              <button id="btn-install-open" class="install-chip-main" aria-label="Install game on Home Screen">
+                <img src="./icon-192.png" alt="" class="install-chip-icon" />
+                <span>Install<span> game</span></span>
+              </button>
+              <button id="btn-install-dismiss" class="install-chip-close" aria-label="Dismiss install prompt"></button>
+            </div>
 
+            <div class="home-play-dock">
               <!-- Seasonal advert, filled in by renderHolidayPromo -->
               <button id="holiday-promo" class="holiday-promo hidden" type="button"></button>
 
@@ -143,7 +144,7 @@
                     <strong>Boot Camp</strong>
                     <span id="recruit-detail"></span>
                   </div>
-                  <button id="btn-stage-open-worlds" class="stage-picker-center" aria-controls="tab-worlds">
+                  <button id="btn-stage-open-worlds" class="stage-picker-center" aria-controls="tab-worlds" aria-describedby="nav-worlds">
                     <span id="sp-name" class="sp-name"></span>
                     <span class="sp-top"><span id="sp-num"></span><span id="sp-lanes"></span></span>
                     <span id="sp-guard" hidden></span>
@@ -159,7 +160,7 @@
                   <img id="squad-look-thumb" alt="" width="36" height="36" /><span>Customize squad</span><span id="look-arrow" aria-hidden="true"></span>
                 </button>
                 <button id="home-commander" class="hidden" aria-controls="mpanel-commanders">
-                  <small>Commander</small><strong></strong>
+                  <img id="commander-portrait" alt="" /><span><small>Commander</small><strong></strong></span>
                 </button>
               </div>
               <!-- Primary Play Row -->
@@ -247,13 +248,18 @@
               <button id="btn-claim-chest" class="scb-btn" disabled>+600 G</button>
             </div>
 
-            <button id="world-holiday" class="holiday-promo" type="button"></button>
             <div id="world-tabs" class="world-tabs" role="tablist" aria-label="Campaign worlds"></div>
-            <button id="world-completion" type="button" aria-controls="world-rewards" aria-expanded="false">
-              <span id="world-completion-icon" aria-hidden="true"></span>
-              <span><b id="world-completion-title"></b><small id="world-completion-stages"></small></span>
-              <strong id="world-completion-stars"></strong>
-            </button>
+            <div class="world-banner">
+              <button id="world-completion" type="button" aria-controls="world-rewards" aria-expanded="false">
+                <span class="world-details">
+                  <b id="world-completion-title"></b>
+                  <small id="world-completion-stages"></small>
+                  <strong id="world-completion-stars"></strong>
+                </span>
+              </button>
+              <img id="world-commander" alt="" />
+              <button id="world-film" type="button" aria-label="Watch introduction"><span aria-hidden="true">▶</span> Intro</button>
+            </div>
 
             <div class="goal-key" aria-label="Stage goals"><span>★ Clear</span><span>★ No breaches</span><span>★ 25+ troops</span></div>
             <div class="sheet-scroll">
@@ -264,8 +270,8 @@
                 <span aria-hidden="true" class="uniform-arrow">›</span>
               </button>
               </li></ul></section>
-              <button id="world-film" type="button"><span aria-hidden="true">▶</span> Watch introduction</button>
               <div id="world-stages-grid" class="world-stages-grid"></div>
+              <button id="world-holiday" class="holiday-promo" type="button"></button>
 
               <section class="world-extras" aria-labelledby="crossing-heading">
                 <h3 id="crossing-heading">World crossing</h3>
@@ -306,8 +312,8 @@
 </button>
               <button type="button" class="look-close endless-close" aria-label="Close Endless">×</button>
             </header>
-            <button class="mode-option" id="endless-classic"><strong>Classic</strong><small>Wave 1 · New layout every run</small></button>
-            <button class="mode-option" id="endless-daily"><strong>Daily bridge</strong><small id="endless-daily-detail"></small></button>
+            <button class="mode-option" id="endless-classic"><span id="classic-icon" aria-hidden="true"></span><strong>Classic</strong><small>Wave 1 · New layout every run</small></button>
+            <button class="mode-option" id="endless-daily"><span id="daily-icon" aria-hidden="true"></span><strong>Daily bridge</strong><small id="endless-daily-detail"></small></button>
             <div id="ghost-rivals" class="ghost-rivals hidden" role="radiogroup" aria-label="Race a ghost army on the Daily bridge"></div>
             <button type="button" id="endless-challenge" class="board-callout hidden"></button>
             <button type="button" id="ghost-paste" class="btn-ghost ghost-paste hidden">Paste a friend’s link</button>
@@ -439,7 +445,10 @@
         <!-- Pause Modal -->
         <section id="overlay-pause" class="overlay modal hidden">
           <div class="modal-card">
-            <h2>Paused</h2>
+            <div class="pause-heading">
+              <span id="pause-icon" aria-hidden="true"></span>
+              <div><h2>Paused</h2><p id="pause-status"></p></div>
+            </div>
             <div class="modal-actions" style="margin-top: 16px">
               <button id="btn-resume" class="btn-primary">Resume</button>
               <button id="btn-pause-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">Run guide</button>
@@ -464,7 +473,7 @@
         <section id="overlay-perk-draft" class="overlay modal hidden">
           <div class="modal-card perk-modal">
             <div class="result-tag victory-tag">MID-BOSS REWARD</div>
-            <h2>CHOOSE A PERK</h2>
+            <h2>Choose a perk</h2>
             <div id="perk-cards" class="perk-cards"></div>
             <button id="btn-reroll" class="btn-secondary" aria-describedby="reroll-balance">REROLL</button>
             <p id="reroll-balance" class="modal-sub"></p>
@@ -515,7 +524,7 @@
         <section id="overlay-defeat" class="overlay modal hidden">
           <div class="modal-card defeat">
             <div class="result-tag defeat-tag">OVERRUN</div>
-            <h2>DEFEATED</h2>
+            <h2>Defeated</h2>
             <p id="def-gate-summary" class="modal-sub hidden"></p>
             <div class="stats-row">
               <div class="stat-box">
@@ -561,7 +570,7 @@
         <section id="overlay-reset" class="overlay modal hidden">
           <div class="modal-card defeat">
             <div class="result-tag defeat-tag">RESET SAVE</div>
-            <h2>NEW GAME?</h2>
+            <h2>New game?</h2>
             <p class="modal-sub">Resets all stages, gold, weapons, and upgrades in <b id="reset-slot-label">Slot 1</b>. Your other save slots are not touched.</p>
             <div class="modal-actions">
               <button id="btn-confirm-reset" class="btn-danger">Reset</button>

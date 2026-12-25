@@ -1146,7 +1146,8 @@ export class BridgeGameEngine {
   private lastFrameTime = 0;
 
   // Input state
-  private dragging = false;
+  // Only the finger that started steering owns the drag. The other thumb can fire Overdrive.
+  private steeringPointer: number | null = null;
   private lastPointerX = 0;
   private keys = new Set<string>();
 
@@ -1465,13 +1466,14 @@ export class BridgeGameEngine {
         return;
       }
       if (this.intro || this.phase !== 'playing' || this.perkDraft) return;
-      this.dragging = true;
+      if (this.steeringPointer !== null) return;
+      this.steeringPointer = e.pointerId;
       this.lastPointerX = e.clientX;
       dom.setPointerCapture?.(e.pointerId);
     };
 
     const onMove = (e: PointerEvent) => {
-      if (!this.dragging || this.phase !== 'playing' || this.perkDraft) return;
+      if (e.pointerId !== this.steeringPointer || this.phase !== 'playing' || this.perkDraft) return;
       const dx = e.clientX - this.lastPointerX;
       this.lastPointerX = e.clientX;
       const width = Math.max(260, this.viewport.x);
@@ -1484,11 +1486,12 @@ export class BridgeGameEngine {
       );
     };
 
-    const onUp = () => {
-      this.dragging = false;
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerId === this.steeringPointer) this.steeringPointer = null;
     };
 
     dom.addEventListener('pointerdown', onDown);
+    dom.addEventListener('lostpointercapture', onUp);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -1839,6 +1842,7 @@ export class BridgeGameEngine {
 
   loadStage(stageId: number, startPlaying: boolean, orderedReward: CacheReward | null = null, introduceWorld = false): void {
     this.clearStage();
+    this.steeringPointer = null;
     this.isEndless = stageId === 99;
     // Separate course drops and terrain from frame-dependent combat and particle randomness.
     this.lootRandom = Math.random;
@@ -2042,7 +2046,6 @@ export class BridgeGameEngine {
     if (opening && !clearedStage(this.save, stageId) && !this.watchedOpenings.has(stageId)
       && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.watchedOpenings.add(stageId);
-      this.dragging = false;
       this.keys.clear();
       this.refreshCameraTargets(true);
       this.intro = new WorldIntro(opening, this.endIntro, this.env);
@@ -3134,7 +3137,7 @@ export class BridgeGameEngine {
     if (this.intro) return;
     if (this.phase === 'playing' && paused) {
       this.phase = 'paused';
-      this.dragging = false;
+      this.steeringPointer = null;
       this.emitHud();
     } else if (this.phase === 'paused' && !paused) {
       this.phase = 'playing';
@@ -3605,7 +3608,7 @@ export class BridgeGameEngine {
         bankCrossing(this.save, this.crossing.course);
         writeSave(this.save);
         this.phase = 'victory';
-        this.dragging = false;
+        this.steeringPointer = null;
         sound.playVictory();
         this.emitHud();
       } else if (battle.lost || battle.breaches.length) this.emitHud();
@@ -7858,7 +7861,7 @@ export class BridgeGameEngine {
   private handleVictory(): void {
     this.victoryTimer = -1;
     this.phase = 'victory';
-    this.dragging = false;
+    this.steeringPointer = null;
     if (this.isGateTrial) {
       sound.playVictory();
       this.emitHud();
@@ -7997,7 +8000,7 @@ export class BridgeGameEngine {
 
   private handleDefeat(): void {
     this.phase = 'defeat';
-    this.dragging = false;
+    this.steeringPointer = null;
     if (this.isGateTrial) {
       sound.playDefeat();
       this.emitHud();
@@ -8615,7 +8618,7 @@ export class BridgeGameEngine {
     if (this.squadCount <= 0 || this.victoryTimer >= 0) return false;
     this.perkRerolled = false;
     this.perkDraft = rollPerkChoices(this.perkCounts, [], hasAmmo(this.save, 'cryoAmmo'));
-    this.dragging = false;
+    this.steeringPointer = null;
     this.bannerText = null;
     this.bannerTimer = 0;
     sound.playGateCue('big');
