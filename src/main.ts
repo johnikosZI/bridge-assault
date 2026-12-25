@@ -80,9 +80,9 @@ import {
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
 import type { CommanderId, HudSnapshot, PerkChoice, SaveData, UltimateKind } from './game/types';
-import { createUpgradeBar } from './ui/upgradeBar';
+import { createUpgradeBar, upgradeIcons } from './ui/upgradeBar';
 import { createWiki } from './ui/wiki';
-import { marketSymbols, SVG } from './ui/icons';
+import { marketSymbols, SVG, symbol } from './ui/icons';
 import {
   buildInstallGuideMarkup,
   dismissInstallChip,
@@ -97,6 +97,7 @@ const holidayPromo = document.getElementById('holiday-promo')!;
 const worldHoliday = document.getElementById('world-holiday')!;
 const hudTop = document.getElementById('hud-top')!;
 const hudGold = document.getElementById('hud-gold')!;
+const hudMission = document.getElementById('hud-mission')!;
 const hudStageLabel = document.getElementById('hud-stage-label')!;
 const hudSquadInline = document.getElementById('hud-squad-inline')!;
 const hudProgressFill = document.getElementById('hud-progress-fill')!;
@@ -235,6 +236,8 @@ const btnDefeatCamp = document.getElementById('btn-defeat-camp')!;
 // Populate crisp inline SVG icons once
 btnPause.innerHTML = SVG.pause;
 btnSettings.innerHTML = SVG.settings;
+document.getElementById('pause-icon')!.innerHTML = SVG.pause;
+const pauseStatus = document.getElementById('pause-status')!;
 document.querySelector('.campaign-scene')!.innerHTML = approach + holidayScene;
 document.getElementById('look-arrow')!.innerHTML = SVG.chevronRight;
 btnCloseSettings.innerHTML = SVG.close;
@@ -243,6 +246,8 @@ btnStagePrev.innerHTML = SVG.chevronLeft;
 btnStageNext.innerHTML = SVG.chevronRight;
 document.getElementById('play-icon-slot')!.innerHTML = SVG.play;
 document.getElementById('endless-icon-slot')!.innerHTML = SVG.infinity;
+document.getElementById('classic-icon')!.innerHTML = SVG.infinity;
+document.getElementById('daily-icon')!.innerHTML = symbol('M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM8 3v4m8-4v4M3 10h18m-12 5 2 2 4-4');
 document.getElementById('nav-icon-play')!.innerHTML = SVG.home;
 document.getElementById('nav-icon-market')!.innerHTML = SVG.market;
 document.getElementById('nav-icon-worlds')!.innerHTML = SVG.worlds;
@@ -325,6 +330,7 @@ let lastSnap: HudSnapshot | null = null;
 // recordKeep replaces this entry before the victory snapshot reaches the HUD.
 let previousKeep: KeepRecord | undefined;
 let lastUltSignature = '';
+let lastUltIcon = '';
 let lastComboSignature = '';
 let lastCoachSignature = '';
 let lastPerkSignature = '';
@@ -374,14 +380,14 @@ const canAnimate = typeof Element.prototype.animate === 'function';
 let flashAnim: Animation | null = null;
 
 const ULTIMATE_META: Record<UltimateKind, { icon: string; name: string }> = {
-  mech: { icon: '🤖', name: 'TITANFALL' },
-  ion: { icon: '🛰️', name: 'ION CANNON' },
-  aegis: { icon: '🛡️', name: 'AEGIS DOME' },
-  napalm: { icon: '🔥', name: 'NAPALM' },
-  bloom: { icon: '🧪', name: 'SPORE BLOOM' },
-  chrono: { icon: '⏱️', name: 'BULLET TIME' },
-  muster: { icon: '👻', name: 'MIDNIGHT MUSTER' },
-  fist: { icon: '✊', name: 'TITAN FIST' },
+  mech: { icon: marketSymbols.vanguard, name: 'TITANFALL' },
+  ion: { icon: marketSymbols.laser, name: 'ION CANNON' },
+  aegis: { icon: marketSymbols.paladin, name: 'AEGIS DOME' },
+  napalm: { icon: marketSymbols.pyromancer, name: 'NAPALM' },
+  bloom: { icon: marketSymbols.blight, name: 'SPORE BLOOM' },
+  chrono: { icon: marketSymbols.chrono, name: 'BULLET TIME' },
+  muster: { icon: marketSymbols.warden, name: 'MIDNIGHT MUSTER' },
+  fist: { icon: marketSymbols.breaker, name: 'TITAN FIST' },
 };
 
 const textCache = new WeakMap<HTMLElement, string>();
@@ -470,11 +476,18 @@ function setActiveTab(tab: HomeTab): void {
     renderWorldsTab();
     const current = worldStagesGrid.querySelector<HTMLElement>('.active');
     const list = worldStagesGrid.parentElement!;
-    if (!worldRewards.hidden) list.scrollTop = 0;
-    else if (current) {
-      const offset = current.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
-      list.scrollTop = Math.max(0, list.scrollTop + offset + 4);
-    } else list.scrollTop = 0;
+    list.scrollTop = 0;
+    if (worldRewards.hidden && current) {
+      // Bring the selection into view starting on a whole row, even with wrapped records.
+      const bottom = current.getBoundingClientRect().bottom;
+      if (bottom > list.getBoundingClientRect().bottom) {
+        let first: Element = current;
+        while (first.previousElementSibling && bottom - first.previousElementSibling.getBoundingClientRect().top <= list.clientHeight) {
+          first = first.previousElementSibling;
+        }
+        list.scrollTop = first.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      }
+    }
   } else if (tab === 'market') {
     setActiveMarketTab(activeMarketTab);
   }
@@ -553,6 +566,7 @@ function renderDefeatStep(snap: HudSnapshot, tipOnly: boolean): void {
 
 function setActiveMarketTab(sub: MarketSubTab): void {
   if (recruitStep(save) === 'purchase') sub = 'squad';
+  if (sub === 'commanders' && save.selectedCommander) viewedCommander = save.selectedCommander;
   activeMarketTab = sub;
   mtabCommanders.classList.toggle('active', sub === 'commanders');
   mtabSquad.classList.toggle('active', sub === 'squad');
@@ -589,11 +603,13 @@ function renderMarketTab(): void {
     const owned = save.unlockedCommanders.includes(cmd.id);
     const equipped = owned && save.selectedCommander === cmd.id;
     const lv = getCommanderLevel(save, cmd.id);
+    const portrait = `<img class="cmd-portrait" src="./market/${cmd.id}.webp" alt="" />`;
     const status = equipped ? 'Active' : owned ? 'Owned' : 'Stage ' + cmd.bossStage;
     if (cmd.id !== viewedCommander) {
       const row = document.createElement('button');
       row.className = 'commander-row';
-      row.innerHTML = `<span aria-hidden="true">${marketSymbols[cmd.id]}</span><strong>${cmd.name}</strong>
+      row.style.setProperty('--commander', cmd.accent);
+      row.innerHTML = `${portrait}<strong>${cmd.name}</strong>
         <span class="cmd-row-status">${status}${owned ? ` · Lv. ${lv}` : ''}</span><span aria-hidden="true">›</span>`;
       row.addEventListener('click', () => {
         viewedCommander = cmd.id;
@@ -611,6 +627,7 @@ function renderMarketTab(): void {
     const card = document.createElement('div');
     card.className = `commander-card${equipped ? ' equipped' : ''}`;
 
+    card.style.setProperty('--commander', cmd.accent);
     const nextLv = lv + 1;
     const showNext = owned && !maxed;
     const rows = cmd.upgradeStats.map(stat => `
@@ -618,7 +635,7 @@ function renderMarketTab(): void {
       ${showNext ? `<td>${stat.value(nextLv)}</td>` : ''}</tr>`).join('');
     card.innerHTML = `
       <div class="cmd-top">
-        <span class="cmd-icon" aria-hidden="true">${marketSymbols[cmd.id]}</span>
+        ${portrait}
         <div><div class="cmd-state">${status}</div><h3 class="cmd-name" tabindex="-1">${cmd.name}</h3></div>
         <span class="cmd-badge">${owned ? `Lv. ${lv} / ${cmd.maxLevel}` : "Boss reward"}</span>
       </div>
@@ -738,7 +755,7 @@ function renderMarketTab(): void {
 
     card.innerHTML = `
       <div class="wpn-top">
-        <span class="wpn-icon">${marketSymbols[item.kind]}</span>
+        <img class="wpn-portrait" src="./market/${item.kind}.webp" alt="" />
         <span class="wpn-badge${!owned ? ' locked' : maxed ? ' max' : ''}">${badgeText}</span>
       </div>
       <div class="wpn-name">${item.name}</div>
@@ -847,6 +864,7 @@ function renderChallenges(): void {
   card.disabled = !canCross(save, crossing);
   card.querySelector('b')!.textContent = crossing.name;
   const ammo = crossing.prize;
+  card.querySelector('.mode-card-icon')!.innerHTML = upgradeIcons[ammo.ammo];
   card.querySelector('small')!.textContent = card.disabled
     ? 'Clear stage ' + ammo.world * STAGES_PER_WORLD + ' to enter'
     : crossing.destination.name + ' · ' + (hasAmmo(save, ammo.ammo) ? '✓ ' : '') + ammo.label;
@@ -861,21 +879,32 @@ function renderChallenges(): void {
     const eligible = clearedStage(save, c.stage);
     const row = document.createElement('div');
     row.className = 'contract-card';
-    row.append(...contractRewardRows(c));
+    row.id = 'contract-' + c.id;
+    const prizes = document.createElement('div');
+    if (!earned) prizes.className = 'contract-bundle';
+    prizes.append(...contractRewardRows(c));
+    row.append(prizes);
     const footer = document.createElement('div');
     footer.className = 'contract-footer';
     const info = document.createElement('span');
     info.textContent = c.boss;
     footer.append(info);
     if (!earned) {
+      const heading = document.createElement('div');
+      heading.className = 'contract-title';
+      heading.innerHTML = `<b>${c.boss}</b><span>${mobHealth(c.hp).toLocaleString()} HP</span>`;
+      row.prepend(heading);
       const rule = document.createElement('p');
-      rule.textContent = 'After stage ' + c.stage + ' · ' + mobHealth(c.hp).toLocaleString() + ' HP. ' + c.twist;
+      rule.textContent = c.twist;
       row.append(rule);
+      info.textContent = !owned && eligible && save.gold < c.fee
+        ? `Need ${c.fee - save.gold} G more`
+        : trail ? 'Win both rewards' : 'Win the helmet';
     }
     const start = document.createElement('button');
     start.className = earned ? 'contract-rematch' : 'contract-sign';
     start.disabled = !owned && (!eligible || save.gold < c.fee);
-    start.textContent = owned ? 'Free rematch' : eligible ? 'Sign · ' + c.fee + ' G' : 'Clear stage ' + c.stage;
+    start.textContent = owned ? 'Free rematch' : eligible ? 'Sign for ' + c.fee + ' G' : 'Clear stage ' + c.stage;
     start.onclick = async () => {
       if (!owned && !await confirmAction('Sign the ' + c.boss + ' contract?', 'Win to earn ' + c.prize + (trail ? ' and ' + trail.name : '') + '. Rematches are free.', 'Sign for ' + c.fee + ' G')) return;
       start.disabled = true;
@@ -919,9 +948,9 @@ function renderHolidayPromo(): void {
   }
   const stars = holidayStarTotal(save);
   holidayPromo.innerHTML = `${SVG.present}
-    <span class="hp-text"><small>Holiday event · ${stars ? `★ ${stars}/${HOLIDAY_STAGE_IDS.length * 3}` : 'New world'}</small>
-      <strong>${HOLIDAY_NAME}</strong><span>Any level can play</span></span>
-    <b class="hp-go">${stars ? 'Continue' : 'Go'}</b>`;
+    <span class="hp-text"><strong>${HOLIDAY_NAME}</strong>
+      <small>Holiday event · ${stars ? `★ ${stars}/${HOLIDAY_STAGE_IDS.length * 3}` : 'All levels'}</small></span>
+    <span class="hp-go" aria-hidden="true">${SVG.chevronRight}</span>`;
 }
 const openHoliday = (): void => selectStage(holidayEntryStage(save), true);
 
@@ -930,7 +959,7 @@ function renderWorldsTab(): void {
     <span>Set for squad level ${Math.round(squadLevelOf(save))}</span></span><b class="hp-stars">★ ${holidayStarTotal(save)}/${HOLIDAY_STAGE_IDS.length * 3}</b>`;
   renderChallenges();
   const totalStars = getTotalStars(save);
-  worldsProgressMeta.textContent = `Campaign ★ ${totalStars} / ${STAGES.length * 3}`;
+  worldsProgressMeta.textContent = `★ ${totalStars} / ${STAGES.length * 3}`;
   const nextChest = getNextUnclaimedChest(save);
   starChestBar.classList.toggle('hidden', !nextChest && totalStars === 0);
   if (nextChest) {
@@ -938,7 +967,7 @@ function renderWorldsTab(): void {
     const pct = Math.min(100, Math.round((totalStars / nextChest.stars) * 100));
     scbLabel.textContent = ready ? `${nextChest.stars}-star chest ready` : `★ ${totalStars} / ${nextChest.stars} to next chest`;
     scbFill.style.width = `${pct}%`;
-    btnClaimChest.textContent = ready ? `CLAIM +${formatCost(nextChest.gold)}` : `+${formatCost(nextChest.gold)}`;
+    btnClaimChest.textContent = ready ? `Claim +${formatCost(nextChest.gold)}` : `+${formatCost(nextChest.gold)}`;
     btnClaimChest.disabled = !ready;
     btnClaimChest.classList.toggle('ready', ready);
   } else {
@@ -976,8 +1005,7 @@ function renderWorldsTab(): void {
     }
     if (selected) {
       worldCompletion.classList.toggle('perfect', perfect);
-      worldCompletion.style.setProperty('--biome', theme.accentCss);
-      document.getElementById('world-completion-icon')!.innerHTML = SVG.keep;
+      worldCompletion.parentElement!.style.setProperty('--biome', theme.accentCss);
       document.getElementById('world-completion-title')!.textContent = w.name;
       document.getElementById('world-completion-stages')!.textContent = perfect ? 'Complete · ' : clears + '/' + w.stageIds.length + ' stages · ';
       document.getElementById('world-completion-stars')!.textContent = '★ ' + stars + '/' + maxStars;
@@ -1003,7 +1031,7 @@ function renderWorldsTab(): void {
 
   const world = WORLDS.find((w) => w.id === selectedWorldId) ?? WORLDS[0];
   const film = document.getElementById('world-film')!;
-  film.style.setProperty('--biome', BIOME_THEMES[world.biome].accentCss);
+  film.setAttribute('aria-label', 'Watch introduction to ' + world.name);
   film.onclick = () => engine.replayIntro(world.id);
   const uniform = UNIFORMS[world.biome];
   const stars = worldStars(save, world);
@@ -1021,35 +1049,70 @@ function renderWorldsTab(): void {
   reward.onclick = () => appearance.open(world.biome);
   const commander = commanderAtStage(world.id * STAGES_PER_WORLD)!;
   const mastery = MASTERIES.find(m => m.world === world.id)!;
+  document.querySelector<HTMLImageElement>('#world-commander')!.src = `./market/${commander.id}.webp`;
   const commanderEarned = clearedStage(save, commander.bossStage);
+  const crossing = document.querySelector<HTMLButtonElement>('#world-crossing')!;
+  const prerequisite = 'Clear stage ' + commander.bossStage;
   const rewards = [
-    {name: commander.name + ' · Commander', earned: commanderEarned, hint: (save.unlockedCommanders.includes(commander.id) ? 'Already owned · ' : '') + 'Defeat stage ' + commander.bossStage},
-    {name: mastery.label, earned: hasAmmo(save, mastery.ammo), hint: 'Open the chest in ' + mastery.name},
-    {name: uniform.name + ' · Uniform', earned: !locked, hint: stars + '/' + maxStars + ' world stars', preview: reward},
+    {
+      name: commander.name + ' · Commander', earned: commanderEarned,
+      hint: (save.unlockedCommanders.includes(commander.id) ? 'Already owned · ' : '') + 'Defeat stage ' + commander.bossStage,
+      icon: `<img src="./market/${commander.id}.webp" alt="" />`,
+      target: commander.bossStage <= save.unlockedStage ? '.boss-stage' : null,
+    },
+    {
+      name: mastery.label, earned: hasAmmo(save, mastery.ammo), icon: upgradeIcons[mastery.ammo],
+      hint: crossing.disabled ? prerequisite + ' to unlock the crossing' : 'Reach the chest in ' + mastery.name + ' · Crossing',
+      target: crossing.disabled ? null : '#world-crossing',
+    },
+    { name: uniform.name, earned: !locked, preview: reward, target: null },
     ...CONTRACTS.filter(c => world.stageIds.includes(c.stage)).flatMap(c => {
-      const names = [c.prize + ' · ' + c.type];
+      const prizes = [{ name: c.prize + ' · ' + c.type, image: uniformPortrait(save.equippedUniform ?? null, c.trophy) }];
       const trail = TRAILS.find(t => t.trophy === c.trophy);
-      if (trail) names.push(trail.name + ' · Trail');
+      if (trail) prizes.push({ name: trail.name.endsWith(' Trail') ? trail.name : trail.name + ' · Trail', image: trailImage(trail.id) });
       const earned = !!save.trophies?.includes(c.trophy);
-      const hint = save.contracts?.includes(c.trophy) ? 'Signed · Win the rematch' : 'Win the ' + c.boss.replace(/^The /, '') + ' contract';
-      return names.map(name => ({name, earned, hint}));
+      const signed = save.contracts?.includes(c.trophy);
+      const selector = '#contract-' + c.id + ' .contract-footer button';
+      const start = document.querySelector<HTMLButtonElement>(selector)!;
+      const hint = signed ? 'Win the rematch' : !clearedStage(save, c.stage) ? prerequisite + ' to unlock the contract'
+        : save.gold < c.fee ? `Need ${c.fee - save.gold} G more to sign`
+        : `${c.boss} · Sign for ${c.fee} G`;
+      return prizes.map(({name, image}) => ({
+        name, earned, hint, icon: `<img src="${image}" alt="" />`,
+        target: start.disabled ? null : selector,
+      }));
     }),
   ];
   const collected = rewards.filter(r => r.earned).length + '/' + rewards.length;
+  const nextReward = rewards.find(r => !r.earned && r.target);
   document.getElementById('world-completion-stages')!.append(collected + ' rewards');
   const list = document.getElementById('reward-list')!;
   list.replaceChildren(...rewards.map(r => {
     const li = document.createElement('li');
     li.classList.toggle('earned', r.earned);
+    li.classList.toggle('next-reward', r === nextReward);
     if ('preview' in r && r.preview) {
       li.append(r.preview);
       return li;
     }
-    const label = document.createElement('b');
-    label.textContent = r.name;
-    const detail = document.createElement('span');
-    detail.textContent = r.earned ? '✓ Earned' : r.hint;
-    li.append(label, detail);
+    // A shortcut reveals the exact action. Only that action can launch a run or spend gold.
+    const target = !r.earned && r.target;
+    const row = document.createElement(target ? 'button' : 'div');
+    row.className = 'reward-row';
+    row.innerHTML = `<span class="reward-icon" aria-hidden="true">${r.icon}</span><span><b></b><small></small></span>`;
+    row.querySelector('b')!.textContent = r.name;
+    row.querySelector('small')!.textContent = r.earned ? '✓ Earned' : r.hint;
+    if (target) {
+      row.onclick = () => {
+        const destination = tabWorlds.querySelector<HTMLButtonElement>(target);
+        if (!destination || destination.disabled) return;
+        worldRewards.hidden = true;
+        worldCompletion.setAttribute('aria-expanded', 'false');
+        destination.focus({ preventScroll: true });
+        destination.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'instant' : 'smooth' });
+      };
+    }
+    li.append(row);
     return li;
   }));
   const worldStages = STAGES.filter((s) => world.stageIds.includes(s.id));
@@ -1065,7 +1128,10 @@ function renderWorldsTab(): void {
     card.disabled = locked;
     const keep = save.keeps?.[s.id];
     const details = [s.laneCount + ' lanes'];
-    if (s.id === commander.bossStage) details.push((commanderEarned ? 'Recruited ' : 'Recruit ') + commander.name);
+    if (s.id === commander.bossStage) {
+      card.classList.add('boss-stage');
+      details.push((commanderEarned ? 'Recruited ' : 'Recruit ') + commander.name);
+    }
     if (keep) details.push('Best army ' + Number(keep.survivors));
     else if (earned && s.id !== commander.bossStage) details.push('Captured');
     const bonus = save.twoStarGoal?.[s.id];
@@ -1079,6 +1145,7 @@ function renderWorldsTab(): void {
         <strong>${s.name}</strong>
         <small>${details.join(' · ')} ${crowns}</small>
       </span>
+      ${s.id === commander.bossStage ? `<img class="boss-portrait" src="./market/${commander.id}.webp" alt="" />` : ''}
       ${locked ? SVG.lock : `<span class="wsc-stars" aria-label="Best ${earned} of 3 stars">${stars}</span>`}
     `;
     card.addEventListener('click', () => {
@@ -1094,6 +1161,7 @@ function renderHome(): void {
   document.querySelector<HTMLImageElement>('#squad-look-thumb')!.src = uniformPortrait(save.equippedUniform ?? null, save.equippedTrophy ?? null, equippedLoadout(save), 128);
   const commanderLabel = document.getElementById('home-commander')!;
   const commander = COMMANDER_CATALOG.find(c => c.id === save.selectedCommander);
+  if (commander) document.querySelector<HTMLImageElement>('#commander-portrait')!.src = `./market/${commander.id}.webp`;
   commanderLabel.querySelector('strong')!.textContent = commander?.name ?? '';
   commanderLabel.classList.toggle('hidden', !commander);
   titleGold.textContent = goldFormat.format(save.gold);
@@ -1101,15 +1169,14 @@ function renderHome(): void {
   updateMuteIcons();
   updateMusicButton();
 
-  // iPhone install chip
-  installChip.classList.toggle('hidden', !shouldShowInstallChip());
-
   const step = recruitStep(save);
+  installChip.classList.toggle('hidden', !!step || !shouldShowInstallChip());
+  overlayTitle.classList.toggle('training', step === 'training');
   overlayTitle.classList.toggle('first-purchase', step === 'purchase');
   recruitBrief.classList.toggle('hidden', step !== 'training');
   btnStageOpenWorlds.classList.toggle('hidden', !!step);
   document.getElementById('stage-arrows')!.classList.toggle('hidden', !!step);
-  btnEndlessQuick.classList.toggle('hidden', !!step && !save.bestEndlessDistance);
+  btnEndlessQuick.classList.toggle('hidden', save.selectedStage === 99 || (!!step && !save.bestEndlessDistance));
 
   const guard = document.getElementById('sp-guard')!;
   const veterans = veteranGuard(save, save.selectedStage);
@@ -1132,8 +1199,8 @@ function renderHome(): void {
     btnPlayLabel.textContent = 'Start Boot Camp';
   } else if (isEndlessSelected) {
     homeWorldPill.textContent = `ENDLESS · BEST ${save.bestEndlessDistance}m`;
-    spNum.textContent = 'Endless';
-    spLanes.textContent = '∞';
+    spNum.textContent = 'Classic';
+    spLanes.textContent = 'Daily bridge';
     spName.textContent = 'Endless Bridge';
     btnPlayLabel.textContent = 'Play Endless';
     btnStagePrev.disabled = false;
@@ -1234,7 +1301,12 @@ function renderCrazyHud(snap: HudSnapshot): void {
     btnUltimate.disabled = !ready;
     btnUltimate.style.setProperty('--p', `${pct}%`);
     const meta = ULTIMATE_META[snap.ultimateKind];
-    ultIcon.textContent = ready ? meta.icon : '⚡';
+    const icon = ready ? meta.icon : SVG.fireRateLevel;
+    if (lastUltIcon !== icon) {
+      ultIcon.innerHTML = icon;
+      lastUltIcon = icon;
+    }
+    btnUltimate.setAttribute('aria-label', ready ? 'Activate ' + meta.name : 'Overdrive');
     ultLabel.textContent = ready ? 'TAP!' : snap.ultimateActive ? 'LIVE' : `${pct}%`;
     ultName.textContent = ready ? meta.name : 'OVERDRIVE';
   }
@@ -1243,6 +1315,7 @@ function renderCrazyHud(snap: HudSnapshot): void {
   const comboSignature = `${showCombo}|${snap.fever}|${snap.comboMult}|${snap.combo}`;
   if (comboSignature !== lastComboSignature) {
     lastComboSignature = comboSignature;
+    if (showCombo) dragHint.classList.add('hidden');
     comboHud.classList.toggle('hidden', !showCombo);
     comboHud.classList.toggle('fever', snap.fever);
     comboHud.classList.toggle('hot', snap.comboMult >= 2);
@@ -1343,13 +1416,26 @@ function spawnPopup(text: string, color: string, sx: number, sy: number, slotKey
   }, POPUP_MS);
 }
 
+const perkIcons: Record<PerkChoice['id'], string> = {
+  ricochet: upgradeIcons.bankshot,
+  cryo: upgradeIcons['perk-cryo'],
+  reinforce: SVG.squadLevel,
+  aegis: upgradeIcons['perk-aegis'],
+  explosive: symbol('m13 2 1 7 7-4-4 7 5 4-8-1-2 7-3-7-7 1 5-5-4-7 7 4z'),
+  siphon: SVG.fireRateLevel,
+  crossfire: symbol('M4 19 20 3m-7 0h7v7M4 3l5 5m6 6 5 5m0-7v7h-7'),
+  precision: SVG.damageLevel,
+  rescue: symbol('M9 3h6v6h6v6h-6v6H9v-6H3V9h6z'),
+  escort: symbol('m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7 5l9 5'),
+};
+
 function renderPerkDraft(snap: HudSnapshot): void {
   const draft: PerkChoice[] | null = snap.phase === 'playing' ? snap.perkDraft : null;
   if (draft) {
     const balance = snap.gold + snap.runCoins;
     const cost = snap.perkRerollCost;
     btnReroll.disabled = cost === null || balance < cost;
-    setText(btnReroll, cost === null ? 'REROLL USED' : `REROLL · ${cost.toLocaleString()} G`);
+    setText(btnReroll, cost === null ? 'Reroll used' : `Reroll · ${cost.toLocaleString()} G`);
     setText(rerollBalance, `${balance.toLocaleString()} G available`);
   }
   const sig = draft ? draft.map((p) => `${p.id}:${p.stacks}`).join('|') : '';
@@ -1364,7 +1450,7 @@ function renderPerkDraft(snap: HudSnapshot): void {
     btn.className = 'perk-card';
     const stackHtml = perk.id !== 'aegis' && perk.stacks > 0 ? `<span class="perk-stack">LV.${perk.stacks + 1}</span>` : '';
     btn.innerHTML = `
-      <span class="perk-icon">${perk.icon}</span>
+      <span class="perk-icon">${perkIcons[perk.id]}</span>
       <span class="perk-body">
         <span class="perk-name-row">
           <span class="perk-name">${perk.name}</span>
@@ -1486,14 +1572,16 @@ function handleHud(snap: HudSnapshot): void {
       snap.isTutorial ? 'BOOT CAMP' : CONTRACTS.some(c => c.id === snap.stageId) ? 'CONTRACT'
         : isHoliday(snap.stageId) ? `HOLIDAY ${holidayNumber(snap.stageId)}` : `STAGE ${snap.stageId}`
     );
-    setText(hudSquadInline, snap.bossHpValue !== null ? `${snap.squadCount} ${snap.squadCount === 1 ? 'troop' : 'troops'}` : String(snap.squadCount));
+    setText(hudSquadInline, `${snap.squadCount} ${snap.squadCount === 1 ? 'troop' : 'troops'}`);
   }
   const progress = snap.trial ? Math.max(snap.trial.progress, 1 - snap.trial.remaining / RAIDERS) : snap.progress;
   setStyle(hudProgressFill, 'transform', `scaleX(${Math.max(0, Math.min(1, progress)).toFixed(3)})`);
   setStyle(hudTop, '--biome', BIOME_THEMES[snap.biome].accentCss);
 
-  setText(btnQuitPause, snap.isEndless ? 'END RUN' : 'HOME');
-  setText(btnRestartPause, 'RESTART');
+  if (snap.phase === 'paused') {
+    setText(pauseStatus, `${snap.isEndless ? hudStageLabel.textContent : snap.stageName} · ${snap.squadCount} ${snap.squadCount === 1 ? 'troop' : 'troops'}`);
+    setText(btnQuitPause, snap.isEndless ? 'End run' : 'Home');
+  }
 
   if (snap.bossHpRatio !== null && snap.bossHpValue !== null) {
     bossBar.classList.remove('hidden', 'shielded', 'vulnerable', 'midboss');
@@ -1522,7 +1610,12 @@ function handleHud(snap: HudSnapshot): void {
     setText(greedPrize, `${snap.greed.jackpot.toLocaleString('en-US')} G`);
   }
 
-  if (snap.bannerText && isPlaying && !snap.coach) {
+  // Keep the opening stage title inside the HUD, clear of the first gates.
+  const opening = isPlaying && !!snap.bannerText && (snap.bannerText.startsWith('STAGE ' + snap.stageId + ': ')
+    || (isHoliday(snap.stageId) && snap.bannerText === snap.stageName.toUpperCase()));
+  hudMission.classList.toggle('hidden', !opening);
+  if (opening) setText(hudMission, snap.stageName);
+  if (snap.bannerText && isPlaying && !snap.coach && !opening) {
     setText(eventBanner, snap.bannerText);
     eventBanner.classList.toggle('boss-arrival', /^(MID-BOSS!|BOSS!)/.test(snap.bannerText));
     eventBanner.classList.remove('hidden');
@@ -1773,7 +1866,8 @@ function openEndless(): void {
   const day = endlessDay();
   const best = save.dailyEndlessBest;
   const dailyDetail = document.getElementById('endless-daily-detail')!;
-  dailyDetail.textContent = `Wave 1 · ${day} PT · ${best?.day === day ? 'Best ' + best.metres + 'm' : 'Shared layout'}`;
+  const date = new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  dailyDetail.textContent = `${date} PT · ${best?.day === day ? 'Best ' + best.metres + 'm' : 'Shared layout'}`;
   leaderboard.showModes();
   ghostRaces.renderPicker();
   endlessDialog.showModal();

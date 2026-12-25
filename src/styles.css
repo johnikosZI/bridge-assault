@@ -644,11 +644,6 @@ body {
   gap: 6px;
 }
 
-.wpn-icon {
-  font-size: 24px;
-  line-height: 1;
-}
-
 .wpn-badge {
   font-size: 9.5px;
   font-weight: 900;
@@ -1510,17 +1505,6 @@ a.btn-secondary {
   gap: 9px;
 }
 
-.cmd-icon {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  font-size: 24px;
-  border: 1px solid #42546a;
-  border-radius: 10px;
-  background: #203044;
-}
-
 .cmd-name { margin: 0; font-size: 21px; line-height: 1.2; }
 .cmd-state, .cmd-badge {
   font-size: 10px;
@@ -1843,7 +1827,6 @@ a.btn-secondary {
 #reward-list .uniform-thumb img { width: 44px; height: 44px; }
 
 #world-completion { min-height: 44px; color: var(--text); font: inherit; text-align: left; cursor: pointer; flex: none; display: flex; align-items: center; gap: 9px; padding: 7px 11px; background: #142333; border: 1px solid #37495c; border-radius: 10px; }
-#world-completion-icon { font-size: 20px; }
 #world-completion-title, #world-completion-stages { display: block; }
 #world-completion-title { font-size: 14px; }
 #world-completion-stages { font-size: 11px; color: #ccd6df; }

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 88">
+  <!-- A backlit skyline. The world colour comes through the sky and windows. -->
+  <circle cx="139" cy="54" r="37" fill="#fff7d9" opacity=".78"/>
+  <path fill="#fff" opacity=".5" d="m67 34 29-3 5 1 27-1-26 3zm88-16 26-3 10 2 19-1v2zm-79 6 22-3-3 2z"/>
+  <path fill="#14243b" opacity=".42" d="m0 75 62-43 26 22 22-12 36 33 45-52 19 17v48H0"/>
+  <path fill="#18233a" d="m0 88 73-29 16 14 28-12 34 9 29-18 30 8v28"/>
+  <path fill="#0c1527" d="M62 88v-6l40-10V47h-4l9-18 9 18h-4v9h5V43h-3l9-18 9 18h-4v7h5V29h-4l10-20 10 20h-4v13h5V32h-2l7-14 7 14h-3v20h6V42h-4l9-17 9 17h-4v22l35-16v40z"/>
+  <path fill="#fff3bf" d="M138 33h2v6h-2zm-16 13h2v4h-2zm47 1h2v5h-2zm-63 5h2v4h-2zm48-16h2v4h-2zM133 69V58q6-12 12 0v11z"/>
+  <path fill="#ec5149" d="M139 11V3l-15 1 6 2-5 3 13-1v4"/>
+  <path fill="#080f1e" d="M0 88V63l37-7 43 17 42-5 14-6h7l26 6 41-38v58z"/>
+  <path fill="#ffe4b6" opacity=".5" d="m137 62-33 26h13l23-26zm5 0 12 26h6l-17-26z"/>
+</svg>

@@ -76,8 +76,11 @@ export function createUpgradeBar(row: HTMLElement, onInfo: (entry: Upgrade) => v
 
   return (snap: HudSnapshot, showGates: boolean) => {
     index = 0;
-    if (showGates) {
+    // Keep both targets available while Boot Camp explains them.
+    if (showGates && (snap.fireRateGainPct || snap.coach?.spotUpgrades)) {
       show('fire-rate', 'Fire rate', `+${snap.fireRateGainPct}%`);
+    }
+    if (showGates && (snap.damageGainPct || snap.coach?.spotUpgrades)) {
       show('damage', 'Shot damage', `+${snap.damageGainPct}%`);
     }
     if (snap.aegisCharges) show('perk-aegis', 'Shield charges', `×${snap.aegisCharges}`);
