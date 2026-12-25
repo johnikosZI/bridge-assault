@@ -426,10 +426,10 @@
           </div>
           <footer><span id="look-balance" hidden></span><button id="apply-look" class="btn-primary">Equip look</button></footer>
         </dialog>
-        <dialog id="game-wiki" aria-labelledby="wiki-title">
+        <dialog id="game-wiki" autofocus aria-labelledby="wiki-title">
           <header class="guide-head">
             <div><h2 id="wiki-title">Run guide</h2><p id="guide-context"></p></div>
-            <button id="wiki-close" class="icon-btn sm" aria-label="Close run guide" autofocus></button>
+            <button id="wiki-close" class="icon-btn sm" aria-label="Close run guide"></button>
           </header>
           <nav id="guide-views" aria-label="Guide views">
             <button id="guide-loadout" aria-controls="wiki-entries">My loadout</button>
@@ -438,21 +438,30 @@
           <div id="wiki-entries" tabindex="0" role="region" aria-label="Guide entries"></div>
         </dialog>
 
-        <!-- Pause Modal -->
-        <section id="overlay-pause" class="overlay modal hidden">
-          <div class="modal-card">
+        <dialog id="overlay-pause" autofocus aria-labelledby="pause-label pause-status">
+          <div class="pause-dock">
             <div class="pause-heading">
-              <span id="pause-icon" aria-hidden="true"></span>
-              <div><h2>Paused</h2><p id="pause-status"></p></div>
+              <div id="pause-label"><span id="pause-icon" aria-hidden="true"></span>Paused</div>
+              <span id="pause-stage"></span>
             </div>
-            <div class="modal-actions" style="margin-top: 16px">
-              <button id="btn-resume" class="btn-primary">Resume</button>
-              <button id="btn-pause-wiki" class="btn-secondary" aria-haspopup="dialog" aria-controls="game-wiki">Run guide</button>
-              <button id="btn-restart-pause" class="btn-secondary">Restart</button>
-              <button id="btn-quit-pause" class="btn-ghost">Home</button>
+            <h2 id="pause-status"></h2>
+            <div class="pause-stats">
+              <span class="pause-stat" role="img" id="pause-squad"><span aria-hidden="true"></span><b></b></span>
+              <span class="pause-stat" role="img" id="pause-coins"><span class="coin-dot"></span><b></b></span>
+              <div class="pause-track" role="progressbar" aria-label="Run progress"><i></i></div>
+              <span id="pause-percent" aria-hidden="true"></span>
+            </div>
+            <div class="pause-primary">
+              <button id="btn-resume" class="btn-play-main"><span class="btn-svg" aria-hidden="true"></span>Resume</button>
+              <button id="btn-pause-mute" aria-label="Mute sound"></button>
+            </div>
+            <div class="pause-actions">
+              <button id="btn-pause-wiki" aria-haspopup="dialog" aria-controls="game-wiki"><span aria-hidden="true"></span>Guide</button>
+              <button id="btn-restart-pause" aria-haspopup="dialog" aria-controls="confirm-action"><span aria-hidden="true"></span>Restart</button>
+              <button id="btn-quit-pause" aria-haspopup="dialog" aria-controls="confirm-action"><span aria-hidden="true"></span><span>Home</span></button>
             </div>
           </div>
-        </section>
+        </dialog>
 
         <dialog id="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
           <form method="dialog">

@@ -398,7 +398,7 @@ button:active:enabled { transform: scale(.98); }
   letter-spacing: -.044em;
   margin: 0;
 }
-.sheet-header h2, .pause-heading h2, #overlay-perk-draft h2, #overlay-victory h2, #overlay-defeat h2 {
+.sheet-header h2, #overlay-perk-draft h2, #overlay-victory h2, #overlay-defeat h2 {
   font: 660 27px/1.14 var(--display);
   letter-spacing: -.045em;
 }
@@ -810,10 +810,134 @@ button.reward-row::after {
 }
 .modal-card { padding: 24px 20px; width: min(100%,390px); max-width: none; max-height: 100%; overflow-y: auto; }
 .modal-card h2 { font-size: 28px; }
-.pause-heading { display: flex; gap: 14px; align-items: center; text-align: left; }
-#pause-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; color: var(--accent); background: #6deed815; }
-#pause-icon svg { width: 26px; }
-#pause-status { font-size: 13px; margin: 4px 0 0; color: var(--secondary); }
+/* The paused game itself is the backdrop. Match the game frame in the top layer. */
+#overlay-pause {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: inherit;
+  height: inherit;
+  max-width: inherit;
+  max-height: inherit;
+  border: 0;
+  border-radius: inherit;
+  padding: env(safe-area-inset-top, 0px) 0 0;
+  background: linear-gradient(#060b134d, #060b131a 40%, #060b1380);
+  color: var(--text);
+  overscroll-behavior: contain;
+}
+#overlay-pause::backdrop { background: transparent; }
+#overlay-pause[open] { display: flex; flex-direction: column; }
+.pause-dock {
+  margin-top: auto;
+  position: relative;
+  isolation: isolate;
+  padding: 20px var(--edge) calc(18px + env(safe-area-inset-bottom, 0px));
+}
+.pause-dock::before {
+  content: '';
+  position: absolute;
+  inset: -20dvh 0 0;
+  z-index: -1;
+  background: linear-gradient(transparent, #090e15f5 20dvh, var(--ink) 30dvh);
+}
+.pause-heading, #pause-label, .pause-stats, .pause-stat, .pause-primary {
+  display: flex;
+  align-items: center;
+}
+.pause-heading {
+  font-size: 12px;
+  font-weight: 620;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  gap: 12px;
+  color: var(--secondary);
+}
+#pause-label { color: var(--accent); gap: 4px; }
+#pause-icon { display: flex; margin-left: -4px; }
+#pause-icon svg { width: 20px; height: 20px; }
+#pause-stage { text-transform: none; font-variant-numeric: tabular-nums; border-left: 1px solid #ffffff45; padding-left: 12px; }
+#pause-status {
+  font: 650 clamp(28px, 9.4cqw, 44px)/1.1 var(--display);
+  letter-spacing: -.047em;
+  margin: 8px 0 0;
+  text-wrap: balance;
+}
+.pause-stats {
+  margin: 16px 0 24px;
+  gap: 14px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--secondary);
+}
+.pause-stat { gap: 6px; }
+.pause-stat b { font-weight: 560; color: var(--text); }
+.pause-stat span { display: flex; }
+.pause-stat svg { width: 20px; height: 20px; }
+.pause-track { flex: 1; height: 4px; border-radius: 4px; background: #ffffff26; margin-left: 5px; }
+.pause-track i { display: block; height: 100%; width: var(--progress); background: var(--accent); border-radius: inherit; }
+#pause-percent { font-size: 13px; margin-left: -5px; }
+.pause-primary { gap: 10px; }
+#btn-resume { flex: 1; }
+#btn-pause-mute {
+  width: 58px;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  background: var(--raised);
+  border: 0;
+  border-radius: 16px;
+  cursor: pointer;
+}
+#btn-pause-mute svg { width: 22px; }
+.pause-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 18px;
+}
+.pause-actions button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 60px;
+  font: 520 13px var(--display);
+  letter-spacing: -.01em;
+  background: transparent;
+  border: 0;
+  color: var(--secondary);
+  cursor: pointer;
+}
+.pause-actions button:active { color: var(--accent); }
+.pause-actions span { display: flex; }
+.pause-actions svg { width: 23px; height: 23px; stroke-width: 1.8; color: var(--text); }
+@media (prefers-reduced-motion: no-preference) {
+  #overlay-pause[open] .pause-dock { animation: pause-in .14s ease-out; transform-origin: bottom; }
+  @keyframes pause-in { from { opacity: 0; transform: scale(.985); } }
+}
+@media (max-height: 680px) {
+  .pause-dock { padding-block: 12px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .pause-stats { margin: 12px 0 16px; }
+  .pause-actions { margin-top: 10px; }
+}
+/* Keep cancellation first and separate from the action that ends the run. */
+#overlay-pause[open] + #confirm-action .modal-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#overlay-pause[open] + #confirm-action button {
+  padding-inline: 6px;
+  width: 100%;
+}
+#overlay-pause[open] + #confirm-action #confirm-accept {
+  order: 1;
+  background: #ff83751c;
+  color: #ffa999;
+}
+#overlay-pause[open] + #confirm-action h2 { font-size: 24px; letter-spacing: -.035em; }
+#overlay-pause[open] + #confirm-action p { font-size: 15px; margin: 8px 0 22px; }
 #overlay-settings .modal-head-row {
   position: sticky;
   top: -18px;

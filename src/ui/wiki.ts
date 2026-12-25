@@ -2,8 +2,8 @@ import { MASTERIES, hasAmmo } from '../game/mastery';
 import { WEAPON_CATALOG } from '../game/marketplace';
 import { COMMANDER_CATALOG, PERK_CATALOG, getCommanderLevel, getPaladinDomeDuration } from '../game/progression';
 import type { HudSnapshot, PerkId, SaveData, SuperWeaponKind } from '../game/types';
-import { SVG } from './icons';
-import { buffEntry, upgradeIcons } from './upgradeBar';
+import { marketSymbols, SVG, symbol } from './icons';
+import { buffEntry, perkIcons, upgradeIcons } from './upgradeBar';
 
 const sections = ['Perks', 'Weapons', 'Commanders', 'Field basics'] as const;
 type Section = typeof sections[number];
@@ -28,14 +28,14 @@ const basics: Entry[] = [
   { id: 'gates', icon: '✚', name: 'Squad gates', text: 'Addition and multiplication gates change your troop count. Damage and fire rate gates roll a bonus for each sign. The percentage you collect boosts your squad for the rest of the run. Bonuses to the same stat add together.' },
   { id: 'crowns', icon: '♛', name: 'Crown route', text: 'From Stage 2, three gates carry golden crowns. The normal gate effect still applies, so charge red gates before crossing. Win with one crown for 15 G, two for 30 G or all three for 100 G and a gold keep on the map.' },
   { id: 'veterans', icon: '⚑', name: 'Returning veterans', text: 'Each captured keep sends veterans to the next numbered stage. Finish with 1, 25 or 50 troops to send 1, 2 or 3 veterans. Your best finish counts on every attempt. Replays can improve the guard up to three. These troops are separate from your Market upgrades.' },
-  { id: 'mystery', icon: '🎲', name: 'Mystery gates & jackpots', text: 'Shoot a cycling mystery gate to change its prize. Move your fire away to hold the prize, then cross to collect it. A jackpot sign shows how much gold it pays.' },
-  { id: 'caches', icon: '📦', name: 'Weapon caches', text: 'Shoot the barrels until the cache breaks, then steer into the pickup. You carry one weapon or support pickup at a time. Collecting another replaces it, so steer past a cache to keep your current one. Boss perks and commander abilities work alongside your pickup. Crashing into intact barrels costs troops and destroys the reward.' },
-  { id: 'frost', icon: '❄️', name: 'Frostbite Peaks', text: 'Sliding blocks cross the bridge and bounce once off a rail. Against the Frost Dreadnought, line up with the fallen icicle and dodge when its horns flash. A crash exposes its armor for double damage. Against the Glacial Sovereign, the gold line shows where the disc will bank and the orange line shows its return path.' },
-  { id: 'defense', icon: '🚧', name: 'Defense line', text: 'Watch for enemies getting past you in every lane. A group that crosses the line behind your squad costs troops. Aegis can absorb the breach.' },
+  { id: 'mystery', icon: symbol('M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2zM7 7h.3m4.6 5h.3m4.5 5h.3'), name: 'Mystery gates & jackpots', text: 'Shoot a cycling mystery gate to change its prize. Move your fire away to hold the prize, then cross to collect it. A jackpot sign shows how much gold it pays.' },
+  { id: 'caches', icon: perkIcons.escort, name: 'Weapon caches', text: 'Shoot the barrels until the cache breaks, then steer into the pickup. You carry one weapon or support pickup at a time. Collecting another replaces it, so steer past a cache to keep your current one. Boss perks and commander abilities work alongside your pickup. Crashing into intact barrels costs troops and destroys the reward.' },
+  { id: 'frost', icon: perkIcons.cryo, name: 'Frostbite Peaks', text: 'Sliding blocks cross the bridge and bounce once off a rail. Against the Frost Dreadnought, line up with the fallen icicle and dodge when its horns flash. A crash exposes its armor for double damage. Against the Glacial Sovereign, the gold line shows where the disc will bank and the orange line shows its return path.' },
+  { id: 'defense', icon: symbol('M2 6h20v9H2zM5 15v5m14-5v5M3 13l5-7m-1 9 7-9m-1 9 7-9'), name: 'Defense line', text: 'Watch for enemies getting past you in every lane. A group that crosses the line behind your squad costs troops. Aegis can absorb the breach.' },
   { id: 'artillery', icon: '◎', name: 'Artillery', text: 'Six seconds in one spot draws an artillery strike. Move clear before the purple ring fills. Hits on a charge gate, spinning mystery gate, cache, keg or hostile turret reset the targeting timer.' },
   { id: 'boss-relief', icon: '✚', name: 'Boss reinforcements', text: 'When a campaign boss stops the bridge, a depleted squad gains up to six troops every five seconds. Relief stops at 24 troops in World 1, with six more per world.' },
-  { id: 'overdrive', icon: '⚡', name: 'Overdrive', text: 'When the meter is full, tap the ultimate button to use your commander’s ability.' },
-  { id: 'drafts', icon: '🃏', name: 'Perk drafts', text: 'Defeat a mid-boss to choose one of three perks. You can spend gold once per draft to replace all three choices. A reroll costs 50 G on stage 1 and rises by 25 G per stage or Endless wave. Picks last for this run. Picking the same perk again strengthens its effect or adds a shield charge.' },
+  { id: 'overdrive', icon: SVG.fireRateLevel, name: 'Overdrive', text: 'When the meter is full, tap the ultimate button to use your commander’s ability.' },
+  { id: 'drafts', icon: symbol('M3 6h12v15H3zM7 3h12v15M7 13h4M9 11v4'), name: 'Perk drafts', text: 'Defeat a mid-boss to choose one of three perks. You can spend gold once per draft to replace all three choices. A reroll costs 50 G on stage 1 and rises by 25 G per stage or Endless wave. Picks last for this run. Picking the same perk again strengthens its effect or adds a shield charge.' },
   { id: 'greed', icon: '♛', name: 'Greed gates', text: 'A horned black and gold gate triples your squad, up to the limit on its sign. In return the next boss has double health and hits harder. A second gate makes it four times. Beat that boss for a gold jackpot, or cross a cash-out gate to trade the extra troops for a smaller sum and lift the curse. Greed gates appear from World 6 and in Endless from wave 4, but never on the Daily Bridge.' },
 ];
 
@@ -55,14 +55,14 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
         rescue: 'Earn a Close Call by dodging a marked blast or slam at the last second. Two troops join your squad for each pick.',
         escort: 'Steer into a pickup from a broken cache. Each pick adds three troops when you collect the weapon or ammo.',
       };
-      return PERK_CATALOG.map(p => ({ id: `perk-${p.id}`, icon: p.icon, name: p.name, text: text[p.id] }));
+      return PERK_CATALOG.map(p => ({ id: `perk-${p.id}`, icon: perkIcons[p.id], name: p.name, text: text[p.id] }));
     }
     case 'Weapons':
       return WEAPON_CATALOG.map<Entry>(w => ({ id: w.kind, icon: w.icon, name: w.name, text: weaponText[w.kind] })).concat(MASTERIES.map(m => ({ id: m.ammo, icon: '◆', name: m.label, text: m.effect + ' Collect from a cache for 12 seconds. ' + (hasAmmo(save, m.ammo) ? 'Mastered.' : 'Open the chest in ' + m.name + '.') })));
     case 'Commanders':
       return [...COMMANDER_CATALOG].sort((a, b) => a.bossStage - b.bossStage).map(c => {
         const level = getCommanderLevel(save, c.id);
-        return { id: `commander-${c.id}`, icon: c.icon, name: c.name, text: `${save.unlockedCommanders.includes(c.id) ? 'Recruited · Lv. ' + level : 'Defeat stage ' + c.bossStage + ' to recruit'} · ${c.passive(level).replace(/\.$/, '')}. ${c.ultName} — ${c.describeUltimate(level)}` };
+        return { id: `commander-${c.id}`, icon: marketSymbols[c.id], name: c.name, text: `${save.unlockedCommanders.includes(c.id) ? 'Recruited · Lv. ' + level : 'Defeat stage ' + c.bossStage + ' to recruit'} · ${c.passive(level).replace(/\.$/, '')}. ${c.ultName} — ${c.describeUltimate(level)}` };
       });
     case 'Field basics':
       return [...basics,
@@ -72,11 +72,11 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
         { id: 'effect-chrono', icon: '⏱️', name: 'Bullet Time', text: 'Chrono slows enemy movement and speeds up squad fire.' },
         { id: 'effect-mech', icon: '🤖', name: 'Titan Mech', text: 'The mech fights beside your squad with plasma cannons and rockets.' },
         { id: 'effect-titan', icon: '🦾', name: 'Titan Squad', text: 'The mystery gate turns your troops into giants and doubles their damage while active.' },
-        { id: 'ion', icon: '🛰️', name: 'Ion Cannon', text: 'The ion beam sweeps out across the bridge and back, hitting every lane.' },
-        { id: 'napalm', icon: '🔥', name: 'Napalm Wall', text: 'A wall of fire sweeps every lane and leaves enemies burning.' },
-        { id: 'muster', icon: '👻', name: 'Midnight Muster', text: 'Gravewarden’s ghosts rise behind your squad and charge up every lane. Each enemy, cache and barricade in their path is hit once.' },
-        { id: 'fist', icon: '✊', name: 'Titan Fist', text: 'Titanbreaker’s fist lands on a boss first, then on the giant with the most health. The blow throws smaller enemies back, breaks barricades and does half damage further out.' },
-        { id: 'fever', icon: '🔥', name: 'Fever Mode', text: 'Your combo grants quadruple gold and 25% more damage while Fever is active.' },
+        { id: 'ion', icon: marketSymbols.laser, name: 'Ion Cannon', text: 'The ion beam sweeps out across the bridge and back, hitting every lane.' },
+        { id: 'napalm', icon: marketSymbols.pyromancer, name: 'Napalm Wall', text: 'A wall of fire sweeps every lane and leaves enemies burning.' },
+        { id: 'muster', icon: marketSymbols.warden, name: 'Midnight Muster', text: 'Gravewarden’s ghosts rise behind your squad and charge up every lane. Each enemy, cache and barricade in their path is hit once.' },
+        { id: 'fist', icon: marketSymbols.breaker, name: 'Titan Fist', text: 'Titanbreaker’s fist lands on a boss first, then on the giant with the most health. The blow throws smaller enemies back, breaks barricades and does half damage further out.' },
+        { id: 'fever', icon: marketSymbols.pyromancer, name: 'Fever Mode', text: 'Your combo grants quadruple gold and 25% more damage while Fever is active.' },
       ];
   }
 }
@@ -151,7 +151,7 @@ export function createWiki(save: SaveData) {
     const links = ['defense', 'caches', 'mystery'].map(id => catalog.find(e => e.id === id)!);
     content.innerHTML = kit.length
       ? '<div class="guide-kit" role="group" aria-label="Active loadout"></div><article class="guide-detail" aria-live="polite"></article>'
-      : '<p class="guide-empty">Your squad is using standard rifles. Pick up a weapon or draft a perk to see it here.</p>';
+      : '<p class="guide-empty">Standard rifles equipped. Pickups and perks appear here.</p>';
     if (kit.length) {
       const grid = content.firstElementChild!;
       const detail = content.lastElementChild!;
