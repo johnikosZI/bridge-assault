@@ -43,6 +43,11 @@ async function menus(page) {
     return issues;
   });
   assert.deepEqual(problems, []);
+  for (const name of ['Customize squad', 'Change commander, Pyromancer', 'Endless Mode', 'Play', 'Market', 'Worlds']) {
+    const button = page.getByRole('button', { name, exact: true });
+    const box = await button.boundingBox();
+    assert.ok(box && box.width >= 44 && box.height >= 44, name);
+  }
   await tap('#btn-stage-open-worlds');
   const selected = page.locator('.world-stage-card.active');
   assert.equal(await selected.evaluate(el => {
@@ -51,6 +56,8 @@ async function menus(page) {
     return row.top >= list.top && row.bottom <= list.bottom + 1;
   }), true);
   await tap('#world-completion');
+  assert.ok(await page.locator('#world-rewards').evaluate(el =>
+    el.offsetHeight <= el.parentElement.clientHeight), 'complete reward list fits the viewport');
   const initialGold = await page.evaluate(() => save.gold);
   for (const [shortcut, target] of [
     ['.next-reward button', '#world-crossing'],
@@ -82,6 +89,9 @@ async function menus(page) {
     if (tab === 'squad') assert.ok(await page.locator('#btn-market-play').evaluate(el =>
       el.getBoundingClientRect().bottom <= el.closest('.sheet-scroll').getBoundingClientRect().bottom));
   }
+  await tap('#nav-play');
+  await tap('#home-commander');
+  assert.equal(await page.locator('.cmd-name').innerText(), 'Pyromancer');
   await tap('#nav-play');
   await tap('#btn-endless-quick');
   await tap('#endless-modes .endless-close');

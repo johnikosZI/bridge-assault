@@ -109,9 +109,9 @@
         <section id="overlay-title" class="home-shell">
           <div class="home-top">
             <h1 class="wordmark">
-              <svg viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">
-                <path d="M1 20h34v5h-3v5h-5v-5H9v5H4v-5H1zM5 6h4v13H5zm22 0h4v13h-4z"/>
-                <path d="M1 15 7 9q11 14 22 0l6 6" fill="none" stroke="currentColor" stroke-width="2.5"/>
+              <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+                <path d="M2 16h28v4h-2v7h-4a8 8 0 0 0-16 0H4v-7H2zM4 5h4v10H4zm20 0h4v10h-4z"/>
+                <path d="M6 6Q16 20 26 6" fill="none" stroke="currentColor" stroke-width="2.5"/>
               </svg>
               Bridge Assault
             </h1>
@@ -134,8 +134,15 @@
             </div>
 
             <div class="home-play-dock">
-              <!-- Seasonal advert, filled in by renderHolidayPromo -->
-              <button id="holiday-promo" class="holiday-promo hidden" type="button"></button>
+              <div class="mission-tools">
+                <button id="holiday-promo" class="holiday-promo hidden" type="button"></button>
+                <button id="btn-appearance" class="portrait-action" aria-label="Customize squad" aria-haspopup="dialog" aria-controls="appearance">
+                  <img id="squad-look-thumb" alt="" /><span id="edit-icon"></span>
+                </button>
+                <button id="home-commander" class="portrait-action hidden" aria-controls="mpanel-commanders">
+                  <img id="commander-portrait" alt="" /><span id="switch-icon"></span>
+                </button>
+              </div>
 
               <div class="stage-heading">
                 <div class="mission-info">
@@ -146,8 +153,9 @@
                   </div>
                   <button id="btn-stage-open-worlds" class="stage-picker-center" aria-controls="tab-worlds" aria-describedby="nav-worlds">
                     <span id="sp-name" class="sp-name"></span>
-                    <span class="sp-top"><span id="sp-num"></span><span id="sp-lanes"></span></span>
-                    <span id="sp-guard" hidden></span>
+                    <span class="sp-top">
+                      <span id="sp-num"></span><span id="sp-lanes"></span><span id="sp-guard" role="img" hidden></span>
+                    </span>
                   </button>
                 </div>
                 <div id="stage-arrows">
@@ -155,23 +163,14 @@
                   <button id="btn-stage-next" class="stepper-btn" aria-label="Next stage"></button>
                 </div>
               </div>
-              <div class="squad-actions">
-                <button id="btn-appearance" class="look-entry" aria-haspopup="dialog" aria-controls="appearance">
-                  <img id="squad-look-thumb" alt="" width="36" height="36" /><span>Customize squad</span><span id="look-arrow" aria-hidden="true"></span>
-                </button>
-                <button id="home-commander" class="hidden" aria-controls="mpanel-commanders">
-                  <img id="commander-portrait" alt="" /><span><small>Commander</small><strong></strong></span>
-                </button>
-              </div>
               <!-- Primary Play Row -->
               <div class="play-cta-row">
                 <button id="btn-play" class="btn-play-main">
                   <span id="play-icon-slot" class="btn-svg"></span>
-                  <span id="btn-play-label">Play</span>
+                  Play
                 </button>
                 <button id="btn-endless-quick" class="btn-endless-side" aria-label="Endless Mode" aria-haspopup="dialog" aria-controls="endless-launch">
                   <span id="endless-icon-slot" class="btn-svg"></span>
-                  <span>Endless</span>
                 </button>
               </div>
             </div>
@@ -258,7 +257,7 @@
                 </span>
               </button>
               <img id="world-commander" alt="" />
-              <button id="world-film" type="button" aria-label="Watch introduction"><span aria-hidden="true">▶</span> Intro</button>
+              <button id="world-film" type="button" aria-label="Watch introduction"></button>
             </div>
 
             <div class="goal-key" aria-label="Stage goals"><span>★ Clear</span><span>★ No breaches</span><span>★ 25+ troops</span></div>
@@ -289,17 +288,14 @@
 
           <!-- App navigation -->
           <nav class="bottom-nav" aria-label="Main navigation">
-            <button id="nav-play" aria-current="page" class="nav-btn active" data-tab="play">
+            <button id="nav-play" aria-current="page" class="nav-btn active" data-tab="play" aria-label="Play">
               <span class="nav-icon" id="nav-icon-play"></span>
-              <span>Play</span>
             </button>
-            <button id="nav-market" class="nav-btn" data-tab="market">
+            <button id="nav-market" class="nav-btn" data-tab="market" aria-label="Market">
               <span class="nav-icon" id="nav-icon-market"></span>
-              <span>Market</span>
             </button>
-            <button id="nav-worlds" class="nav-btn" data-tab="worlds">
+            <button id="nav-worlds" class="nav-btn" data-tab="worlds" aria-label="Worlds">
               <span class="nav-icon" id="nav-icon-worlds"></span>
-              <span>Worlds</span>
             </button>
           </nav>
         </section>

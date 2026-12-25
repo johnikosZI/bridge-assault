@@ -163,7 +163,6 @@ const spLanes = document.getElementById('sp-lanes')!;
 const spName = document.getElementById('sp-name')!;
 
 const btnPlay = document.getElementById('btn-play')!;
-const btnPlayLabel = document.getElementById('btn-play-label')!;
 const btnEndlessQuick = document.getElementById('btn-endless-quick')!;
 
 const commanderGrid = document.getElementById('commander-grid')!;
@@ -234,12 +233,16 @@ const btnDefeatUpgrade = document.querySelector<HTMLButtonElement>('#btn-defeat-
 const btnDefeatCamp = document.getElementById('btn-defeat-camp')!;
 
 // Populate crisp inline SVG icons once
+const laneBadge = (n: number) =>
+  `<span class="lane-count" role="img" aria-label="${n} lanes">${symbol('M7 3 3 21M17 3l4 18M12 3v3m0 4v4m0 4v3')}${n}</span>`;
+document.getElementById('world-film')!.innerHTML = symbol('M3 8h18v12H3zM3 8 2 4l18-3 1 4zM7 4l2 3m4-5 2 3M10 12l5 2-5 3z');
 btnPause.innerHTML = SVG.pause;
 btnSettings.innerHTML = SVG.settings;
 document.getElementById('pause-icon')!.innerHTML = SVG.pause;
 const pauseStatus = document.getElementById('pause-status')!;
 document.querySelector('.campaign-scene')!.innerHTML = approach + holidayScene;
-document.getElementById('look-arrow')!.innerHTML = SVG.chevronRight;
+document.getElementById('edit-icon')!.innerHTML = symbol('m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4');
+document.getElementById('switch-icon')!.innerHTML = symbol('M3 7h17l-4-4M21 17H4l4 4');
 btnCloseSettings.innerHTML = SVG.close;
 btnInstallDismiss.innerHTML = SVG.close;
 btnStagePrev.innerHTML = SVG.chevronLeft;
@@ -679,12 +682,12 @@ function renderMarketTab(): void {
 
   const preview = document.getElementById('squad-preview')!;
   const holiday = isHoliday(save.selectedStage);
-  const campaign = !step && (holiday || (save.selectedStage <= STAGES.length && save.selectedStage > 0));
+  const campaign = holiday || (save.selectedStage <= STAGES.length && save.selectedStage > 0);
   preview.hidden = !campaign;
   if (campaign && activeMarketTab === 'squad') {
     const veterans = veteranGuard(save, save.selectedStage);
     const base = getStartingSquad(save);
-    document.getElementById('preview-stage')!.textContent = holiday ? 'HOLIDAY · SQUAD' : `STAGE ${save.selectedStage} · SQUAD`;
+    document.getElementById('preview-stage')!.textContent = guided ? 'BOOT CAMP COMPLETE' : holiday ? 'HOLIDAY' : `STAGE ${save.selectedStage}`;
     document.getElementById('preview-count')!.textContent = `${base + veterans} troops`;
     document.getElementById('preview-detail')!.textContent = veterans
       ? `${base} base + ${veterans} veteran${veterans === 1 ? '' : 's'}` : 'Starting formation';
@@ -692,9 +695,9 @@ function renderMarketTab(): void {
     for (const img of preview.querySelectorAll('img')) img.src = portrait;
   }
   squadBrief.classList.toggle('hidden', !guided);
-  squadBrief.textContent = 'Spend your graduation gold on Starting squad to add three troops to every campaign stage.';
-  btnMarketPlay.classList.toggle('hidden', !!step || save.selectedStage === 99);
-  btnMarketPlay.textContent = holiday ? 'Play holiday stage ' + holidayNumber(save.selectedStage)
+  squadBrief.textContent = 'Use your reward to start every stage with 3 more troops.';
+  btnMarketPlay.classList.toggle('hidden', guided || save.selectedStage === 99);
+  btnMarketPlay.textContent = step === 'training' ? 'Start Boot Camp' : holiday ? 'Play holiday stage ' + holidayNumber(save.selectedStage)
     : crossingById(save.selectedStage) ? 'Play crossing' : 'Play stage ' + save.selectedStage;
   armoryGrid.classList.toggle('guided', guided);
   armoryGrid.innerHTML = '';
@@ -713,7 +716,7 @@ function renderMarketTab(): void {
       </span>
       <span class="upg-price">
         <span class="upg-cost">${guided ? 'Buy · ' : ''}${formatCost(u.cost)}</span>
-        ${canBuy ? '' : `<span class="upg-shortfall">${unlockStatus(u.cost)}</span>`}
+        ${canBuy ? '' : `<span class="upg-shortfall">${formatCost(u.cost - save.gold)} short</span>`}
       </span>
     `;
     btn.addEventListener('click', async () => {
@@ -943,14 +946,12 @@ function renderHolidayPromo(): void {
   holidayPromo.classList.toggle('hidden', !there && !holidaySeason());
   holidayPromo.classList.toggle('back', there);
   if (there) {
-    holidayPromo.innerHTML = '<span>‹ Back to the campaign</span>';
+    holidayPromo.innerHTML = `${SVG.chevronLeft} Back to campaign`;
     return;
   }
   const stars = holidayStarTotal(save);
-  holidayPromo.innerHTML = `${SVG.present}
-    <span class="hp-text"><strong>${HOLIDAY_NAME}</strong>
-      <small>Holiday event · ${stars ? `★ ${stars}/${HOLIDAY_STAGE_IDS.length * 3}` : 'All levels'}</small></span>
-    <span class="hp-go" aria-hidden="true">${SVG.chevronRight}</span>`;
+  const cue = stars ? `★ ${stars}/${HOLIDAY_STAGE_IDS.length * 3}` : 'All levels';
+  holidayPromo.innerHTML = `${upgradeIcons['perk-cryo']}<span>${HOLIDAY_NAME}<small>${cue}</small></span>${SVG.chevronRight}`;
 }
 const openHoliday = (): void => selectStage(holidayEntryStage(save), true);
 
@@ -1127,13 +1128,12 @@ function renderWorldsTab(): void {
     card.style.setProperty('--biome', theme.accentCss);
     card.disabled = locked;
     const keep = save.keeps?.[s.id];
-    const details = [s.laneCount + ' lanes'];
+    const details: string[] = [];
     if (s.id === commander.bossStage) {
       card.classList.add('boss-stage');
       details.push((commanderEarned ? 'Recruited ' : 'Recruit ') + commander.name);
     }
     if (keep) details.push('Best army ' + Number(keep.survivors));
-    else if (earned && s.id !== commander.bossStage) details.push('Captured');
     const bonus = save.twoStarGoal?.[s.id];
     const stars = earned === 2 && !bonus
       ? '<span class="legacy-stars" title="2 stars earned, bonus goal unknown">★★<b>☆</b></span>'
@@ -1143,8 +1143,9 @@ function renderWorldsTab(): void {
       <span class="stage-index" aria-label="Stage ${s.id}">${String(s.id).padStart(2, '0')}</span>
       <span class="stage-info">
         <strong>${s.name}</strong>
-        <small>${details.join(' · ')} ${crowns}</small>
+        ${details.length || crowns ? `<small>${details.join(' · ')} ${crowns}</small>` : ''}
       </span>
+      ${laneBadge(s.laneCount)}
       ${s.id === commander.bossStage ? `<img class="boss-portrait" src="./market/${commander.id}.webp" alt="" />` : ''}
       ${locked ? SVG.lock : `<span class="wsc-stars" aria-label="Best ${earned} of 3 stars">${stars}</span>`}
     `;
@@ -1162,9 +1163,10 @@ function renderHome(): void {
   const commanderLabel = document.getElementById('home-commander')!;
   const commander = COMMANDER_CATALOG.find(c => c.id === save.selectedCommander);
   if (commander) document.querySelector<HTMLImageElement>('#commander-portrait')!.src = `./market/${commander.id}.webp`;
-  commanderLabel.querySelector('strong')!.textContent = commander?.name ?? '';
+  commanderLabel.setAttribute('aria-label', `Change commander, ${commander?.name ?? 'none'}`);
   commanderLabel.classList.toggle('hidden', !commander);
-  titleGold.textContent = goldFormat.format(save.gold);
+  titleGold.textContent = displayGold(save.gold);
+  titleGold.setAttribute('aria-label', goldFormat.format(save.gold) + ' gold');
   overlayTitle.classList.toggle('large-wallet', save.gold >= 100000);
   updateMuteIcons();
   updateMusicButton();
@@ -1180,8 +1182,10 @@ function renderHome(): void {
 
   const guard = document.getElementById('sp-guard')!;
   const veterans = veteranGuard(save, save.selectedStage);
+  const base = getStartingSquad(save);
   guard.hidden = !veterans;
-  guard.textContent = veterans ? `+${veterans} veteran${veterans === 1 ? '' : 's'} · ${getStartingSquad(save) + veterans} starting troops` : '';
+  guard.innerHTML = veterans ? `${SVG.squadLevel}${base + veterans}` : '';
+  guard.setAttribute('aria-label', `${base + veterans} troops including ${veterans} veteran${veterans === 1 ? '' : 's'}`);
 
   // Selected stage card
   const isEndlessSelected = save.selectedStage === 99;
@@ -1195,14 +1199,14 @@ function renderHome(): void {
   if (step === 'training') {
     homeWorldPill.textContent = 'First mission';
     document.getElementById('recruit-detail')!.textContent =
-      `Learn to steer, grow your squad and earn ${TUTORIAL_GRADUATION_BONUS} gold for your first upgrade.`;
-    btnPlayLabel.textContent = 'Start Boot Camp';
+      `Learn to steer and earn ${TUTORIAL_GRADUATION_BONUS} gold.`;
+    btnPlay.setAttribute('aria-label', 'Play Boot Camp');
   } else if (isEndlessSelected) {
     homeWorldPill.textContent = `ENDLESS · BEST ${save.bestEndlessDistance}m`;
     spNum.textContent = 'Classic';
     spLanes.textContent = 'Daily bridge';
     spName.textContent = 'Endless Bridge';
-    btnPlayLabel.textContent = 'Play Endless';
+    btnPlay.setAttribute('aria-label', 'Play Endless');
     btnStagePrev.disabled = false;
     btnStageNext.disabled = true;
   } else if (holiday) {
@@ -1211,7 +1215,7 @@ function renderHome(): void {
     spNum.textContent = `Stage ${number} / ${HOLIDAY_STAGE_IDS.length}${earned ? ' · ' + '★'.repeat(earned) : ''}`;
     spLanes.textContent = `For level ${Math.round(squadLevelOf(save))}`;
     spName.textContent = holiday.name;
-    btnPlayLabel.textContent = 'Play stage ' + holidayNumber(save.selectedStage);
+    btnPlay.setAttribute('aria-label', 'Play stage ' + holidayNumber(save.selectedStage));
     btnStagePrev.disabled = number === 1;
     btnStageNext.disabled = !nextPickerStage();
   } else {
@@ -1221,9 +1225,9 @@ function renderHome(): void {
       : theme.label.toUpperCase();
     if (crossing) homeWorldPill.textContent = world!.name + ' → ' + crossing.destination.name;
     spNum.textContent = crossing ? 'World crossing' : `Stage ${chosen.id} / ${STAGES.length}`;
-    spLanes.textContent = `${chosen.laneCount} lanes`;
+    spLanes.innerHTML = laneBadge(chosen.laneCount);
     spName.textContent = chosen.name;
-    btnPlayLabel.textContent = crossing ? 'Play crossing' : 'Play stage ' + chosen.id;
+    btnPlay.setAttribute('aria-label', crossing ? 'Play crossing' : 'Play stage ' + chosen.id);
     btnStagePrev.disabled = chosen.id <= 1;
     btnStageNext.disabled = !nextPickerStage();
   }
