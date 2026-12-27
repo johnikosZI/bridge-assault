@@ -192,8 +192,11 @@ test('Dad, Duck! has an unlisted offline story and its own launch scope', async 
   assert.equal(manifest.scope, './');
   assert.equal(manifest.start_url, './');
   const worker = await read('dad-duck/sw.js');
-  assert.ok(worker.includes('story-v4.bin'));
+  for (const name of ['story-v5-1.bin', 'story-v5-2.bin']) {
+    assert.ok(worker.includes(name));
+    assert.ok((await readFile(new URL('dad-duck/' + name, output))).length > 100000);
+  }
+  assert.ok(!worker.includes('story-v4.bin'));
   assert.ok(worker.includes('waddle.mp3'));
   assert.doesNotMatch(worker, /\.jpe?g/i);
-  assert.ok((await readFile(new URL('dad-duck/story-v4.bin', output))).length > 100000);
 });
