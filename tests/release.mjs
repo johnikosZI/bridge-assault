@@ -28,13 +28,13 @@ test('the main game and existing V2 installs use the same release and retain the
 });
 
 test('each game caches only its own files and both Bridge Assault routes work offline', async () => {
-  for (const prefix of ['', 'v2/', 'firehouse/', 'dino-ride/', 'monster-jam/', 'aigaio/']) {
+  for (const prefix of ['', 'v2/', 'firehouse/', 'dino-ride/', 'monster-jam/', 'dad-duck/', 'aigaio/']) {
     const worker = await read(prefix + 'sw.js');
     const paths = JSON.parse(worker.match(/const paths = (\[.*?\]);/)[1]);
     assert.ok(paths.includes('index.html'));
     assert.ok(!paths.includes('build.txt'));
     for (const path of paths) {
-      assert.doesNotMatch(path, /^(v2|firehouse|dino-ride|monster-jam|aigaio)\//);
+      assert.doesNotMatch(path, /^(v2|firehouse|dino-ride|monster-jam|dad-duck|aigaio)\//);
       const bytes = await readFile(new URL(prefix + path, output));
       if (prefix === '' && !['index.html', 'manifest.webmanifest'].includes(path)) {
         assert.ok(bytes.equals(await readFile(new URL('v2/' + path, output))), path);
@@ -179,4 +179,20 @@ test('Λέξεις στο Αιγαίο stays unlisted and has its own Greek offl
   }
   for (const asset of page.matchAll(/(?:src|href)="\.\/([^"]+)"/g)) assert.ok(files.includes(asset[1]));
   for (const icon of manifest.icons) assert.ok(files.includes(icon.src.slice(2)));
+});
+
+test('Dad, Duck! has an unlisted offline story and its own launch scope', async () => {
+  for (const prefix of ['', 'v2/', 'firehouse/', 'dino-ride/', 'monster-jam/', 'aigaio/']) {
+    assert.doesNotMatch(await read(prefix + 'index.html'), /dad-duck|Dad, Duck!/i);
+    assert.doesNotMatch(await read(prefix + 'sw.js'), /dad-duck/);
+  }
+  await assert.rejects(read('v2/dad-duck/index.html'), { code: 'ENOENT' });
+  assert.match(await read('dad-duck/index.html'), /noindex,nofollow/);
+  const manifest = JSON.parse(await read('dad-duck/manifest.webmanifest'));
+  assert.equal(manifest.scope, './');
+  assert.equal(manifest.start_url, './');
+  const worker = await read('dad-duck/sw.js');
+  assert.ok(worker.includes('story.bin'));
+  assert.doesNotMatch(worker, /\.jpe?g/i);
+  assert.ok((await readFile(new URL('dad-duck/story.bin', output))).length > 100000);
 });
