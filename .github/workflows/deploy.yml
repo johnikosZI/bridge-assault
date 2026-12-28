@@ -46,6 +46,16 @@ jobs:
         run: |
           node scripts/build.mjs
           node --test tests/release.mjs
+      - name: Add Wardfall browser build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Serves the published Wardfall WebGL release at /wardfall/ without bloating git.
+          # Do not replace the wardfall-web-latest release unless John explicitly asks.
+          mkdir -p ./dist/wardfall
+          gh release download wardfall-web-latest --repo "${{ github.repository }}" --pattern "Wardfall-WebGL.zip" --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/Wardfall-WebGL.zip" -d ./dist/wardfall
+          test -f ./dist/wardfall/index.html
       - name: Archive site
         run: |
           tar --dereference --hard-dereference --directory ./dist -cf "$RUNNER_TEMP/artifact.tar" --exclude=.git --exclude=.github .
