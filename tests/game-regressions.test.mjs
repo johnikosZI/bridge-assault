@@ -628,6 +628,17 @@ test('CounterBatch draws all active HP bars and squad counter in one instanced m
   assert.equal(batch.mesh.count, 2);
 });
 
+test('counter digits reach the label unblended, so the last one never repeats its neighbour', async (t) => {
+  const { CounterBatch } = await server.ssrLoadModule('/src/game/textures.ts');
+  globalThis.document = { createElement: () => ({ getContext: () => ({ strokeText() {}, fillText() {} }) }) };
+  t.after(() => { delete globalThis.document; });
+  const { vertexShader, fragmentShader } = new CounterBatch(1).mesh.material;
+  // Desktop cards blended a digit count of 2 into 1.9999999 and drew 45 as 44 on some frames
+  for (const shader of [vertexShader, fragmentShader]) {
+    for (const name of ['vMeta', 'vD0', 'vD1', 'vD2']) assert.match(shader, new RegExp(`flat varying vec4 ${name};`));
+  }
+});
+
 test('shootable add gates refresh digits via shader uniforms without canvas texture re-uploads', async (t) => {
   let drawCalls = 0;
   const ctx = {

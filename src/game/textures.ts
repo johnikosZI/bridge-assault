@@ -1624,10 +1624,11 @@ export class CounterBatch {
         attribute vec4 aD1;
         attribute vec4 aD2;
         varying vec2 vUv;
-        varying vec4 vMeta;
-        varying vec4 vD0;
-        varying vec4 vD1;
-        varying vec4 vD2;
+        // Flat: blending these across the label can turn 2 into 1.9999999, and the last digit then repeats the one before
+        flat varying vec4 vMeta;
+        flat varying vec4 vD0;
+        flat varying vec4 vD1;
+        flat varying vec4 vD2;
         void main() {
           vUv = uv;
           vMeta = aMeta;
@@ -1643,10 +1644,10 @@ export class CounterBatch {
         uniform sampler2D map;
         uniform vec3 uRankColors[5];
         varying vec2 vUv;
-        varying vec4 vMeta;
-        varying vec4 vD0;
-        varying vec4 vD1;
-        varying vec4 vD2;
+        flat varying vec4 vMeta;
+        flat varying vec4 vD0;
+        flat varying vec4 vD1;
+        flat varying vec4 vD2;
 
         float pickDigit(int idx) {
           if (idx < 4) {
