@@ -80,6 +80,7 @@ import {
 } from './game/storage';
 import { BIOME_THEMES } from './game/textures';
 import type { CommanderId, HudSnapshot, PerkChoice, SaveData, UltimateKind } from './game/types';
+import { renderReach } from './ui/reachBar';
 import { createUpgradeBar, perkIcons, upgradeIcons } from './ui/upgradeBar';
 import { createWiki } from './ui/wiki';
 import { marketSymbols, SVG, symbol } from './ui/icons';
@@ -1445,7 +1446,8 @@ function renderPerkDraft(snap: HudSnapshot): void {
   perkCardsEl.innerHTML = '';
   for (const perk of draft) {
     const btn = document.createElement('button');
-    btn.className = 'perk-card';
+    btn.className = perk.pairs.length ? 'perk-card completes-pair' : 'perk-card';
+    const pairHtml = perk.pairs.map((pair) => `<span class="perk-pair"><b>Pair: ${pair.name}</b> ${pair.desc}</span>`).join('');
     const stackHtml = perk.id !== 'aegis' && perk.stacks > 0 ? `<span class="perk-stack">LV.${perk.stacks + 1}</span>` : '';
     btn.innerHTML = `
       <span class="perk-icon">${perkIcons[perk.id]}</span>
@@ -1455,6 +1457,7 @@ function renderPerkDraft(snap: HudSnapshot): void {
           ${stackHtml}
         </span>
         <span class="perk-desc">${perkCardText(perk)}</span>
+        ${pairHtml}
       </span>
     `;
     btn.addEventListener('click', () => {
@@ -1756,10 +1759,11 @@ function handleHud(snap: HudSnapshot): void {
     gateSummary.classList.toggle('hidden', !summary);
     gateSummary.textContent = summary ?? '';
     if (prevPhase !== 'defeat') renderDefeatStep(snap, !!crossing || gateTrial);
-    const isContract = CONTRACTS.some(c => c.id === snap.stageId);
-    document.getElementById('def-progress-label')!.textContent = gateTrial ? 'RIGHT LOCK' : isContract ? 'BOSS HP LEFT' : 'PROGRESS';
-    defProgress.textContent = snap.trial ? Math.round(snap.trial.progress * 100) + '%' : isContract
-      ? Math.ceil((snap.bossHpRatio ?? 1) * 100) + '%'
+    renderReach(snap.reach);
+    // The bar already says how far it went
+    document.getElementById('def-progress-box')!.classList.toggle('hidden', !!snap.reach);
+    document.getElementById('def-progress-label')!.textContent = gateTrial ? 'RIGHT LOCK' : 'PROGRESS';
+    defProgress.textContent = snap.trial ? Math.round(snap.trial.progress * 100) + '%'
       : snap.isEndless
       ? `${snap.distanceMeters}m`
       : `${Math.round(snap.progress * 100)}%`;

@@ -15,7 +15,12 @@ export type CommanderId = 'vanguard' | 'paladin' | 'pyromancer' | 'chrono' | 'bl
 export type PerkId = 'ricochet' | 'cryo' | 'reinforce' | 'aegis' | 'explosive' | 'siphon'
   | 'crossfire' | 'precision' | 'rescue' | 'escort';
 
+/** Two perks that do something new together. See PERK_PAIRS in progression.ts. */
+export type PairId = 'skipshot' | 'pinball' | 'deepfreeze' | 'adrenaline' | 'supplyline' | 'watchtower';
+
 export interface PerkChoice {
+  /** Pairs this pick would complete, with their rules. Empty when it completes none. */
+  pairs: { id: PairId; name: string; desc: string }[];
   id: PerkId;
   name: string;
   desc: string;
@@ -275,6 +280,8 @@ export interface SaveData {
   holidayHeat?: number;
   /** Best surviving army and crown haul, independently, for each captured keep. */
   keeps?: Record<number, { survivors: number; crowns: number }>;
+  /** Closest finish on each stage, contract and crossing, 0..1 (see reach.ts). 1 once it is won. */
+  furthest?: Record<number, number>;
   /** Which bonus star was earned on a stage's best two-star clear. */
   twoStarGoal?: Record<number, 'defense' | 'squad'>;
   /** Star milestone chest thresholds already claimed (e.g. 10, 25, 45, 70, 100). */
@@ -357,4 +364,6 @@ export interface HudSnapshot {
   aegisCharges: number;
   /** Greed gates: the next boss's health multiplier (1 = no curse), what beating it pays, and jackpots won this run. */
   greed: { multiplier: number; jackpot: number; won: number };
+  /** On the defeat screen of anything with a finish: how close the run came, and the best try before it. */
+  reach: import('./reach').Reach | null;
 }

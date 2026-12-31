@@ -58,6 +58,8 @@ function installPage() {
 
 /** `load` imports a game module, `engine` is a live BridgeGameEngine on its title screen. */
 export async function createHeadlessEngine(root) {
+  // A file URL's pathname reads /C:/... on Windows, which Vite cannot find
+  root = root.replace(/^\/(?=[A-Za-z]:)/, '');
   installPage();
   globalThis.HeadlessRenderer = class {
     // Anything not listed here is accepted and ignored

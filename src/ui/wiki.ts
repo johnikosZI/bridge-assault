@@ -1,6 +1,6 @@
 import { MASTERIES, hasAmmo } from '../game/mastery';
 import { WEAPON_CATALOG } from '../game/marketplace';
-import { COMMANDER_CATALOG, PERK_CATALOG, getCommanderLevel, getPaladinDomeDuration } from '../game/progression';
+import { COMMANDER_CATALOG, PERK_CATALOG, PERK_PAIRS, activePairs, getCommanderLevel, getPaladinDomeDuration } from '../game/progression';
 import type { HudSnapshot, PerkId, SaveData, SuperWeaponKind } from '../game/types';
 import { marketSymbols, SVG, symbol } from './icons';
 import { buffEntry, perkIcons, upgradeIcons } from './upgradeBar';
@@ -55,7 +55,12 @@ function entriesFor(section: Section, save: SaveData): Entry[] {
         rescue: 'Earn a Close Call by dodging a marked blast or slam at the last second. Two troops join your squad for each pick.',
         escort: 'Steer into a pickup from a broken cache. Each pick adds three troops when you collect the weapon or ammo.',
       };
-      return PERK_CATALOG.map(p => ({ id: `perk-${p.id}`, icon: perkIcons[p.id], name: p.name, text: text[p.id] }));
+      const nameOf = (id: PerkId) => PERK_CATALOG.find(p => p.id === id)!.name;
+      return PERK_CATALOG.map<Entry>(p => ({ id: `perk-${p.id}`, icon: perkIcons[p.id], name: p.name, text: text[p.id] }))
+        .concat(PERK_PAIRS.map(p => ({
+          id: `pair-${p.id}`, icon: perkIcons[p.perks[0]], name: `Pair: ${p.name}`,
+          text: `Hold ${nameOf(p.perks[0])} and ${nameOf(p.perks[1])} in the same run. ${p.desc} Campaign stages offer one perk at most, so pairs come together in Endless.`,
+        })));
     }
     case 'Weapons':
       return WEAPON_CATALOG.map<Entry>(w => ({ id: w.kind, icon: w.icon, name: w.name, text: weaponText[w.kind] })).concat(MASTERIES.map(m => ({ id: m.ammo, icon: '◆', name: m.label, text: m.effect + ' Collect from a cache for 12 seconds. ' + (hasAmmo(save, m.ammo) ? 'Mastered.' : 'Open the chest in ' + m.name + '.') })));
@@ -90,6 +95,7 @@ function runItems(snap: HudSnapshot, save: SaveData, selected?: string): Map<str
   for (const [id, count] of stacks) {
     if (id !== 'aegis') items.set(`perk-${id}`, `${count} stack${count === 1 ? '' : 's'}`);
   }
+  for (const pair of activePairs(Object.fromEntries(stacks))) items.set(`pair-${pair.id}`, 'Active');
   if (snap.aegisCharges) {
     items.set('perk-aegis', `${snap.aegisCharges} charge${snap.aegisCharges === 1 ? '' : 's'}`);
   }

@@ -3,6 +3,7 @@ import { betterDailyBest } from './endless';
 import { BASE_CAMPAIGN, WORLDS } from './levels';
 import { CONTRACTS } from './mastery';
 import { COMMANDER_CATALOG, grantCommander } from './progression';
+import { recordReach } from './reach';
 import { TRAILS } from './trails';
 import type { CommanderId, SaveData, SuperWeaponKind } from './types';
 
@@ -204,6 +205,7 @@ export function writeSave(save: SaveData): void {
       for (const [stage, keep] of Object.entries(stored.keeps ?? {})) {
         recordKeep(save, Number(stage), keep.survivors, keep.crowns);
       }
+      for (const [stage, reach] of Object.entries(stored.furthest ?? {})) recordReach(save, Number(stage), reach);
       save.twoStarGoal = { ...stored.twoStarGoal, ...save.twoStarGoal };
       for (const [stage, stars] of Object.entries(stored.stageStars ?? {})) {
         save.stageStars[Number(stage)] = Math.max(stars, save.stageStars[Number(stage)] ?? 0);

@@ -1,4 +1,4 @@
-import type { CommanderId, PerkChoice, PerkId, SaveData } from './types';
+import type { CommanderId, PairId, PerkChoice, PerkId, SaveData } from './types';
 
 export interface CommanderCatalogItem {
   id: CommanderId;
@@ -246,6 +246,49 @@ export const PERK_EFFECTS = {
   escortTroops: (n: number) => 3 * n,
 };
 
+export interface PerkPair {
+  id: PairId;
+  perks: readonly [PerkId, PerkId];
+  name: string;
+  desc: string;
+}
+
+/** The numbers behind the pairs. The engine plays by them and the texts below print them. */
+export const PAIR_EFFECTS = {
+  /** Skip Shot: one bounce in this many explodes. */
+  skipshotEvery: 3,
+  /** Adrenaline: Overdrive for a Close Call, in points of 100. Without the pair it is 10. */
+  adrenalineCharge: 20,
+  /** Supply Line: what one kill counts for towards Reinforce while a pickup is running. */
+  supplylineKills: 2,
+  /** Watchtower: gates crossed through the middle for one shield charge. */
+  watchtowerGates: 4,
+};
+
+/** Holding one of each perk is enough. Every perk belongs to at least one pair. */
+export const PERK_PAIRS: readonly PerkPair[] = [
+  { id: 'skipshot', perks: ['ricochet', 'explosive'], name: 'Skip Shot', desc: `Every ${ordinal(PAIR_EFFECTS.skipshotEvery)} bounce explodes.` },
+  { id: 'pinball', perks: ['ricochet', 'crossfire'], name: 'Pinball', desc: 'Diagonal rail shots bounce too.' },
+  { id: 'deepfreeze', perks: ['cryo', 'explosive'], name: 'Deep Freeze', desc: 'Blasts chill what they hit. Chilled enemies burst into shards that hurt others nearby.' },
+  { id: 'adrenaline', perks: ['rescue', 'siphon'], name: 'Adrenaline', desc: `A Close Call charges ${PAIR_EFFECTS.adrenalineCharge}% Overdrive instead of 10%.` },
+  { id: 'supplyline', perks: ['reinforce', 'escort'], name: 'Supply Line', desc: 'Kills count double for Reinforce while a pickup is running.' },
+  { id: 'watchtower', perks: ['precision', 'aegis'], name: 'Watchtower', desc: `Every ${ordinal(PAIR_EFFECTS.watchtowerGates)} Precision gate adds a Shield charge.` },
+];
+
+function ordinal(n: number): string {
+  return ['', 'first', 'second', 'third', 'fourth', 'fifth'][n] ?? `${n}th`;
+}
+
+export function activePairs(owned: Partial<Record<PerkId, number>>): PerkPair[] {
+  return PERK_PAIRS.filter(({ perks }) => perks.every(id => (owned[id] ?? 0) > 0));
+}
+
+/** The pairs one more pick of `id` would complete. */
+export function pairsCompletedBy(id: PerkId, owned: Partial<Record<PerkId, number>>): PerkPair[] {
+  if ((owned[id] ?? 0) > 0) return [];
+  return PERK_PAIRS.filter(({ perks }) => perks.includes(id) && perks.every(other => other === id || (owned[other] ?? 0) > 0));
+}
+
 /** Perks whose only effect has a ceiling. Cryo is not one: its slow caps, but the chill keeps getting longer. */
 const CAPPED_PERKS: Partial<Record<PerkId, (n: number) => number>> = {
   ricochet: PERK_EFFECTS.ricochetChance,
@@ -334,5 +377,6 @@ export function rollPerkChoices(
   return pool.slice(0, 3).map((p) => ({
     ...p,
     stacks: ownedCounts[p.id] ?? 0,
+    pairs: pairsCompletedBy(p.id, ownedCounts).map(({ id, name, desc }) => ({ id, name, desc })),
   }));
 }

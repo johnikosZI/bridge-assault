@@ -531,8 +531,16 @@
             <div class="result-tag defeat-tag">OVERRUN</div>
             <h2>Defeated</h2>
             <p id="def-gate-summary" class="modal-sub hidden"></p>
+            <div id="def-reach" class="def-reach hidden">
+              <div class="def-reach-head"><span id="def-reach-line"></span><b id="def-reach-percent"></b></div>
+              <div id="def-reach-track" class="def-reach-track" role="progressbar" aria-label="How close you came" aria-valuemin="0" aria-valuemax="100">
+                <i id="def-reach-boss" class="def-reach-boss" aria-hidden="true">♛</i>
+                <i id="def-reach-best" class="def-reach-best" aria-hidden="true"></i>
+              </div>
+              <small id="def-reach-note"></small>
+            </div>
             <div class="stats-row">
-              <div class="stat-box">
+              <div class="stat-box" id="def-progress-box">
                 <span class="stat-val" id="def-progress">0%</span>
                 <span class="stat-lbl" id="def-progress-label">PROGRESS</span>
               </div>

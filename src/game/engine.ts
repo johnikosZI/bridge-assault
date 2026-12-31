@@ -127,6 +127,7 @@ import {
   type TerrainZoneVisual,
 } from './models';
 import { LossLog, type LossCause } from './defeatReport';
+import { ROAD_SHARE, furthestBefore, recordReach, stageReach, type Reach } from './reach';
 import { CONTRACT_FALLEN, Turncoats, type TurncoatHorde } from './turncoats';
 import {
   getChronoCritMult,
@@ -140,7 +141,9 @@ import {
   getVanguardFireRateMult,
   getVanguardUltMult,
   getVanguardMechDuration,
+  PAIR_EFFECTS,
   PERK_EFFECTS,
+  activePairs,
   rollPerkChoices,
 } from './progression';
 import {
@@ -202,6 +205,7 @@ import type {
   MysteryEffect,
   ObstacleSpec,
   PerkChoice,
+  PairId,
   PerkId,
   SaveData,
   StageDefinition,
@@ -494,6 +498,8 @@ interface Projectile {
   flown: number;
   banked?: boolean;
   bloomed?: boolean;
+  /** A Rail Crossfire shot, which only bounces with the Pinball pair. */
+  rail?: boolean;
 }
 
 interface Particle {
@@ -1101,6 +1107,11 @@ export class BridgeGameEngine {
 
   // Mid-run roguelike perk draft
   private perkCounts: Partial<Record<PerkId, number>> = {};
+  /** Pairs the drafted perks have completed. */
+  private pairs = new Set<PairId>();
+  private bounces = 0;
+  private centeredGates = 0;
+  private reach: Reach | null = null;
   private activePerks: PerkId[] = [];
   private perkDraft: PerkChoice[] | null = null;
   private perkDraftTimer = -1;
@@ -3896,8 +3907,9 @@ export class BridgeGameEngine {
       // v2: muzzle flash at the front rank's rifles (rounds start deeper in the block, where it would be hidden)
       this.fxSprites.muzzle(startX, 1.05, Math.min(startZ, 0.1 - this.formationRadius), this.ammo ? AMMO_COLORS[this.ammo] : bulletKind === 'gold' ? 0xffc23a : undefined);
       if (crossfire > 0) {
-        this.spawnProjectile(startX, 0.95, startZ, -Math.sign(this.playerX) * 10, -48,
+        const diagonal = this.spawnProjectile(startX, 0.95, startZ, -Math.sign(this.playerX) * 10, -48,
           damagePerProjectile * PERK_EFFECTS.crossfireDamage(crossfire), 'ricochet', 0);
+        if (diagonal) diagonal.rail = true;
       }
       // Chrono passive: every 6th volley is a piercing 2x crit rail round.
       // Blast Crits perk: every Nth volley is a fireball that splashes.
@@ -4533,6 +4545,11 @@ export class BridgeGameEngine {
         const before = this.overdrive;
         this.addOverdrive(PERK_EFFECTS.precisionCharge(precision), true);
         if (this.overdrive > before) this.popText('PRECISION!', '#9affdb', gate.x, 2.8, 0, 'precision');
+        if (this.pairs.has('watchtower') && ++this.centeredGates % PAIR_EFFECTS.watchtowerGates === 0) {
+          this.aegisCharges += 1;
+          this.aegisFlash = 1;
+          this.popText('+1 SHIELD', '#ffd447', gate.x, 2.8, 0, 'precision');
+        }
       }
       if (gate.compact && gate.op === 'add') {
         this.cascadeStreakTotal += gate.value;
@@ -5665,6 +5682,7 @@ export class BridgeGameEngine {
         p.aoeRadius = aoeRadius;
         p.pierced.length = 0;
         p.ignore = null;
+        p.rail = false;
         return p;
       }
     }
@@ -5764,8 +5782,8 @@ export class BridgeGameEngine {
     const maxPierced = p.ammo === 'piercing' ? 2 : RAIL_PIERCE_TARGETS;
     const piercing = p.ammo === 'piercing' || p.kind === 'rail' || p.kind === 'crit';
     const explosive = p.aoeRadius > 0;
-    // Fireball rounds go off several times a second: their splash skips the camera shake
-    const loud = p.kind !== 'fireball';
+    // Fireball rounds and Skip Shots go off several times a second: their splash skips the camera shake
+    const loud = p.kind !== 'fireball' && p.kind !== 'ricochet';
     const source: DamageSource =
       piercing || p.kind === 'plasma' ? 'pierce' : explosive ? 'explosive' : 'bullet';
     const laneHalf = this.layout.laneCount === 3 ? 1.9 : 2.1;
@@ -7880,6 +7898,7 @@ export class BridgeGameEngine {
     }
     this.runCoins = totalEarned;
     this.save.gold += totalEarned;
+    if (!this.isEndless && !this.isTutorial) recordReach(this.save, this.stage.id, 1);
     // Boot Camp never touches campaign progress or the selected stage
     if (!this.isEndless && !this.isTutorial && !this.contract) {
       // 3-star mastery: clear it, hold the defense line all run, finish with a 25+ squad
@@ -7998,7 +8017,27 @@ export class BridgeGameEngine {
     return Math.round(this.stage.clearBonusCoins * 0.35 * progress);
   }
 
+  /** How close this run came, against the best try so far. Only things with a finish have one. */
+  private measureReach(): Reach | null {
+    if (this.isEndless || this.isTutorial || this.isGateTrial) return null;
+    const boss = this.colossus?.barTarget() ?? this.knights.find(k => k.isBoss && !k.dead && k.z > -54);
+    const left = boss ? Math.max(0, boss.hp / boss.maxHp) : null;
+    const last = boss && !boss.isMidBoss ? left : null;
+    let now: number;
+    // A contract opens at its boss and a crossing has none
+    if (this.contract) now = 1 - (last ?? 1);
+    else if (this.crossing) now = this.crossing.progress(this.distance);
+    else now = stageReach(this.distance / this.campaignGoal, last);
+    return {
+      now, best: furthestBefore(this.save, this.stage.id),
+      boss: boss ? { name: boss.bossTitle, left: left! } : null,
+      bossAt: this.contract || this.crossing ? null : ROAD_SHARE,
+    };
+  }
+
   private handleDefeat(): void {
+    this.reach = this.measureReach();
+    if (this.reach) recordReach(this.save, this.stage.id, this.reach.now);
     this.phase = 'defeat';
     this.steeringPointer = null;
     if (this.isGateTrial) {
@@ -8155,6 +8194,7 @@ export class BridgeGameEngine {
       runBreaches: this.runBreaches,
       aegisCharges: this.aegisCharges,
       greed: { multiplier: this.greed.multiplier, jackpot: this.greed.prize(this.greedStake(), boss?.isMidBoss), won: this.greed.won },
+      reach: this.phase === 'defeat' ? this.reach : null,
       fallen: fallen && { ...fallen, ...this.projectToScreen(this.playerX, 1, 0) },
     });
   }
@@ -8173,6 +8213,8 @@ export class BridgeGameEngine {
     this.perkDraftTimer = -1;
     this.endlessBossKills = 0;
     this.reinforceProgress = 0;
+    this.bounces = this.centeredGates = 0;
+    this.reach = null;
     this.aegisCharges = 0;
     this.aegisFlash = 0;
     this.shatterDepth = 0;
@@ -8610,6 +8652,7 @@ export class BridgeGameEngine {
     this.reinforceEvery = PERK_EFFECTS.reinforceEvery(n('reinforce'));
     this.explosiveEvery = PERK_EFFECTS.explosiveEvery(n('explosive'));
     this.siphonRate = PERK_EFFECTS.siphonRate(n('siphon'));
+    this.pairs = new Set(activePairs(this.perkCounts).map(pair => pair.id));
   }
 
   /** Freezes the fight and deals three perk cards. Returns false when no draft can open right now. */
@@ -8676,6 +8719,7 @@ export class BridgeGameEngine {
     this.spawnBurst(px, 1.6, 0, color, 20, 8);
     this.spawnBurst(px, 1.6, 0, 0x3ec8ff, 12, 7);
     this.shakeStrength = Math.max(this.shakeStrength, 0.25);
+    if (card.pairs.length) this.showBanner('PAIR! ' + card.pairs.map(pair => pair.name.toUpperCase()).join(' + '));
     // No dt spike on the frame the fight resumes
     this.lastFrameTime = performance.now();
     this.emitHud();
@@ -8684,7 +8728,7 @@ export class BridgeGameEngine {
   /** Reinforce perk: every N kills calls a fresh trooper into the squad. */
   private addReinforceKills(kills: number): void {
     if (this.reinforceEvery <= 0 || this.victoryTimer >= 0 || this.squadCount <= 0) return;
-    this.reinforceProgress += kills;
+    this.reinforceProgress += kills * (this.pairs.has('supplyline') && this.pickupRunning ? PAIR_EFFECTS.supplylineKills : 1);
     if (this.reinforceProgress < this.reinforceEvery) return;
     const troops = Math.floor(this.reinforceProgress / this.reinforceEvery);
     this.reinforceProgress -= troops * this.reinforceEvery;
@@ -8713,7 +8757,7 @@ export class BridgeGameEngine {
       e.dotColor = 0xffb747;
     }
     if (p.ammo === 'quake') this.powers.round(p.x, p.z, p.damage);
-    if (p.ammo === 'cryoAmmo') e.chillTimer = this.chillSeconds;
+    if (p.ammo === 'cryoAmmo' || (p.kind === 'fireball' && this.pairs.has('deepfreeze'))) e.chillTimer = this.chillSeconds;
     if (p.ammo === 'ember') {
       e.burnPool += p.damage * 0.5;
       e.burnTimer = BURN_SECONDS;
@@ -8772,7 +8816,8 @@ export class BridgeGameEngine {
 
   /** Ricochet perk: a bullet that hit an enemy may skip on toward another one, in any lane. */
   private tryRicochet(p: Projectile, from: object, x: number, z: number): void {
-    if (this.ricochetChance <= 0 || (p.kind !== 'bullet' && p.kind !== 'gold')) return;
+    const bounces = p.kind === 'bullet' || p.kind === 'gold' || (!!p.rail && this.pairs.has('pinball'));
+    if (this.ricochetChance <= 0 || !bounces) return;
     if (Math.random() >= this.ricochetChance) return;
     let best = RICOCHET_RANGE;
     let tx = 0;
@@ -8797,7 +8842,8 @@ export class BridgeGameEngine {
     }
     if (best >= RICOCHET_RANGE || best < 0.5) return;
     const inv = RICOCHET_SPEED / best;
-    const shot = this.spawnProjectile(x, 1.0, z, (tx - x) * inv, (tz - z) * inv, p.damage * RICOCHET_DAMAGE, 'ricochet', 0);
+    const blast = this.pairs.has('skipshot') && ++this.bounces % PAIR_EFFECTS.skipshotEvery === 0 ? FIREBALL_RADIUS : 0;
+    const shot = this.spawnProjectile(x, 1.0, z, (tx - x) * inv, (tz - z) * inv, p.damage * RICOCHET_DAMAGE, 'ricochet', blast);
     if (!shot) return;
     sound.playAction('ricochet');
     shot.ignore = from;
@@ -8805,13 +8851,13 @@ export class BridgeGameEngine {
     shot.life = best / RICOCHET_SPEED + 0.2;
   }
 
-  /** A frozen enemy bursts apart. On the Frost front the shards also cut into everything around it. */
+  /** A frozen enemy bursts apart. On the Frost front, or anywhere with Deep Freeze, the shards also cut into everything around it. */
   private iceShatter(x: number, z: number, y: number): void {
     sound.playShatter();
     this.spawnBurst(x, y, z, 0xbff4ff, 12, 8);
     this.spawnBurst(x, y, z, 0xffffff, 6, 6);
     // Chain reactions are fun, runaway recursion is not: shards of shards stop at two links
-    if (this.env.biome !== 'frost' || this.shatterDepth >= 2) return;
+    if ((this.env.biome !== 'frost' && !this.pairs.has('deepfreeze')) || this.shatterDepth >= 2) return;
     this.shatterDepth += 1;
     this.shocks.ring(x, z, ICE_SHATTER_RADIUS + 0.6, 0x9fe8ff, 0.35);
     const dmg = Math.max(14, this.squadDps() * 0.35);
@@ -8851,14 +8897,20 @@ export class BridgeGameEngine {
     return true;
   }
 
-  /** Stepped out of a slam ring / blast circle in the final 0.3s: +10% OVERDRIVE and +4 combo. */
+  /** A weapon, ammo or support pickup from a cache is still on its timer. */
+  private get pickupRunning(): boolean {
+    return !!this.ammo || !!this.riflePickup || this.chopperTime > 0 || this.tankTime > 0 || this.laserTime > 0
+      || this.droneTime > 0 || this.teslaTime > 0 || this.airstrikeActive || this.airstrikeQueued > 0;
+  }
+
+  /** Stepped out of a slam ring / blast circle in the final 0.3s: +10% OVERDRIVE (more with Adrenaline) and +4 combo. */
   private closeCall(): void {
     if (this.closeCallCooldown > 0 || this.victoryTimer >= 0 || this.squadCount <= 0) return;
     this.closeCallCooldown = 0.35;
     const recruits = PERK_EFFECTS.rescueTroops(this.perkCounts.rescue ?? 0);
     this.squadCount += recruits;
     this.popText(recruits ? `CLOSE CALL! +${recruits} TROOPS` : 'CLOSE CALL!', '#7dffea', this.playerX, 3.0, 0, 'dodge');
-    this.addOverdrive(10, true);
+    this.addOverdrive(this.pairs.has('adrenaline') ? PAIR_EFFECTS.adrenalineCharge : 10, true);
     this.addCombo(4);
     sound.playCloseCall();
     this.shocks.ring(this.playerX, 0, 2.8, 0x7dffea, 0.3);
