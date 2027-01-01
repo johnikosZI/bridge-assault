@@ -46,6 +46,12 @@ jobs:
         run: |
           node scripts/build.mjs
           node --test tests/release.mjs
+      - name: Lock the hidden games
+        env:
+          HIDDEN_GAMES_PASSWORD: ${{ secrets.HIDDEN_GAMES_PASSWORD }}
+        run: |
+          node scripts/lock-games.mjs
+          node --test tests/locked.mjs
       - name: Archive site
         run: |
           tar --dereference --hard-dereference --directory ./dist -cf "$RUNNER_TEMP/artifact.tar" --exclude=.git --exclude=.github .
