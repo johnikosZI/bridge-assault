@@ -49,6 +49,15 @@ const PHONE_PIXEL_RATIOS = [2, 1.65, 1.35, 1.15, 1.0, 0.88];
 /** What phones started at before. Scenery and debris are only cut back below this. */
 const FULL_SCENERY_RATIO = 1.35;
 
+/**
+ * A computer fills its whole window, so a weak one needs somewhere to go below its screen's own resolution.
+ * Steps the screen cannot show are left out: each would cost seconds of slow play and change nothing.
+ */
+export function desktopPixelRatios(screenRatio: number): number[] {
+  const top = Math.min(2, Math.max(1, screenRatio));
+  return [top, ...[1.75, 1.5, 1.25, 1, 0.8, 0.65].filter(ratio => ratio < top)];
+}
+
 export const QUALITY = {
   mobile: IS_MOBILE,
   /**
@@ -62,7 +71,7 @@ export const QUALITY = {
   shadowMapSize: 1024,
   /** Canvas resolution in device pixels: the starting value, then each step the governor may drop to. */
   pixelRatioSteps: !IS_MOBILE
-    ? [2, 1.75, 1.5]
+    ? desktopPixelRatios(globalThis.devicePixelRatio || 1)
     : PHONE === 'full'
       ? PHONE_PIXEL_RATIOS
       : PHONE_PIXEL_RATIOS.filter(ratio => ratio <= (PHONE === 'small' ? 1.65 : FULL_SCENERY_RATIO)),

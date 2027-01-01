@@ -577,6 +577,16 @@ const TUTORIAL_ULT_WAIT = 12;
 const TUTORIAL_OVERDRIVE_CAP = 85;
 const CAM_LOOK_Y = 0.3;
 const CAM_LOOK_Z = -15.5;
+/**
+ * Widest screen shape the camera is framed for. A wider window shows more scenery at the sides, but the
+ * bridge keeps the same share of the height, so nobody sees further ahead (or less far) than on a phone.
+ */
+const FRAMED_ASPECT = 9 / 16;
+/** A mouse press this short and still is a click, which fires Overdrive. */
+const CLICK_MS = 300;
+const CLICK_PX = 10;
+/** After steering with the keyboard, the mouse has to travel this far before it takes over again. */
+const MOUSE_TAKEOVER_PX = 30;
 /** Bosses anchor this far ahead of the squad; until then an entry shield soaks most damage. */
 const BOSS_ANCHOR_Z = -14.0;
 /** Phones draw a single baked mesh for enemies further up the bridge than this. */
@@ -841,6 +851,12 @@ export class BridgeGameEngine {
   private busyMs = 0;
   private stillFrame = false;
   private viewport = new THREE.Vector2();
+  /** Left edge of the canvas in the window. */
+  private canvasLeft = 0;
+  /** Bridge units from the centre line to the edge of the canvas, level with the squad. */
+  private mouseReach = 1;
+  /** Mouse travel still needed before it steers again. */
+  private mouseHold = 0;
 
   private dummy = new THREE.Object3D();
   private tmpColor = new THREE.Color();
@@ -1179,6 +1195,7 @@ export class BridgeGameEngine {
     this.renderer.setSize(container.clientWidth || 393, container.clientHeight || 852);
     this.renderer.getSize(this.viewport);
     container.appendChild(this.renderer.domElement);
+    this.canvasLeft = container.getBoundingClientRect().left;
     this.fpsLabel.className = 'fps-label';
     this.fpsLabel.hidden = true;
     document.querySelector('#hud-top .buff-row')!.appendChild(this.fpsLabel);
@@ -1189,7 +1206,8 @@ export class BridgeGameEngine {
 
     const w = container.clientWidth || 393;
     const h = container.clientHeight || 852;
-    this.camera = new THREE.PerspectiveCamera(53, w / h, 0.5, 220);
+    // A wide window sees the foot of the sky beside the canyon, which lies further out than a phone ever shows
+    this.camera = new THREE.PerspectiveCamera(53, w / h, 0.5, QUALITY.mobile ? 220 : 420);
     this.camera.position.set(0, this.camY, this.camZ);
     this.camera.lookAt(0, CAM_LOOK_Y, CAM_LOOK_Z);
 
@@ -1469,6 +1487,22 @@ export class BridgeGameEngine {
 
   private bindInputs(): void {
     const dom = this.renderer.domElement;
+    let press: { at: number; x: number; y: number } | null = null;
+
+    // A mouse needs no dragging: the squad goes to whatever part of the bridge the cursor is over.
+    const steerWithMouse = (e: PointerEvent) => {
+      if (this.intro || this.phase !== 'playing' || this.perkDraft) return;
+      if (this.mouseHold > 0) {
+        this.mouseHold -= Math.hypot(e.movementX, e.movementY);
+        return;
+      }
+      const across = ((e.clientX - this.canvasLeft) / this.viewport.x) * 2 - 1;
+      this.targetX = THREE.MathUtils.clamp(
+        across * this.mouseReach * (this.save.steeringSensitivity ?? 1),
+        -this.layout.clampX,
+        this.layout.clampX
+      );
+    };
 
     const onDown = (e: PointerEvent) => {
       sound.unlock();
@@ -1477,6 +1511,10 @@ export class BridgeGameEngine {
         return;
       }
       if (this.intro || this.phase !== 'playing' || this.perkDraft) return;
+      if (e.pointerType === 'mouse') {
+        press = e.button === 0 ? { at: e.timeStamp, x: e.clientX, y: e.clientY } : null;
+        return;
+      }
       if (this.steeringPointer !== null) return;
       this.steeringPointer = e.pointerId;
       this.lastPointerX = e.clientX;
@@ -1484,6 +1522,10 @@ export class BridgeGameEngine {
     };
 
     const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') {
+        steerWithMouse(e);
+        return;
+      }
       if (e.pointerId !== this.steeringPointer || this.phase !== 'playing' || this.perkDraft) return;
       const dx = e.clientX - this.lastPointerX;
       this.lastPointerX = e.clientX;
@@ -1499,6 +1541,10 @@ export class BridgeGameEngine {
 
     const onUp = (e: PointerEvent) => {
       if (e.pointerId === this.steeringPointer) this.steeringPointer = null;
+      if (e.type !== 'pointerup' || e.pointerType !== 'mouse' || !press) return;
+      const clicked = e.timeStamp - press.at < CLICK_MS && Math.hypot(e.clientX - press.x, e.clientY - press.y) < CLICK_PX;
+      press = null;
+      if (clicked) this.triggerUltimate();
     };
 
     dom.addEventListener('pointerdown', onDown);
@@ -1530,6 +1576,8 @@ export class BridgeGameEngine {
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.key.toLowerCase());
     });
+    // Switching windows swallows the key's release, which would leave the squad steering by itself
+    window.addEventListener('blur', () => this.keys.clear());
   }
 
   handleResize = (): void => {
@@ -1538,6 +1586,7 @@ export class BridgeGameEngine {
     this.camera.aspect = w / h;
     this.renderer.setSize(w, h);
     this.viewport.set(w, h);
+    this.canvasLeft = this.container.getBoundingClientRect().left;
     this.stillFrame = false;
     this.refreshCameraTargets(true);
   };
@@ -1567,8 +1616,12 @@ export class BridgeGameEngine {
     // View-space depth of the squad row at (0, 0, 0)
     const depth = (-this.camTargetY * dy - this.camTargetZ * dz) / len;
     const needHalfWidth = this.layout.bridgeWidth / 2 + 0.6 + this.layout.clampX * this.camFollow;
-    const fitFov = THREE.MathUtils.radToDeg(2 * Math.atan(needHalfWidth / (depth * aspect)));
+    const fitFov = THREE.MathUtils.radToDeg(2 * Math.atan(needHalfWidth / (depth * Math.min(aspect, FRAMED_ASPECT))));
     this.camTargetFov = THREE.MathUtils.clamp(fitFov, 45, 70);
+    // The camera trails the squad sideways while looking back at the centre line. Undo that shift, so the
+    // squad settles exactly under the cursor.
+    const halfWidth = Math.tan(THREE.MathUtils.degToRad(this.camTargetFov / 2)) * aspect * depth;
+    this.mouseReach = halfWidth / (1 - this.camFollow * (1 - (0.65 * depth) / len));
 
     if (snap) {
       this.camY = this.camTargetY;
@@ -3464,9 +3517,11 @@ export class BridgeGameEngine {
     // Keyboard steering
     const steerSpeed = this.layout.laneCount === 3 ? 13.5 : 10.5;
     if (this.keys.has('arrowleft') || this.keys.has('a')) {
+      this.mouseHold = MOUSE_TAKEOVER_PX;
       this.targetX = Math.max(-clampX, this.targetX - steerSpeed * dt);
     }
     if (this.keys.has('arrowright') || this.keys.has('d')) {
+      this.mouseHold = MOUSE_TAKEOVER_PX;
       this.targetX = Math.min(clampX, this.targetX + steerSpeed * dt);
     }
     this.targetX = THREE.MathUtils.clamp(this.targetX, -clampX, clampX);

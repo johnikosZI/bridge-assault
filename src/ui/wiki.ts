@@ -3,6 +3,7 @@ import { WEAPON_CATALOG } from '../game/marketplace';
 import { COMMANDER_CATALOG, PERK_CATALOG, PERK_PAIRS, activePairs, getCommanderLevel, getPaladinDomeDuration } from '../game/progression';
 import type { HudSnapshot, PerkId, SaveData, SuperWeaponKind } from '../game/types';
 import { marketSymbols, SVG, symbol } from './icons';
+import { forMouse } from './pc';
 import { buffEntry, perkIcons, upgradeIcons } from './upgradeBar';
 
 const sections = ['Perks', 'Weapons', 'Commanders', 'Field basics'] as const;
@@ -34,7 +35,7 @@ const basics: Entry[] = [
   { id: 'defense', icon: symbol('M2 6h20v9H2zM5 15v5m14-5v5M3 13l5-7m-1 9 7-9m-1 9 7-9'), name: 'Defense line', text: 'Watch for enemies getting past you in every lane. A group that crosses the line behind your squad costs troops. Aegis can absorb the breach.' },
   { id: 'artillery', icon: '◎', name: 'Artillery', text: 'Six seconds in one spot draws an artillery strike. Move clear before the purple ring fills. Hits on a charge gate, spinning mystery gate, cache, keg or hostile turret reset the targeting timer.' },
   { id: 'boss-relief', icon: '✚', name: 'Boss reinforcements', text: 'When a campaign boss stops the bridge, a depleted squad gains up to six troops every five seconds. Relief stops at 24 troops in World 1, with six more per world.' },
-  { id: 'overdrive', icon: SVG.fireRateLevel, name: 'Overdrive', text: 'When the meter is full, tap the ultimate button to use your commander’s ability.' },
+  { id: 'overdrive', icon: SVG.fireRateLevel, name: 'Overdrive', text: forMouse('When the meter is full, tap the ultimate button to use your commander’s ability.') },
   { id: 'drafts', icon: symbol('M3 6h12v15H3zM7 3h12v15M7 13h4M9 11v4'), name: 'Perk drafts', text: 'Defeat a mid-boss to choose one of three perks. You can spend gold once per draft to replace all three choices. A reroll costs 50 G on stage 1 and rises by 25 G per stage or Endless wave. Picks last for this run. Picking the same perk again strengthens its effect or adds a shield charge.' },
   { id: 'greed', icon: '♛', name: 'Greed gates', text: 'A horned black and gold gate triples your squad, up to the limit on its sign. In return the next boss has double health and hits harder. A second gate makes it four times. Beat that boss for a gold jackpot, or cross a cash-out gate to trade the extra troops for a smaller sum and lift the curse. Greed gates appear from World 6 and in Endless from wave 4, but never on the Daily Bridge.' },
 ];

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { QUALITY } from '../perf';
 import type { BiomeId } from '../types';
 import { Facets, noise, painted } from './facets';
 import { SLEIGH_MOON, paintAurora, paintFirs, paintSleigh } from './holiday';
@@ -31,6 +32,12 @@ const COLUMNS = [
   [64, 874],
   [160, W],
 ];
+/**
+ * A full window on a computer sees past the painted panels, and past the sides of the canyon floor to what
+ * is below them. The edge colours carry on out to here, and the fog colour down to here.
+ */
+const WIDE_EDGE = 480;
+const WIDE_FOOT = -400;
 
 function mixed(a: string, b: string, t: number) {
   return '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
@@ -222,11 +229,13 @@ export function* skySteps(biome: BiomeId, edge: number) {
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
-  const geometry = new THREE.PlaneGeometry(320, 160, COLUMNS.length - 1, 1);
+  const columns = QUALITY.mobile ? COLUMNS : [[-WIDE_EDGE, 0], ...COLUMNS, [WIDE_EDGE, W]];
+  const geometry = new THREE.PlaneGeometry(320, 160, columns.length - 1, 1);
   const { position, uv } = geometry.attributes;
   for (let i = 0; i < position.count; i++) {
-    const [x, u] = COLUMNS[i % COLUMNS.length];
+    const [x, u] = columns[i % columns.length];
     position.setX(i, x);
+    if (!QUALITY.mobile && position.getY(i) < 0) position.setY(i, WIDE_FOOT);
     // Rows below LOW clamp to the bottom texel. The abyss covers them.
     uv.setXY(i, u / W, (position.getY(i) - LOW) / (HIGH - LOW));
   }

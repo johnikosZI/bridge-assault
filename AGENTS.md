@@ -15,3 +15,14 @@
 It draws 624 labels in Chrome and compares each with the simpler one-label drawing. It fails if any differ. `npm test` only checks that the `flat` keywords are still there.
 
 If a number jumps again, run the check first. If it passes, the cause is something else, such as the troop count itself changing.
+
+## Computers and phones
+
+On a computer the game fills the window. `src/ui/wide.css` holds that layout, and it applies only to a landscape window with a mouse, so phones and tablets keep the layout in `shell.css`. `src/ui/pc.ts` holds the menu keys and the mouse wording for text that says "tap" or "drag". Add new touch wording there.
+
+The camera never frames a shape wider than 9:16 (`FRAMED_ASPECT` in `src/game/engine.ts`). A wide window shows more scenery, but the same length of bridge as a phone, so scores stay comparable. Keep it that way.
+
+After changing layout or steering, run both playtests:
+
+    PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs node scripts/play-pc.mjs
+    PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs node scripts/play-mobile.mjs

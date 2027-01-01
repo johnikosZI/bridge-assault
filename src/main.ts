@@ -21,6 +21,8 @@ import {
 import { checkPublishedBuild, registerGameUpdates } from './ui/gameUpdates';
 import './styles.css';
 import './ui/shell.css';
+import './ui/wide.css';
+import { bindMenuKeys, forMouse, HAS_MOUSE } from './ui/pc';
 import approach from './ui/approach.svg?raw';
 import holidayScene from './ui/holidayScene.svg?raw';
 import { detailTexturesReady } from './game/textures';
@@ -1253,8 +1255,8 @@ function renderCoach(snap: HudSnapshot): void {
     coachCard.classList.toggle('hidden', !coach);
     if (coach) {
       coachStep.textContent = `LESSON ${coach.step} / ${coach.total}`;
-      coachTitle.textContent = coach.title;
-      coachText.textContent = coach.text;
+      coachTitle.textContent = forMouse(coach.title);
+      coachText.textContent = forMouse(coach.text);
       // Web Animations restart on their own: no class toggle + forced reflow to re-trigger the pop-in
       if (canAnimate && !reducedMotion) {
         coachCard.animate(
@@ -1319,7 +1321,7 @@ function renderCrazyHud(snap: HudSnapshot): void {
       lastUltIcon = icon;
     }
     btnUltimate.setAttribute('aria-label', ready ? 'Activate ' + meta.name : 'Overdrive');
-    ultLabel.textContent = ready ? 'TAP!' : snap.ultimateActive ? 'LIVE' : `${pct}%`;
+    ultLabel.textContent = ready ? (HAS_MOUSE ? 'SPACE' : 'TAP!') : snap.ultimateActive ? 'LIVE' : `${pct}%`;
     ultName.textContent = ready ? meta.name : 'OVERDRIVE';
   }
 
@@ -1635,7 +1637,7 @@ function handleHud(snap: HudSnapshot): void {
   hudMission.classList.toggle('hidden', !opening);
   if (opening) setText(hudMission, snap.stageName);
   if (snap.bannerText && isPlaying && !snap.coach && !opening) {
-    setText(eventBanner, snap.bannerText);
+    setText(eventBanner, forMouse(snap.bannerText));
     eventBanner.classList.toggle('boss-arrival', /^(MID-BOSS!|BOSS!)/.test(snap.bannerText));
     eventBanner.classList.remove('hidden');
   } else {
@@ -1816,6 +1818,13 @@ watchSave(save, () => {
   if (lastSnap?.phase === 'title') renderHome();
 });
 renderHome();
+
+if (HAS_MOUSE) dragHint.children[1].textContent = 'Move the mouse to steer';
+bindMenuKeys({
+  phase: () => lastSnap?.phase,
+  pause: paused => engine.setPaused(paused),
+  mute: toggleMute,
+});
 
 function showDragHintBriefly(): void {
   window.clearTimeout(hintTimeout);

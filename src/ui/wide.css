@@ -1,0 +1,230 @@
+/*
+ * Computers: fill the window instead of showing a phone in the middle of it.
+ * Phones and tablets never match (no mouse), and a small or tall window keeps the phone layout.
+ */
+.pc-keys { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  :root { --ult-hint: 'PRESS SPACE ▼'; }
+  button:enabled:hover { filter: brightness(1.12); }
+}
+
+@media (min-width: 900px) and (min-height: 540px) and (min-aspect-ratio: 1/1) and (hover: hover) and (pointer: fine) {
+  :root { --edge: clamp(28px, 3.4vw, 64px); --mast: clamp(68px, 9dvh, 88px); }
+  #game-shell {
+    /* Past about 21:9 the scenery runs out, so very wide windows get plain bars at the sides */
+    width: min(100%, 240dvh);
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* --- Header and navigation --- */
+  .home-shell { overflow: hidden; }
+  .wordmark, .sheet-open .wordmark { display: flex; font-size: 24px; }
+  .home-top, .sheet-open .home-top { justify-content: space-between; z-index: 4; }
+  .home-top-actions { gap: 6px; }
+  .home-top .gold-pill { font-size: 15px; padding: 9px 15px; }
+  .bottom-nav {
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    left: 50%;
+    height: var(--mast);
+    transform: translateX(-50%);
+    grid-template-columns: repeat(3, auto);
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .nav-btn {
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 20px 0 14px;
+    gap: 8px;
+    border-radius: 22px;
+    font-size: 15px;
+    color: #d3ddea;
+  }
+  .nav-btn::after { content: attr(aria-label); }
+  .nav-btn:hover { background: #ffffff12; }
+  .nav-btn.active { background: #6deed81c; }
+  .nav-btn.active::before { display: none; }
+  .nav-icon { padding: 0; }
+  #btn-update { top: calc(var(--mast) + 8px); }
+
+  /* --- Play: mission on the left, the castle beside it --- */
+  .tab-play { position: relative; min-height: 0; justify-content: flex-end; }
+  .campaign-scene {
+    position: absolute;
+    inset: 0 0 0 24%;
+    min-height: 0;
+    overflow: hidden;
+    container-type: size;
+  }
+  /* The picture is 4:5. Cover the area, and slide it up so the castle's flags sit just under the header. */
+  .campaign-scene > svg {
+    --tall: max(125cqw, 100cqh);
+    inset: auto;
+    left: 50%;
+    width: calc(var(--tall) * .8);
+    height: var(--tall);
+    top: calc(-1 * min(var(--tall) * .1, var(--tall) - 100cqh));
+    transform: translateX(-50%);
+  }
+  .campaign-scene::after {
+    background:
+      linear-gradient(90deg, var(--ink), #090e15d9 16%, #090e1500 46%),
+      linear-gradient(#090e15d9, #090e1500 calc(var(--mast) * 1.7)),
+      linear-gradient(to top, #090e15b3, #090e1500 30%);
+  }
+  .home-play-dock {
+    width: min(38%, 500px);
+    min-width: 380px;
+    box-sizing: content-box;
+    margin: 0;
+    padding: 0 0 clamp(28px, 7dvh, 84px) var(--edge);
+    gap: clamp(14px, 2.6dvh, 28px);
+  }
+  .install-chip { left: auto; right: var(--edge); top: calc(var(--mast) + 8px); }
+  .sp-name, .recruit-brief strong { font-size: clamp(40px, 4.2vw, 68px); }
+  .world-chip { font-size: 13px; }
+  #recruit-detail, .sp-top { font-size: 16px; }
+  .portrait-action { width: 68px; height: 68px; }
+  .btn-play-main, .btn-endless-side { min-height: clamp(54px, 7dvh, 68px); font-size: 20px; }
+  .btn-endless-side { width: 76px; }
+  .pc-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin: 0;
+    font-size: 13px;
+    color: var(--secondary);
+  }
+  kbd {
+    display: inline-block;
+    min-width: 22px;
+    padding: 2px 6px;
+    border: 1px solid #ffffff2e;
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    background: #ffffff0f;
+    color: var(--text);
+    font: 600 12px Inter, sans-serif;
+    text-align: center;
+  }
+
+  /* --- Market and Worlds --- */
+  .tab-sheet { padding: 8px max(var(--edge), calc(50% - 580px)) 0; gap: 18px; }
+  .sheet-header { position: static; height: auto; flex: none; }
+  .sheet-header h2 { font-size: 34px; }
+  .sheet-meta { font-size: 14px; }
+  .sheet-scroll { scrollbar-width: thin; scrollbar-color: #ffffff30 transparent; padding-bottom: 28px; }
+  .market-subtabs { grid-template-columns: repeat(3, 180px); flex: none; }
+  .market-subtab { font-size: 15px; }
+  #mpanel-squad:not(.hidden) {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-content: start;
+    gap: 20px;
+  }
+  .squad-preview { min-height: clamp(180px, 30dvh, 260px); align-items: flex-end; }
+  .squad-preview strong { font-size: 34px; }
+  .squad-preview span span { font-size: 14px; }
+  #mpanel-squad :is(.armory-grid, .squad-brief) { grid-column: 2; }
+  #mpanel-squad .armory-grid { grid-row: 1 / span 2; align-self: start; }
+  #mpanel-squad .squad-brief:not(.hidden) { grid-row: 1; }
+  #mpanel-squad .squad-brief:not(.hidden) + .armory-grid { grid-row: 2; }
+  #btn-market-play { grid-column: 1; margin: 0; }
+  .commander-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: 28px; align-items: start; }
+  .commander-row { grid-column: 1; padding-inline: 8px 14px; border-radius: 12px; }
+  .commander-row:hover { background: #ffffff0a; }
+  .commander-card { grid-column: 2; grid-row: 1 / span 12; padding: 22px; }
+  #mpanel-weapons:not(.hidden) { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 20px; align-items: start; align-content: start; }
+  #mpanel-weapons > .weapon-grid { grid-column: 2; grid-row: 1 / span 3; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+  #tab-worlds:not(.hidden) {
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto auto 1fr;
+    gap: 16px 32px;
+  }
+  #tab-worlds > :is(.sheet-header, .world-tabs) { grid-column: 1 / -1; }
+  #tab-worlds > .world-tabs { grid-row: 2; }
+  #tab-worlds > .world-banner { grid-row: 3; }
+  #tab-worlds > .star-chest-bar { grid-row: 4; }
+  #tab-worlds > .goal-key { grid-row: 5; }
+  #tab-worlds > .sheet-scroll { grid-column: 2; grid-row: 3 / -1; }
+  .world-banner { padding-block: 18px; }
+  .world-stage-card:enabled:hover { background: #ffffff0a; }
+
+  /* --- In play: readouts stay beside the bridge, where the player is looking --- */
+  #hud-top {
+    left: 50%;
+    right: auto;
+    width: 660px;
+    margin-left: -330px;
+    padding-top: 14px;
+    gap: 8px;
+  }
+  .hud-row { padding: 5px 6px 5px 18px; gap: 18px; }
+  .hud-row .gold-pill, .stage-progress-label { font-size: 15px; }
+  .progress-track { height: 6px; }
+  .boss-bar-header { font-size: 13px; }
+  .boss-track { height: 9px; }
+  .event-banner { font-size: 14px; }
+  .event-banner.boss-arrival { font-size: 20px; }
+  .coach-card { align-self: center; width: 460px; }
+  .coach-title { font-size: 18px; }
+  .coach-text { font-size: 15px; }
+  .ult-btn { width: 96px; height: 96px; right: max(24px, calc(50% - 50dvh - 96px)); bottom: 40px; }
+  .ult-icon { width: 24px; }
+  .ult-label { font-size: 14px; }
+  .ult-name, .ult-btn.ready .ult-name { font-size: 12px; }
+  .combo-hud, .grave-lantern { left: max(24px, calc(50% - 50dvh - 130px)); }
+  .drag-hint { font-size: 15px; }
+  .float-popup { font-size: 26px; }
+  .float-popup.jackpot { font-size: 36px; }
+
+  /* --- Panels --- */
+  .modal-card { width: min(100%, 440px); padding: 28px; }
+  .perk-modal { width: min(100%, 860px); }
+  .perk-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .perk-card { flex-direction: column; align-items: flex-start; padding: 20px; gap: 14px; }
+  .perk-desc { font-size: 15px; }
+  #overlay-settings .modal-card { width: min(100%, 520px); }
+  #overlay-pause {
+    width: min(480px, calc(100% - 48px));
+    height: fit-content;
+    max-height: calc(100% - 48px);
+    padding: 0;
+    overflow-y: auto;
+    border: 1px solid #ffffff19;
+    border-radius: 26px;
+    background: #121922;
+    box-shadow: 0 22px 80px #010609a6;
+  }
+  #overlay-pause::backdrop { background: #04091180; }
+  .pause-dock { padding: 28px; }
+  .pause-dock::before { display: none; }
+  #pause-status { font-size: 38px; }
+
+  /* --- World openings --- */
+  #intro-location strong { font-size: min(10.6cqw, 11dvh); }
+  #intro-quote strong { font-size: min(5.2cqw, 4.6dvh); }
+  #world-intro small::before, #world-intro small::after { width: 90px; }
+}
+
+/* Big monitors: larger panels and readouts, so they can be read from a desk's distance. */
+@media (min-width: 1700px) and (min-height: 940px) and (min-aspect-ratio: 1/1) and (hover: hover) and (pointer: fine) {
+  .tab-sheet, .modal-card, #hud-top, .ult-btn, .combo-hud, .grave-lantern, .drag-hint,
+  #overlay-pause, .mode-picker, #confirm-action, #appearance, #game-wiki { zoom: 1.2; }
+}
+@media (min-width: 2400px) and (min-height: 1250px) and (min-aspect-ratio: 1/1) and (hover: hover) and (pointer: fine) {
+  .tab-sheet, .modal-card, #hud-top, .ult-btn, .combo-hud, .grave-lantern, .drag-hint,
+  #overlay-pause, .mode-picker, #confirm-action, #appearance, #game-wiki { zoom: 1.5; }
+  .home-play-dock, .home-top, .bottom-nav { zoom: 1.3; }
+}

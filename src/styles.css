@@ -1417,7 +1417,7 @@ a.btn-secondary {
 }
 
 .ult-btn.coach-spot::before {
-  content: 'TAP HERE ▼';
+  content: var(--ult-hint, 'TAP HERE ▼');
   position: absolute;
   left: 50%;
   bottom: calc(100% + 10px);

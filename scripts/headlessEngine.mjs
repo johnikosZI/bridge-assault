@@ -30,7 +30,7 @@ function fakeElement() {
     style: {}, dataset: {}, hidden: false, clientWidth: 440, clientHeight: 956, textContent: '', children: [], parentElement: null,
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     append() {}, appendChild() {}, remove() {}, setAttribute() {}, addEventListener() {}, removeEventListener() {},
-    querySelector: () => element, querySelectorAll: () => [],
+    querySelector: () => element, querySelectorAll: () => [], getBoundingClientRect: () => ({ left: 0, top: 0, width: 440, height: 956 }),
   };
   return element;
 }

@@ -107,3 +107,10 @@ test('pacing draws whole numbers of refreshes and never holds back 60 Hz', () =>
     assert.deepEqual([...gaps], [every], hz + ' Hz');
   }
 });
+
+test('a computer can drop below its own screen resolution, without steps that change nothing', async () => {
+  const { desktopPixelRatios } = await server.ssrLoadModule('/src/game/perf.ts');
+  assert.deepEqual(desktopPixelRatios(1), [1, 0.8, 0.65]);
+  assert.deepEqual(desktopPixelRatios(1.5), [1.5, 1.25, 1, 0.8, 0.65]);
+  assert.equal(desktopPixelRatios(3)[0], 2);
+});
