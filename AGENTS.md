@@ -27,15 +27,8 @@ After changing layout or steering, run both playtests:
     PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs node scripts/play-pc.mjs
     PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs node scripts/play-mobile.mjs
 
-## Hidden games are locked
+## Other games on this website
 
-Each release encrypts Splash & Ding!, Dino Ride, Monster Ruckus and the Greek word game after the build, with `scripts/lock-games.mjs`. The site serves a password page and sealed files. The player's browser unlocks them and remembers the key, so one password opens all four. Dad, Duck! has its own separate password.
+The website also carries a few games whose source is in a private repository. The deploy copies them in already built, from that repository's `site` branch, after this game's own build and tests. Only `GAMES_KEY`, a read-only key, connects the two. A fork skips that step. Never add those games' files here, because this repository and its whole history are public.
 
-- The password is the GitHub Actions secret `HIDDEN_GAMES_PASSWORD`. Never write it in this repository, which is public. Changing the secret and running the deploy again locks everybody out until they type the new one.
-- A new hidden game must be added to `LOCKED_GAMES` in that script, or it is published unlocked.
-- A new file type needs an entry in `TYPES`. The release stops if one is missing.
-- `tests/release.mjs` checks the games before they are locked, and `tests/locked.mjs` checks them after. To try it here:
-
-      node scripts/build.mjs
-      HIDDEN_GAMES_PASSWORD=test node scripts/lock-games.mjs
-      HIDDEN_GAMES_PASSWORD=test node --test tests/locked.mjs
+The `refresh` tag starts a deploy when those games change. It isn't a version of this game.
